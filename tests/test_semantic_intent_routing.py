@@ -587,3 +587,100 @@ def test_unavailable_llm_fails_closed_without_attempting_a_route():
 
     assert result.accepted is False
     assert result.intent == INTENT_NONE
+
+
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        lambda body: f"```json\n{body}\n```",
+        lambda body: f"```\n{body}\n```",
+        lambda body: f"<think>先看用户原话。</think>\n{body}",
+        lambda body: f"好的，分类结果如下：\n{body}\n以上。",
+    ],
+    ids=["json_fence", "bare_fence", "think_block", "prose"],
+)
+def test_wrapper_around_one_valid_object_does_not_stall_routing(wrap):
+    instruction = "做 VTG 终值与年化不良"
+    body = _reply(intent=INTENT_RISK_VTG_TERMINAL, quote="VTG 终值")
+    client = FakeClient([wrap(body), wrap(body)])
+
+    result = route_semantic_intent(
+        client,
+        task_type="vintage",
+        instruction=instruction,
+        context={"risk_setup_phase": "ask_goal"},
+        allowed_intents=(INTENT_RISK_VTG_TERMINAL, INTENT_NONE),
+    )
+
+    assert result.accepted is True
+    assert result.intent == INTENT_RISK_VTG_TERMINAL
+    assert len(client.calls) == 2
+
+
+def test_wrapped_reply_still_fails_every_strict_content_check():
+    instruction = "做 VTG 终值与年化不良"
+    fabricated = _reply(intent=INTENT_RISK_VTG_TERMINAL, quote="用户没说过的话")
+    duplicate = '{"intent":"risk_vtg_terminal","intent":"none"}'
+    two_objects = (
+        _reply(intent=INTENT_RISK_VTG_TERMINAL, quote="VTG 终值")
+        + "\n"
+        + _reply(intent=INTENT_NONE, quote="VTG 终值")
+    )
+
+    for raw, suffix in (
+        (f"```json\n{duplicate}\n```", "duplicate_key"),
+        (f"```json\n{two_objects}\n```", "non_json"),
+    ):
+        client = FakeClient([raw])
+        result = route_semantic_intent(
+            client,
+            task_type="vintage",
+            instruction=instruction,
+            context={"risk_setup_phase": "ask_goal"},
+            allowed_intents=(INTENT_RISK_VTG_TERMINAL, INTENT_NONE),
+        )
+        assert result.accepted is False
+        assert result.failure_code == f"semantic_intent_router_{suffix}"
+
+    # A fenced object whose quote is not in the user's text is repairable like
+    # the unfenced case, but it is never accepted as it stands.
+    client = FakeClient([f"```json\n{fabricated}\n```", f"```json\n{fabricated}\n```"])
+    result = route_semantic_intent(
+        client,
+        task_type="vintage",
+        instruction=instruction,
+        context={"risk_setup_phase": "ask_goal"},
+        allowed_intents=(INTENT_RISK_VTG_TERMINAL, INTENT_NONE),
+    )
+    assert result.accepted is False
+
+
+@pytest.mark.parametrize(
+    "raw_builder",
+    [
+        # Same object first and last with a different proposal in between.
+        lambda good, other: f"{good}\n对比方案：{other}\n最终：{good}",
+        # The same object twice is still two objects.
+        lambda good, other: f"{good}\n{good}",
+        # A cut-off outer object must not surface the complete object nested in it.
+        lambda good, other: '{"draft": ' + good,
+    ],
+    ids=["a_b_a", "repeated", "truncated_outer"],
+)
+def test_wrapper_stripping_refuses_ambiguous_or_broken_replies(raw_builder):
+    instruction = "做 VTG 终值与年化不良"
+    good = _reply(intent=INTENT_RISK_VTG_TERMINAL, quote="VTG 终值")
+    other = _reply(intent=INTENT_NONE, quote="VTG 终值")
+    client = FakeClient([raw_builder(good, other)])
+
+    result = route_semantic_intent(
+        client,
+        task_type="vintage",
+        instruction=instruction,
+        context={"risk_setup_phase": "ask_goal"},
+        allowed_intents=(INTENT_RISK_VTG_TERMINAL, INTENT_NONE),
+    )
+
+    assert result.accepted is False
+    assert result.failure_code == "semantic_intent_router_non_json"
+    assert len(client.calls) == 1

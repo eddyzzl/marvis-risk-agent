@@ -82,7 +82,10 @@ class _FakeLLM:
     """Records prompts; returns a fixed JSON gate decision."""
 
     def __init__(self, action: str = "confirm", reason: str = "结果正常,继续"):
-        self._payload = json.dumps({"action": action, "reason": reason})
+        payload = {"action": action, "reason": reason}
+        if action in {"confirm", "adjust", "replan"}:
+            payload["confidence"] = 0.9
+        self._payload = json.dumps(payload)
         self.calls: list[dict] = []
 
     def complete(self, **kwargs) -> str:
@@ -330,7 +333,7 @@ def test_agent_autodrive_replan_goes_through_structured_driver_path(monkeypatch)
     repo = _TokenRepo()
     repo.messages[0]["metadata"]["plan_id"] = "plan-9"
     task = SimpleNamespace(id="task-1", task_type=TASK_TYPE_MODELING)
-    client = _SequencedLLM([json.dumps({"action": "replan", "reason": "继续", "replan_goal": "重规划当前步骤"})])
+    client = _SequencedLLM([json.dumps({"action": "replan", "reason": "继续", "replan_goal": "重规划当前步骤", "confidence": 0.9})])
 
     agent_autodrive_turn(
         SimpleNamespace(settings=object()),
@@ -365,6 +368,7 @@ def test_agent_autodrive_marks_structured_adjust_turn_as_auto_source(monkeypatch
     client = _FakeLLM(action="adjust", reason="放宽筛选阈值")
     client._payload = json.dumps({
         "action": "adjust",
+        "confidence": 0.9,
         "reason": "放宽筛选阈值",
         "params": {"leakage_ks": 0.35},
     })
@@ -653,12 +657,16 @@ def test_agent_mode_vintage_halts_on_undeclared_label_semantics(client: TestClie
 
 # -- unit: gate-decision parsing ---------------------------------------------
 def test_parse_decision_confirm():
-    assert parse_decision('{"action":"confirm","reason":"ok"}') == {"action": "confirm", "reason": "ok"}
+    assert parse_decision('{"action":"confirm","reason":"ok","confidence":0.9}') == {
+        "action": "confirm",
+        "reason": "ok",
+        "confidence": 0.9,
+    }
 
 
 def test_parse_decision_extracts_json_from_markdown():
-    out = parse_decision('```json\n{"action":"confirm","reason":"指标稳定"}\n```')
-    assert out == {"action": "confirm", "reason": "指标稳定"}
+    out = parse_decision('```json\n{"action":"confirm","reason":"指标稳定","confidence":0.9}\n```')
+    assert out == {"action": "confirm", "reason": "指标稳定", "confidence": 0.9}
 
 
 def test_parse_decision_defaults_to_halt_on_junk():
@@ -673,7 +681,7 @@ def test_parse_decision_unknown_action_is_halt():
 
 def test_parse_decision_adjust_when_gate_allows_it():
     out = parse_decision(
-        '{"action":"adjust","reason":"降低泄漏阈值重算","params":{"leakage_ks":0.35},'
+        '{"action":"adjust","reason":"降低泄漏阈值重算","confidence":0.9,"params":{"leakage_ks":0.35},'
         '"selection":["x1","x2"],"confidence":0.82}',
         allowed_actions=("confirm", "adjust", "halt"),
     )
@@ -689,7 +697,7 @@ def test_parse_decision_adjust_when_gate_allows_it():
 
 def test_parse_decision_disallowed_adjust_becomes_safe_halt():
     out = parse_decision(
-        '{"action":"adjust","reason":"想调参","params":{"n_trials":10}}',
+        '{"action":"adjust","reason":"想调参","confidence":0.9,"params":{"n_trials":10}}',
         allowed_actions=("confirm", "halt"),
     )
 
@@ -701,6 +709,7 @@ def test_decide_gate_uses_gate_envelope_allowed_actions():
     fake = _FakeLLM(action="adjust", reason="泄漏阈值偏保守,重算")
     fake._payload = json.dumps({
         "action": "adjust",
+        "confidence": 0.9,
         "reason": "泄漏阈值偏保守,重算",
         "params": {"leakage_ks": 0.35},
         "selection": ["x1", "x2"],
@@ -732,6 +741,7 @@ def test_decide_gate_blocks_undeclared_auto_adjust_params():
     fake = _FakeLLM(action="adjust", reason="扩大调参")
     fake._payload = json.dumps({
         "action": "adjust",
+        "confidence": 0.9,
         "reason": "扩大调参",
         "params": {"n_trials": 200},
     })
@@ -757,6 +767,7 @@ def test_decide_gate_blocks_declared_expensive_tuning_adjustment():
     fake = _FakeLLM(action="adjust", reason="扩大调参")
     fake._payload = json.dumps({
         "action": "adjust",
+        "confidence": 0.9,
         "reason": "扩大调参",
         "params": {"n_trials": 200},
     })
@@ -784,6 +795,7 @@ def test_decide_gate_blocks_declared_delivery_action_adjustment():
     fake = _FakeLLM(action="adjust", reason="移交验证")
     fake._payload = json.dumps({
         "action": "adjust",
+        "confidence": 0.9,
         "reason": "移交验证",
         "params": {"post_training_action": "handoff_to_validation"},
     })
@@ -811,6 +823,7 @@ def test_decide_gate_blocks_adjust_when_gate_has_high_risk_flag():
     fake = _FakeLLM(action="adjust", reason="自动移交验证")
     fake._payload = json.dumps({
         "action": "adjust",
+        "confidence": 0.9,
         "reason": "自动移交验证",
         "params": {"sample_weight_col": "weight"},
     })
@@ -840,6 +853,7 @@ def test_decide_gate_blocks_confirm_when_gate_has_high_risk_flag():
     fake = _FakeLLM(action="confirm", reason="上线发布可以继续")
     fake._payload = json.dumps({
         "action": "confirm",
+        "confidence": 0.9,
         "reason": "上线发布可以继续",
     })
     gate = {
@@ -893,21 +907,59 @@ def test_decide_gate_keeps_high_confidence_confirm():
     assert decision["action"] == "confirm"
 
 
-def test_decide_gate_treats_missing_confidence_as_unconstrained():
-    """Older/weaker models that never emit a confidence field must not be
-    penalized — only an explicit low value downgrades the decision."""
-    fake = _FakeLLM(action="confirm", reason="结果正常")
+def test_decide_gate_halts_when_positive_decision_omits_confidence_or_reason():
+    """A confirm with no stated confidence or no stated reason is not evidence of
+    a safe gate. The platform halts for a human instead of assuming confidence or
+    writing the model's rationale for it."""
     gate = {"content": "特征筛选完成", "metadata": {}}
+
+    for payload in (
+        {"action": "confirm", "reason": "结果正常"},
+        {"action": "confirm", "confidence": 0.95},
+        {"action": "confirm", "reason": "  ", "confidence": 0.95},
+        {"action": "confirm", "reason": "结果正常", "confidence": "NaN"},
+        {"action": "confirm", "reason": "结果正常", "confidence": True},
+    ):
+        fake = _SequencedLLM([json.dumps(payload), json.dumps(payload)])
+
+        decision = decide_gate(fake, gate=gate)
+
+        assert decision["action"] == "halt", payload
+        assert "结果正常，继续" not in decision["reason"]
+        assert len(fake.calls) == 2, "an incomplete decision gets one retry, then halts"
+
+
+@pytest.mark.parametrize(
+    ("label", "expected_action"),
+    [("high", "confirm"), ("HIGH", "confirm"), ("medium", "halt"), ("low", "halt"), ("sure", "halt")],
+)
+def test_decide_gate_reads_confidence_labels_and_only_high_confirms(label, expected_action):
+    gate = {"content": "特征筛选完成", "metadata": {}}
+    payload = json.dumps({"action": "confirm", "reason": "结果正常", "confidence": label})
+
+    decision = decide_gate(_SequencedLLM([payload, payload]), gate=gate)
+
+    assert decision["action"] == expected_action
+
+
+def test_decide_gate_accepts_complete_decision_on_retry():
+    gate = {"content": "特征筛选完成", "metadata": {}}
+    fake = _SequencedLLM([
+        json.dumps({"action": "confirm", "reason": "结果正常"}),
+        json.dumps({"action": "confirm", "reason": "结果正常", "confidence": 0.9}),
+    ])
 
     decision = decide_gate(fake, gate=gate)
 
     assert decision["action"] == "confirm"
+    assert decision["confidence"] == 0.9
 
 
 def test_decide_gate_blocks_strategy_manual_review_risk_flag():
     fake = _FakeLLM(action="adjust", reason="自动放宽切分阈值")
     fake._payload = json.dumps({
         "action": "adjust",
+        "confidence": 0.9,
         "reason": "自动放宽切分阈值",
         "params": {"max_missing_rate": 0.95},
     })
@@ -936,6 +988,7 @@ def test_decide_gate_blocks_vintage_approval_replan_risk_flag():
     fake = _FakeLLM(action="replan", reason="重做 vintage 口径")
     fake._payload = json.dumps({
         "action": "replan",
+        "confidence": 0.9,
         "reason": "重做 vintage 口径",
         "replan_goal": "切换观察窗并重跑 vintage",
     })
@@ -961,6 +1014,7 @@ def test_decide_gate_blocks_replan_when_gate_declares_wide_reset_scope():
     fake = _FakeLLM(action="replan", reason="换一套流程")
     fake._payload = json.dumps({
         "action": "replan",
+        "confidence": 0.9,
         "reason": "换一套流程",
         "replan_goal": "改成重新建模",
     })
@@ -987,6 +1041,7 @@ def test_decide_gate_blocks_confirm_when_gate_declares_wide_reset_scope():
     fake = _FakeLLM(action="confirm", reason="确认重新执行全流程")
     fake._payload = json.dumps({
         "action": "confirm",
+        "confidence": 0.9,
         "reason": "确认重新执行全流程",
     })
     gate = {
@@ -1011,6 +1066,7 @@ def test_decide_gate_blocks_safe_control_when_reset_step_count_is_large():
     fake = _FakeLLM(action="adjust", reason="调低泄漏阈值")
     fake._payload = json.dumps({
         "action": "adjust",
+        "confidence": 0.9,
         "reason": "调低泄漏阈值",
         "params": {"leakage_ks": 0.35},
     })
@@ -1176,7 +1232,7 @@ def test_decide_gate_injects_deterministic_modeling_red_flags_from_meta():
 
 
 def test_decide_gate_retries_once_after_unparseable_reply():
-    fake = _SequencedLLM(["not json", '{"action":"confirm","reason":"重试后可解析"}'])
+    fake = _SequencedLLM(["not json", '{"action":"confirm","reason":"重试后可解析","confidence":0.9}'])
     gate = {"content": "调参结果完成", "metadata": {}}
 
     decision = decide_gate(fake, gate=gate)
@@ -1546,6 +1602,7 @@ def test_decide_gate_blocks_undeclared_adjust_when_dictionary_prose_is_withheld(
     fake = _FakeLLM(action="adjust", reason="业务含义提示我应该放宽阈值")
     fake._payload = json.dumps({
         "action": "adjust",
+        "confidence": 0.9,
         "reason": "业务含义提示我应该放宽阈值",
         "params": {"n_trials": 200},
     })
@@ -1623,3 +1680,222 @@ def test_auto_halt_decision_content_cites_specific_risk_flag_code():
     content = _auto_decision_content(decision)
     assert "production_deploy_champion_model" in content
     assert "为何可自动确认" not in content
+
+
+# -- P0-3: an AUTO action that does not take effect must say so ---------------
+
+
+def _auto_halt_codes(repo) -> list[str]:
+    return [
+        message["metadata"].get("code")
+        for message in repo.messages
+        if message["metadata"].get("kind") == "auto_halt"
+    ]
+
+
+def test_agent_autodrive_stops_when_confirm_leaves_the_same_gate_open(monkeypatch):
+    calls = []
+    repo = _TokenRepo()
+
+    def fake_turn(runtime, repo_, task, **kwargs):
+        calls.append(kwargs)
+        # The driver returned normally but re-presented the identical gate.
+        repo_.messages.append(dict(repo_.messages[0]))
+        return {"status": "ok"}
+
+    monkeypatch.setitem(DRIVER_TURN_FUNCS, TASK_TYPE_MODELING, fake_turn)
+    task = SimpleNamespace(id="task-1", task_type=TASK_TYPE_MODELING)
+
+    agent_autodrive_turn(
+        SimpleNamespace(), repo, task, client=_FakeLLM(action="confirm", reason="继续")
+    )
+
+    assert len(calls) == 1, "the same confirm must not be replayed until the budget runs out"
+    assert _auto_halt_codes(repo) == ["auto_action_no_progress"]
+    assert repo.messages[-1]["metadata"]["kind"] == "auto_halt"
+
+
+def test_agent_autodrive_reports_driver_rejection_instead_of_raising(monkeypatch):
+    from marvis.agent.plan_driver import DriverError
+
+    def fake_turn(runtime, repo_, task, **kwargs):
+        raise DriverError("gate token is stale")
+
+    monkeypatch.setitem(DRIVER_TURN_FUNCS, TASK_TYPE_MODELING, fake_turn)
+    repo = _TokenRepo()
+    task = SimpleNamespace(id="task-1", task_type=TASK_TYPE_MODELING)
+
+    agent_autodrive_turn(
+        SimpleNamespace(), repo, task, client=_FakeLLM(action="confirm", reason="继续")
+    )
+
+    assert _auto_halt_codes(repo) == ["auto_confirm_rejected"]
+    assert "gate token is stale" in repo.messages[-1]["content"]
+
+
+def test_agent_autodrive_reports_replan_without_a_plan(monkeypatch):
+    monkeypatch.setitem(
+        DRIVER_TURN_FUNCS,
+        TASK_TYPE_MODELING,
+        lambda *args, **kwargs: pytest.fail("replan must not reach turn_fn"),
+    )
+    repo = _TokenRepo()
+    repo.messages[0]["metadata"]["gate_envelope"] = {
+        "kind": "screen",
+        "target_step_id": "gate-1",
+        "allowed_actions": ["confirm", "replan", "halt"],
+    }
+    task = SimpleNamespace(id="task-1", task_type=TASK_TYPE_MODELING)
+    client = _SequencedLLM([
+        json.dumps({
+            "action": "replan",
+            "reason": "结构要改",
+            "replan_goal": "重规划当前步骤",
+            "confidence": 0.9,
+        })
+    ])
+
+    agent_autodrive_turn(SimpleNamespace(settings=None), repo, task, client=client)
+
+    decisions = [m for m in repo.messages if m["metadata"].get("intent") == "agent_decision"]
+    assert decisions[-1]["metadata"]["action"] == "replan"
+    assert _auto_halt_codes(repo) == ["auto_replan_without_plan"]
+
+
+def test_agent_autodrive_reports_adjust_without_values(monkeypatch):
+    monkeypatch.setitem(
+        DRIVER_TURN_FUNCS,
+        TASK_TYPE_MODELING,
+        lambda *args, **kwargs: pytest.fail("an empty adjust must not reach turn_fn"),
+    )
+    repo = _TokenRepo()
+    repo.messages[0]["metadata"]["gate_envelope"] = {
+        "kind": "screen",
+        "target_step_id": "gate-1",
+        "allowed_actions": ["confirm", "adjust", "halt"],
+        "controls": [{"id": "leakage_ks", "kind": "number"}],
+    }
+    task = SimpleNamespace(id="task-1", task_type=TASK_TYPE_MODELING)
+    client = _SequencedLLM([
+        json.dumps({"action": "adjust", "reason": "想调一下", "confidence": 0.9})
+    ])
+
+    agent_autodrive_turn(SimpleNamespace(), repo, task, client=client)
+
+    assert _auto_halt_codes(repo) == ["auto_adjust_without_values"]
+
+
+def test_agent_autodrive_keeps_going_when_a_rerun_gate_only_differs_in_metadata(monkeypatch):
+    """A re-run step often keeps its generic prompt text; run_seq and the result
+    tables in the metadata are what changed. That is progress, not a stuck gate."""
+    calls = []
+    repo = _TokenRepo()
+    repo.messages[0]["metadata"]["run_seq"] = 0
+
+    def fake_turn(runtime, repo_, task, **kwargs):
+        calls.append(kwargs)
+        rerun = dict(repo_.messages[0])
+        rerun["metadata"] = {**repo_.messages[0]["metadata"], "run_seq": len(calls)}
+        repo_.messages.append(rerun)
+        return {"status": "ok"}
+
+    monkeypatch.setitem(DRIVER_TURN_FUNCS, TASK_TYPE_MODELING, fake_turn)
+    monkeypatch.setattr(
+        "marvis.agent.turn_handlers.shared._auto_gate_budget", lambda runtime, task_id: 3
+    )
+    task = SimpleNamespace(id="task-1", task_type=TASK_TYPE_MODELING)
+
+    agent_autodrive_turn(
+        SimpleNamespace(), repo, task, client=_FakeLLM(action="confirm", reason="继续")
+    )
+
+    assert len(calls) == 3
+    assert _auto_halt_codes(repo) == []
+    assert repo.messages[-1]["metadata"]["intent"] == "agent_budget_exhausted"
+
+
+# -- severe platform findings stop an AUTO confirm ----------------------------
+
+
+def _confirming_llm():
+    return _SequencedLLM([json.dumps({"action": "confirm", "reason": "看起来正常", "confidence": 0.95})])
+
+
+@pytest.mark.parametrize(
+    ("gate", "expected_fragment"),
+    [
+        (
+            {"content": "特征筛选完成", "metadata": {"screen": {"leakage": [["leak_col", 0.55, "x"]]}}},
+            "疑似硬泄漏",
+        ),
+        (
+            {"content": "拼接完成，⚠ 行数发生变化", "metadata": {}},
+            "行数发生变化",
+        ),
+        (
+            {"content": "拼接预览", "metadata": {"dedup": {"needs_dedup": ["bureau"]}}},
+            "dedup",
+        ),
+        (
+            {
+                "content": "拼接预览",
+                "metadata": {
+                    "tables": [
+                        {"title": "t", "columns": ["特征表", "膨胀"], "rows": [["bureau", "⚠ 是"]]}
+                    ]
+                },
+            },
+            "膨胀风险",
+        ),
+    ],
+    ids=["hard_leakage", "row_count_changed", "same_key_conflict", "fanout_table"],
+)
+def test_auto_confirm_halts_on_severe_platform_finding(gate, expected_fragment):
+    decision = decide_gate(_confirming_llm(), gate=gate)
+
+    assert decision["action"] == "halt"
+    assert expected_fragment in decision["reason"]
+
+
+def test_auto_confirm_survives_routine_platform_findings():
+    """Unusable or merely suspicious features and a low match rate are advisory;
+    halting on them would stop AUTO at nearly every screening gate."""
+    gate = {
+        "content": "特征筛选完成",
+        "metadata": {
+            "screen": {"leakage": [], "suspected": [["s", 0.3, "x"]], "unusable": [["u", "x"]]},
+            "tables": [{"title": "t", "columns": ["特征表", "命中率"], "rows": [["bureau", "5%"]]}],
+        },
+    }
+
+    assert decide_gate(_confirming_llm(), gate=gate)["action"] == "confirm"
+
+
+def test_auto_adjust_through_declared_control_is_not_stopped_by_severe_finding():
+    """Resolving a same-key conflict by choosing a dedup strategy is the designed
+    AUTO path; only a bare confirm of the unresolved conflict is refused."""
+    gate = {
+        "content": "拼接预览",
+        "metadata": {
+            "dedup": {"needs_dedup": ["bureau"]},
+            "gate_envelope": {
+                "kind": "join",
+                "target_step_id": "gate-1",
+                "allowed_actions": ["confirm", "adjust", "halt"],
+                "controls": [{"id": "dedup_strategies", "kind": "object"}],
+            },
+        },
+    }
+    llm = _SequencedLLM([
+        json.dumps({
+            "action": "adjust",
+            "reason": "按最新记录去重",
+            "confidence": 0.9,
+            "dedup_strategies": {"bureau": "latest"},
+        })
+    ])
+
+    decision = decide_gate(llm, gate=gate)
+
+    assert decision["action"] == "adjust"
+    assert decision["dedup_strategies"] == {"bureau": "latest"}

@@ -46,6 +46,9 @@ def fixture_model(*, missing_usage=False, fail_first=False, delay=0, sse=False,
             answer = {
                 "action": "confirm",
                 "reason": "合成数据检查完成，按既定业务要求继续。",
+                # AUTO gate decisions must state a numeric confidence; the
+                # semantic-intent branch below replaces it with its own enum.
+                "confidence": 0.9,
                 "passed": True,
                 "reasons": [],
             }

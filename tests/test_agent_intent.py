@@ -157,3 +157,47 @@ def test_start_negations_stay_chat(phrasing):
 def test_start_questions_stay_chat(phrasing):
     assert not is_start_validation_intent(phrasing), phrasing
     assert not is_agent_advance_intent(phrasing), phrasing
+
+
+@pytest.mark.parametrize(
+    "phrasing",
+    [
+        # Mentions of starting that ask for an explanation or attach a pending
+        # condition. Each contains a direct start phrase as a substring.
+        "解释一下开始验证会做哪些检查",
+        "开始验证会做哪些检查",
+        "为什么要开始验证",
+        "开始验证之前先看一下数据",
+        "开始验证前需要准备什么材料",
+        "如果开始验证，会覆盖之前的结果",
+        "等我把 PMML 传上来再开始验证",
+        "告诉我开始验证意味着什么",
+        "开始验证大概要多久",
+        "explain what start validation does",
+        # Deferred starts are not a command to start now.
+        "等会开始验证",
+        "稍后再开始验证",
+        "明天开始验证",
+    ],
+)
+def test_start_mentions_that_are_not_commands_stay_chat(phrasing):
+    assert not is_start_validation_intent(phrasing), phrasing
+    assert not is_agent_advance_intent(phrasing), phrasing
+
+
+@pytest.mark.parametrize(
+    "phrasing",
+    [
+        "帮我开始验证这个模型",
+        "材料都传好了，开始验证",
+        "好的，开始验证吧",
+        "请开始模型验证",
+        # A trailing remark in another clause must not veto the command.
+        "开始验证，跑完告诉我结果",
+        "开始验证。如果有问题请停下",
+        "好的，开始验证吧，之前的问题已经处理了",
+        "start validation now, and tell me how it goes",
+    ],
+)
+def test_plain_start_commands_still_start(phrasing):
+    assert is_start_validation_intent(phrasing), phrasing

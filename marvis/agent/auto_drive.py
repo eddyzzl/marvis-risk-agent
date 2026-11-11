@@ -14,6 +14,7 @@ which case the user asked us to simulate the LLM ourselves).
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Any
 
@@ -70,6 +71,7 @@ AUTO_MAX_AUTO_RESET_STEPS = 2
 # were treated identically. Below this threshold a confirm/adjust/replan is
 # downgraded to halt so a low-confidence AUTO decision always reaches a human.
 AUTO_MIN_CONFIDENCE = 0.6
+_ACTIONS_NEEDING_OWN_RATIONALE = frozenset({"confirm", "adjust", "replan"})
 
 # LLM-10: text/version now live in marvis.llm_prompts; kept as a module-level
 # constant so existing imports of _SYSTEM_TEMPLATE from here keep working unchanged.
@@ -109,7 +111,9 @@ def decide_gate(client, *, gate: dict, plan_overview=None, role_assignment=None)
         truncated=truncated,
     )
     decision, ok = _parse_decision(raw, allowed_actions=allowed_actions)
-    decision = _apply_safety_policy(decision, envelope)
+    decision = _halt_confirm_on_severe_red_flags(
+        _apply_safety_policy(decision, envelope), gate
+    )
     if ok:
         return decision
     retry_prompt = gate_review_prompt(prompt, kind="retry")
@@ -125,7 +129,10 @@ def decide_gate(client, *, gate: dict, plan_overview=None, role_assignment=None)
         prompt_version=_GATE_SYSTEM_TEMPLATE_SPEC.version,
         truncated=truncated,
     )
-    return _apply_safety_policy(parse_decision(raw, allowed_actions=allowed_actions), envelope)
+    return _halt_confirm_on_severe_red_flags(
+        _apply_safety_policy(parse_decision(raw, allowed_actions=allowed_actions), envelope),
+        gate,
+    )
 
 
 def _system_prompt(allowed_actions: tuple[str, ...]) -> str:
@@ -149,7 +156,7 @@ def _gate_decision_schema(allowed_actions: tuple[str, ...]) -> dict:
                 "clarifying_question": {"type": "string"},
                 "confidence": {"type": "number"},
             },
-            "required": ["action", "reason"],
+            "required": ["action", "reason", "confidence"],
             "additionalProperties": True,
         },
     }
@@ -318,6 +325,52 @@ def _extract_red_flags(gate: dict) -> list[str]:
     return _dedupe(flags)
 
 
+def _severe_red_flags(gate: dict) -> list[str]:
+    """Platform-computed findings AUTO may not wave through with a bare confirm.
+
+    Deliberately a short list (owner decision, 2026-11-11): suspected hard
+    target leakage, join fan-out / row-count change, and same-key conflicts.
+    Each one silently corrupts every downstream metric if accepted as is.
+    Routine findings such as unusable features or a low match rate stay
+    advisory, otherwise AUTO would stop at nearly every screening gate.
+    """
+    meta = gate.get("metadata") if isinstance(gate.get("metadata"), dict) else {}
+    content = str(gate.get("content") or "")
+    flags: list[str] = []
+    screen = meta.get("screen") if isinstance(meta.get("screen"), dict) else {}
+    leakage = screen.get("leakage") or []
+    if leakage:
+        flags.append(f"筛选发现 {len(leakage)} 个疑似硬泄漏特征")
+    if "行数发生变化" in content or ("膨胀" in content and "⚠" in content):
+        flags.append("拼接执行后行数发生变化或存在膨胀提示")
+    dedup = meta.get("dedup") if isinstance(meta.get("dedup"), dict) else {}
+    needs_dedup = dedup.get("needs_dedup") or []
+    if needs_dedup:
+        flags.append(f"拼接存在 {len(needs_dedup)} 张特征表同键冲突,需确认去重策略")
+    for table in meta.get("tables") or []:
+        flags.extend(
+            flag
+            for flag in _table_red_flags(table)
+            if "膨胀风险" in flag or "同键冲突" in flag
+        )
+    return _dedupe(flags)
+
+
+def _halt_confirm_on_severe_red_flags(decision: dict, gate: dict) -> dict:
+    """Turn an AUTO confirm into a halt when the gate carries a severe finding.
+
+    Only ``confirm`` is stopped. A bounded ``adjust`` through the gate's own
+    declared controls (a dedup strategy, a leakage threshold) is how AUTO is
+    meant to resolve these findings, and the re-run gate is judged again.
+    """
+    if decision.get("action") != "confirm":
+        return decision
+    severe = _severe_red_flags(gate)
+    if not severe:
+        return decision
+    return _policy_halt("当前节点存在需人工核对的严重异常:" + "；".join(severe[:5]) + "。")
+
+
 def _table_red_flags(table: dict) -> list[str]:
     flags: list[str] = []
     title = str(table.get("title") or "")
@@ -399,8 +452,23 @@ def _parse_decision(raw, *, allowed_actions: tuple[str, ...] = DEFAULT_GATE_ACTI
             "reason": f"模型返回了当前节点不允许的动作 `{action or '空'}`，转人工确认。{suffix}",
         }, False
     reason = str(data.get("reason") or "").strip()
-    if not reason:
-        reason = "结果正常，继续。" if action == "confirm" else "请人工确认。"
+    confidence = _confidence(data.get("confidence"))
+    if action in _ACTIONS_NEEDING_OWN_RATIONALE:
+        # The message shown to the user and kept in the audit trail quotes this
+        # reason as the model's own. The platform must not write one for it, and
+        # an absent confidence is not evidence of a confident decision.
+        if not reason:
+            return {
+                "action": "halt",
+                "reason": f"模型要求{action}但没有给出依据，已转人工确认。",
+            }, False
+        if confidence is None:
+            return {
+                "action": "halt",
+                "reason": f"模型要求{action}但没有给出置信度，已转人工确认。",
+            }, False
+    elif not reason:
+        reason = "请人工确认。"
     if action == "confirm" and rejects_positive_decision(reason):
         return {
             "action": "halt",
@@ -419,7 +487,6 @@ def _parse_decision(raw, *, allowed_actions: tuple[str, ...] = DEFAULT_GATE_ACTI
         decision["replan_goal"] = str(data.get("replan_goal") or "").strip()
     elif action == "clarify":
         decision["clarifying_question"] = str(data.get("clarifying_question") or "").strip()
-    confidence = _confidence(data.get("confidence"))
     if confidence is not None:
         decision["confidence"] = confidence
     return decision, error is None
@@ -583,10 +650,24 @@ def _object_or_empty(value) -> dict[str, Any]:
     return dict(value) if isinstance(value, dict) else {}
 
 
+# Other prompts in this product ask for a high/medium/low confidence, and models
+# carry that habit over to gate decisions. The label is accepted as a stated
+# confidence; only "high" clears AUTO_MIN_CONFIDENCE, matching the semantic
+# router, which also acts on "high" alone.
+_CONFIDENCE_LABELS = {"high": 0.9, "medium": 0.5, "low": 0.2}
+
+
 def _confidence(value) -> float | None:
+    if isinstance(value, str):
+        label = _CONFIDENCE_LABELS.get(value.strip().lower())
+        if label is not None:
+            return label
     try:
         number = float(value)
     except (TypeError, ValueError):
+        return None
+    if isinstance(value, bool) or not math.isfinite(number):
+        # NaN compares False against every threshold, so it would pass as confident.
         return None
     if number < 0:
         return 0.0

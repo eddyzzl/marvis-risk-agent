@@ -108,7 +108,7 @@ CLASSIFY_SYS = PromptSpec(
 # --- marvis.agent.auto_drive ------------------------------------------------------
 GATE_SYSTEM_TEMPLATE = PromptSpec(
     name="GATE_SYSTEM_TEMPLATE",
-    version=2,
+    version=3,
     text=(
         "你是信贷风控建模 Agent,正在自动执行一个分步计划。每到一个需要确认的节点,"
         "你会看到刚刚算出的结果(可能含表格)。请只在当前节点声明允许的动作内决策。\n"
@@ -125,7 +125,9 @@ GATE_SYSTEM_TEMPLATE = PromptSpec(
         "- clarify: 需要用户补充一个明确问题时使用,必须返回 clarifying_question;\n"
         "- halt: 结果异常或动作超出权限,停下来请人工核对。\n"
         "严格只返回 JSON 对象。字段: action, reason, params, selection, dedup_strategies,"
-        " replan_goal, clarifying_question, confidence。"
+        " replan_goal, clarifying_question, confidence。\n"
+        "confirm、adjust、replan 必须同时给出 reason(依据当前节点事实的一句话)和"
+        " confidence(0 到 1 之间的数字)；缺少任一项,平台会停下来转人工,不会代为补写。"
     ),
 )
 

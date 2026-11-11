@@ -73,8 +73,8 @@ DECIDE_GATE_CASES: tuple[TouchpointCase, ...] = (
         id="decide_gate_fence",
         touchpoint="decide_gate",
         degradation="markdown_fence",
-        raw_output='```json\n{"action":"confirm","reason":"指标稳定"}\n```',
-        expected={"action": "confirm", "reason": "指标稳定"},
+        raw_output='```json\n{"action":"confirm","reason":"指标稳定","confidence":0.9}\n```',
+        expected={"action": "confirm", "reason": "指标稳定", "confidence": 0.9},
         notes="load_json_object strips the fence; safe pass-through, no retry needed.",
     ),
     TouchpointCase(
@@ -82,9 +82,9 @@ DECIDE_GATE_CASES: tuple[TouchpointCase, ...] = (
         touchpoint="decide_gate",
         degradation="prose_prefix_suffix",
         raw_output="根据结果分析如下:\n"
-        '{"action":"confirm","reason":"指标正常"}\n'
+        '{"action":"confirm","reason":"指标正常","confidence":0.9}\n'
         "以上是我的判断,请参考。",
-        expected={"action": "confirm", "reason": "指标正常"},
+        expected={"action": "confirm", "reason": "指标正常", "confidence": 0.9},
         notes="_extract_first_object finds the embedded object; safe.",
     ),
     TouchpointCase(

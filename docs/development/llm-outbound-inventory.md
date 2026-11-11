@@ -48,6 +48,7 @@
 | `marvis/drafts/learning.py` | `distill_learning` | `learning_note` | `llm_outbound_learning.public_learning_prompt` |
 | `marvis/feature/derive.py` | `recommend_feature_crosses` | `feature_cross_recommendations` | `llm_outbound_analysis.feature_cross_prompt` |
 | `marvis/operations/conversation_schedule.py` | `_llm_fill` | `monitoring_schedule_form` | `llm_outbound_operations.schedule_form_prompt` |
+| `marvis/orchestrator/eval/semantic_stall.py` | `complete` | 由参数传入 | 不生成提示词：评测用计数包装，原样转发 `semantic_intent._invoke_and_parse` 已经铸好的请求 |
 | `marvis/orchestrator/intent.py` | `_llm_classify` | `router_intent` | `llm_outbound_intent.workflow_intent_prompt` |
 | `marvis/orchestrator/planner.py` | `generate` | `planner` | `llm_outbound.planning_prompt` |
 | `marvis/orchestrator/planner.py` | `replan` | `planner` | `llm_outbound.planning_prompt` |
@@ -58,7 +59,7 @@
 | `marvis/orchestrator/reviewer.py` | `_llm_summarize` | `reviewer_summary`（修复） | `llm_outbound.review_repair_prompt` |
 | `marvis/packs/modeling/report_tools.py` | `_draft_report_narratives` | `modeling_report` | `llm_outbound.report_prompt` |
 
-共 37 处（2026-11-04 核对；`summarize_stage` 包装函数委托给 `_summarize_stage`，调用总数不变）。
+共 38 处（2026-11-11 核对；`summarize_stage` 包装函数委托给 `_summarize_stage`，调用总数不变）。
 
 `_summarize_stage` 的首个直接调用覆盖材料扫描、V2 PMML 打分、V1 一致性与 V1 指标摘要；未提供类型化适配器的 stage 直接返回本地 fallback。V2 指标走 `validation_narrative._generate_section` 的分节路径，已单独登记。上述扫描适配器不发送文件名、源码、错误原文或样本，评分/一致性/指标适配器只投影允许的聚合信息；客户端在发请求前仍强制要求 `StructuralPrompt`，同时检查 system prompt 与 schema。此处描述的是结构化出站边界，不把本地检查等同于外部服务或组织数据授权。
 

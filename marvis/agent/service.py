@@ -135,6 +135,64 @@ _VALIDATION_AUTHORIZATION_QUESTION = re.compile(
     r"要不要|需不需要|能不能|可不可以|行不行|好不好|对不对|是不是",
     re.IGNORECASE,
 )
+# A sentence that only *mentions* starting — asking what it does, asking for an
+# explanation, or making the start depend on something that has not happened —
+# is not a start command. The direct phrases below are matched as substrings, so
+# without this guard "解释一下开始验证会做哪些检查" would launch the run.
+_START_MENTION_NOT_COMMAND = re.compile(
+    r"解释|说明一下|介绍|讲讲|讲一下|讲一讲|告诉我|想知道|想了解|了解一下|"
+    r"哪些|哪个|哪几|多久|多长时间|会做什么|会怎么|会不会|意味着|"
+    r"之前|以前|前先|前要|前需要|"
+    r"稍后|等会|等一下|晚点|过会|回头|明天|后天|下周|改天|"
+    r"如果|假如|要是|万一|的话|等.{0,12}再|先.{0,12}再(?:开始|启动|运行|执行|跑)|"
+    r"\b(?:explain|what|why|how|when|before|after|if|whether|later|tomorrow)\b",
+    re.IGNORECASE,
+)
+_START_DIRECT_PHRASES = (
+    "开始验证",
+    "开始模型验证",
+    "启动验证",
+    "启动模型验证",
+    "执行验证",
+    "执行模型验证",
+    "运行验证",
+    "运行模型验证",
+    "跑验证",
+    "跑模型验证",
+    "开始执行",
+    "开始运行",
+    "开始跑",
+    "跑一下",
+    "跑一遍",
+    "跑起来",
+    "启动任务",
+    "开始任务",
+    "startvalidation",
+    "runvalidation",
+    "validatethistask",
+)
+_CLAUSE_BREAK = re.compile(r"[，。；,;.!！\n]+")
+
+
+def _start_is_only_mentioned(text: str) -> bool:
+    """True when every clause that names the start is an explanation, a
+    question or a deferred/conditional start.
+
+    The guard is applied per clause so that an instruction with a trailing
+    remark ("开始验证，跑完告诉我结果") still starts: only the clause carrying
+    the start phrase decides, not unrelated words elsewhere in the sentence.
+    """
+    clauses = [clause for clause in _CLAUSE_BREAK.split(text) if clause.strip()]
+    carrying = [
+        clause
+        for clause in clauses
+        if any(phrase in "".join(clause.split()) for phrase in _START_DIRECT_PHRASES)
+    ]
+    return all(
+        _START_MENTION_NOT_COMMAND.search(clause)
+        or _VALIDATION_AUTHORIZATION_QUESTION.search(clause)
+        for clause in (carrying or clauses)
+    )
 
 
 def is_start_validation_intent(content: str) -> bool:
@@ -146,6 +204,8 @@ def is_start_validation_intent(content: str) -> bool:
     # match. '吧$' is deliberately not treated as a question here.
     if _START_QUESTION.search(text):
         return False
+    if _start_is_only_mentioned(text):
+        return False
     if _START_VALIDATION_ENGLISH_NEGATION.search(text):
         return False
     compact = "".join(text.split())
@@ -156,30 +216,7 @@ def is_start_validation_intent(content: str) -> bool:
         compact_np = compact_np.replace(ch, "")
     if any(marker in compact_np for marker in START_VALIDATION_NEGATION_MARKERS):
         return False
-    direct_phrases = (
-        "开始验证",
-        "开始模型验证",
-        "启动验证",
-        "启动模型验证",
-        "执行验证",
-        "执行模型验证",
-        "运行验证",
-        "运行模型验证",
-        "跑验证",
-        "跑模型验证",
-        "开始执行",
-        "开始运行",
-        "开始跑",
-        "跑一下",
-        "跑一遍",
-        "跑起来",
-        "启动任务",
-        "开始任务",
-        "startvalidation",
-        "runvalidation",
-        "validatethistask",
-    )
-    if any(phrase in compact for phrase in direct_phrases):
+    if any(phrase in compact for phrase in _START_DIRECT_PHRASES):
         return True
     direct_commands = {
         "开始",

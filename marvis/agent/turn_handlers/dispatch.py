@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import hashlib
+import json
 from dataclasses import replace
 from marvis.agent.auto_drive import decide_gate
 from marvis.agent.memory_bridge import build_memory_anchor
@@ -814,6 +816,20 @@ def agent_autodrive_turn(
     processed_gates = 0
     from marvis.llm_outbound import OutboundContextError
 
+    def halt_for_human(code: str, detail: str) -> None:
+        # Every exit that leaves a gate open says so in the conversation. A
+        # silent return reads as the agent having stopped responding, and the
+        # preceding "AUTO decided ..." message would otherwise stand as the
+        # last word on a step that did not actually move.
+        repo.add_agent_message(
+            task.id,
+            role="assistant",
+            stage="chat",
+            content=f"⚠️ AUTO 的决定没有生效：{detail}当前节点仍在等待，请手动确认或调整。",
+            metadata={"intent": "agent_error", "kind": "auto_halt", "code": code},
+        )
+
+    acted_gate_key = None
     while True:
         # A turn can start at the pre-plan C1 gate and create its real plan only
         # after the first AUTO decision.  Re-read the bounded tier budget before
@@ -825,6 +841,27 @@ def agent_autodrive_turn(
             break
         gate = shared_lane.latest_open_gate(repo.list_agent_messages(task.id))
         if gate is None:
+            return
+        # Content alone is not enough: a re-run step often keeps its generic
+        # prompt text while run_seq, tables and the confirmation snapshot in
+        # the metadata change. Only a gate identical in both counts as "nothing
+        # moved"; anything else falls back to the gate budget.
+        gate_key = hashlib.sha256(
+            json.dumps(
+                [gate.get("content"), gate.get("metadata")],
+                sort_keys=True,
+                ensure_ascii=False,
+                default=str,
+            ).encode("utf-8")
+        ).hexdigest()
+        if acted_gate_key is not None and gate_key == acted_gate_key:
+            # The previous AUTO action returned without error yet the very same
+            # gate is open again: nothing moved. Repeating the action until the
+            # budget runs out only stacks identical "AUTO confirmed" messages.
+            halt_for_human(
+                "auto_action_no_progress",
+                "平台执行后节点没有变化。",
+            )
             return
         c1 = (gate.get("metadata") or {}).get("join_c1")
         if (
@@ -944,15 +981,20 @@ def agent_autodrive_turn(
             gate.get("metadata") if isinstance(gate.get("metadata"), dict) else {}
         )
         gate_step_id = gate_meta.get("step_id")
+        acted_gate_key = gate_key
         if action == "confirm":
-            turn_fn(
-                runtime,
-                repo,
-                task,
-                user_text="确认",
-                expected_step_id=gate_step_id,
-                confirmation_source=CONFIRMATION_SOURCE_AUTO,
-            )
+            try:
+                turn_fn(
+                    runtime,
+                    repo,
+                    task,
+                    user_text="确认",
+                    expected_step_id=gate_step_id,
+                    confirmation_source=CONFIRMATION_SOURCE_AUTO,
+                )
+            except DriverError as exc:
+                halt_for_human("auto_confirm_rejected", f"平台拒绝了自动确认（{exc}）。")
+                return
             continue
         if action == "adjust":
             params = (
@@ -971,18 +1013,26 @@ def agent_autodrive_turn(
                 else None
             )
             if not (params or selection or dedup):
+                halt_for_human(
+                    "auto_adjust_without_values",
+                    "模型要求调整，但没有给出任何可执行的调整值。",
+                )
                 return
-            turn_fn(
-                runtime,
-                repo,
-                task,
-                user_text=decision["reason"],
-                selection=selection,
-                dedup_strategies=dedup,
-                adjust_params=params,
-                expected_step_id=gate_meta.get("step_id"),
-                confirmation_source=CONFIRMATION_SOURCE_AUTO,
-            )
+            try:
+                turn_fn(
+                    runtime,
+                    repo,
+                    task,
+                    user_text=decision["reason"],
+                    selection=selection,
+                    dedup_strategies=dedup,
+                    adjust_params=params,
+                    expected_step_id=gate_meta.get("step_id"),
+                    confirmation_source=CONFIRMATION_SOURCE_AUTO,
+                )
+            except DriverError as exc:
+                halt_for_human("auto_adjust_rejected", f"平台拒绝了自动调整（{exc}）。")
+                return
             continue
         if action == "replan":
             # AGT-8: go straight to the driver's structured replan path instead of
@@ -995,6 +1045,10 @@ def agent_autodrive_turn(
             goal = decision.get("replan_goal") or decision["reason"]
             plan_id = gate_meta.get("plan_id")
             if not plan_id:
+                halt_for_human(
+                    "auto_replan_without_plan",
+                    "模型要求重规划，但当前节点还没有对应的计划。",
+                )
                 return
             driver = shared_lane._driver(runtime)
             try:
@@ -1004,7 +1058,8 @@ def agent_autodrive_turn(
                     expected_step_id=gate_step_id,
                     confirmation_source=CONFIRMATION_SOURCE_AUTO,
                 )
-            except DriverError:
+            except DriverError as exc:
+                halt_for_human("auto_replan_rejected", f"平台拒绝了自动重规划（{exc}）。")
                 return
             shared_lane.append_driver_messages(repo, task, turn, runtime=runtime)
             continue

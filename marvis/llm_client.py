@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from http.client import HTTPException
 import json
+import math
 import hashlib
 import uuid
 import logging
@@ -391,7 +392,17 @@ class OpenAICompatibleLLMClient:
         prompt_chars = len(system_prompt or "") + len(user_prompt or "")
         max_retries = _transport_max_retries(self.profile)
         started = time.monotonic()
+        # ``timeout`` only bounds one socket read, so a model that trickles a
+        # token every few seconds — or one that fails slowly on every retry —
+        # could hold a synchronous agent turn open with no upper limit. The
+        # deadline bounds the whole logical call, retries included.
+        deadline = started + _call_budget_seconds(
+            self.profile, timeout, max_tokens=effective_max_tokens
+        )
         retry_count = 0
+
+        def can_retry() -> bool:
+            return retry_count < max_retries and time.monotonic() < deadline
         # Runtime evaluation uses a private loopback model gateway. All clients,
         # including tool-worker clients, carry the same whitelisted trace to it.
         # No prompt, response body or credential is put in this metadata.
@@ -421,9 +432,15 @@ class OpenAICompatibleLLMClient:
                     json.dumps({**trace, "attempt": retry_count + 1}),
                 )
             try:
-                with urlopen(request, timeout=timeout) as response:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                with urlopen(request, timeout=min(timeout, remaining)) as response:
                     content = _read_completion_content(
-                        response, on_delta=wrapped_on_delta, usage_out=usage
+                        response,
+                        on_delta=wrapped_on_delta,
+                        usage_out=usage,
+                        deadline=deadline,
                     )
             except LLMClientError as exc:
                 if exc.error_kind is not LLMClientErrorKind.INVALID_RESPONSE:
@@ -432,7 +449,7 @@ class OpenAICompatibleLLMClient:
                 # retryable while no streamed content has escaped to the caller.
                 # Once a delta has been emitted, retrying would duplicate visible
                 # output and must remain fail-closed.
-                if not delta_fired["value"] and retry_count < max_retries:
+                if not delta_fired["value"] and can_retry():
                     retry_count += 1
                     time.sleep(_RETRY_BACKOFF_SECONDS)
                     continue
@@ -470,7 +487,7 @@ class OpenAICompatibleLLMClient:
                 error_kind = body_error_kind or _http_error_kind(exc.code)
                 if (
                     error_kind is LLMClientErrorKind.HTTP_5XX
-                    and retry_count < max_retries
+                    and can_retry()
                 ):
                     retry_count += 1
                     time.sleep(_RETRY_BACKOFF_SECONDS)
@@ -501,7 +518,7 @@ class OpenAICompatibleLLMClient:
                     "LLM connection failed caller=%s attempt=%s prompt_chars=%s reason=%r",
                     caller, retry_count + 1, prompt_chars, getattr(exc, "reason", exc),
                 )
-                if retry_count < max_retries:
+                if can_retry():
                     retry_count += 1
                     time.sleep(_RETRY_BACKOFF_SECONDS)
                     continue
@@ -519,7 +536,7 @@ class OpenAICompatibleLLMClient:
                     retry_count=retry_count,
                 ) from None
             except TimeoutError:
-                if retry_count < max_retries:
+                if can_retry():
                     retry_count += 1
                     time.sleep(_RETRY_BACKOFF_SECONDS)
                     continue
@@ -540,7 +557,7 @@ class OpenAICompatibleLLMClient:
                 # A mid-stream interruption is only retryable if nothing has been
                 # forwarded to the caller yet; retrying after on_delta emitted
                 # content would make the UI roll back partial output.
-                if not delta_fired["value"] and retry_count < max_retries:
+                if not delta_fired["value"] and can_retry():
                     retry_count += 1
                     time.sleep(_RETRY_BACKOFF_SECONDS)
                     continue
@@ -560,7 +577,7 @@ class OpenAICompatibleLLMClient:
                 ) from None
             content = strip_thinking(content).strip()
             if not content:
-                if not delta_fired["value"] and retry_count < max_retries:
+                if not delta_fired["value"] and can_retry():
                     retry_count += 1
                     time.sleep(_RETRY_BACKOFF_SECONDS)
                     continue
@@ -765,6 +782,33 @@ def _classify_http_error_body(raw: bytes | None) -> LLMClientErrorKind | None:
     return None
 
 
+_MIN_CALL_BUDGET_SECONDS = 300.0
+# Slowest generation speed still treated as a working model. A large local
+# model streaming a long answer at a few tokens per second is slow, not stuck.
+_MIN_TOKENS_PER_SECOND = 2.0
+
+
+def _call_budget_seconds(profile: dict, read_timeout: float, *, max_tokens: int = 0) -> float:
+    """Wall-clock limit for one logical call, across all of its retries.
+
+    ``total_timeout_seconds`` in the profile sets it explicitly. The default is
+    generous on purpose and grows with the answer length the caller allowed:
+    this limit exists to end calls that would never finish, not to cut a slow
+    model off in the middle of a long answer it is still producing.
+    """
+    try:
+        configured = float(profile.get("total_timeout_seconds") or 0)
+    except (TypeError, ValueError):
+        configured = 0.0
+    if configured > 0 and math.isfinite(configured):
+        return configured
+    return max(
+        _MIN_CALL_BUDGET_SECONDS,
+        float(read_timeout) * 4,
+        max(0, int(max_tokens or 0)) / _MIN_TOKENS_PER_SECOND,
+    )
+
+
 def _transport_max_retries(profile: dict) -> int:
     value = profile.get("transport_max_retries")
     if value is None:
@@ -817,12 +861,15 @@ def _read_completion_content(
     *,
     on_delta: Callable[[str], None] | None = None,
     usage_out: dict | None = None,
+    deadline: float | None = None,
 ) -> str:
     raw_parts: list[bytes] = []
     stream_parts: list[str] = []
     saw_stream_event = False
 
     for raw_line in response:
+        if deadline is not None and time.monotonic() > deadline:
+            raise TimeoutError
         line_bytes = (
             raw_line
             if isinstance(raw_line, bytes)

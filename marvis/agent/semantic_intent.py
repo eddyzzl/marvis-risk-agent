@@ -10,6 +10,7 @@ from dataclasses import dataclass, field as dataclass_field
 import json
 from typing import Mapping, Sequence
 
+from marvis.agent.json_reply import extract_sole_json_object
 from marvis.agent.semantic_diagnostics import (
     decision_fields,
     diagnostic,
@@ -473,12 +474,29 @@ def _parse(raw, *, instruction: str, allowed: Sequence[str]) -> _ParseOutcome:
             value[key] = item
         return value
 
-    try:
-        data = json.loads(
-            raw.strip(),
+    def load(text):
+        return json.loads(
+            text,
             object_pairs_hook=unique_object,
             parse_constant=_reject_nonstandard_json_constant,
         )
+
+    # Only the wrapper is forgiven (code fence, <think> block, a line of prose
+    # around exactly one object). Every field check below still applies, so a
+    # weak local model that fences its JSON stops stalling the turn without
+    # gaining any way to route on looser evidence.
+    wrapper_stripped = False
+    try:
+        try:
+            data = load(raw.strip())
+        except _DuplicateKeyError:
+            raise
+        except (TypeError, ValueError) as exc:
+            sole_object = extract_sole_json_object(raw)
+            if sole_object is None or sole_object == raw.strip():
+                return failure("non_json", error=exc)
+            data = load(sole_object)
+            wrapper_stripped = True
     except _DuplicateKeyError:
         return failure("duplicate_key")
     except (TypeError, ValueError) as exc:
@@ -535,6 +553,7 @@ def _parse(raw, *, instruction: str, allowed: Sequence[str]) -> _ParseOutcome:
             **response_shape(raw),
             "failure_code": None,
             "parse_valid": True,
+            "wrapper_stripped": wrapper_stripped,
             "decision": decision_fields(data, instruction),
         },
     )

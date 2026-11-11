@@ -876,7 +876,7 @@ def test_agent_mode_autodrive_join_halts_at_forced_execute_gate_no_memory_write(
 
     class _FakeLLM:
         def complete(self, **kwargs):
-            return json.dumps({"action": "confirm", "reason": "命中率正常,继续"})
+            return json.dumps({"action": "confirm", "reason": "命中率正常,继续", "confidence": 0.9})
 
     monkeypatch.setattr(
         "marvis.routers.validation_agent.resolve_driver_agent_client",
@@ -1118,7 +1118,7 @@ def test_agent_autodrive_decision_message_carries_memory_references_and_audits_u
 
     class _FakeLLM:
         def complete(self, **kwargs):
-            return json.dumps({"action": "confirm", "reason": "结果正常,继续"})
+            return json.dumps({"action": "confirm", "reason": "结果正常,继续", "confidence": 0.9})
 
     calls = []
 
@@ -1201,7 +1201,7 @@ def test_agent_autodrive_fails_closed_when_memory_use_audit_fails(
 
     class _FakeLLM:
         def complete(self, **kwargs):
-            return json.dumps({"action": "confirm", "reason": "结果正常,继续"})
+            return json.dumps({"action": "confirm", "reason": "结果正常,继续", "confidence": 0.9})
 
     calls = []
 

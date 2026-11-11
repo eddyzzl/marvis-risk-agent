@@ -1367,3 +1367,124 @@ class _JsonResponseWithModel:
         return json.dumps(
             {"model": "gpt-test", "choices": [{"message": {"content": "pong"}}]}
         ).encode("utf-8")
+
+
+# -- whole-call deadline -------------------------------------------------------
+
+
+class _FakeClock:
+    def __init__(self):
+        self.now = 1000.0
+
+    def monotonic(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
+class _TricklingResponse:
+    """Emits one token per ``step`` seconds forever: never trips a read timeout."""
+
+    def __init__(self, clock, step):
+        self.clock = clock
+        self.step = step
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        return False
+
+    def __iter__(self):
+        while True:
+            self.clock.now += self.step
+            yield b'data: {"choices":[{"delta":{"content":"x"}}]}\n'
+
+
+def _deadline_client(**profile):
+    return OpenAICompatibleLLMClient(
+        {
+            "api_base_url": "https://api.example.com/v1",
+            "model_name": "compatible-model",
+            "api_key": "secret",
+            **profile,
+        }
+    )
+
+
+def test_trickling_stream_ends_at_the_call_deadline(monkeypatch):
+    clock = _FakeClock()
+    monkeypatch.setattr("marvis.llm_client.time", clock)
+    attempts = []
+
+    def fake_urlopen(request, timeout):
+        attempts.append(timeout)
+        return _TricklingResponse(clock, step=5)
+
+    monkeypatch.setattr("marvis.llm_client.urlopen", fake_urlopen)
+
+    with pytest.raises(LLMClientError) as excinfo:
+        _deadline_client(timeout_seconds=30, total_timeout_seconds=120).complete(
+            system_prompt="s", user_prompt=outbound_prompt({})
+        )
+
+    assert excinfo.value.error_kind is LLMClientErrorKind.TIMEOUT
+    assert len(attempts) == 1, "a call that has used its whole budget is not retried"
+    assert clock.now - 1000.0 <= 130
+
+
+def test_retries_stop_once_the_call_deadline_has_passed(monkeypatch):
+    clock = _FakeClock()
+    monkeypatch.setattr("marvis.llm_client.time", clock)
+    attempts = []
+
+    def fake_urlopen(request, timeout):
+        attempts.append(timeout)
+        clock.now += timeout  # each attempt burns its full read timeout
+        raise TimeoutError
+
+    monkeypatch.setattr("marvis.llm_client.urlopen", fake_urlopen)
+
+    with pytest.raises(LLMClientError) as excinfo:
+        _deadline_client(
+            timeout_seconds=40, total_timeout_seconds=100, transport_max_retries=10
+        ).complete(system_prompt="s", user_prompt=outbound_prompt({}))
+
+    assert excinfo.value.error_kind is LLMClientErrorKind.TIMEOUT
+    assert len(attempts) == 3
+    assert attempts[-1] < 40, "the last attempt only gets the time that is left"
+
+
+def test_default_call_budget_does_not_cut_a_slow_but_finishing_stream(monkeypatch):
+    clock = _FakeClock()
+    monkeypatch.setattr("marvis.llm_client.time", clock)
+
+    class _SlowFinishing(_TricklingResponse):
+        def __iter__(self):
+            for _ in range(20):  # 20 tokens x 10s = 200s, under the 300s floor
+                self.clock.now += self.step
+                yield b'data: {"choices":[{"delta":{"content":"x"}}]}\n'
+            yield b"data: [DONE]\n"
+
+    monkeypatch.setattr(
+        "marvis.llm_client.urlopen",
+        lambda request, timeout: _SlowFinishing(clock, step=10),
+    )
+
+    content = _deadline_client(timeout_seconds=60).complete(
+        system_prompt="s", user_prompt=outbound_prompt({})
+    )
+
+    assert content == "x" * 20
+
+
+def test_default_call_budget_grows_with_the_allowed_answer_length():
+    from marvis.llm_client import _call_budget_seconds
+
+    assert _call_budget_seconds({}, 60) == 300
+    assert _call_budget_seconds({}, 120) == 480
+    # 8192 tokens at the slowest speed still treated as working: about 68 minutes.
+    assert _call_budget_seconds({}, 60, max_tokens=8192) == 4096
+    assert _call_budget_seconds({"total_timeout_seconds": 90}, 60, max_tokens=8192) == 90
+    assert _call_budget_seconds({"total_timeout_seconds": "nan"}, 60) == 300

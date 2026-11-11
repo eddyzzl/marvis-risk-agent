@@ -81,6 +81,62 @@ def load_json_object(raw: Any) -> tuple[dict[str, Any] | None, str | None]:
     return None, last_error
 
 
+def extract_sole_json_object(raw: str) -> str | None:
+    """Return the one top-level ``{...}`` block of a wrapped reply, else ``None``.
+
+    Local models often wrap an otherwise valid object in a code fence, a
+    ``<think>`` block or a sentence of prose. Callers that must stay strict
+    about *content* can use this to drop the wrapper only: the text is returned
+    verbatim for the caller's own parser, and a reply holding two different
+    objects is refused because choosing between them would be a guess.
+    """
+    text = strip_thinking(raw).strip()
+    blocks = _top_level_objects(text)
+    if blocks is None or len(blocks) != 1:
+        return None
+    return blocks[0]
+
+
+def _top_level_objects(text: str) -> list[str] | None:
+    """Every top-level balanced ``{...}`` block, or ``None`` if a brace never closes.
+
+    An opener that never balances means the reply was cut off or malformed.
+    Skipping past it would surface an object nested *inside* the broken one as
+    if it were the reply, so the whole text is refused instead.
+    """
+    blocks: list[str] = []
+    index = text.find("{")
+    while index >= 0:
+        depth = 0
+        in_string = False
+        escape = False
+        end = -1
+        for position in range(index, len(text)):
+            char = text[position]
+            if in_string:
+                if escape:
+                    escape = False
+                elif char == "\\":
+                    escape = True
+                elif char == '"':
+                    in_string = False
+                continue
+            if char == '"':
+                in_string = True
+            elif char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    end = position
+                    break
+        if end < 0:
+            return None
+        blocks.append(text[index:end + 1])
+        index = text.find("{", end + 1)
+    return blocks
+
+
 def rejects_positive_decision(value: Any) -> bool:
     """Whether explanatory text explicitly rejects a positive action."""
 
@@ -155,4 +211,9 @@ def _extract_last_object(text: str) -> str | None:
     return last
 
 
-__all__ = ["load_json_object", "rejects_positive_decision", "strip_thinking"]
+__all__ = [
+    "extract_sole_json_object",
+    "load_json_object",
+    "rejects_positive_decision",
+    "strip_thinking",
+]
