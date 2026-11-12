@@ -510,9 +510,11 @@
 
 **验收**：全新工作区和从 V3.0.1 升级的工作区，表结构一致；降级保护仍然有效。
 
-#### ⬜ P2-7 空输出不算成功
+#### ✅ P2-7 空输出不算成功（2026-11-12）
 
-`marvis/plugins/executor.py:546` 的 `output = result.output or {}` 把空结果当成功存下来，凭据检查只覆盖 `CANONICAL_RESULT_TOOLS`（`:670`）。改成：工具在 manifest 里声明了输出 schema 且有必填字段时，空输出记为失败，错误码 `tool_empty_output`。先统计有多少工具合法地返回空（`grep` manifest 里没有必填输出字段的工具），避免误伤。
+`marvis/orchestrator/executor.py` 的 `output = result.output or {}` 把空结果当成功存下来，凭据检查只覆盖 `CANONICAL_RESULT_TOOLS`。改成：工具在 manifest 里声明的输出 schema 不接受空对象时，空输出记为失败，错误码 `tool_empty_output`；不自动重放已返回成功的工具，也不按 skip 策略假装完成。
+
+**核对与验证**：当前内置 manifest 共 156 个工具均有顶层必填输出字段；外部插件仍允许声明合法空对象。生产 ToolRunner 本来已有完整输出 schema 校验，本项补上执行器接收自定义 runner / sub-agent 结果后的空输出边界。6 个回归用例改前全部误记为完成，改后 fail/retry/skip 三种策略都保留失败 ledger、无成功输出和完成 hook；合法空对象与零值仍可成功。`tests/test_orch_executor.py` 74 项通过，Ruff 通过。原计划中的 `plugins/executor.py` 路径已更正。
 
 #### ⬜ P2-8 静默吞异常
 

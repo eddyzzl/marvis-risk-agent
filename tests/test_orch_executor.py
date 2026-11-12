@@ -1390,6 +1390,42 @@ def test_plan_executor_applies_retry_skip_and_fail_policies(tmp_path):
     assert fail_repo.load_plan("plan-1").steps[0].status == StepStatus.FAILED
 
 
+@pytest.mark.parametrize("output", [None, {}])
+@pytest.mark.parametrize("policy", ["fail", "retry", "skip"])
+def test_empty_required_tool_output_is_failed_without_replay(tmp_path, output, policy):
+    repo = _repo(tmp_path, _plan(_step("step-1")))
+    runner = FakeRunner([_ok(output), _ok({"value": "must not retry"})])
+    tools = FakeManifestTools()
+    tools.tool = replace(
+        tools.tool,
+        failure_policy=policy,
+        output_schema={"type": "object", "properties": {"value": {}}, "required": ["value"]},
+    )
+    tools.manifest = replace(tools.manifest, tools=(tools.tool,))
+    runner._tools = tools
+    hooks = FakeHooks()
+
+    result = _executor(repo, runner, hooks=hooks).run("plan-1")
+
+    assert result.status == PlanStatus.FAILED
+    step = repo.load_plan("plan-1").steps[0]
+    assert step.status == StepStatus.FAILED
+    assert step.output_ref is None
+    runs = repo.list_step_runs(step.id)
+    assert len(runs) == 1
+    assert runs[0]["error_kind"] == "tool_empty_output"
+    assert runs[0]["status"] == "failed"
+    assert len(runner.calls) == 1
+    assert not any(event == "step.completed" for event, *_ in hooks.calls)
+
+
+@pytest.mark.parametrize("output", [None, {}, {"value": 0}])
+def test_optional_empty_tool_output_remains_valid(tmp_path, output):
+    repo = _repo(tmp_path, _plan(_step("step-1")))
+    result = _executor(repo, FakeRunner([_ok(output)])).run("plan-1")
+    assert result.status == PlanStatus.DONE
+
+
 class WriteEffectTools(FakeTools):
     """A write effect means a dispatched failure cannot be proven retry-safe."""
 

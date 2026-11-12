@@ -27,6 +27,8 @@ from marvis.orchestrator.evidence import (
 )
 from marvis.llm_client import LLMClientError
 from marvis.llm_settings import LLMSettingsError
+from marvis.plugins.errors import SchemaValidationError
+from marvis.plugins.schema_validation import validate_against_schema
 from marvis.orchestrator.planner import PlanningError, ReplanError
 from marvis.orchestrator.plan_recovery import PlanStepRecovery
 from marvis.orchestrator.completion import (
@@ -520,6 +522,20 @@ class PlanExecutor:
                 raise
             if progress_publisher is not None:
                 progress_publisher.flush()
+            if result.ok and not result.output:
+                tool = self._tool_spec(step)
+                schema = getattr(tool, "output_schema", None)
+                if schema:
+                    try:
+                        validate_against_schema({}, schema, label="tool output")
+                    except SchemaValidationError:
+                        # A reported success can already have side effects. Do
+                        # not replay it or mark the missing evidence as skipped.
+                        result = replace(
+                            result, ok=False, output=None,
+                            error="工具未返回约定的结果，请检查执行记录后重试。",
+                            error_kind="tool_empty_output",
+                        )
             if not result.ok:
                 if result.error_kind == "cancelled":
                     self._finish_cancelled_step(
@@ -540,7 +556,7 @@ class PlanExecutor:
                 )
                 if progress_publisher is not None:
                     progress_publisher.finish("failed")
-                self._handle_step_failure(step, result, apply_policy=result.error_kind not in {"unknown_effect", "search_paused", "search_cancelled"})
+                self._handle_step_failure(step, result, apply_policy=result.error_kind not in {"unknown_effect", "search_paused", "search_cancelled", "tool_empty_output"})
                 return
 
             output = result.output or {}
