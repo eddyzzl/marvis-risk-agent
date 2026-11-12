@@ -29,6 +29,7 @@ FAST=0
 AFFECTED=0
 AFFECTED_FULL=0
 PROFILE=0
+JOBS=1
 FAST_MARKERS="not slow and not e2e and not llm and not pmml_runtime"
 
 usage() {
@@ -54,6 +55,10 @@ Options:
                   passed after "--" still apply. Use at phase close.
   --profile       Report the 50 slowest pytest durations (minimum 0.5s).
                   Compatible with full, fast, affected, and affected-full modes.
+  --jobs N        Run pytest in N processes, keeping each file together and
+                  balancing recorded durations (line counts for new files).
+                  Default: 1. Logs are in .pytest_cache/check-runs/; junit XML
+                  reports passed after "--" receive a -group-N suffix.
   --audit         Run pip-audit against the locked dependencies (skipped
                    with a warning if pip-audit is not installed).
   -h, --help      Show this help.
@@ -112,6 +117,14 @@ while [[ $# -gt 0 ]]; do
     --profile)
       PROFILE=1
       shift
+      ;;
+    --jobs)
+      if [[ $# -lt 2 || ! "$2" =~ ^[1-9][0-9]*$ ]]; then
+        echo "error: --jobs requires a positive integer" >&2
+        exit 2
+      fi
+      JOBS="$2"
+      shift 2
       ;;
     --audit)
       RUN_AUDIT=1
@@ -270,7 +283,11 @@ fi
 if [[ "$RUN_PYTEST" -eq 1 ]]; then
   echo "==> pytest ${PYTEST_ARGS[*]}"
   set +e
-  "$PYTHON_BIN" -m pytest "${PYTEST_ARGS[@]}"
+  if [[ "$JOBS" -gt 1 ]]; then
+    "$PYTHON_BIN" -m scripts.parallel_pytest --jobs "$JOBS" -- "${PYTEST_ARGS[@]}"
+  else
+    "$PYTHON_BIN" -m pytest "${PYTEST_ARGS[@]}"
+  fi
   PYTEST_STATUS=$?
   set -e
   if [[ "$PYTEST_STATUS" -eq 5
