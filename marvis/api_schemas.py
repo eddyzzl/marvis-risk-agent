@@ -20,6 +20,7 @@ from marvis.business_acceptance import BusinessObjective
 from marvis.agent.strategy_workflows import MANUAL_STANDARD_STRATEGY_WORKFLOWS
 from marvis.packs.labeling.contracts import LabelingRequest as LabelingContractRequest
 from marvis.agent.monitoring_setup import ModelMonitoringSetupRequest
+from marvis.resource_monitor import default_notebook_memory_limit_mb
 
 
 StrictJsonScalar = StrictStr | StrictInt | StrictFloat | StrictBool | None
@@ -251,8 +252,8 @@ class ExecutionEnvironmentRequest(BaseModel):
     kernel_name: str = "python3"
     conda_env_name: str = ""
     python_executable: str = ""
-    # Soft RSS cap (MB) for the notebook kernel; None / 0 / omitted = no cap.
-    notebook_memory_limit_mb: int | None = None
+    # Omitted uses half of physical memory; explicit None / 0 disables the cap.
+    notebook_memory_limit_mb: int | None = Field(default_factory=default_notebook_memory_limit_mb)
 
 
 class LLMSettingsRequest(BaseModel):

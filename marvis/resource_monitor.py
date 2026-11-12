@@ -10,6 +10,19 @@ except ImportError:  # pragma: no cover - exercised only in stripped runtimes.
     psutil = None
 
 
+def default_notebook_memory_limit_mb() -> int:
+    """Reserve half of physical RAM for the workbench and other applications."""
+    if psutil is not None:
+        try:
+            total = int(psutil.virtual_memory().total)
+            if total > 0:
+                return max(1, total // (2 * 1024 * 1024))
+        except (OSError, AttributeError, ValueError):
+            pass
+    # Stripped/unsupported runtimes must not silently default to no limit.
+    return 4096
+
+
 class ProcessTreeResourceMonitor:
     """Samples the RSS of a process tree on a background thread and calls
     ``on_limit`` (then terminates the tree) once the configured memory

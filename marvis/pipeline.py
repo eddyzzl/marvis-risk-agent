@@ -29,6 +29,7 @@ the codebase and test suite.
 from __future__ import annotations
 
 from marvis.runtime_observations import measured
+from marvis.resource_monitor import default_notebook_memory_limit_mb
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -171,9 +172,8 @@ class PipelineSettings:
     report_template_path: Path
     feature_columns: list[str] = field(default_factory=list)
     notebook_kernel_name: str = "python3"
-    # None = no soft RSS cap on the notebook kernel (the new default; real
-    # datasets are large). The execution-environment setting overrides this.
-    notebook_memory_limit_mb: int | None = None
+    # The execution-environment setting can explicitly override or disable it.
+    notebook_memory_limit_mb: int | None = field(default_factory=default_notebook_memory_limit_mb)
     notebook_network_mode: str = "trusted_local"
     notebook_isolated_execution: bool = True
     allow_legacy_live_notebook_execution: bool = False

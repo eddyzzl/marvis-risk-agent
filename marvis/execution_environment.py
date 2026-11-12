@@ -7,6 +7,7 @@ import sys
 
 from marvis.files import write_json_atomic
 from marvis.process_timing import timed
+from marvis.resource_monitor import default_notebook_memory_limit_mb
 from marvis.local_execution import (
     SETTINGS_UNREADABLE, SETTINGS_UNREADABLE_MESSAGE, SETTINGS_UNREADABLE_NEXT_ACTION,
     LocalExecutionIsolationError, execution_capability, execution_command,
@@ -29,11 +30,9 @@ class ExecutionEnvironmentSettings:
     # disables RSS monitoring; setrlimit remains active regardless.
     rss_memory_limit_mb: int | None = 4096
     # Soft RSS ceiling (MB) for the notebook kernel that runs model
-    # reproducibility / metrics. Real credit datasets are memory-hungry and this
-    # is a single-user local tool, so it defaults to None (no cap -- let the
-    # machine's RAM be the limit). Set a positive MB value in 执行环境 settings
-    # to re-enable a guard against a runaway notebook.
-    notebook_memory_limit_mb: int | None = None
+    # reproducibility / metrics. New workspaces reserve half of physical RAM;
+    # an explicitly saved None/zero retains the user's unlimited choice.
+    notebook_memory_limit_mb: int | None = field(default_factory=default_notebook_memory_limit_mb)
     # Independent from worker process placement and interpreter selection.
     notebook_network_mode: str = "trusted_local"
     worker_isolation_mode: str = "trusted_local"
@@ -97,7 +96,7 @@ def load_execution_environment(workspace: Path) -> ExecutionEnvironmentSettings:
         notebook_network_mode=str(payload.get("notebook_network_mode", "trusted_local")),
         worker_isolation_mode=str(payload.get("worker_isolation_mode", "trusted_local")),
         notebook_memory_limit_mb=_normalize_notebook_memory_limit_mb(
-            payload.get("notebook_memory_limit_mb")
+            payload.get("notebook_memory_limit_mb", default_notebook_memory_limit_mb())
         ),
     )
 
@@ -128,9 +127,8 @@ def _normalize_rss_memory_limit_mb(value: object) -> int | None:
 
 
 def _normalize_notebook_memory_limit_mb(value: object) -> int | None:
-    # None / missing / 0 / negative / junk all mean "no cap" -- unlike the plugin
-    # limit, the notebook default is unlimited, so we never silently impose a
-    # surprise ceiling. Only a positive integer sets a real cap.
+    # Preserve explicit legacy opt-outs. Missing settings are resolved to the
+    # physical-memory default by the caller before normalization.
     if value is None:
         return None
     try:

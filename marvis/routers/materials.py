@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 from pathlib import Path, PurePosixPath
+import os
 import shutil
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
 from marvis.errors import server_error, unprocessable
 
 from marvis.safe_paths import assert_within
@@ -13,6 +14,15 @@ from marvis.safe_paths import assert_within
 router = APIRouter(prefix="/api", tags=["materials"])
 MATERIAL_UPLOAD_CHUNK_SIZE = 1024 * 1024
 MAX_MATERIAL_UPLOAD_FILES = 2000
+DEFAULT_MAX_MATERIAL_FILE_BYTES = 2 * 1024**3
+
+
+def _material_file_limit_bytes() -> int:
+    try:
+        configured = int(os.environ.get("MARVIS_MAX_MATERIAL_FILE_BYTES", DEFAULT_MAX_MATERIAL_FILE_BYTES))
+    except (TypeError, ValueError):
+        return DEFAULT_MAX_MATERIAL_FILE_BYTES
+    return configured if configured > 0 else DEFAULT_MAX_MATERIAL_FILE_BYTES
 
 
 def _new_material_upload_dir(settings) -> Path:
@@ -46,14 +56,25 @@ def _validate_upload_relative_path(raw_path: str | None) -> PurePosixPath:
 async def _save_upload_file(upload: UploadFile, destination: Path) -> int:
     destination.parent.mkdir(parents=True, exist_ok=True)
     size_bytes = 0
-    with destination.open("wb") as output:
-        while True:
-            chunk = await upload.read(MATERIAL_UPLOAD_CHUNK_SIZE)
-            if not chunk:
-                break
-            size_bytes += len(chunk)
-            output.write(chunk)
-    await upload.close()
+    limit = _material_file_limit_bytes()
+    try:
+        with destination.open("wb") as output:
+            while True:
+                chunk = await upload.read(MATERIAL_UPLOAD_CHUNK_SIZE)
+                if not chunk:
+                    break
+                size_bytes += len(chunk)
+                if size_bytes > limit:
+                    raise HTTPException(status_code=413, detail={
+                        "code": "material_file_too_large", "max_bytes": limit,
+                        "message": "单个材料文件超过上传大小上限，请缩小文件或调整服务配置。",
+                    })
+                output.write(chunk)
+    except BaseException:
+        destination.unlink(missing_ok=True)
+        raise
+    finally:
+        await upload.close()
     return size_bytes
 
 
@@ -98,7 +119,7 @@ async def upload_materials(
                     "size_bytes": size_bytes,
                 }
             )
-    except Exception:
+    except BaseException:
         shutil.rmtree(upload_dir, ignore_errors=True)
         raise
 

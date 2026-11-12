@@ -35,9 +35,8 @@ def test_execution_environment_defaults_to_python3_kernel(tmp_path: Path):
     assert settings.kernel_name == "python3"
 
 
-def test_notebook_memory_limit_defaults_to_none_and_round_trips(tmp_path: Path):
-    # Default is no cap (large datasets); a positive value is a real ceiling.
-    assert load_execution_environment(tmp_path).notebook_memory_limit_mb is None
+def test_notebook_memory_limit_defaults_to_physical_half_and_round_trips(tmp_path: Path):
+    assert load_execution_environment(tmp_path).notebook_memory_limit_mb == execution_environment.default_notebook_memory_limit_mb()
 
     settings = ExecutionEnvironmentSettings(notebook_memory_limit_mb=16384)
     save_execution_environment(tmp_path, settings)

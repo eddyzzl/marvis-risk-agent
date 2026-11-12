@@ -136,6 +136,12 @@ export MARVIS_TRUSTED_PROXY_HOSTS="127.0.0.1"
 - 单人笔记本：通过 localhost 或回环地址访问时，这些变量都不需要设置。
 - 团队共享的 JupyterHub 服务器：至少设置 `MARVIS_LOCAL_TOKEN`；如果通过反向代理访问，还需要设置 `MARVIS_TRUSTED_PROXY_HOSTS` 和外部访问域名对应的 `MARVIS_ALLOWED_HOSTS`；`MARVIS_ALLOW_REMOTE_READ` 按是否需要跨机器只读查看再决定。
 
+## 执行与上传资源上限
+
+新工作区的 Notebook 默认以物理内存的一半作为进程树 RSS 上限，可在执行环境中配置 `notebook_memory_limit_mb`；明确保存的 `null` 或 `0` 仍表示关闭该上限。使用实际驻留内存监控，避免 JVM/科学计算库预留虚拟地址空间时被误杀；不能探测物理内存时默认 4096 MB。
+
+通用材料上传接口的单文件默认上限为 2 GiB，可通过正整数环境变量 `MARVIS_MAX_MATERIAL_FILE_BYTES` 调整。超限返回 413，并清理本次新建的上传目录；已有上传不受影响。验证批次继续使用既有 `MARVIS_MAX_CSV_UPLOAD_BYTES`、`MARVIS_MAX_EXCEL_UPLOAD_BYTES` 及请求总量限制。
+
 ## 多 worktree / 多版本同时启动
 
 多个 worktree 同时启动时，端口和 workspace 都要分开，避免访问错版本或共用 SQLite/任务产物。profile 会自动选择默认值：

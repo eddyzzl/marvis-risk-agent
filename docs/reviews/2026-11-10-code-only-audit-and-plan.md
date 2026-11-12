@@ -505,10 +505,14 @@
 3. CI 加一个 macOS 任务，只跑约 22 个带 darwin `skipif` 的测试。
 4. Linux 上用 `bubblewrap` 或 `unshare` 做网络隔离（可选，另立设计）。
 
-#### ⬜ P2-4 资源上限
+#### ✅ P2-4 资源上限（2026-11-12）
 
 - Notebook 子进程内存上限：`marvis/execution_environment.py:30-35` 默认 None。改成默认取物理内存的一半，可配置；`marvis/plugins/subprocess_worker.py:995` 的 rlimit 里加 `RLIMIT_AS`（macOS 上不可靠，改用 `marvis/resource_monitor.py` 已有的进程树监控按 RSS 超限终止）。
 - 材料上传单文件上限：`marvis/routers/materials.py:46-57` 边读边计数，超过上限（默认 2GB，可配置）即中止并删除半截文件，返回 413。
+
+**实施与偏差说明**：Notebook 的新默认值统一用于执行环境、API 请求和 PipelineSettings，为物理内存一半；显式已保存的 None/0 关闭设置保持有效，缺字段使用新默认。沿用实际进程树 RSS 超限终止。没有重新启用 RLIMIT_AS：当前代码和已有回归明确记录该虚拟内存限额曾破坏 Linux JVM/Scipy 导入，不能为了满足旧计划字面恢复已修缺陷。通用材料上传按块计数、写入前检查单文件 2 GiB（`MARVIS_MAX_MATERIAL_FILE_BYTES` 可配），超限或取消清理本次半截文件与新目录。验证批次原有文件/总量上限保持。
+
+**验证**：3 项新增回归改前失败；相关执行环境/API/CLI 用例 130 项先通过，剩余清理测试发现应用会保留既有 validation-batches 目录，改为验证只删除本次目录并保留其他文件后，专项 4 项通过。既有 Notebook RSS 超限终止回归 1 项通过；相关 Ruff/diff 检查通过。通用上传限额位于 UploadFile 读取层，不宣称它限制了框架 multipart 解析前的临时缓冲。
 
 #### ✅ P2-5 记忆整理线程（2026-11-12）
 
