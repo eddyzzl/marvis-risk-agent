@@ -2,6 +2,20 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "旧损失口径：退出概率归一至桶内；保留原结果，未重算。": "Legacy loss convention: exit probability was redistributed among buckets; original results are preserved without recalculation.",
+  "期限内P(损失)": "Horizon P(loss)",
+  "最终P(损失)": "Ultimate P(loss)",
+  "最终P(退出)": "Ultimate P(exit)",
+  "未吸收概率": "Unabsorbed probability",
+  "吸收状态": "Absorption status",
+  "完整吸收": "Fully absorbed",
+  "部分吸收": "Partially absorbed",
+  "未进入吸收态": "Not absorbed",
+  "存在未吸收概率": "Unabsorbed probability remains",
+  "最终吸收概率无法估计": "Ultimate absorption probability unavailable",
+  "期限内与最终吸收概率": "Horizon and ultimate absorption probabilities",
+  "各状态期限内损失概率": "Horizon loss probability by starting state",
+  "EL 使用 {0} 个月期限内损失概率；最终吸收概率单独列示，退出不等于已确认结清。": "EL uses loss probability over {0} months; ultimate absorption is shown separately. Exit does not establish repayment.",
   // Home card: several models start one validation batch (2026-11-10).
   "每个模型的名称和四份材料": "each model's name and four materials",
   "还缺：": "Missing: ",

@@ -42,6 +42,22 @@ PORTFOLIO_FLAG_LABELS = {
     "matrix_not_absorbing": "损失态非吸收",
     "short_history": "历史月份不足",
     "unestimated_state": "损失概率无法估计",
+    "incomplete_absorption": "存在未吸收概率",
+    "absorption_unestimated": "最终吸收概率无法估计",
+}
+EL_CHAIN_COLUMN_LABELS = {
+    "from_state": "起始状态",
+    "p_to_loss": "期限内P(损失)",
+    "p_loss": "最终P(损失)",
+    "p_exit": "最终P(退出)",
+    "p_unresolved": "未吸收概率",
+    "absorption_status": "吸收状态",
+}
+EL_ABSORPTION_STATUS_LABELS = {
+    "complete": "完整吸收",
+    "partial": "部分吸收",
+    "non_absorbing": "未进入吸收态",
+    "unestimated": "无法估计",
 }
 PORTFOLIO_STEP_LABELS = {
     "flow_rate": "流量分析",
@@ -167,8 +183,21 @@ def _write_expected_loss(workbook: Workbook, expected_loss: dict | None) -> None
         return
     _write_dict_table(sheet, expected_loss.get("el_by_month") or [])
     start = sheet.max_row + 2
-    sheet.cell(row=start, column=1, value="链式吸收概率")
-    _write_dict_table(sheet, expected_loss.get("chain") or [], start_row=start + 1)
+    chain = expected_loss.get("chain") or []
+    if expected_loss.get("method_version") == "markov.v2":
+        horizon = (expected_loss.get("assumptions") or {}).get("horizon_months")
+        sheet.cell(row=start, column=1, value=f"期限内与最终吸收概率（EL 使用 {horizon} 个月期限）")
+        chain = [{
+            label: (
+                EL_ABSORPTION_STATUS_LABELS.get(row.get(key), "无法估计")
+                if key == "absorption_status" else row.get(key)
+            )
+            for key, label in EL_CHAIN_COLUMN_LABELS.items()
+        } for row in chain]
+    else:
+        sheet.cell(row=start, column=1, value="链式吸收概率")
+        sheet.cell(row=start, column=2, value="旧损失口径：退出概率归一至桶内；保留原结果，未重算。")
+    _write_dict_table(sheet, chain, start_row=start + 1)
 
 
 def _write_red_flags(workbook: Workbook, red_flags: list[dict]) -> None:

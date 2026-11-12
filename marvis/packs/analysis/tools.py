@@ -185,6 +185,7 @@ def tool_expected_loss_estimate(inputs: dict, ctx) -> dict:
     )
     return {
         "loss_state": result.loss_state,
+        "method_version": result.method_version,
         "chain": [_jsonable(asdict(row)) for row in result.chain],
         "el_by_month": [_jsonable(asdict(row)) for row in result.el_by_month],
         "total_el": float(result.total_el),

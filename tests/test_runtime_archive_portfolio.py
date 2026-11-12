@@ -72,7 +72,7 @@ def _build(root, variant=None):
         output_sha256={key: step["output_sha256"] for key, step in steps.items()},
         download_sha256=next(e["sha256"] for e in observed["http_events"] if e["stage"] == "download_portfolio_report"),
         cases_sha256=report["cases_sha256"], expected_sha256=report["expected_sha256"], source=report["source"],
-        model_connection_sha256=report["model_connection_sha256"])
+        model_connection_sha256=report["model_connection_sha256"], loss_method_version="markov.v2")
     assert observed["isolated_workspace_removed"]
     assert not Path(json.loads((archive / "manifest.json").read_text())["original_workspace"]).exists()
     return archive, observed["evidence_custody"]["manifest_sha256"], binding
@@ -130,6 +130,16 @@ def test_actual_portfolio_originals_independently_recompute_all_metrics_and_work
     assert result["archive_unchanged_during_revalidation"]
     assert result["acceptance_claim"] == result["source_authentication"] == "not_established"
     assert before == {p.relative_to(archive): digest(p.read_bytes()) for p in archive.rglob("*") if p.is_file()}
+
+
+def test_portfolio_loss_method_is_frozen_outside_producer_output(portfolio_archive):
+    archive, sha, binding = portfolio_archive
+    assert binding.model_dump()["loss_method_version"] == "markov.v2"
+    legacy = binding.model_copy(update={"loss_method_version": "markov.v1"})
+    assert "loss_method_version" not in legacy.model_dump()
+    result = _run(archive, sha, legacy)
+    assert result["checks"]["independent_metrics"]["status"] == "mismatch"
+    assert not result["supported_checks_verified"]
 
 
 @pytest.mark.parametrize("field", ["run_id", "cases_sha256", "expected_sha256", "source", "model_connection_sha256"])

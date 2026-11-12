@@ -1,19 +1,12 @@
-"""预期损失估计内核 (expected_loss_estimate).
+"""期限内预期损失与最终吸收概率 (markov.v2).
 
-用 bucket_migration 的 avg_matrix 作为月度桶间转移矩阵，把 loss_state 当作吸收态，
-求各状态在 horizon 步内被吸收到 loss_state 的概率（马尔可夫吸收链，确定性线性代数，
-无迭代随机）。再按各状态当前余额分布估计逐月/总预期损失 EL = balance * P(loss) * lgd。
-选定迁移窗口中的每个快照对必须相隔一个日历月；存在整月缺口时拒绝月度推算。
+月度矩阵保留 exited 作为第二个吸收态，不重新分摊退出质量。EL 始终使用
+``p_to_loss = (T**horizon)[:, loss]``；``p_loss`` / ``p_exit`` 单独表示最终
+进入损失/退出态的概率。exited 表示缺失下一快照，不证明已经结清。
 
-链式近似：P_h = (T^h)[:, loss]，其中 T 为强制 loss 行吸收后的方阵（去掉 exited 列，
-把概率质量重新归一到 states 内），T^h 通过矩阵幂逐步相乘得到（h 次矩阵乘法）。
-
-迁徙窗口内没有桶内迁出观测的状态（bucket_migration 的未定义行，或全部迁出都是
-exited）不能估计转移行：
-- 若它是声明的 loss_state，按声明作吸收态（与有观测时的强制吸收一致）；
-- 否则该状态的 P(损失) 为 None（未定义），链式计算中暂按"停留原状态"占位，
-  能迁入它的状态的 P(损失) 因此是偏低下限；该状态的余额不计入 EL。两者都由
-  ``unestimated_state`` 红旗显式说明，不以 0 冒充估计值。
+没有迁出观测的行保留 None，期限计算以自环占位且明确标为下限。最终计算只在
+能到达指定吸收态的子链求解；闭类及未观测状态所占概率保留为 p_unresolved，
+不伪造两项吸收概率和为 1。跨整月缺口不视为月度迁徙。
 """
 
 from __future__ import annotations
@@ -32,13 +25,19 @@ from marvis.packs.analysis.flow import bucket_migration
 SHORT_HISTORY_MIN_MONTHS = 3
 #: (T^h)[i][u] 超过该值视为状态 i 能在 horizon 内迁入未估计状态 u。
 _REACH_EPSILON = 1e-12
+_PROBABILITY_TOLERANCE = 1e-9
+METHOD_VERSION = "markov.v2"
 
 
 @dataclass(frozen=True)
 class ChainRow:
     from_state: str
-    #: None = 该状态在迁徙窗口内无桶内迁出观测，P(损失) 无法估计。
+    #: 期限内损失概率；None 表示没有迁出观测。
     p_to_loss: float | None
+    p_loss: float | None = None
+    p_exit: float | None = None
+    p_unresolved: float | None = None
+    absorption_status: str = "unestimated"
 
 
 @dataclass(frozen=True)
@@ -59,6 +58,7 @@ class ExpectedLossResult:
     total_el: float
     assumptions: dict
     red_flags: list[dict] = field(default_factory=list)
+    method_version: str = METHOD_VERSION
 
 
 def expected_loss_estimate(
@@ -113,10 +113,17 @@ def expected_loss_estimate(
     )
     powered = _matrix_power(transition, horizon_months)
     loss_index = state_order.index(resolved_loss)
+    ultimate, numerical_failures = _ultimate_absorption(
+        transition, state_order, loss_index, unestimated
+    )
     chain = [
         ChainRow(
             from_state=state,
             p_to_loss=None if state in unestimated else float(powered[i][loss_index]),
+            p_loss=ultimate[i][0],
+            p_exit=ultimate[i][1],
+            p_unresolved=ultimate[i][2],
+            absorption_status=ultimate[i][3],
         )
         for i, state in enumerate(state_order)
     ]
@@ -148,6 +155,25 @@ def expected_loss_estimate(
                 ),
             }
         )
+    incomplete = [row for row in chain if row.absorption_status in {"partial", "non_absorbing"}]
+    if incomplete:
+        red_flags.append({
+            "kind": "incomplete_absorption",
+            "states": [row.from_state for row in incomplete],
+            "remaining_probability": {row.from_state: row.p_unresolved for row in incomplete},
+            "message": (
+                f"状态 {'、'.join(row.from_state for row in incomplete)} 存在闭合迁徙路径或可达的未观测状态；"
+                "最终损失与退出概率仅覆盖已识别吸收，剩余概率单列显示，不分摊为损失或退出。"
+            ),
+        })
+    if numerical_failures:
+        red_flags.append({
+            "kind": "absorption_unestimated", "states": numerical_failures,
+            "message": (
+                f"状态 {'、'.join(numerical_failures)} 的最终吸收概率无法可靠求解，显示为空；"
+                "期限内概率与 EL 仍按原期限计算。"
+            ),
+        })
     if not was_absorbing:
         red_flags.append(
             {
@@ -155,7 +181,7 @@ def expected_loss_estimate(
                 "loss_state": resolved_loss,
                 "message": (
                     f"损失态 `{resolved_loss}` 在观测迁徙矩阵中并非吸收态（有迁出概率）；"
-                    "已按吸收态强制处理（该行自环=1）后估计，结果偏保守下限。"
+                    "已按声明强制该行自环=1；此假设可能提高损失概率。"
                 ),
             }
         )
@@ -177,6 +203,14 @@ def expected_loss_estimate(
         # NOT a cross-month sum; these keys document that口径 to gate/xlsx/renderer.
         "total_el_basis": "reference_snapshot",
         "reference_snapshot": reference_month,
+        "method_version": METHOD_VERSION,
+        "p_to_loss_basis": "horizon_months",
+        "p_loss_basis": "ultimate_absorption",
+        "p_exit_basis": "ultimate_absorption",
+        "el_probability": "p_to_loss",
+        "exit_state": "exited",
+        "exit_interpretation": "missing_next_snapshot_not_confirmed_repayment",
+        "unresolved_probability": "closed_classes_or_unobserved_states_not_redistributed",
     }
     return ExpectedLossResult(
         loss_state=resolved_loss,
@@ -193,27 +227,33 @@ def expected_loss_estimate(
 def _absorbing_transition(
     avg_matrix: list[list[float | None]], states: tuple[str, ...], loss_state: str
 ) -> tuple[np.ndarray, bool, list[str]]:
-    """把 avg_matrix (NxM, M=N+1 含 exited) 收缩成 NxN 方阵并强制 loss 行吸收。
-
-    - 丢掉 exited 列，把每行概率质量重新归一到 states 内（行和=1）；
-    - loss 行强制为 one-hot 自环（吸收态）；
-    - 无桶内迁出观测的行（None 行，或只迁往 exited）：loss 态按声明吸收；其它
-      状态放自环占位并记入 unestimated（其 P(损失) 由调用方置为 None 并示警）。
-    返回 (方阵, loss 态原本是否已近似吸收, 无法估计的非 loss 状态)。
-    """
+    """保留退出质量并验证概率行；旧 NxN 矩阵等价于 exited 列全零。"""
     n = len(states)
     loss_index = states.index(loss_state)
-    square = np.zeros((n, n), dtype=float)
+    if len(avg_matrix) != n or any(len(row) not in {n, n + 1} for row in avg_matrix):
+        raise AnalysisError("迁徙矩阵尺寸与声明状态不一致")
+    if len({len(row) for row in avg_matrix}) != 1:
+        raise AnalysisError("迁徙矩阵各行列数必须一致")
+    square = np.zeros((n + 1, n + 1), dtype=float)
+    square[n, n] = 1.0
     unestimated: list[str] = []
     for i in range(n):
-        cells = avg_matrix[i][:n]  # drop exited (last) column
-        total = 0.0 if any(cell is None for cell in cells) else float(sum(cells))
-        if total > 0:
-            square[i] = np.asarray(cells, dtype=float) / total
-        else:
+        cells = avg_matrix[i]
+        if all(cell is None for cell in cells):
             square[i, i] = 1.0  # placeholder; never presented as an estimate
             if i != loss_index:
                 unestimated.append(states[i])
+            continue
+        try:
+            values = np.asarray(cells, dtype=float)
+        except (TypeError, ValueError):
+            raise AnalysisError(f"状态 {states[i]!r} 的迁徙概率必须为有限非负数") from None
+        if (any(cell is None for cell in cells) or not np.isfinite(values).all()
+                or (values < 0).any() or (values > 1).any()):
+            raise AnalysisError(f"状态 {states[i]!r} 的迁徙概率必须为有限非负数且不大于 1")
+        if abs(float(values.sum()) - 1.0) > _PROBABILITY_TOLERANCE:
+            raise AnalysisError(f"状态 {states[i]!r} 的迁徙概率行和必须为 1（含 exited）")
+        square[i, :len(values)] = values
     # detect whether loss row was already (near-)absorbing before we force it;
     # an unobserved loss row carries no evidence of out-flow, so it counts as absorbing.
     was_absorbing = bool(square[loss_index, loss_index] >= 1.0 - 1e-9)
@@ -222,11 +262,57 @@ def _absorbing_transition(
     return square, was_absorbing, unestimated
 
 
+def _ultimate_absorption(transition, states, loss_index, unestimated):
+    """Solve the reachable transient subchain, leaving other classes unresolved."""
+    exit_index = len(states)
+    reachable = {loss_index, exit_index}
+    while True:
+        expanded = reachable | {
+            i for i in range(len(states))
+            if any(transition[i, j] > 0 for j in reachable)
+        }
+        if expanded == reachable:
+            break
+        reachable = expanded
+    transient = sorted(reachable - {loss_index, exit_index})
+    absorbed = np.zeros((len(states) + 1, 2), dtype=float)
+    absorbed[loss_index, 0] = absorbed[exit_index, 1] = 1.0
+    failed: list[int] = []
+    if transient:
+        q = transition[np.ix_(transient, transient)]
+        r = transition[np.ix_(transient, [loss_index, exit_index])]
+        try:
+            solution = np.linalg.solve(np.eye(len(transient)) - q, r)
+            if (not np.isfinite(solution).all()
+                    or (solution < -_PROBABILITY_TOLERANCE).any()
+                    or (solution.sum(axis=1) > 1 + _PROBABILITY_TOLERANCE).any()
+                    or not np.allclose((np.eye(len(transient)) - q) @ solution, r,
+                                       rtol=1e-9, atol=1e-12)):
+                failed = transient
+            else:
+                absorbed[transient] = np.clip(solution, 0, 1)
+        except np.linalg.LinAlgError:
+            failed = transient
+    rows = []
+    for i, state in enumerate(states):
+        if state in unestimated or i in failed:
+            rows.append((None, None, None, "unestimated"))
+            continue
+        p_loss, p_exit = (float(value) for value in absorbed[i])
+        unresolved = max(0.0, 1.0 - p_loss - p_exit)
+        status = (
+            "complete" if unresolved <= _PROBABILITY_TOLERANCE
+            else "partial" if i in reachable else "non_absorbing"
+        )
+        rows.append((p_loss, p_exit, 0.0 if status == "complete" else unresolved, status))
+    return rows, [states[i] for i in failed]
+
+
 def _unestimated_message(
     states: list[str], affected: list[str], reference_month: str | None, balance: float
 ) -> str:
     text = (
-        f"状态 {'、'.join(states)} 在迁徙窗口内没有桶内迁出观测，到损失态的概率无法估计（显示为空）"
+        f"状态 {'、'.join(states)} 在迁徙窗口内没有迁出观测，到损失态的概率无法估计（显示为空）"
     )
     if affected:
         text += (

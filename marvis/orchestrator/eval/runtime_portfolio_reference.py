@@ -6,6 +6,7 @@ declaration separately. This calculator alone does not establish acceptance.
 """
 
 from collections import defaultdict
+from fractions import Fraction
 import math
 import re
 
@@ -62,7 +63,7 @@ def segment_reference(records, *, segment_col, balance_col, top_k=20):
     }
 
 
-def reference_flag_text(flag, *, top_k=20):
+def reference_flag_text(flag, *, top_k=20, method_version="markov.v2"):
     """Standard report wording for independently established flag values."""
     kind = flag["kind"]
     if kind == "sparse_month":
@@ -72,7 +73,8 @@ def reference_flag_text(flag, *, top_k=20):
                 "该转移是跨期观测，不能作为单月迁移概率用于月度预期损失。")
     if kind == "matrix_not_absorbing":
         return (f"损失态 `{flag['loss_state']}` 在观测迁徙矩阵中并非吸收态（有迁出概率）；"
-                "已按吸收态强制处理（该行自环=1）后估计，结果偏保守下限。")
+                + ("已按吸收态强制处理（该行自环=1）后估计，结果偏保守下限。"
+                   if method_version == "markov.v1" else "已按声明强制该行自环=1；此假设可能提高损失概率。"))
     if kind == "short_history":
         return f"可用快照月仅 {flag['months_available']} 个（<3），迁徙矩阵估计不稳健。"
     if kind == "high_concentration":
@@ -83,12 +85,16 @@ def reference_flag_text(flag, *, top_k=20):
         return (f"迁徙窗口内状态 {'、'.join(flag['states'])} 没有迁出基数，该行迁徙率无法估计，"
                 "以空值（无观测）表示，不按 0% 处理。")
     if kind == "unestimated_state":
-        text = f"状态 {'、'.join(flag['states'])} 在迁徙窗口内没有桶内迁出观测，到损失态的概率无法估计（显示为空）"
+        label = "桶内迁出" if method_version == "markov.v1" else "迁出"
+        text = f"状态 {'、'.join(flag['states'])} 在迁徙窗口内没有{label}观测，到损失态的概率无法估计（显示为空）"
         if flag["affected_states"]:
             text += f"；链式计算暂按其停留原状态处理，{'、'.join(flag['affected_states'])} 的 P(损失) 是偏低下限"
         if flag["reference_snapshot"] is not None:
             text += f"；参考快照 {flag['reference_snapshot']} 中这些状态的余额 {flag['unestimated_balance']:,.2f} 未计入 EL"
         return text + "。"
+    if kind == "incomplete_absorption":
+        return (f"状态 {'、'.join(flag['states'])} 存在闭合迁徙路径或可达的未观测状态；"
+                "最终损失与退出概率仅覆盖已识别吸收，剩余概率单列显示，不分摊为损失或退出。")
     if kind == "sparse_segment":
         return f"{flag['merged_count']} 个小细分已归并为「其他」（top_k={top_k}）。"
     raise _Unsupported("unrecognized independent portfolio flag")
@@ -96,7 +102,7 @@ def reference_flag_text(flag, *, top_k=20):
 
 def transition_reference(records, *, id_col, snapshot_col, bucket_col,
                          balance_col, states, loss_state, lgd, horizon_months,
-                         window=None):
+                         window=None, method_version="markov.v2"):
     """Count transitions by snapshot, then propagate loss probabilities as a vector.
 
     Canonical YYYY-MM snapshots only. Other source representations need a
@@ -104,6 +110,9 @@ def transition_reference(records, *, id_col, snapshot_col, bucket_col,
     Returned flags contain semantic values, excluding presentation prose.
     """
     states = list(states)
+    if method_version not in {"markov.v1", "markov.v2"}:
+        raise _Unsupported("unsupported portfolio loss method version")
+    legacy = method_version == "markov.v1"
     if (not states or len(set(states)) != len(states)
             or any(not isinstance(s, str) or not s for s in states)
             or {"exited", "from"}.intersection(states) or loss_state not in states):
@@ -190,20 +199,23 @@ def transition_reference(records, *, id_col, snapshot_col, bucket_col,
         average.append([sum(month_amounts[m][origin, d] for m in live) / base for d in destinations])
         worst.append([max(by_month_matrix[m][i][j] for m in live) for j in range(len(destinations))])
     transition, unestimated = [], []
+    transition_states = states if legacy else destinations
     for i, origin in enumerate(states):
-        row = [sum(month_counts[m][origin, target] for m in selected) for target in states]
+        row = [sum(month_counts[m][origin, target] for m in selected) for target in transition_states]
         total = sum(row)
         if total:
-            transition.append([value / total for value in row])
+            transition.append([Fraction(value, total) for value in row])
         else:
-            transition.append([float(i == j) for j in range(len(states))])
+            transition.append([Fraction(i == j) for j in range(len(transition_states))])
             if origin != loss_state:
                 unestimated.append(origin)
+    if not legacy:
+        transition.append([Fraction(state == "exited") for state in transition_states])
     loss_index = states.index(loss_state)
     was_absorbing = transition[loss_index][loss_index] >= 1 - 1e-9
-    transition[loss_index] = [float(j == loss_index) for j in range(len(states))]
-    probability = [float(j == loss_index) for j in range(len(states))]
-    reach = [float(state in unestimated) for state in states]
+    transition[loss_index] = [Fraction(j == loss_index) for j in range(len(transition_states))]
+    probability = [float(j == loss_index) for j in range(len(transition_states))]
+    reach = [float(state in unestimated) for state in transition_states]
     # Backward recurrence uses a vector; producer uses full matrix powers.
     for _ in range(horizon_months):
         probability = [sum(weight * p for weight, p in zip(row, probability)) for row in transition]
@@ -225,10 +237,32 @@ def transition_reference(records, *, id_col, snapshot_col, bucket_col,
             "unestimated_balance": sum((weight for state, weight in panel[months[-1]].values()
                                         if state in unestimated), 0.0),
         })
+    chain = [{"from_state": state, "p_to_loss": by_state[state]} for state in states]
+    if not legacy:
+        ultimate = _ultimate_reference(transition, states, loss_index, unestimated)
+        chain = [{**row, **values} for row, values in zip(chain, ultimate)]
+        incomplete = [row for row in chain if row["absorption_status"] in {"partial", "non_absorbing"}]
+        if incomplete:
+            loss_flags.append({
+                "kind": "incomplete_absorption",
+                "states": [row["from_state"] for row in incomplete],
+                "remaining_probability": {row["from_state"]: row["p_unresolved"] for row in incomplete},
+            })
     if not was_absorbing:
         loss_flags.append({"kind": "matrix_not_absorbing", "loss_state": loss_state})
     if len(months) < 3:
         loss_flags.append({"kind": "short_history", "months_available": len(months)})
+    assumptions = {"lgd": float(lgd), "horizon_months": horizon_months,
+                   "matrix_window": selected, "loss_state": loss_state,
+                   "total_el_basis": "reference_snapshot", "reference_snapshot": months[-1]}
+    if not legacy:
+        assumptions.update({
+            "method_version": "markov.v2", "p_to_loss_basis": "horizon_months",
+            "p_loss_basis": "ultimate_absorption", "p_exit_basis": "ultimate_absorption",
+            "el_probability": "p_to_loss", "exit_state": "exited",
+            "exit_interpretation": "missing_next_snapshot_not_confirmed_repayment",
+            "unresolved_probability": "closed_classes_or_unobserved_states_not_redistributed",
+        })
     return {
         "flow": {"states": states, "to_states": destinations, "months": months[:-1],
                  "matrix_by_month": weighted_matrices, "net_flows": net_flows, "red_flags": flags},
@@ -239,11 +273,55 @@ def transition_reference(records, *, id_col, snapshot_col, bucket_col,
                       # Per-month sparsity is reported once, by the flow step.
                       "red_flags": [flag for flag in flags if flag["kind"] == "month_gap" and flag["month"] in selected]
                       + ([{"kind": "unobserved_state", "states": unobserved}] if unobserved else [])},
-        "expected_loss": {"loss_state": loss_state, "chain": [
-            {"from_state": state, "p_to_loss": by_state[state]} for state in states],
+        "expected_loss": {"loss_state": loss_state, "chain": chain,
+            **({} if legacy else {"method_version": "markov.v2"}),
             "el_by_month": by_month, "total_el": by_month[-1]["expected_loss"],
-            "assumptions": {"lgd": float(lgd), "horizon_months": horizon_months,
-                            "matrix_window": selected, "loss_state": loss_state,
-                            "total_el_basis": "reference_snapshot", "reference_snapshot": months[-1]},
+            "assumptions": assumptions,
             "red_flags": loss_flags},
     }
+
+
+def _ultimate_reference(transition, states, loss_index, unestimated):
+    """Exact rational elimination from source counts, independent of NumPy producer."""
+    exit_index = len(states)
+    reachable = {loss_index, exit_index}
+    changed = True
+    while changed:
+        changed = False
+        for i, row in enumerate(transition):
+            if i not in reachable and any(row[j] > 0 for j in reachable):
+                reachable.add(i)
+                changed = True
+    active = sorted(reachable - {loss_index, exit_index})
+    size = len(active)
+    equations = [
+        [Fraction(i == j) - transition[i][j] for j in active]
+        + [transition[i][loss_index], transition[i][exit_index]]
+        for i in active
+    ]
+    for column in range(size):
+        pivot = next((row for row in range(column, size) if equations[row][column]), None)
+        if pivot is None:
+            raise _Unsupported("independent ultimate absorption system is singular")
+        equations[column], equations[pivot] = equations[pivot], equations[column]
+        divisor = equations[column][column]
+        equations[column] = [value / divisor for value in equations[column]]
+        for row in range(size):
+            if row == column:
+                continue
+            multiplier = equations[row][column]
+            equations[row] = [left - multiplier * right for left, right in zip(equations[row], equations[column])]
+    solved = {state: (row[-2], row[-1]) for state, row in zip(active, equations)}
+    solved[loss_index], solved[exit_index] = (Fraction(1), Fraction(0)), (Fraction(0), Fraction(1))
+    output = []
+    for i, state in enumerate(states):
+        if state in unestimated:
+            output.append({"p_loss": None, "p_exit": None, "p_unresolved": None, "absorption_status": "unestimated"})
+            continue
+        p_loss, p_exit = solved.get(i, (Fraction(0), Fraction(0)))
+        remaining = 1 - p_loss - p_exit
+        status = "complete" if remaining <= Fraction(1, 10**9) else "partial" if i in reachable else "non_absorbing"
+        output.append({"p_loss": float(p_loss), "p_exit": float(p_exit),
+                       "p_unresolved": 0.0 if status == "complete" else float(remaining),
+                       "absorption_status": status})
+    return output

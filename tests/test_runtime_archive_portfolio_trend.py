@@ -89,7 +89,8 @@ def trend_archive(tmp_path_factory):
         output_sha256={key: step["output_sha256"] for key, step in steps.items()},
         download_sha256=next(e["sha256"] for e in observed["http_events"] if e["stage"] == "download_portfolio_report"),
         cases_sha256=report["cases_sha256"], expected_sha256=report["expected_sha256"], source=report["source"],
-        model_connection_sha256=report["model_connection_sha256"], trend_baseline=FrozenPortfolioBaseline(**frozen))
+        model_connection_sha256=report["model_connection_sha256"], trend_baseline=FrozenPortfolioBaseline(**frozen),
+        loss_method_version="markov.v2")
     return archive, observed["evidence_custody"]["manifest_sha256"], binding
 
 

@@ -359,7 +359,7 @@
     },
     {
       "name": "expected_loss_estimate",
-      "summary": "Markov absorbing-chain expected loss: horizon-step P(loss) per state, EL by month and total.",
+      "summary": "markov.v2: horizon-step loss probabilities for EL, plus ultimate loss/exit absorption and unresolved probability.",
       "input_schema": {
         "type": "object",
         "properties": {
@@ -431,6 +431,10 @@
           "loss_state": {
             "type": "string"
           },
+          "method_version": {
+            "type": "string",
+            "enum": ["markov.v2"]
+          },
           "chain": {
             "type": "array",
             "items": {
@@ -458,6 +462,7 @@
         },
         "required": [
           "loss_state",
+          "method_version",
           "chain",
           "el_by_month",
           "total_el",

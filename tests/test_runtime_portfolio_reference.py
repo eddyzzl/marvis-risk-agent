@@ -28,11 +28,25 @@ def test_balance_migration_count_probability_and_latest_snapshot(rows):
     assert result["migration"]["avg_matrix"][0] == pytest.approx([100 / 101, 1 / 101, 0])
     # Count-based monthly loss is 1/2, hence two-month absorption is 3/4.
     assert result["expected_loss"]["chain"] == [
-        {"from_state": "good", "p_to_loss": 0.75}, {"from_state": "loss", "p_to_loss": 1.0},
+        {"from_state": "good", "p_to_loss": 0.75, "p_loss": 1.0, "p_exit": 0.0,
+         "p_unresolved": 0.0, "absorption_status": "complete"},
+        {"from_state": "loss", "p_to_loss": 1.0, "p_loss": 1.0, "p_exit": 0.0,
+         "p_unresolved": 0.0, "absorption_status": "complete"},
     ]
     assert result["expected_loss"]["total_el"] == 30.5
     assert result["expected_loss"]["el_by_month"][0]["expected_loss"] == 37.875
     assert result["flow"]["net_flows"] == [{"month": "2025-12", "into_bad": 1.0, "out_of_bad": 0.0}]
+
+
+def test_explicit_legacy_method_keeps_original_result_shape(rows):
+    result = calculate(rows, method_version="markov.v1")["expected_loss"]
+    assert "method_version" not in result
+    assert result["chain"] == [
+        {"from_state": "good", "p_to_loss": 0.75}, {"from_state": "loss", "p_to_loss": 1.0},
+    ]
+    assert list(result["assumptions"]) == [
+        "lgd", "horizon_months", "matrix_window", "loss_state", "total_el_basis", "reference_snapshot",
+    ]
 
 
 def test_exit_not_loss_and_latest_panel_edge_not_exit(rows):

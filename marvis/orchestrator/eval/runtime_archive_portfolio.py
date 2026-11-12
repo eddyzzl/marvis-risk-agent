@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import sqlite3
 import tempfile
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_serializer, model_validator
 
@@ -62,12 +63,15 @@ class FrozenPortfolioBinding(BaseModel):
     source: dict
     model_connection_sha256: str = Field(pattern=_HASH)
     trend_baseline: FrozenPortfolioBaseline | None = None
+    loss_method_version: Literal["markov.v1", "markov.v2"] = "markov.v1"
 
     @model_serializer(mode="wrap")
     def preserve_legacy_identity(self, handler):
         result = handler(self)
         if result.get("trend_baseline") is None:
             result.pop("trend_baseline", None)
+        if result.get("loss_method_version") == "markov.v1":
+            result.pop("loss_method_version", None)
         return result
 
     @model_validator(mode="after")
@@ -331,10 +335,21 @@ def _workbook(path, reference, gate):
                   "类型": PORTFOLIO_FLAG_LABELS.get(str(flag.get("kind") or ""), "数据质量提示"),
                   "来源步骤": PORTFOLIO_STEP_LABELS.get(str(flag.get("source") or ""), str(flag.get("source") or ""))}
                  for flag in gate["red_flags"]]
+    loss_chain = loss["chain"]
+    loss_title = "链式吸收概率"
+    if loss.get("method_version") == "markov.v2":
+        loss_title = f"期限内与最终吸收概率（EL 使用 {loss['assumptions']['horizon_months']} 个月期限）"
+        labels = {"from_state": "起始状态", "p_to_loss": "期限内P(损失)",
+                  "p_loss": "最终P(损失)", "p_exit": "最终P(退出)",
+                  "p_unresolved": "未吸收概率", "absorption_status": "吸收状态"}
+        statuses = {"complete": "完整吸收", "partial": "部分吸收",
+                    "non_absorbing": "未进入吸收态", "unestimated": "无法估计"}
+        loss_chain = [{label: statuses[row[key]] if key == "absorption_status" else row[key]
+                       for key, label in labels.items()} for row in loss_chain]
     sheets = dict(zip(_SHEETS, [overview, table(migration_rows),
                   table(reference["flow"]["net_flows"]), table(segment["segments"]),
                   table(reference["trend"]["trend"]) if "trend" in reference else [["无数据（未提供 experiment_id，趋势步已剪除）"]],
-                  table(loss["el_by_month"]) + [[]] + [["链式吸收概率"]] + table(loss["chain"]),
+                  table(loss["el_by_month"]) + [[]] + [[loss_title]] + table(loss_chain),
                   table(flag_rows) if flag_rows else [["无红旗"]]]))
     book = load_workbook(path, read_only=True, data_only=False, keep_links=False)
     checked = 0
@@ -429,7 +444,9 @@ def revalidate_portfolio_archive(archive: Path, *, expected_manifest_sha256: str
         rows = frame.to_dict("records")
         fields = {key: getattr(request, key) for key in
                   ("id_col", "snapshot_col", "bucket_col", "balance_col", "loss_state", "lgd", "horizon_months")}
-        reference = transition_reference(rows, states=binding.states, **fields)
+        _equal(outputs["expected_loss"].get("method_version", "markov.v1"), binding.loss_method_version)
+        reference = transition_reference(rows, states=binding.states,
+                                         method_version=binding.loss_method_version, **fields)
         reference["segment"] = segment_reference(rows, segment_col=request.segment_col, balance_col=request.balance_col)
         if baseline is not None:
             from .runtime_portfolio_trend_reference import score_trend_reference
@@ -441,7 +458,7 @@ def revalidate_portfolio_archive(archive: Path, *, expected_manifest_sha256: str
                 ((baseline.get("score_distribution") or {}).get("train") or {}).get("bin_proportions") or [], months)
         for key in _METRICS:
             for flag in reference[key]["red_flags"]:
-                flag["message"] = reference_flag_text(flag)
+                flag["message"] = reference_flag_text(flag, method_version=binding.loss_method_version)
             _numbers(outputs[key], reference[key])
         if baseline is not None:
             _numbers(outputs["trend"], reference["trend"])

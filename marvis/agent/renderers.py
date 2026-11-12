@@ -48,7 +48,9 @@ from marvis.agent.presenters.strategy import (
     strategy_integrity_failure,
 )
 from marvis.orchestrator.evidence import artifact_bindings, artifact_refs
-from marvis.output.portfolio_report import PORTFOLIO_FLAG_LABELS
+from marvis.output.portfolio_report import (
+    EL_ABSORPTION_STATUS_LABELS, EL_CHAIN_COLUMN_LABELS, PORTFOLIO_FLAG_LABELS,
+)
 
 
 _TRUSTED_RUNTIME_PRESENTERS = {
@@ -2955,21 +2957,27 @@ def _render_el_estimate(o: dict):
     # annotate the headline so the user ties合计 EL to a specific month.
     basis_note = f"（参考快照 {ref} 口径）" if ref else ""
     text = f"**预期损失估计完成**:损失态 `{o.get('loss_state', '')}`，合计 EL {_money(o.get('total_el'))}{basis_note}。"
+    versioned = o.get("method_version") == "markov.v2"
+    if versioned:
+        text += f"EL 使用 {assumptions.get('horizon_months')} 个月期限内损失概率；最终吸收概率单独列示，退出不等于已确认结清。"
+    else:
+        text += "旧损失口径：退出概率归一至桶内；保留原结果，未重算。"
     tables = []
     if chain:
+        columns = list(EL_CHAIN_COLUMN_LABELS.values()) if versioned else ["起始状态", "期限内P(损失)"]
+        rows = []
+        for row in chain:
+            values = [str(row.get("from_state") or "")]
+            keys = ("p_to_loss", "p_loss", "p_exit", "p_unresolved") if versioned else ("p_to_loss",)
+            values.extend("无法估计" if row.get(key) is None else _pct(row.get(key)) for key in keys)
+            if versioned:
+                values.append(EL_ABSORPTION_STATUS_LABELS.get(row.get("absorption_status"), "无法估计"))
+            rows.append(values)
         tables.append(
             {
-                "title": "各状态到损失态的吸收概率",
-                "columns": ["起始状态", "P(损失)"],
-                "rows": [
-                    [
-                        str(r.get("from_state") or ""),
-                        "无法估计"
-                        if r.get("p_to_loss") is None
-                        else _pct(r.get("p_to_loss")),
-                    ]
-                    for r in chain
-                ],
+                "title": "期限内与最终吸收概率" if versioned else "各状态到损失态的吸收概率",
+                "columns": columns,
+                "rows": rows,
             }
         )
     if el_by_month:
