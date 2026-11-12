@@ -15,6 +15,47 @@
     <link id="brandAppleTouchIcon" rel="apple-touch-icon" media="(prefers-color-scheme: light)" href="static/brand/marvis-apple-touch-icon.png" />
     <link id="brandAppleTouchIconDark" rel="apple-touch-icon" media="(prefers-color-scheme: dark)" href="static/brand/marvis-apple-touch-icon-dark.png" />
     <link rel="manifest" href="static/manifest.webmanifest" />
+    <script>
+      (() => {
+        try {
+          if (/^en\b/i.test(localStorage.getItem("marvis_ui_locale") || "")) {
+            document.documentElement.lang = "en";
+            document.documentElement.dataset.uiLocale = "en";
+          }
+        } catch (_) {
+          // Language preference is optional; Chinese stays the default.
+        }
+        let themePreference = "system";
+        try {
+          const storedTheme = localStorage.getItem("marvis_theme");
+          const migrated = localStorage.getItem("marvis_theme_preference_version") === "1";
+          if (["light", "dark", "system"].includes(storedTheme)) themePreference = storedTheme;
+          if (!migrated) {
+            if (storedTheme === "light") themePreference = "system";
+            try {
+              if (storedTheme === "light") localStorage.removeItem("marvis_theme");
+              localStorage.setItem("marvis_theme_preference_version", "1");
+            } catch (_) {
+              // Migration is optional when browser storage is unavailable.
+            }
+          }
+        } catch (_) {
+          // Keep following the OS when browser storage is unavailable.
+        }
+        const resolvedTheme = themePreference === "system"
+          ? (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")
+          : themePreference;
+        const isDark = resolvedTheme === "dark";
+        document.documentElement.dataset.theme = resolvedTheme;
+        document.documentElement.style.colorScheme = resolvedTheme;
+        document.documentElement.style.backgroundColor = isDark ? "#181818" : "#ffffff";
+        document.getElementById("appThemeColor")?.setAttribute("content", isDark ? "#181818" : "#ffffff");
+        document.getElementById("brandFavicon")?.setAttribute("media", isDark ? "not all" : "all");
+        document.getElementById("brandFaviconDark")?.setAttribute("media", isDark ? "all" : "not all");
+        document.getElementById("brandAppleTouchIcon")?.setAttribute("media", isDark ? "not all" : "all");
+        document.getElementById("brandAppleTouchIconDark")?.setAttribute("media", isDark ? "all" : "not all");
+      })();
+    </script>
     <link rel="stylesheet" href="static/styles.css?v=__MARVIS_STATIC_VERSION__" />
     <link rel="stylesheet" href="static/css/app-shell.css?v=__MARVIS_STATIC_VERSION__" />
     <link rel="stylesheet" href="static/css/dialogs-governance.css?v=__MARVIS_STATIC_VERSION__" />
@@ -41,47 +82,11 @@
     <link rel="stylesheet" href="static/css/agent-face.css?v=__MARVIS_STATIC_VERSION__" />
     <link rel="stylesheet" href="static/css/workbench-shell.css?v=__MARVIS_STATIC_VERSION__" />
     <link rel="stylesheet" href="static/css/ui-language.css?v=__MARVIS_STATIC_VERSION__" />
-    <script>
-      (() => {
-        try {
-          if (/^en\b/i.test(localStorage.getItem("marvis_ui_locale") || "")) {
-            document.documentElement.lang = "en";
-            document.documentElement.dataset.uiLocale = "en";
-          }
-        } catch (_) {
-          // Language preference is optional; Chinese stays the default.
-        }
-      })();
-    </script>
     <script src="static/js/pet_catalog.js?v=__MARVIS_STATIC_VERSION__"></script>
   </head>
-  <body class="app-booting" data-theme="light" data-marvis-local-token="__MARVIS_LOCAL_TOKEN__" data-marvis-plugin-admin-token="__MARVIS_PLUGIN_ADMIN_TOKEN__">
+  <body class="app-booting" data-marvis-local-token="__MARVIS_LOCAL_TOKEN__" data-marvis-plugin-admin-token="__MARVIS_PLUGIN_ADMIN_TOKEN__">
     <script>
-      (() => {
-        const syncBrowserChrome = (resolvedTheme) => {
-          const isDark = resolvedTheme === "dark";
-          document.getElementById("appThemeColor")?.setAttribute("content", isDark ? "#181818" : "#ffffff");
-          document.getElementById("brandFavicon")?.setAttribute("media", isDark ? "not all" : "all");
-          document.getElementById("brandFaviconDark")?.setAttribute("media", isDark ? "all" : "not all");
-          document.getElementById("brandAppleTouchIcon")?.setAttribute("media", isDark ? "not all" : "all");
-          document.getElementById("brandAppleTouchIconDark")?.setAttribute("media", isDark ? "all" : "not all");
-        };
-        try {
-          const storedTheme = localStorage.getItem("marvis_theme") || "light";
-          const themePreference = ["light", "dark", "system"].includes(storedTheme) ? storedTheme : "light";
-          const resolvedTheme =
-            themePreference === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches
-              ? "dark"
-              : themePreference === "dark"
-                ? "dark"
-                : "light";
-          document.body.dataset.theme = resolvedTheme;
-          syncBrowserChrome(resolvedTheme);
-        } catch (_) {
-          document.body.dataset.theme = "light";
-          syncBrowserChrome("light");
-        }
-      })();
+      document.body.dataset.theme = document.documentElement.dataset.theme;
     </script>
     <dialog id="taskDialog" class="task-dialog" aria-labelledby="taskDialogTitle">
       <form class="task-dialog-panel" method="dialog">
@@ -145,7 +150,7 @@
               role="tabpanel"
               aria-labelledby="materialSourceUploadTab"
             >
-              <input id="materialUploadInput" class="visually-hidden" type="file" multiple />
+              <input id="materialUploadInput" class="visually-hidden" type="file" multiple aria-label="上传任务材料" />
               <div
                 class="material-upload-dropzone"
                 role="button"
@@ -391,6 +396,7 @@
               </select>
               <input
                 id="modelSampleWeightCol"
+                aria-label="样本权重列"
                 placeholder="例如：weight 或 sample_weight"
                 autocomplete="off"
                 disabled
@@ -400,6 +406,7 @@
               <span>成功标准（可选）</span>
               <input
                 id="modelOotKsMin"
+                aria-label="最低 OOT KS"
                 type="number"
                 min="0"
                 max="1"
@@ -467,7 +474,7 @@
           <section id="createTaskTierField" class="task-form-section" hidden>
             <h3>能力档位</h3>
             <p class="dialog-subtitle">仅影响 Agent 自治程度（最多重规划几次、能否探索），不影响模型效果 / 确定性 / 确认门。</p>
-            <select id="createTaskTier" class="tier-select">
+            <select id="createTaskTier" class="tier-select" aria-label="能力档位">
               <option value="conservative">稳健 · 最多重规划 2 次</option>
               <option value="balanced" selected>均衡 · 最多重规划 4 次</option>
               <option value="autonomous">自治 · 最多重规划 8 次</option>
@@ -1254,7 +1261,7 @@
                 spellcheck="false"
                 hidden
               ></div>
-              <input id="homeComposerRoleFileInput" class="visually-hidden" type="file" tabindex="-1" aria-hidden="true" />
+              <input id="homeComposerRoleFileInput" class="visually-hidden" type="file" tabindex="-1" aria-hidden="true" aria-label="选择材料文件" />
               <textarea
                 id="homeComposerInput"
                 rows="2"
@@ -3774,7 +3781,7 @@
             <div id="agentComposer" class="agent-composer hidden" aria-hidden="true">
               <div id="agentQuickReplies" class="agent-quick-replies" role="group" aria-label="快捷回复" hidden></div>
               <div class="agent-composer-bar">
-                <textarea id="agentComposerInput" rows="1" placeholder="输入执行步骤或问题"></textarea>
+                <textarea id="agentComposerInput" rows="1" placeholder="输入执行步骤或问题" aria-label="输入执行步骤或问题"></textarea>
                 <div class="agent-composer-toolbar">
                   <div class="agent-composer-controls agent-composer-mode-controls">
                     <div class="agent-composer-chip agent-composer-acceptance" data-acceptance-mode="normal" title="自动模式仅处理低风险节点；强制业务决策与副作用授权始终需要人工操作">
@@ -3798,6 +3805,7 @@
                   <div class="agent-composer-right-controls">
                     <input
                       id="riskMaterialUploadInput"
+                      aria-label="上传风险分析材料"
                       class="visually-hidden"
                       type="file"
                       accept=".csv,.xlsx,.xlsm,.parquet"

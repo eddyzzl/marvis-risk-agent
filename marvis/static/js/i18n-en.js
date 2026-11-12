@@ -2,6 +2,11 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "上传任务材料": "Upload task materials",
+  "选择材料文件": "Choose material files",
+  "最低 OOT KS": "Minimum OOT KS",
+  "能力类型": "Capability type",
+  "安装目标": "Installation target",
   "正在读取 Notebook 执行边界…": "Checking Notebook execution boundaries…",
   "Notebook 执行能力尚未确认。": "Notebook execution capabilities have not been confirmed.",
   "Notebook 执行能力读取失败。": "Could not read Notebook execution capabilities.",

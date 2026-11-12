@@ -73,6 +73,7 @@ export function createGovernedCapabilitiesPanel({
   const modeBox = el(document, "section", "", "capability-mode");
   modeBox.append(el(document, "h4", "安装模式"));
   const mode = select(document, "mode", [["trusted_local", "可信本地"], ["governed", "受治理签名安装"]], modeBox);
+  mode.setAttribute("aria-label", "安装模式");
   const modeReason = input(document, "text", "modeReason", "变更原因", modeBox);
   modeReason.maxLength = 2000;
   const modeButton = el(document, "button", "确认变更模式", "button secondary");
@@ -93,7 +94,9 @@ export function createGovernedCapabilitiesPanel({
   const installBox = el(document, "section", "", "capability-install");
   installBox.append(el(document, "h4", "签名材料与权限提案"));
   const kind = select(document, "kind", [["plugin", "Plugin"], ["workflow", "Workflow 模板"]], installBox);
+  kind.setAttribute("aria-label", "能力类型");
   const target = select(document, "target", [["", "新增能力"]], installBox);
+  target.setAttribute("aria-label", "安装目标");
   const file = input(document, "file", "file", "签名 ZIP 材料", installBox);
   file.accept = ".zip,application/zip";
   const proposeButton = el(document, "button", "验证并形成提案", "button primary");

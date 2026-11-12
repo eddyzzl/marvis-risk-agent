@@ -4,6 +4,31 @@ const browserChromeThemeColors = {
   light: "#ffffff",
   dark: "#181818",
 };
+const themePreferenceKey = "marvis_theme";
+const themePreferenceVersionKey = "marvis_theme_preference_version";
+
+function restorePreference() {
+  let stored;
+  let migrated;
+  try {
+    stored = localStorage.getItem(themePreferenceKey);
+    migrated = localStorage.getItem(themePreferenceVersionKey) === "1";
+  } catch (_) {
+    return "system";
+  }
+  let preference = ["light", "dark", "system"].includes(stored) ? stored : "system";
+  if (!migrated) {
+    // Older versions saved their light default even without a user choice.
+    if (stored === "light") preference = "system";
+    try {
+      if (stored === "light") localStorage.removeItem(themePreferenceKey);
+      localStorage.setItem(themePreferenceVersionKey, "1");
+    } catch (_) {
+      // The resolved preference still works when storage is unavailable.
+    }
+  }
+  return preference;
+}
 
 function systemTheme() {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -21,8 +46,8 @@ function syncBrowserChromeTheme(theme) {
 }
 
 export function createThemeController({ onChange } = {}) {
-  let preference = "light";
-  let current = "light";
+  let preference = "system";
+  let current = systemTheme();
 
   const notify = () => {
     if (typeof onChange === "function") {
@@ -30,33 +55,39 @@ export function createThemeController({ onChange } = {}) {
     }
   };
 
-  const applyTheme = (theme) => {
-    preference = ["light", "dark", "system"].includes(theme) ? theme : "light";
+  const renderTheme = (theme) => {
+    preference = ["light", "dark", "system"].includes(theme) ? theme : "system";
     current = preference === "system" ? systemTheme() : preference;
+    document.documentElement.dataset.theme = current;
+    document.documentElement.style.colorScheme = current;
+    document.documentElement.style.backgroundColor = browserChromeThemeColors[current];
     document.body.dataset.theme = current;
     syncBrowserChromeTheme(current);
     $("themeModeLabel").textContent = "设置";
-    try {
-      localStorage.setItem("marvis_theme", preference);
-    } catch (_) {
-      // Local storage can be unavailable in restricted notebook browsers.
-    }
     notify();
   };
 
-  const restoreTheme = () => {
+  // This public action is called only by the appearance selector. Restoring
+  // and following the OS render directly, without saving a default choice.
+  const applyTheme = (theme) => {
+    renderTheme(theme);
     try {
-      applyTheme(localStorage.getItem("marvis_theme") || "light");
+      localStorage.setItem(themePreferenceVersionKey, "1");
+      localStorage.setItem(themePreferenceKey, preference);
     } catch (_) {
-      applyTheme("light");
+      // Local storage can be unavailable in restricted notebook browsers.
     }
+  };
+
+  const restoreTheme = () => {
+    renderTheme(restorePreference());
   };
 
   const watchSystemTheme = () => {
     const media = window.matchMedia?.("(prefers-color-scheme: dark)");
     if (!media?.addEventListener) return;
     media.addEventListener("change", () => {
-      if (preference === "system") applyTheme("system");
+      if (preference === "system") renderTheme("system");
     });
   };
 
