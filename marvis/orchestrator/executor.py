@@ -10,6 +10,7 @@ from typing import Any
 from marvis.canonical_results import CANONICAL_RESULT_TOOLS
 from marvis.governance.errors import AuthorizationError
 from marvis.job_cancellation import JobCancelled
+from marvis.llm_client import LLMBudgetStop, llm_review_budget
 from marvis.orchestrator.capability import CapabilityTier, resolve_tier
 from marvis.orchestrator.context.observation import summarize_failure, summarize_output
 from marvis.orchestrator.contracts import (
@@ -326,7 +327,34 @@ class PlanExecutor:
     def run(self, plan_id: str, *, cancellation_check=None) -> ExecutionResult:
         from marvis.institution.policy import plan_execution_scope
         with plan_execution_scope(self._repo.db_path, plan_id):
-            return self._run_identity_bound(plan_id, cancellation_check=cancellation_check)
+            try:
+                return self._run_identity_bound(plan_id, cancellation_check=cancellation_check)
+            except LLMBudgetStop:
+                self._stop_for_llm_budget(plan_id)
+                raise
+
+    def _stop_for_llm_budget(self, plan_id: str) -> None:
+        """Retain successful tool receipts and make the stopped state visible."""
+        plan = self._repo.load_plan(plan_id)
+        for run in self._repo.list_running_step_runs(plan.id):
+            self._repo.finish_step_run(
+                run["id"], status="interrupted",
+                error="llm_turn_budget_exhausted; explicit reconciliation required",
+                error_kind="unknown_effect",
+            )
+        for step in plan.steps:
+            if step.status in {StepStatus.RUNNING, StepStatus.CHECKING}:
+                step.error = (
+                    "llm_turn_budget_exhausted; completed tool outputs preserved; "
+                    "explicit reconciliation required"
+                )
+                self._set_step_status(step, StepStatus.FAILED)
+        if plan.status in {PlanStatus.RUNNING, PlanStatus.REVIEW}:
+            self._set_plan_status(plan, PlanStatus.FAILED)
+        self._repo.append_loop_event(plan.id, {
+            "type": "llm_turn_budget_exhausted",
+            "reason": "model budget exhausted; completed tool outputs preserved; explicit reconciliation required",
+        })
 
     def _run_identity_bound(self, plan_id: str, *, cancellation_check=None) -> ExecutionResult:
         plan = self._repo.load_plan(plan_id)
@@ -606,6 +634,10 @@ class PlanExecutor:
                 return
             if progress_publisher is not None:
                 progress_publisher.finish("succeeded")
+        except LLMBudgetStop:
+            if progress_publisher is not None:
+                progress_publisher.finish("failed")
+            raise
         except CompletionError as exc:
             # The tool already has an immutable successful receipt. Do not
             # rewrite its ledger or re-run it to repair a Hook failure.
@@ -1022,7 +1054,8 @@ class PlanExecutor:
             for step in plan.steps
             if step.status == StepStatus.DONE and step.output_ref
         }
-        review = self._reviewer.final_review(plan, outputs, plan.goal)
+        with llm_review_budget(f"workflow:{plan.id}:{plan.replan_count}"):
+            review = self._reviewer.final_review(plan, outputs, plan.goal)
         summary_ref = self._repo.store_plan_summary(plan.id, review)
         if review.execution_completed is None and review.goal_doubt:
             self._set_plan_status(plan, PlanStatus.REVIEW)

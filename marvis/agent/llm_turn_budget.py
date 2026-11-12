@@ -8,14 +8,14 @@ from dataclasses import replace
 import math
 import time
 
-from marvis.llm_client import OpenAICompatibleLLMClient
+from marvis.llm_client import LLMBudgetStop, OpenAICompatibleLLMClient, current_llm_budget
 
 
 DEFAULT_TURN_MAX_CALLS = 10
 DEFAULT_TURN_MAX_SECONDS = 900.0
 
 
-class TurnBudgetExceeded(BaseException):
+class TurnBudgetExceeded(LLMBudgetStop):
     """Internal stop signal caught only by the outer Agent turn boundary.
 
     Model interpreters intentionally catch Exception to produce fallbacks. A
@@ -46,6 +46,16 @@ class TurnBudget:
             self.deadline = min(self.deadline, deadline)
         self.scope = scope
         self.calls_used = 0
+        self._sections: dict[str, TurnBudget] = {}
+
+    def section(self, key: str, *, max_calls: int) -> TurnBudget:
+        self.check_time()
+        if key not in self._sections:
+            self._sections[key] = TurnBudget(
+                max_calls=max_calls, max_seconds=self.max_seconds,
+                clock=self._clock, deadline=self.deadline, scope="review",
+            )
+        return self._sections[key]
 
     @classmethod
     def from_client(cls, client) -> TurnBudget:
@@ -85,13 +95,14 @@ class _BudgetedClient:
         return getattr(self._client, name)
 
     def complete(self, *args, **kwargs):
-        self._budget.begin_call()
+        budget = current_llm_budget() or self._budget
+        budget.begin_call()
         try:
             result = self._client.complete(*args, **kwargs)
         except Exception:
-            self._budget.check_time()
+            budget.check_time()
             raise
-        self._budget.check_time()
+        budget.check_time()
         return result
 
 

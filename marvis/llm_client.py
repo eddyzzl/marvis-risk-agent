@@ -32,8 +32,18 @@ class LLMCallBudget(Protocol):
 
     def check_time(self) -> None: ...
 
+    def section(self, key: str, *, max_calls: int) -> LLMCallBudget: ...
+
+
+class LLMBudgetStop(BaseException):
+    """A cooperative stop which ordinary model fallbacks must not swallow."""
+
 
 _llm_call_budget: ContextVar[LLMCallBudget | None] = ContextVar("llm_call_budget", default=None)
+
+
+def current_llm_budget() -> LLMCallBudget | None:
+    return _llm_call_budget.get()
 
 
 @contextmanager
@@ -43,6 +53,22 @@ def llm_budget_scope(budget: LLMCallBudget):
         yield budget
     finally:
         _llm_call_budget.reset(token)
+
+
+@contextmanager
+def llm_review_budget(key: str):
+    """One persisted output review allows one reply and one repair.
+
+    Tool-result reviews have a bounded allowance distinct from intent/planning
+    and AUTO decisions. They still share the enclosing turn's hard deadline.
+    Re-entering a review for the same output does not replenish its allowance.
+    """
+    parent = current_llm_budget()
+    if parent is None:
+        yield
+    else:
+        with llm_budget_scope(parent.section(key, max_calls=2)):
+            yield
 
 
 def _budgeted_completion(complete):

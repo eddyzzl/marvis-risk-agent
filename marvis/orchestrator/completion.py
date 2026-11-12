@@ -11,6 +11,8 @@ from dataclasses import asdict
 from datetime import UTC, datetime
 from typing import Any
 
+from marvis.llm_client import llm_review_budget
+
 from marvis.orchestrator.contracts import PlanStatus, ReviewVerdict, StepStatus
 from marvis.orchestrator.evidence import payload_hash
 from marvis.orchestrator.validator import METRIC_FIELDS
@@ -162,7 +164,8 @@ def complete_step(repo, reviewer, hooks, plan, step, output: dict) -> None:
         if verdicts[0].passed and (
             step.decision_point or step.needs_confirmation or output_has_metrics(output)
         ):
-            verdicts.append(reviewer.llm_critique(step, output, plan.goal))
+            with llm_review_budget(checkpoint_id):
+                verdicts.append(reviewer.llm_critique(step, output, plan.goal))
         snapshot = {"verdicts": [asdict(verdict) for verdict in verdicts]}
         if ledger:
             snapshot = ledger.store_checkpoint(checkpoint_id, binding_hash, snapshot)

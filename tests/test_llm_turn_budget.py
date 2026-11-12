@@ -335,3 +335,99 @@ def test_driver_job_records_budget_stop_and_releases_lock(tmp_path, monkeypatch)
     assert repo.get_active_job_kind(task.id) is None
     assert request_job_cancellation(job["id"]) is False
     assert client.complete() == "ok", "turn context must not leak after cleanup"
+
+
+def test_budget_stop_during_completed_tool_review_preserves_receipt(tmp_path):
+    from test_orch_executor import FakeRunner, _executor, _ok, _plan, _repo, _step
+    from marvis.orchestrator.contracts import PlanStatus, StepStatus
+    from marvis.orchestrator.reviewer import Reviewer
+
+    plan = _plan(_step('step-1'), _step('step-2', index=1, depends_on=['step-1']))
+    repo = _repo(tmp_path, plan)
+    budget = TurnBudget(max_calls=1, max_seconds=10)
+    runner = FakeRunner([_ok({'auc': 0.8}), _ok({'auc': 0.9})])
+
+    class InterruptedReviewer(Reviewer):
+        def llm_critique(self, *args):
+            raise TurnBudgetExceeded(budget, 'deadline')
+
+    executor = _executor(repo, runner, reviewer=InterruptedReviewer(lambda: FakeClient()))
+    with llm_budget_scope(budget), pytest.raises(TurnBudgetExceeded):
+        executor.run(plan.id)
+    stopped = repo.load_plan(plan.id)
+    assert stopped.status == PlanStatus.FAILED
+    assert stopped.steps[0].status == StepStatus.FAILED
+    assert stopped.steps[0].output_ref
+    assert 'explicit reconciliation required' in stopped.steps[0].error
+    assert repo.load_step_recovery_binding('step-1', stopped.steps[0].output_ref)['output'] == {'auc': 0.8}
+    assert stopped.steps[1].status == StepStatus.PENDING
+    assert len(runner.calls) == 1
+    assert not repo.list_running_step_runs(plan.id)
+    assert executor.run(plan.id).status == PlanStatus.FAILED
+    assert len(runner.calls) == 1, 'budget stop must never replay a successful tool'
+
+
+def test_many_completed_step_reviews_do_not_consume_intent_budget(tmp_path):
+    from test_orch_executor import FakeRunner, _executor, _ok, _plan, _repo, _step
+    from marvis.orchestrator.contracts import PlanStatus
+    from marvis.orchestrator.reviewer import Reviewer
+
+    steps = [_step(f'step-{i}', index=i, depends_on=[f'step-{i-1}'] if i else []) for i in range(12)]
+    plan = _plan(*steps)
+    repo = _repo(tmp_path, plan)
+    budget = TurnBudget(max_calls=1, max_seconds=30)
+
+    class ReviewClient(FakeClient):
+        def complete(self, **kwargs):
+            self.calls += 1
+            return ('{"passed":true,"reasons":[]}' if kwargs.get('caller') == 'critic'
+                    else '{"summary":"done"}')
+
+    client = ReviewClient()
+    reviewer = Reviewer(lambda: budget.wrap(client))
+    runner = FakeRunner([_ok({'auc': 0.8}) for _ in steps])
+    with llm_budget_scope(budget):
+        budget.wrap(FakeClient()).complete()
+        result = _executor(repo, runner, reviewer=reviewer).run(plan.id)
+    assert result.status == PlanStatus.DONE
+    assert budget.calls_used == 1
+    assert client.calls == 13
+
+
+def test_review_budget_reentry_cannot_reset_calls_or_turn_deadline():
+    from marvis.llm_client import llm_review_budget
+
+    clock = Clock()
+    budget = TurnBudget(max_calls=1, max_seconds=10, clock=clock.monotonic)
+    client = budget.wrap(FakeClient())
+    with llm_budget_scope(budget):
+        with llm_review_budget('step:1:v1'):
+            client.complete()
+            client.complete()
+        with llm_review_budget('step:1:v1'), pytest.raises(TurnBudgetExceeded):
+            client.complete()
+        clock.now += 10
+        with pytest.raises(TurnBudgetExceeded):
+            with llm_review_budget('step:2:v1'):
+                pytest.fail('new reviews must respect the original deadline')
+
+
+def test_budget_stop_after_dispatch_marks_unfinished_run_unknown(tmp_path):
+    from test_orch_executor import FakeRunner, _executor, _plan, _repo, _step
+    from marvis.orchestrator.contracts import PlanStatus
+
+    budget = TurnBudget(max_calls=1)
+
+    class InterruptedRunner(FakeRunner):
+        def invoke(self, ref, inputs, *, task_id, expected_invocation=None, on_dispatch=None):
+            on_dispatch()
+            raise TurnBudgetExceeded(budget, 'deadline')
+
+    plan = _plan(_step('step-1'))
+    repo = _repo(tmp_path, plan)
+    with pytest.raises(TurnBudgetExceeded):
+        _executor(repo, InterruptedRunner()).run(plan.id)
+    assert repo.load_plan(plan.id).status == PlanStatus.FAILED
+    assert not repo.list_running_step_runs(plan.id)
+    run = repo.list_step_runs('step-1')[0]
+    assert (run['status'], run['error_kind']) == ('interrupted', 'unknown_effect')
