@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 import logging
+from pathlib import Path
 import threading
 
 from marvis.agent_memory.models import MEMORY_TYPES, normalize_memory_type
@@ -12,6 +14,12 @@ logger = logging.getLogger(__name__)
 
 
 CONSOLIDATION_TRIGGERS = {"validation.completed", "report.after_generate", "memory.after_save"}
+
+# Shared by hook and HTTP schedulers, which may be separate instances for the
+# same workspace. Reserve before submitting so queued work is deduplicated too.
+_SCHEDULE_LOCK = threading.Lock()
+_PENDING: set[tuple[str, str]] = set()
+_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="marvis-memory")
 
 
 class ConsolidationScheduler:
@@ -31,31 +39,77 @@ class ConsolidationScheduler:
         self._throttle_seconds = int(throttle_seconds)
         self._async_mode = async_mode
         self._auto_enabled = auto_enabled or (lambda: True)
+        self._workspace_key = str(Path(store.db_path).resolve())
 
-    def on_event(self, event: str, payload: dict) -> None:
+    def on_event(self, event: str, payload: dict) -> dict[str, str]:
         if event not in CONSOLIDATION_TRIGGERS:
-            return
+            return {}
         if not self._auto_enabled():
-            return
+            return {}
+        result = {}
         categories = _categories_for_event(event, payload)
         for category in categories:
-            if self._recently_consolidated(category):
+            status = self._reserve(category, throttle=True)
+            if status is not None:
+                result[category] = status
                 continue
-            self._run(lambda category=category: self._consolidate(category))
+            try:
+                future = self._submit(category)
+                if not self._async_mode:
+                    future.result()
+                result[category] = "scheduled" if self._async_mode else "completed"
+            except Exception:
+                logger.warning("consolidation scheduling failed for category %s", category, exc_info=True)
+                result[category] = "failed"
+        return result
 
     def consolidate_all(self, categories: list[str] | None = None) -> dict:
         result = {}
         selected = categories or [item for item in MEMORY_TYPES if item != "skill_experience_reserved"]
         for category in selected:
             normalized = normalize_memory_type(category)
+            status = self._reserve(normalized, throttle=False)
+            if status is not None:
+                result[normalized] = {"count": 0, "errors": 0, "status": status}
+                continue
             try:
-                count, errors = self._consolidate(normalized)
+                count, errors = self._submit(normalized).result()
             except Exception:
                 logger.warning("consolidation failed for category %s", normalized, exc_info=True)
                 result[normalized] = {"count": 0, "errors": 1}
                 continue
             result[normalized] = {"count": count, "errors": errors}
         return result
+
+    def _reserve(self, category: str, *, throttle: bool) -> str | None:
+        key = (self._workspace_key, category)
+        with _SCHEDULE_LOCK:
+            if key in _PENDING:
+                return "already_running"
+            if throttle and self._recently_consolidated(category):
+                return "throttled"
+            _PENDING.add(key)
+        return None
+
+    def _release(self, category: str) -> None:
+        with _SCHEDULE_LOCK:
+            _PENDING.discard((self._workspace_key, category))
+
+    def _submit(self, category: str):
+        def run_reserved():
+            try:
+                return self._consolidate(category)
+            except Exception:
+                logger.warning("consolidation failed for category %s", category, exc_info=True)
+                raise
+            finally:
+                self._release(category)
+
+        try:
+            return _EXECUTOR.submit(run_reserved)
+        except Exception:
+            self._release(category)
+            raise
 
     def _consolidate(self, category: str) -> tuple[int, int]:
         count = 0
@@ -77,18 +131,6 @@ class ConsolidationScheduler:
             return False
         return (_now() - last_at).total_seconds() < self._throttle_seconds
 
-    def _run(self, func) -> None:
-        if not self._async_mode:
-            try:
-                func()
-            except Exception:
-                logger.warning("synchronous consolidation run failed", exc_info=True)
-                return
-            return
-        thread = threading.Thread(target=_safe_call, args=(func,), daemon=True)
-        thread.start()
-
-
 def _categories_for_event(event: str, payload: dict) -> list[str]:
     if event == "validation.completed":
         return ["model_experience", "validation_pitfall", "field_convention", "task_experience"]
@@ -98,13 +140,6 @@ def _categories_for_event(event: str, payload: dict) -> list[str]:
     if category:
         return [normalize_memory_type(str(category))]
     return [item for item in MEMORY_TYPES if item != "skill_experience_reserved"]
-
-
-def _safe_call(func) -> None:
-    try:
-        func()
-    except Exception:
-        logger.warning("background consolidation run failed", exc_info=True)
 
 
 def _now() -> datetime:

@@ -1,3 +1,6 @@
+from concurrent.futures import ThreadPoolExecutor
+import threading
+
 from fastapi.testclient import TestClient
 
 from marvis.agent_memory.consolidation import (
@@ -109,3 +112,103 @@ def test_app_registers_memory_consolidation_hooks(tmp_path):
 class _BrokenDistiller:
     def distill_category(self, _category):
         raise RuntimeError("boom")
+
+
+class _BlockingDistiller:
+    def __init__(self):
+        self.started = threading.Event()
+        self.release = threading.Event()
+        self.finished = threading.Event()
+        self.calls = 0
+        self.lock = threading.Lock()
+
+    def distill_category(self, _category):
+        with self.lock:
+            self.calls += 1
+            first = self.calls == 1
+        if first:
+            self.started.set()
+            assert self.release.wait(10), "test did not release the distiller"
+        self.finished.set()
+        return []
+
+
+def test_concurrent_events_reserve_category_before_starting_worker(tmp_path):
+    db_path = tmp_path / "app.sqlite"
+    init_db(db_path)
+    store = AgentMemoryStore(db_path)
+    distiller = _BlockingDistiller()
+    schedulers = [
+        ConsolidationScheduler(distiller, EvolutionManager(store), store)
+        for _ in range(2)
+    ]
+    try:
+        schedulers[0].on_event("memory.after_save", {"category": "field_convention"})
+        assert distiller.started.wait(5)
+        with ThreadPoolExecutor(max_workers=8) as callers:
+            results = list(callers.map(
+                lambda i: schedulers[i % 2].on_event(
+                    "memory.after_save", {"category": "field_convention"}
+                ),
+                range(16),
+            ))
+        assert all(result == {"field_convention": "already_running"} for result in results)
+        assert distiller.calls == 1
+    finally:
+        distiller.release.set()
+        assert distiller.finished.wait(5)
+
+
+def test_manual_consolidation_does_not_race_an_existing_background_job(tmp_path):
+    db_path = tmp_path / "app.sqlite"
+    init_db(db_path)
+    store = AgentMemoryStore(db_path)
+    distiller = _BlockingDistiller()
+    automatic = ConsolidationScheduler(distiller, EvolutionManager(store), store)
+    manual = ConsolidationScheduler(distiller, EvolutionManager(store), store, async_mode=False)
+    try:
+        automatic.on_event("memory.after_save", {"category": "field_convention"})
+        assert distiller.started.wait(5)
+        assert manual.consolidate_all(["field_convention"]) == {
+            "field_convention": {"count": 0, "errors": 0, "status": "already_running"}
+        }
+        assert distiller.calls == 1
+    finally:
+        distiller.release.set()
+        assert distiller.finished.wait(5)
+
+
+def test_failed_consolidation_releases_reservation_for_retry(tmp_path):
+    db_path = tmp_path / "app.sqlite"
+    init_db(db_path)
+    store = AgentMemoryStore(db_path)
+    scheduler = ConsolidationScheduler(
+        _BrokenDistiller(), EvolutionManager(store), store, async_mode=False,
+    )
+    assert scheduler.consolidate_all(["field_convention"])["field_convention"]["errors"] == 1
+    scheduler._distill = DistillationEngine(store)
+    assert scheduler.consolidate_all(["field_convention"]) == {
+        "field_convention": {"count": 0, "errors": 0}
+    }
+
+
+def test_worker_submission_failure_does_not_leave_category_reserved(tmp_path, monkeypatch):
+    from marvis.agent_memory import consolidation
+
+    db_path = tmp_path / "app.sqlite"
+    init_db(db_path)
+    store = AgentMemoryStore(db_path)
+    scheduler = ConsolidationScheduler(
+        DistillationEngine(store), EvolutionManager(store), store, async_mode=False,
+    )
+
+    class RejectedExecutor:
+        def submit(self, _callback):
+            raise RuntimeError("executor unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(consolidation, "_EXECUTOR", RejectedExecutor())
+        assert scheduler.consolidate_all(["field_convention"])["field_convention"]["errors"] == 1
+    assert scheduler.consolidate_all(["field_convention"]) == {
+        "field_convention": {"count": 0, "errors": 0}
+    }

@@ -496,9 +496,11 @@
 - Notebook 子进程内存上限：`marvis/execution_environment.py:30-35` 默认 None。改成默认取物理内存的一半，可配置；`marvis/plugins/subprocess_worker.py:995` 的 rlimit 里加 `RLIMIT_AS`（macOS 上不可靠，改用 `marvis/resource_monitor.py` 已有的进程树监控按 RSS 超限终止）。
 - 材料上传单文件上限：`marvis/routers/materials.py:46-57` 边读边计数，超过上限（默认 2GB，可配置）即中止并删除半截文件，返回 413。
 
-#### ⬜ P2-5 记忆整理线程
+#### ✅ P2-5 记忆整理线程（2026-11-12）
 
 `marvis/agent_memory/consolidation.py:42`（节流检查）和 `:88`（起线程）之间没有锁，并发请求可以各起一个线程。改成模块级 `threading.Lock` 保护"检查并登记"，并用一个最大并发为 1 的执行器；已有整理在跑时新请求直接返回"已在进行"。
+
+**验证**：以工作区数据库路径与类别登记排队/执行中的任务，hook 和手动整理共享同一个单线程执行器；重复请求返回 `already_running`。16 个并发事件和手动/后台竞争测试在改动前均失败，修复后仅执行一次；执行失败、提交失败都会释放占位，允许后续重试。记忆整理、捕获 hook、HTTP 与 V2 接线四组测试 69 项通过；补充提交失败恢复用例后整理测试 8 项通过，Ruff 通过。该锁保护同一应用进程内的线程，不宣称跨进程调度协调。
 
 #### ⬜ P2-6 无版本的附属表并入迁移链
 
