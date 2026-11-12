@@ -12,6 +12,9 @@ from marvis.feature.candidates import candidate_numeric_features
 from marvis.feature.preprocessing import sidecar_path, write_preprocessing_chain
 from marvis.data.preprocessing_evidence import load_preprocessing_state, register_preprocessing_evidence
 from marvis.data.feature_time import feature_time_evidence
+from marvis.data.inferred_labels import (
+    INFERENCE_PROVENANCE_COLUMNS, assign_inferred_to_train, inferred_label_mask,
+)
 from marvis.packs.modeling.defaults import DEFAULT_RANDOM_SEED
 from marvis.packs.modeling.errors import ModelingError
 from marvis.modeling_split import (
@@ -64,6 +67,9 @@ def prepare_modeling_frame(
             {profile.name for profile in dataset.columns}, split_config["group_cols"]
         )
     passthrough = [str(col) for col in (passthrough_cols or []) if str(col).strip()]
+    provenance = [col for col in INFERENCE_PROVENANCE_COLUMNS
+                  if col in {profile.name for profile in dataset.columns}]
+    passthrough = _unique([*passthrough, *provenance])
     requested = _requested_columns(feature_cols, target_col, split_col, split_config, passthrough)
     _assert_columns_exist(dataset, requested)
 
@@ -79,7 +85,7 @@ def prepare_modeling_frame(
         # An existing train/test/OOT column only needs a projection.  Stream it
         # directly to parquet so wide production datasets are not materialized
         # twice in a worker process merely to preserve an unchanged split.
-        project_columns = getattr(backend, "project_columns_to_parquet", None)
+        project_columns = None if provenance else getattr(backend, "project_columns_to_parquet", None)
     else:
         project_columns = None
         frame = backend.read_frame(dataset_path, columns=requested)
@@ -96,6 +102,12 @@ def prepare_modeling_frame(
             if prepared is None:
                 frame = backend.read_frame(dataset_path, columns=requested)
                 prepared = frame[prepared_columns].copy()
+                if provenance:
+                    try:
+                        train_value = existing_split_values(prepared[effective_split_col].unique())["train"]
+                    except SplitConfigurationError as exc:
+                        raise ModelingError(str(exc)) from exc
+                    prepared = assign_inferred_to_train(prepared, effective_split_col, train_value)
             prepared.to_parquet(artifact.path, index=False)
         # PREP-2: the modeling frame is a derived (narrowed/split) view of ``dataset``;
         # carry its accumulated preprocessing chain forward unchanged so training can
@@ -194,9 +206,20 @@ def _make_split(df: pd.DataFrame, split_config: dict[str, Any] | None, seed: int
     out = df.copy()
     if config.get("method") == "existing":
         try:
-            existing_split_values(out[SPLIT_COLUMN].unique().tolist())
+            train_value = existing_split_values(out[SPLIT_COLUMN].unique().tolist())["train"]
         except SplitConfigurationError as exc:
             raise ModelingError(str(exc)) from exc
+        return assign_inferred_to_train(out, SPLIT_COLUMN, train_value)
+    inferred = inferred_label_mask(out)
+    if inferred.any():
+        # Draw holdouts from observed rows only: augmentation must not change
+        # either membership or the sample count of a fixed-seed evaluation set.
+        observed = _make_split(out.loc[~inferred], config, seed)
+        out[SPLIT_COLUMN] = "train"
+        out.loc[~inferred, SPLIT_COLUMN] = observed[SPLIT_COLUMN].to_numpy()
+        group_cols = _valid_group_cols(out, config.get("group_cols"))
+        if group_cols:
+            _guard_group_disjoint(out, _group_ids(out, group_cols))
         return out
     out[SPLIT_COLUMN] = "train"
     rng = np.random.RandomState(int(seed))

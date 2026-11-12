@@ -32,6 +32,8 @@ COMPACT_DATE_META = re.compile(
 
 def is_meta_column(name: str) -> bool:
     value = str(name)
+    if value == "is_inferred" or value.startswith("__reject_inference_"):
+        return True
     return bool(META_TOKENS.search(value) or COMPACT_DATE_META.search(value))
 
 # Name hints for integer-coded nominal columns (PREP-5): zip/postal/industry/region

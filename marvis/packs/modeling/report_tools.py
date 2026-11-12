@@ -6,6 +6,10 @@ import numpy as np
 import pandas as pd
 import re
 from marvis.artifacts import ArtifactUnitOfWork, TransactionalArtifactStore
+from marvis.data.inferred_labels import (
+    INFERENCE_EVALUATION_NOTE, INFERENCE_PROVENANCE_COLUMNS,
+    inferred_label_mask, observed_label_rows,
+)
 from marvis.feature.binning import equal_frequency_edges
 from marvis.feature.metrics import DEFAULT_IV_BINS, feature_metrics, feature_psi
 from marvis.feature.weights import WOE_WEIGHTING_NOTE, WOE_WEIGHTING_VERSION
@@ -157,6 +161,16 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
             "score_bands": [],
         }
     dataset_path = runtime.registry.resolve_path(dataset.id)
+    inference_meta = {}
+    if set(INFERENCE_PROVENANCE_COLUMNS) & set(runtime.backend.column_names(dataset_path)):
+        report_source = runtime.backend.read_frame(dataset_path)
+        inferred_rows = int(inferred_label_mask(report_source).sum())
+        if inferred_rows:
+            runtime = _cached_dataset_runtime(
+                runtime, dataset_path, frame=observed_label_rows(report_source),
+            )
+            inference_meta = {"评估口径": INFERENCE_EVALUATION_NOTE,
+                              "训练推断样本数": inferred_rows}
     business = _business_columns(inputs.get("business_columns") or {})
     statuses = resolve_report_sections(
         business,
@@ -248,6 +262,7 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
     calibration = _artifact_calibration_rows(artifact)
     project_meta = dict(inputs.get("project_meta") or {})
     project_meta.update(_scorecard_weighting_report_meta(artifact))
+    project_meta.update(inference_meta)
     dataset_split = _dataset_split_rows(experiment.metrics, split_profile=split_profile)
     if refit_scope is not None:
         from marvis.packs.modeling.development_refit_reporting import dataset_split_rows, diagnostic_rows

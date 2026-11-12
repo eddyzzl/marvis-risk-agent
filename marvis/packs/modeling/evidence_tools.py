@@ -1335,6 +1335,13 @@ def _training_frame_and_masks(
         [membership["train"], membership["test"], membership["oot"]]
     )
     risk = np.ascontiguousarray(risk, dtype=np.bool_)
+    # The governed proof authenticates observed-label membership. Synthetic
+    # supervision needs a separate augmented-training contract; never let the
+    # regular recipe silently reassign rows behind an already-frozen proof.
+    from marvis.data.inferred_labels import inferred_label_mask
+
+    if np.any(inferred_label_mask(frame).to_numpy(dtype=bool) & risk):
+        raise ModelingError("governed training evidence requires observed labels; inferred rows are unsupported")
     return frame, membership, risk
 
 

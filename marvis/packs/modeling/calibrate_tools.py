@@ -121,10 +121,15 @@ def _calibrate_model(inputs: dict, ctx, *, producer_record=None, score_base_dir=
     target_col = str(inputs.get("target_col") or config.target_col)
     split_col = str(inputs.get("split_col") or config.split_col)
     explicit_split = inputs.get("split") or inputs.get("fit_split")
-    frame = runtime.backend.read_frame(
-        runtime.registry.resolve_path(dataset.id),
-        columns=_unique_columns([*artifact.feature_list, target_col, split_col]),
-    )
+    from marvis.data.inferred_labels import INFERENCE_PROVENANCE_COLUMNS, observed_label_rows
+
+    dataset_path = runtime.registry.resolve_path(dataset.id)
+    available = set(runtime.backend.column_names(dataset_path))
+    frame = observed_label_rows(runtime.backend.read_frame(
+        dataset_path,
+        columns=_unique_columns([*artifact.feature_list, target_col, split_col,
+            *(col for col in INFERENCE_PROVENANCE_COLUMNS if col in available)]),
+    ))
     scorer = _ModelArtifactScorer(
         artifact,
         base_dir=score_base_dir or _artifact_model_base_dir(runtime, artifact),
@@ -404,7 +409,11 @@ def tool_segment_value_evaluation(inputs: dict, ctx) -> dict:
     columns = _unique_columns([*artifact.feature_list, target_col, split_col, segment_col])
     if segment_col not in runtime.backend.column_names(dataset_path):
         raise ModelingError(f"segment_col not found in dataset: {segment_col}")
-    frame = runtime.backend.read_frame(dataset_path, columns=columns)
+    from marvis.data.inferred_labels import INFERENCE_PROVENANCE_COLUMNS, observed_label_rows
+
+    available = set(runtime.backend.column_names(dataset_path))
+    columns = _unique_columns([*columns, *(col for col in INFERENCE_PROVENANCE_COLUMNS if col in available)])
+    frame = observed_label_rows(runtime.backend.read_frame(dataset_path, columns=columns))
     sample = frame[frame[split_col] == split_value].copy()
     if sample.empty:
         raise ModelingError(f"segment evaluation split has no rows: {split_col}={split_value}")

@@ -6,6 +6,8 @@ from typing import Sequence
 
 import pandas as pd
 
+from marvis.data.inferred_labels import INFERENCE_PROVENANCE_COLUMNS
+
 
 @dataclass(frozen=True)
 class TrainingDataset:
@@ -44,6 +46,10 @@ class TrainingDataset:
             str(target_col),
             str(split_col),
             *(str(column) for column in extra_columns if str(column)),
+        ]))
+        available = set(backend.column_names(resolved))
+        other_columns = list(dict.fromkeys([
+            *other_columns, *(col for col in INFERENCE_PROVENANCE_COLUMNS if col in available),
         ]))
         compact_reader = getattr(backend, "read_compact_numeric_frame", None)
         if callable(compact_reader):

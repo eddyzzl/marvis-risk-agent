@@ -6,6 +6,11 @@ from collections.abc import Callable
 import numpy as np
 import pandas as pd
 
+from marvis.data.inferred_labels import (
+    INFERENCE_PROVENANCE_COLUMNS, assign_inferred_to_train,
+    inferred_label_mask, observed_label_rows,
+)
+
 from marvis.feature.binning import equal_frequency_edges
 from marvis.feature.metrics import (
     bootstrap_ks_ci,
@@ -60,6 +65,7 @@ def split_modeling_frame(
     test_value = config.split_values.get("test")
     if train_value is None or test_value is None:
         raise ModelingError("split_values must include train and test")
+    frame = assign_inferred_to_train(frame, config.split_col, train_value)
     train = frame[frame[config.split_col] == train_value]
     test = frame[frame[config.split_col] == test_value]
     if train.empty:
@@ -124,6 +130,20 @@ def carve_early_stop_fold(
         raise ModelingError(f"valid_fraction must be in (0, 1): {valid_fraction}")
     rng = np.random.RandomState(_valid_fold_seed(seed))
     resolved_group_cols = [str(col) for col in (group_cols or []) if str(col) in train.columns]
+    inferred = inferred_label_mask(train)
+    if inferred.any():
+        # Inferred duplicates must stay on the fit side even for early stopping.
+        observed = train.loc[~inferred]
+        fit_observed, valid = carve_early_stop_fold(
+            observed, seed=seed, group_cols=resolved_group_cols, valid_fraction=valid_fraction,
+        )
+        if resolved_group_cols:
+            shared = pd.MultiIndex.from_frame(train.loc[inferred, resolved_group_cols]).intersection(
+                pd.MultiIndex.from_frame(valid[resolved_group_cols])
+            )
+            if not shared.empty:
+                raise ModelingError("inferred training rows overlap early-stopping groups")
+        return pd.concat([fit_observed, train.loc[inferred]]), valid
     groups = _group_ids(train, resolved_group_cols)
     unique_groups = np.unique(groups)
     rng.shuffle(unique_groups)
@@ -378,6 +398,7 @@ def training_frame_columns(backend, dataset_path, config: TrainConfig) -> list[s
         config.split_col,
         sample_weight_col(config),
         *group_cols,
+        *(col for col in INFERENCE_PROVENANCE_COLUMNS if col in available),
     ])
 
 
@@ -446,6 +467,13 @@ def compute_model_metrics(
     *,
     oot_has_labels: bool = True,
 ) -> ModelMetrics:
+    train = observed_label_rows(train)
+    test = observed_label_rows(test)
+    oot = observed_label_rows(oot) if oot is not None else None
+    if train.empty or test.empty:
+        raise ModelingError("model evaluation requires observed train/test labels")
+    if oot is not None and oot.empty:
+        oot = None
     train_scores = _scores(score_fn, train)
     test_scores = _scores(score_fn, test)
     oot_scores = None if oot is None else _scores(score_fn, oot)

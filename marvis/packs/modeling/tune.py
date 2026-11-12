@@ -399,6 +399,9 @@ def _split(frame: pd.DataFrame, split_col: str, split_values: dict) -> tuple[pd.
     train_v, test_v = split_values.get("train"), split_values.get("test")
     if train_v is None or test_v is None:
         raise ModelingError("split_values must include train and test")
+    from marvis.data.inferred_labels import assign_inferred_to_train
+
+    frame = assign_inferred_to_train(frame, split_col, train_v)
     train = frame[frame[split_col] == train_v]
     test = frame[frame[split_col] == test_v]
     if train.empty or test.empty:

@@ -8,6 +8,7 @@ import pandas as pd
 
 from marvis.data.direction import ScoreDirection, check_score_direction
 from marvis.data.errors import ScoreDirectionConflictError
+from marvis.data.inferred_labels import IS_INFERRED_COL, INFERENCE_EVALUATION_NOTE, inferred_label_mask
 from marvis.packs.modeling.errors import ModelingError
 from marvis.validation.binning import assign_bins, equal_frequency_bin_edges
 
@@ -69,6 +70,8 @@ def reject_inference(
         raise ModelingError(f"unsupported reject inference method: {method}")
     if reject_weight <= 0:
         raise ModelingError("reject_weight must be positive")
+    if inferred_label_mask(frame).any():
+        raise ModelingError("reject inference requires original observed labels, not previously inferred rows")
 
     accepted_mask, rejected_mask = _decision_masks(frame[decision_col], decision_col=decision_col)
     accepted = frame.loc[accepted_mask].copy()
@@ -91,6 +94,7 @@ def reject_inference(
     accepted[output_weight_col] = 1.0
     accepted[SOURCE_COL] = "accepted_observed"
     accepted[METHOD_COL] = method
+    accepted[IS_INFERRED_COL] = False
 
     effective_direction = score_direction or _DEFAULT_REJECT_INFERENCE_DIRECTION
     direction_diagnostics = None
@@ -135,6 +139,7 @@ def reject_inference(
             accepted_bad_rate=accepted_bad_rate,
         )
     inferred[METHOD_COL] = method
+    inferred[IS_INFERRED_COL] = True
 
     result = pd.concat([accepted, inferred], ignore_index=True, sort=False)
     diagnostics = {
@@ -149,6 +154,7 @@ def reject_inference(
         "target_col": output_target_col,
         "sample_weight_col": output_weight_col,
         "score_direction": effective_direction,
+        "evaluation_scope": INFERENCE_EVALUATION_NOTE,
         "assumption": (
             "Rejected labels are inferred from a configured bad-rate assumption; "
             "use sensitivity analysis before business sign-off."
