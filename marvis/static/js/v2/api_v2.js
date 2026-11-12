@@ -1,4 +1,5 @@
-import { apiDelete, apiGet, apiPost, apiPut } from "../api.js";
+import { api, apiDelete, apiGet, apiPost, apiPut } from "../api.js";
+import { sendAgentMessage } from "../agent-message-submission.js";
 
 function pathPart(value) {
   return encodeURIComponent(String(value));
@@ -101,7 +102,7 @@ export const submitStrategyCandidateLabRequest = (
   strategyRequest,
   content = "从 Candidate Lab 启动策略分析",
 ) => (
-  apiPost(`/api/tasks/${pathPart(taskId)}/agent/messages`, {
+  sendAgentMessage(api, taskId, {
     content: String(content || "").trim() || "从 Candidate Lab 启动策略分析",
     strategy_request: strategyRequest,
   })

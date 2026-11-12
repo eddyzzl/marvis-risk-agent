@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 import { businessObjectiveFormHtml, collectBusinessObjective } from "../business-objective.js";
 const STRATEGY_CLARIFICATION_CODE = "strategy_business_inputs_required";
 
@@ -263,13 +264,10 @@ export async function submitStrategyClarification(button, context = {}) {
   button.disabled = true;
   setActionStatus("正在保存业务口径并生成策略计划…", "busy");
   try {
-    const requestPromise = api(`/api/tasks/${taskId}/agent/messages`, {
-      method: "POST",
-      body: JSON.stringify({
+    const requestPromise = sendAgentMessage(api, taskId, {
         content: "补充策略业务口径",
         strategy_input: strategyInput,
-      }),
-    });
+      });
     const pollPromise = Promise.resolve(
       pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true }),
     ).catch(() => {});

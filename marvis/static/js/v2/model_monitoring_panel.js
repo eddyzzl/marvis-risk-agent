@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 import { escapeHtml } from "../ui-utils.js";
 import { getDataWorkspace, listDatasets, putDataWorkspace, uploadDataset } from "./api_v2.js";
 
@@ -138,16 +139,14 @@ export function createModelMonitoringPanel(dependencies = {}) {
         if (!current(view) || operation !== version) return false;
         snapshot = next;
       }
-      const result = await api(`api/tasks/${encodeURIComponent(id)}/agent/messages`, {
-        method: "POST", body: JSON.stringify({
+      const result = await sendAgentMessage(api, id, {
           content: "为已选模型生成本期监控计划，待审阅计划后再执行。",
           model_monitoring_request: {
             experiment_id: model.id, dataset_id: dataset.id, expected_content_hash: dataset.content_hash,
             workspace_revision: snapshot.revision, analysis_generation: snapshot.analysis_generation,
             target_col: target,
           },
-        }),
-      });
+        });
       if (!current(view) || operation !== version) return false;
       if (Array.isArray(result.messages)) dependencies.onMessages?.(result.messages, view);
       plans = null;

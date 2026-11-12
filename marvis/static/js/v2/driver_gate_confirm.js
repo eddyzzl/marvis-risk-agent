@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 import { apiConflictKind } from "../api.js";
 
 function escapeHtml(value) {
@@ -546,10 +547,7 @@ export async function submitDriverConfirm(button, context = {}) {
     }, 1500);
   }
   try {
-    const requestPromise = api(`/api/tasks/${taskId}/agent/messages`, {
-      method: "POST",
-      body: JSON.stringify(body),
-    });
+    const requestPromise = sendAgentMessage(api, taskId, body);
     const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
     const result = await requestPromise;
     await streamPollPromise;

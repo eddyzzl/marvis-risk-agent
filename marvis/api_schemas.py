@@ -2255,6 +2255,7 @@ class AgentMessageRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     content: str
+    client_message_id: str | None = Field(default=None, pattern=r"^[A-Za-z0-9-]{8,64}$")
     # Set only by an explicit UI control. The backend keeps the action as an
     # audit message but does not render it as if the user had typed "确认".
     ui_action: str | None = None

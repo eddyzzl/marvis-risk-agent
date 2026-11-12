@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 import { escapeHtml } from "../ui-utils.js";
 import { t } from "../i18n.js";
 import { columnFractions } from "../render-metrics.js";
@@ -783,9 +784,7 @@ export async function submitScreenThresholdAdjust(button, rawContext = {}) {
   const context = screenGateContext(rawContext);
   try {
     await withDriverTurnBusyFeedback(taskId, context, async (pollAgentMessagesUntilSettled) => {
-      const requestPromise = api(`/api/tasks/${taskId}/agent/messages`, {
-        method: "POST",
-        body: JSON.stringify({
+      const requestPromise = sendAgentMessage(api, taskId, {
           content: "调整筛选阈值",
           ui_action: "adjust_screen_thresholds",
           adjust_params: adjustParams,
@@ -793,8 +792,7 @@ export async function submitScreenThresholdAdjust(button, rawContext = {}) {
           expected_step_id: expectedStepId,
           ...confirmationSnapshot,
           acceptance_mode: acceptanceMode,
-        }),
-      });
+        });
       const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
       const result = await requestPromise;
       await streamPollPromise;
@@ -873,9 +871,7 @@ export async function submitScreenSelection(button, rawContext = {}) {
   const content = leakageReason ? `确认（泄漏/疑似列覆盖理由：${leakageReason}）` : "确认";
   try {
     await withDriverTurnBusyFeedback(taskId, context, async (pollAgentMessagesUntilSettled) => {
-      const requestPromise = api(`/api/tasks/${taskId}/agent/messages`, {
-        method: "POST",
-        body: JSON.stringify({
+      const requestPromise = sendAgentMessage(api, taskId, {
           content,
           ui_action: "confirm_features",
           selection,
@@ -883,8 +879,7 @@ export async function submitScreenSelection(button, rawContext = {}) {
           expected_step_id: expectedStepId,
           ...confirmationSnapshot,
           acceptance_mode: acceptanceMode,
-        }),
-      });
+        });
       const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
       const result = await requestPromise;
       await streamPollPromise;

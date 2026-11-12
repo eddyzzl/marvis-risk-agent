@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 import {
   confirmationSnapshotAttributes,
   confirmationSnapshotFromControl,
@@ -99,17 +100,14 @@ export async function submitFeatureBinning(button, context = {}) {
   wrap.querySelectorAll("button, input").forEach((node) => { node.disabled = true; });
   values.setActionStatus(features.length ? "正在计算分箱并生成报告…" : "正在生成特征分析报告…", "busy");
   try {
-    const request = values.api(`/api/tasks/${values.taskId}/agent/messages`, {
-      method: "POST",
-      body: JSON.stringify({
+    const request = sendAgentMessage(values.api, values.taskId, {
         content: "确认",
         ui_action: "confirm_feature_binning",
         expected_plan_id: expectedPlanId,
         expected_step_id: expectedStepId,
         ...confirmationSnapshot,
         adjust_params: { features, bins },
-      }),
-    });
+      });
     const poll = values.pollAgentMessagesUntilSettled(values.taskId, request, { preserveOptimistic: true });
     const result = await request;
     await poll;

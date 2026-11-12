@@ -1,0 +1,60 @@
+// An id belongs to a logical submission, including retries after a lost
+// response. Successful completion releases it so repeating the same words is
+// still a new user action. Nothing is stored in browser persistent storage.
+const submissions = new Map();
+
+function canonical(value) {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, canonical(value[key])]));
+  }
+  return value;
+}
+
+function newMessageId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  // Non-secure embedded hosts may omit randomUUID but expose getRandomValues.
+  if (globalThis.crypto?.getRandomValues) {
+    return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)),
+      (byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+  // Old test/embedded contexts still need a valid per-send id. This is an
+  // idempotency token, never an authorization credential.
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function sendAgentMessage(api, taskId, payload, options = {}) {
+  const key = JSON.stringify([String(taskId), canonical(payload)]);
+  let submission = submissions.get(key);
+  if (submission?.pending) return submission.pending;
+  if (!submission) {
+    submission = { id: payload.client_message_id || newMessageId(), pending: null };
+    submissions.set(key, submission);
+  }
+  // Create the body once, before dispatch. Transport retries use the same id.
+  const body = JSON.stringify({ ...payload, client_message_id: submission.id });
+  const request = api(`/api/tasks/${encodeURIComponent(taskId)}/agent/messages`, {
+    ...options, method: "POST", body,
+  });
+  const pending = Promise.resolve(request).then(
+    (result) => {
+      submission.pending = null;
+      if (result?.client_message_pending) {
+        const error = new Error(result.message || "消息仍在处理中，请稍后查看任务状态。");
+        error.name = "AgentMessagePending";
+        throw error;
+      }
+      submissions.delete(key);
+      return result;
+    },
+    (error) => {
+      submission.pending = null;
+      // A definite client error allows a new deliberate attempt after fixing
+      // the input. Unknown transport/server failures retain the receipt id.
+      if (Number(error?.status) >= 400 && Number(error?.status) < 500) submissions.delete(key);
+      throw error;
+    },
+  );
+  submission.pending = pending;
+  return pending;
+}

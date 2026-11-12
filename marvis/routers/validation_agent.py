@@ -3,6 +3,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from marvis.errors import conflict, unprocessable
+from marvis.routers.agent_message_idempotency import run_message_submission
 from marvis.governance.http_reads import native_task_read_scope
 
 from marvis.agent.service import (
@@ -767,6 +768,23 @@ def post_agent_message(
     background_tasks: BackgroundTasks,
 ) -> dict:
     repo = agent_repo(request)
+    get_task_or_404(repo, task_id)
+    return run_message_submission(
+        repo, task_id, payload=payload,
+        operation=lambda: _post_agent_message_once(
+            task_id, payload, request, background_tasks, repo=repo,
+        ),
+    )
+
+
+def _post_agent_message_once(
+    task_id: str,
+    payload: AgentMessageRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    *,
+    repo,
+) -> dict:
     task = get_task_or_404(repo, task_id)
     if payload.strategy_input is not None and task.task_type != TASK_TYPE_STRATEGY:
         raise unprocessable("strategy_input 只能用于 strategy 类型任务。")

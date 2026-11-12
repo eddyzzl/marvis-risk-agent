@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 import { escapeHtml } from "../ui-utils.js";
 import { datasetTableHtml } from "./artifact_view.js";
 import {
@@ -271,10 +272,7 @@ export async function submitC1Assignment(button, rawContext = {}) {
       // C1 is authenticated against the latest pre-plan dataset/content card;
       // a historical PlanDriver step id is neither meaningful nor accepted by
       // the backend confirmation contract.
-      const requestPromise = api(`/api/tasks/${taskId}/agent/messages`, {
-        method: "POST",
-        body: JSON.stringify(body),
-      });
+      const requestPromise = sendAgentMessage(api, taskId, body);
       const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
       const result = await requestPromise;
       await streamPollPromise;
@@ -398,9 +396,7 @@ export async function submitJoinKeySelection(button, rawContext = {}) {
   button.disabled = true;
   try {
     await withDriverTurnBusyFeedback(taskId, context, async (pollAgentMessagesUntilSettled) => {
-      const requestPromise = api(`/api/tasks/${taskId}/agent/messages`, {
-        method: "POST",
-        body: JSON.stringify({
+      const requestPromise = sendAgentMessage(api, taskId, {
           content: "重新诊断拼接键",
           ui_action: "apply_join_keys",
           adjust_params: { key_overrides: keyOverrides },
@@ -408,8 +404,7 @@ export async function submitJoinKeySelection(button, rawContext = {}) {
           expected_step_id: expectedStepId,
           ...confirmationSnapshot,
           acceptance_mode: acceptanceMode,
-        }),
-      });
+        });
       const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
       const result = await requestPromise;
       await streamPollPromise;
@@ -636,9 +631,7 @@ export async function submitDedupStrategies(button, rawContext = {}) {
   const context = joinGateContext(rawContext);
   try {
     await withDriverTurnBusyFeedback(taskId, context, async (pollAgentMessagesUntilSettled) => {
-      const requestPromise = api(`/api/tasks/${taskId}/agent/messages`, {
-        method: "POST",
-        body: JSON.stringify({
+      const requestPromise = sendAgentMessage(api, taskId, {
           content: "确认",
           ui_action: "confirm_dedup",
           dedup_strategies: dedupStrategies,
@@ -646,8 +639,7 @@ export async function submitDedupStrategies(button, rawContext = {}) {
           expected_step_id: expectedStepId,
           ...confirmationSnapshot,
           acceptance_mode: acceptanceMode,
-        }),
-      });
+        });
       const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
       const result = await requestPromise;
       await streamPollPromise;
@@ -702,9 +694,7 @@ export async function submitDedupExclude(button, rawContext = {}) {
   const context = joinGateContext(rawContext);
   try {
     await withDriverTurnBusyFeedback(taskId, context, async (pollAgentMessagesUntilSettled) => {
-      const requestPromise = api(`/api/tasks/${taskId}/agent/messages`, {
-        method: "POST",
-        body: JSON.stringify({
+      const requestPromise = sendAgentMessage(api, taskId, {
           content: `排除特征表 ${featureId}，其余按当前拼接方案继续`,
           ui_action: "exclude_join_feature",
           adjust_params: { exclude_join_feature_id: featureId },
@@ -712,8 +702,7 @@ export async function submitDedupExclude(button, rawContext = {}) {
           expected_step_id: expectedStepId,
           ...confirmationSnapshot,
           acceptance_mode: acceptanceMode,
-        }),
-      });
+        });
       const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
       const result = await requestPromise;
       await streamPollPromise;

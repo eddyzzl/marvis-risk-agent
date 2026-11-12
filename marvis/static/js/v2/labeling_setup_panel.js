@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -309,13 +310,10 @@ export function createLabelingSetupPanel(dependencies = {}) {
     elements.submit.disabled = true;
     setStatus("正在核验数据切点、字段和 cohort 成熟度…", "busy");
     try {
-      const result = await request(`api/tasks/${task.id}/agent/messages`, {
-        method: "POST",
-        body: JSON.stringify({
+      const result = await sendAgentMessage(request, task.id, {
           content: "提交已确认的标签构造口径",
           labeling_request: labelingRequest,
-        }),
-      });
+        });
       if (!isCurrentView(view)) return false;
       if (Array.isArray(result?.messages)) onMessages(result.messages, view);
       await onSubmitted(result, view);
@@ -353,10 +351,7 @@ export function createLabelingSetupPanel(dependencies = {}) {
     elements.confirm.disabled = true;
     setStatus("正在确认并生成受治理的标签构造计划…", "busy");
     try {
-      const result = await request(`api/tasks/${task.id}/agent/messages`, {
-        method: "POST",
-        body: JSON.stringify({ content: "确认" }),
-      });
+      const result = await sendAgentMessage(request, task.id, { content: "确认" });
       if (!isCurrentView(view)) return false;
       if (Array.isArray(result?.messages)) onMessages(result.messages, view);
       await onSubmitted(result, view);

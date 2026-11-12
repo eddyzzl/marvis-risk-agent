@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 function requiredElement(getElementById, id) {
   const element = getElementById(id);
   if (!element) throw new Error(`portfolio setup panel element is missing: ${id}`);
@@ -203,13 +204,10 @@ export function createPortfolioSetupPanel(dependencies = {}) {
     elements.submit.disabled = true;
     setStatus("正在校验字段和组合口径…", "busy");
     try {
-      const result = await request(`api/tasks/${task.id}/agent/messages`, {
-        method: "POST",
-        body: JSON.stringify({
+      const result = await sendAgentMessage(request, task.id, {
           content: "提交已确认的组合分析口径",
           portfolio_request: portfolioRequest,
-        }),
-      });
+        });
       if (!isCurrentView(view)) return false;
       if (Array.isArray(result?.messages)) onMessages(result.messages, view);
       setStatus("口径已校验，请确认逾期桶顺序。", "success");

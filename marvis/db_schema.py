@@ -27,6 +27,7 @@ _MIGRATION_TABLES = frozenset({
     "audit",
     "tasks",
     "jobs",
+    "agent_messages",
     "plans",
     "plan_steps",
     "plan_step_outputs",
@@ -228,7 +229,7 @@ _MIGRATION_TABLES = frozenset({
 # _migration_034_validation_batch_source_gc adds a narrowly typed cleanup target
 # for platform-owned validation-batch material trees.  The old migration remains
 # immutable; SQLite requires a table rebuild to extend its CHECK constraint.
-SCHEMA_VERSION = 46
+SCHEMA_VERSION = 47
 
 
 def _migration_001_baseline(conn: sqlite3.Connection) -> None:
@@ -4698,6 +4699,33 @@ def _migration_046_time_facts(conn: sqlite3.Connection) -> None:
           ON time_facts BEGIN SELECT RAISE(ABORT,'time facts are append-only'); END""")
 
 
+def _migration_047_agent_message_submissions(conn: sqlite3.Connection) -> None:
+    # Partial-schema repair fixtures may not contain the baseline task tables.
+    if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='agent_messages'").fetchone() is None:
+        return
+    _ensure_column(conn, "agent_messages", "client_message_id", "TEXT")
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_messages_client_id "
+        "ON agent_messages(task_id, client_message_id) WHERE client_message_id IS NOT NULL"
+    )
+    # The request claim precedes *all* effects, including typed controls which
+    # intentionally append their user audit message only after succeeding.
+    # Never hold its write transaction during model calls or tool execution.
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS agent_message_submissions (
+            task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+            client_message_id TEXT NOT NULL,
+            request_hash TEXT NOT NULL,
+            state TEXT NOT NULL CHECK (state IN ('processing', 'completed', 'failed')),
+            response_json TEXT,
+            error_status INTEGER,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (task_id, client_message_id)
+        )
+    """)
+
+
 _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, _migration_001_baseline),
     (2, _migration_002_strategy_versioning),
@@ -4745,6 +4773,7 @@ _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (44, _migration_044_institution_identity_and_sync),
     (45, _migration_045_operations_evidence),
     (46, _migration_046_time_facts),
+    (47, _migration_047_agent_message_submissions),
 ]
 
 

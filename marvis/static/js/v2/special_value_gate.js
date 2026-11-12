@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 import {
   confirmationSnapshotAttributes,
   confirmationSnapshotFromControl,
@@ -165,17 +166,14 @@ export async function submitSpecialValueDecisions(button, context = {}) {
   setControlsDisabled(wrap, true);
   values.setActionStatus("正在应用特殊值治理策略…", "busy");
   try {
-    const request = values.api(`/api/tasks/${values.taskId}/agent/messages`, {
-      method: "POST",
-      body: JSON.stringify({
+    const request = sendAgentMessage(values.api, values.taskId, {
         content: "确认",
         ui_action: "confirm_gate",
         expected_plan_id: expectedPlanId,
         expected_step_id: expectedStepId,
         ...confirmationSnapshot,
         adjust_params: { decisions },
-      }),
-    });
+      });
     const poll = values.pollAgentMessagesUntilSettled(
       values.taskId,
       request,

@@ -104,7 +104,10 @@ def test_labeling_panel_binds_workspace_builds_proposal_and_confirms_without_llm
         assert.equal(elements.labelingSetupSubmit.disabled, false);
         await elements.labelingSetupForm.dispatch("submit");
 
-        assert.equal(calls[0].path, "api/tasks/task-j/agent/messages");
+        assert.equal(calls[0].path, "/api/tasks/task-j/agent/messages");
+        assert.match(calls[0].body.client_message_id, /^[A-Za-z0-9-]{8,64}$/);
+        const firstClientId = calls[0].body.client_message_id;
+        delete calls[0].body.client_message_id;
         assert.deepEqual(calls[0].body, {
           content: "提交已确认的标签构造口径",
           labeling_request: {
@@ -125,6 +128,9 @@ def test_labeling_panel_binds_workspace_builds_proposal_and_confirms_without_llm
         assert.match(elements.labelingProposalSummary.textContent, /dpd >= 30/);
 
         await elements.labelingProposalConfirm.dispatch("click");
+        assert.match(calls[1].body.client_message_id, /^[A-Za-z0-9-]{8,64}$/);
+        assert.notEqual(calls[1].body.client_message_id, firstClientId);
+        delete calls[1].body.client_message_id;
         assert.deepEqual(calls[1].body, { content: "确认" });
         assert.equal(elements.labelingSetupPanel.hidden, true);
         """

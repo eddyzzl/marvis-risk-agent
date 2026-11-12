@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 import {
   confirmationSnapshotAttributes,
   confirmationSnapshotFromControl,
@@ -89,17 +90,14 @@ export async function submitAdoption(button, context = {}) {
   button.disabled = true;
   setActionStatus("正在绑定理由并采纳策略…", "busy");
   try {
-    const requestPromise = api(`/api/tasks/${taskId}/agent/messages`, {
-      method: "POST",
-      body: JSON.stringify({
+    const requestPromise = sendAgentMessage(api, taskId, {
         content: "确认采纳",
         ui_action: "confirm_adoption",
         adjust_params: { adoption_reason: reason },
         expected_plan_id: expectedPlanId,
         expected_step_id: expectedStepId,
         ...confirmationSnapshot,
-      }),
-    });
+      });
     const pollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
     const result = await requestPromise;
     await pollPromise;

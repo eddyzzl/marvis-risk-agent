@@ -49,6 +49,8 @@ def _with_workbench_context(script: str, app_js: str) -> str:
         for name, value in states.items()
         if not re.search(rf"\b(?:let|const|var)\s+{name}\b", script)
     ]
+    submission_url = (STATIC_DIR / "js/agent-message-submission.js").as_uri()
+    prefix.insert(0, f"import {{ sendAgentMessage }} from {json.dumps(submission_url)};")
     scope_url = (STATIC_DIR / "js/task-request-scope.js").as_uri()
     if not re.search(r"\b(?:let|const|var)\s+taskRequests\b", script):
         prefix.insert(0, f"import {{ createTaskRequestScope }} from {json.dumps(scope_url)};")
@@ -1822,9 +1824,11 @@ def test_manual_risk_analysis_intake_posts_content_without_model_configuration()
         capture_output=True,
         text=True,
     )
-    assert json.loads(result.stdout) == [
+    posts = json.loads(result.stdout)
+    assert re.fullmatch(r"[A-Za-z0-9-]{8,64}", posts[0]["body"].pop("client_message_id"))
+    assert posts == [
         {
-            "url": "api/tasks/risk-1/agent/messages",
+            "url": "/api/tasks/risk-1/agent/messages",
             "body": {"content": "标准 Vintage"},
         }
     ]
@@ -1898,7 +1902,8 @@ def test_manual_vintage_material_upload_control_runs_deterministic_intake():
             "picker.changeHandler({ currentTarget: { files: [{ name: 'vintage.csv' }] } });",
             "await pendingAction;",
             "assert.deepEqual(uploads, [{ taskId: 'risk-manual', name: 'vintage.csv', role: 'sample' }]);",
-            "assert.deepEqual(posts, [{ url: 'api/tasks/risk-manual/agent/messages', body: { content: '已上传材料：vintage.csv。请检查表结构和字段是否满足要求，并继续分析。' } }]);",
+            "assert.match(posts[0].body.client_message_id, /^[A-Za-z0-9-]{8,64}$/); delete posts[0].body.client_message_id;",
+            "assert.deepEqual(posts, [{ url: '/api/tasks/risk-manual/agent/messages', body: { content: '已上传材料：vintage.csv。请检查表结构和字段是否满足要求，并继续分析。' } }]);",
             "assert.equal(button.disabled, false);",
             "assert.equal(picker.value, '');",
             "selectedTask = { id: 'risk-agent', task_type: 'vintage', run_mode: 'agent' };",
@@ -7545,7 +7550,7 @@ def test_agent_stop_aborts_in_flight_message_request_and_clears_optimistic_state
             "function requireTaskId(taskId) { return taskId; }",
             "async function waitForAgentValidation() { throw new Error('wait should not run'); }",
             "async function api(endpoint, options = {}) {",
-            "  if (endpoint === 'api/tasks/task-1/agent/messages') {",
+            "  if (endpoint === '/api/tasks/task-1/agent/messages') {",
             "    messageSignal = options.signal;",
             "    return await new Promise((_resolve, reject) => {",
             "      options.signal.addEventListener('abort', () => {",
@@ -9542,6 +9547,7 @@ def test_adoption_gate_requires_reason_and_submits_gate_bound_payload():
 
     assert "采纳理由" in payload["html"]
     assert "填写理由并采纳" in payload["html"]
+    assert re.fullmatch(r"[A-Za-z0-9-]{8,64}", payload["calls"][0][1].pop("client_message_id"))
     assert payload["calls"] == [[
         "/api/tasks/task-1/agent/messages",
             {
@@ -9734,6 +9740,7 @@ def test_strategy_clarification_submits_exact_http_payload_and_refreshes_workspa
     )
     payload = json.loads(result.stdout)
 
+    assert re.fullmatch(r"[A-Za-z0-9-]{8,64}", payload["calls"][0][2].pop("client_message_id"))
     assert payload["calls"] == [[
         "/api/tasks/task-1/agent/messages",
         "POST",

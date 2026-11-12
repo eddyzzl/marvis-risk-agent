@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "../agent-message-submission.js";
 import { escapeHtml } from "../ui-utils.js";
 import {
   confirmationSnapshotAttributes,
@@ -391,9 +392,7 @@ export async function submitModelingWeightAdjust(button, context = {}) {
     }, 1500);
   }
   try {
-    const requestPromise = api(`/api/tasks/${taskId}/agent/messages`, {
-      method: "POST",
-      body: JSON.stringify({
+    const requestPromise = sendAgentMessage(api, taskId, {
         content: hasAdjustments ? (reason ? `调整建模规格：${reason}` : "调整建模规格") : "确认",
         ui_action: hasAdjustments ? "apply_modeling_setup" : "confirm_gate",
         ...(hasAdjustments ? { adjust_params: adjustParams } : {}),
@@ -403,8 +402,7 @@ export async function submitModelingWeightAdjust(button, context = {}) {
         acceptance_mode: typeof context.agentAcceptanceModeValue === "function"
           ? context.agentAcceptanceModeValue()
           : (context.acceptanceMode || "manual"),
-      }),
-    });
+      });
     const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
     const result = await requestPromise;
     await streamPollPromise;

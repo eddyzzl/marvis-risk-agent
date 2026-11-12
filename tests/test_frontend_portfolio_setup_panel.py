@@ -99,9 +99,12 @@ def test_portfolio_setup_panel_submits_strict_typed_contract_and_closes_on_gate(
         await elements.portfolioSetupForm.dispatch("submit");
 
         assert.equal(calls.length, 1);
-        assert.equal(calls[0].path, "api/tasks/task-p/agent/messages");
+        assert.equal(calls[0].path, "/api/tasks/task-p/agent/messages");
         assert.equal(calls[0].options.method, "POST");
-        assert.deepEqual(JSON.parse(calls[0].options.body), {
+        const body = JSON.parse(calls[0].options.body);
+        assert.match(body.client_message_id, /^[A-Za-z0-9-]{8,64}$/);
+        delete body.client_message_id;
+        assert.deepEqual(body, {
           content: "提交已确认的组合分析口径",
           portfolio_request: {
             id_col: "loan_id",

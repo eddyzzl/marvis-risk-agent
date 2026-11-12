@@ -1,3 +1,4 @@
+import { sendAgentMessage } from "./js/agent-message-submission.js";
 import { createBlindOotController } from "./js/blind-oot-controller.js";
 import { createCollectionWorkspaceController } from "./js/collection-workspace-controller.js";
 import { createBusinessAcceptanceController } from "./js/business-acceptance.js";
@@ -8679,11 +8680,7 @@ async function startAgentValidation() {
       // A revision or chat confirmation must see the latest local edits, even
       // when sent before the autosave delay or after a previous save failed.
       if (reportDraftState.get(taskId)) await reportDraftState.save(taskId);
-      const requestPromise = api(`api/tasks/${taskId}/agent/messages`, {
-        method: "POST",
-        signal: request.signal,
-        body: JSON.stringify(requestBody),
-      });
+      const requestPromise = sendAgentMessage(api, taskId, requestBody, { signal: request.signal });
       const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
       result = await requestPromise;
       await streamPollPromise;
@@ -8838,10 +8835,7 @@ async function stopAgentValidationByMessage(content, taskId = workbenchTaskId())
       autoGrowComposerInput();
       updateAgentSendDisabled();
     }
-    const result = await api(`api/tasks/${normalizedTaskId}/agent/messages`, {
-      method: "POST",
-      body: JSON.stringify({ content: text }),
-    });
+    const result = await sendAgentMessage(api, normalizedTaskId, { content: text });
     if (!taskRequests.current(selection) || !isWorkbenchTaskId(normalizedTaskId)) return result;
     taskRequests.advance("plan");
     taskSession.replaceMessages(selection, result.messages, taskId);

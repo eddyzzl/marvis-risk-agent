@@ -2,6 +2,8 @@ import json
 import sqlite3
 import uuid
 from collections.abc import Callable, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -48,6 +50,7 @@ AGENT_REPORT_WRITABLE_KEYS = (
     | AGENT_REPORT_TRAINING_KEYS
 )
 TASK_FILESYSTEM_PROVISION_AUDIT_KIND = "task.filesystem.provisioned"
+_USER_SUBMISSION: ContextVar[dict | None] = ContextVar("agent_user_submission", default=None)
 
 
 def _now() -> str:
@@ -1496,6 +1499,7 @@ class TaskRepository:
         stage: str,
         content: str,
         metadata: dict | None = None,
+        client_message_id: str | None = None,
     ) -> dict:
         with connect(self.db_path) as conn:
             return self.add_agent_message_on_connection(
@@ -1505,6 +1509,66 @@ class TaskRepository:
                 stage=stage,
                 content=content,
                 metadata=metadata,
+                client_message_id=client_message_id,
+            )
+
+    @contextmanager
+    def client_message_scope(self, task_id: str, client_message_id: str):
+        """Associate only this request's first user write, never AUTO follow-ups."""
+        token = _USER_SUBMISSION.set({
+            "db_path": str(self.db_path.resolve()), "task_id": task_id,
+            "client_message_id": client_message_id, "consumed": False,
+        })
+        try:
+            yield
+        finally:
+            _USER_SUBMISSION.reset(token)
+
+    def claim_agent_message_submission(
+        self, task_id: str, client_message_id: str, request_hash: str,
+    ) -> tuple[bool, dict]:
+        now = _now()
+        with connect(self.db_path) as conn:
+            inserted = conn.execute(
+                "INSERT INTO agent_message_submissions "
+                "(task_id, client_message_id, request_hash, state, created_at, updated_at) "
+                "VALUES (?, ?, ?, 'processing', ?, ?) "
+                "ON CONFLICT(task_id, client_message_id) DO NOTHING",
+                (task_id, client_message_id, request_hash, now, now),
+            ).rowcount == 1
+            row = conn.execute(
+                "SELECT * FROM agent_message_submissions WHERE task_id = ? AND client_message_id = ?",
+                (task_id, client_message_id),
+            ).fetchone()
+        return inserted, dict(row)
+
+    def get_agent_message_submission(self, task_id: str, client_message_id: str) -> dict | None:
+        with connect(self.db_path) as conn:
+            row = conn.execute(
+                "SELECT * FROM agent_message_submissions WHERE task_id = ? AND client_message_id = ?",
+                (task_id, client_message_id),
+            ).fetchone()
+        return dict(row) if row is not None else None
+
+    def finish_agent_message_submission(
+        self, task_id: str, client_message_id: str, *,
+        response: dict | None = None, error_status: int | None = None,
+    ) -> None:
+        # The transcript stays in agent_messages. Only the control envelope is
+        # retained so retries preserve e.g. a material picker or queued job id.
+        envelope = None if response is None else {
+            key: value for key, value in response.items() if key != "messages"
+        }
+        with connect(self.db_path) as conn:
+            conn.execute(
+                "UPDATE agent_message_submissions SET state = ?, response_json = ?, "
+                "error_status = ?, updated_at = ? WHERE task_id = ? AND client_message_id = ? "
+                "AND state = 'processing'",
+                (
+                    "completed" if response is not None else "failed",
+                    None if envelope is None else json.dumps(envelope, ensure_ascii=False),
+                    error_status, _now(), task_id, client_message_id,
+                ),
             )
 
     def confirm_agent_report_batch(self, confirmations: Sequence[dict]) -> list[dict]:
@@ -1586,6 +1650,7 @@ class TaskRepository:
         stage: str,
         content: str,
         metadata: dict | None = None,
+        client_message_id: str | None = None,
     ) -> dict:
         """Insert a message inside the caller's existing SQLite transaction."""
 
@@ -1601,6 +1666,16 @@ class TaskRepository:
         # structured control-flow state (e.g. join_c1 gate state) consumed
         # by key/shape, and redacting it could silently break gate detection.
         safe_content = redact_text(content)
+        scope = _USER_SUBMISSION.get()
+        scoped_user_write = bool(
+            role == "user" and scope is not None and not scope["consumed"]
+            and scope["task_id"] == task_id
+            and scope["db_path"] == str(self.db_path.resolve())
+        )
+        if client_message_id is None and scoped_user_write:
+            client_message_id = scope["client_message_id"]
+        if client_message_id is not None and role != "user":
+            raise ValueError("client_message_id is only valid for user messages")
         metadata_json = json.dumps(metadata or {}, ensure_ascii=False, separators=(",", ":"))
         task_row = conn.execute(
             "SELECT 1 FROM tasks WHERE id = ?",
@@ -1608,14 +1683,29 @@ class TaskRepository:
         ).fetchone()
         if task_row is None:
             raise KeyError(f"Task not found: {task_id}")
-        conn.execute(
-            """
-            INSERT INTO agent_messages
-            (id, task_id, role, stage, content, created_at, metadata_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
-            """,
-            (message_id, task_id, role, stage, safe_content, now, metadata_json),
-        )
+        try:
+            conn.execute(
+                """
+                INSERT INTO agent_messages
+                (id, task_id, role, stage, content, created_at, metadata_json, client_message_id)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (message_id, task_id, role, stage, safe_content, now, metadata_json, client_message_id),
+            )
+        except sqlite3.IntegrityError:
+            existing = None if client_message_id is None else conn.execute(
+                "SELECT * FROM agent_messages WHERE task_id = ? AND client_message_id = ?",
+                (task_id, client_message_id),
+            ).fetchone()
+            if existing is None:
+                raise
+            if existing["role"] != role or existing["content"] != safe_content:
+                raise ConflictError("该消息编号已经用于另一条消息。") from None
+            if scoped_user_write:
+                scope["consumed"] = True
+            return _row_to_agent_message(existing)
+        if scoped_user_write:
+            scope["consumed"] = True
         return {
             "id": message_id,
             "task_id": task_id,

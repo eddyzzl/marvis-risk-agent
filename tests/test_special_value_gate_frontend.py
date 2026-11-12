@@ -202,6 +202,8 @@ def test_special_value_submit_posts_atomic_decisions_without_evidence_values():
         assert.equal(calls[0].url, "/api/tasks/task-17/agent/messages");
         assert.equal(calls[0].options.method, "POST");
         const body = JSON.parse(calls[0].options.body);
+        assert.match(body.client_message_id, /^[A-Za-z0-9-]{{8,64}}$/);
+        delete body.client_message_id;
         assert.deepEqual(body, {{
           content: "确认",
           ui_action: "confirm_gate",
