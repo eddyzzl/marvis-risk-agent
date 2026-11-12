@@ -12,19 +12,24 @@ from scripts.pytest_shard import pytest_collection_modifyitems, shard_config, sh
 
 @pytest.mark.parametrize("total", [4, 8])
 def test_pytest_shard_assigns_every_node_once_and_deterministically(total):
-    nodeids = [f"tests/test_example.py::test_case[{index}]" for index in range(400)]
+    nodeids = [f"tests/test_example_{index // 4}.py::test_case[{index}]" for index in range(400)]
     first = [shard_for_nodeid(nodeid, total) for nodeid in nodeids]
     second = [shard_for_nodeid(nodeid, total) for nodeid in nodeids]
 
     assert first == second
     assert set(first) == set(range(total))
     assert all(0 <= shard < total for shard in first)
+    assert all(len(set(first[index:index + 4])) == 1 for index in range(0, 400, 4))
 
 
 @pytest.mark.parametrize("total", [4, 8])
-def test_collection_hook_partitions_full_and_filtered_nodeids_exactly_once(monkeypatch, total):
+def test_collection_hook_partitions_full_and_filtered_nodeids_exactly_once(monkeypatch, tmp_path, total):
+    for index in range(40):
+        path = tmp_path / "tests" / f"test_示例_{index}.py"
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("# test file\n", encoding="utf-8")
     all_items = [
-        SimpleNamespace(nodeid=f"tests/test_示例.py::test_case[参数-{index}]", fast=index % 5 != 0)
+        SimpleNamespace(nodeid=f"tests/test_示例_{index // 10}.py::test_case[参数-{index}]", fast=index // 10 != 3 and index % 13 != 0)
         for index in range(400)
     ]
     fast_items = [item for item in all_items if item.fast]
@@ -37,7 +42,7 @@ def test_collection_hook_partitions_full_and_filtered_nodeids_exactly_once(monke
         for index in range(total):
             monkeypatch.setenv("PYTEST_SHARD_INDEX", str(index))
             deselected = []
-            config = SimpleNamespace(hook=SimpleNamespace(
+            config = SimpleNamespace(rootpath=tmp_path, hook=SimpleNamespace(
                 pytest_deselected=lambda *, items: deselected.extend(items),
             ))
             items = list(original)
@@ -53,6 +58,11 @@ def test_collection_hook_partitions_full_and_filtered_nodeids_exactly_once(monke
             selected_across_shards.update(selected_ids)
             selections[name].append(selected_ids)
         assert selected_across_shards == Counter(original_ids)
+        owner_by_file = {}
+        for shard, nodeids in enumerate(selections[name]):
+            for nodeid in nodeids:
+                filename = nodeid.split("::", 1)[0]
+                assert owner_by_file.setdefault(filename, shard) == shard
 
     # Marker filtering is a set intersection, so it must commute with sharding.
     fast_ids = {item.nodeid for item in fast_items}
@@ -60,6 +70,28 @@ def test_collection_hook_partitions_full_and_filtered_nodeids_exactly_once(monke
         [nodeid for nodeid in shard if nodeid in fast_ids]
         for shard in selections["full"]
     ]
+
+
+def test_collection_balances_by_recorded_file_duration(monkeypatch, tmp_path):
+    files = [f"tests/test_{letter}.py" for letter in "abcd"]
+    for filename in files:
+        path = tmp_path / filename
+        path.parent.mkdir(exist_ok=True)
+        path.write_text("# file\n", encoding="utf-8")
+    timings = tmp_path / "docs/reviews/2026-11-11-test-timing-by-file.csv"
+    timings.parent.mkdir(parents=True)
+    timings.write_text("file,total_seconds\n" + "\n".join(
+        f"{filename},{seconds}" for filename, seconds in zip(files, (8, 7, 3, 2), strict=True)
+    ), encoding="utf-8")
+    monkeypatch.setenv("PYTEST_SHARD_TOTAL", "2")
+    loads = []
+    for index in range(2):
+        monkeypatch.setenv("PYTEST_SHARD_INDEX", str(index))
+        items = [SimpleNamespace(nodeid=f"{filename}::test_case") for filename in files]
+        config = SimpleNamespace(rootpath=tmp_path, hook=SimpleNamespace(pytest_deselected=lambda **kw: None))
+        pytest_collection_modifyitems(config, items)
+        loads.append(sum(dict(zip(files, (8, 7, 3, 2), strict=True))[item.nodeid.split("::")[0]] for item in items))
+    assert loads == [10, 10]
 
 
 @pytest.mark.parametrize("job_name", ["fast_tests", "full_checks"])

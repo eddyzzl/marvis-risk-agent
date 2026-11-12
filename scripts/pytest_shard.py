@@ -1,24 +1,28 @@
 """Deterministically shard collected pytest items for parallel CI jobs.
 
 Load with ``-p scripts.pytest_shard`` and set both ``PYTEST_SHARD_INDEX``
-(zero-based) and ``PYTEST_SHARD_TOTAL``. Every collected node id is assigned to
-exactly one shard using a stable hash; no test is skipped from the aggregate
-matrix.
+(zero-based) and ``PYTEST_SHARD_TOTAL``. Files stay together and are balanced
+using recorded durations (line counts for new files). No test is skipped from
+the aggregate matrix, and marker filtering does not change file ownership.
 """
 
 from __future__ import annotations
 
 import hashlib
 import os
+from pathlib import Path
 
 import pytest
 
+from scripts.test_file_groups import balanced_file_groups, file_for_nodeid, repository_test_files
+
 
 def shard_for_nodeid(nodeid: str, total: int) -> int:
+    """Stable file-based fallback for external/virtual pytest collectors."""
     if total < 1:
         raise ValueError("total must be at least 1")
     digest = hashlib.blake2b(
-        nodeid.encode("utf-8"),
+        file_for_nodeid(nodeid).encode("utf-8"),
         digest_size=8,
         person=b"marvis-ci",
     ).digest()
@@ -51,15 +55,26 @@ def pytest_collection_modifyitems(config, items) -> None:
     if resolved is None:
         return
     index, total = resolved
+    root = Path(config.rootpath)
+    assignments = {
+        filename: shard
+        for shard, files in enumerate(balanced_file_groups(repository_test_files(root), total, root=root))
+        for filename in files
+    }
+
+    def assigned_shard(item):
+        filename = file_for_nodeid(item.nodeid)
+        return assignments.get(filename, shard_for_nodeid(item.nodeid, total))
+
     selected = [
         item
         for item in items
-        if shard_for_nodeid(item.nodeid, total) == index
+        if assigned_shard(item) == index
     ]
     deselected = [
         item
         for item in items
-        if shard_for_nodeid(item.nodeid, total) != index
+        if assigned_shard(item) != index
     ]
     if deselected:
         config.hook.pytest_deselected(items=deselected)
