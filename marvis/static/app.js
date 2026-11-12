@@ -419,11 +419,14 @@ const validationBatchErrorTitle = "批次操作失败。";
 function restoreValidationBatchActionStatusAfterRecovery({ parentTaskId, message } = {}) {
   const normalizedParentTaskId = String(parentTaskId || "");
   if (!normalizedParentTaskId || taskSession.taskId !== normalizedParentTaskId) return false;
+  const info = actionStatusPill(validationBatchErrorTitle, "error", taskSession.task);
   const transientErrorSignature = signatureFromParts([
     taskSession.taskId,
     validationBatchErrorTitle,
     "error",
     message || "",
+    info?.label || "",
+    info?.tone || "",
   ]);
   if (renderSignatures.actionStatus !== transientErrorSignature) return false;
   const snapshot = taskActionStatusSnapshot(taskSession.task);

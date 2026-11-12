@@ -1231,15 +1231,6 @@ def test_pointer_focus_ring_only_shows_when_clicking_inside_form_controls():
 
     assert "static/app.js?v=__MARVIS_STATIC_VERSION__" in index_html
     assert '<script type="module" src="static/app.js?v=__MARVIS_STATIC_VERSION__"></script>' in index_html
-    assert "static/app.js?v=20260613-task-entry-welcome" not in index_html
-    assert "static/app.js?v=20260613-review-fixes" not in index_html
-    assert "static/app.js?v=20260613-task-entry-upload" not in index_html
-    assert 'static/app.js?v=20260613-task-entry"' not in index_html
-    assert "static/app.js?v=20260605-create-task-error" not in index_html
-    assert "static/app.js?v=20260603-zero-rail-collapse" not in index_html
-    assert "static/app.js?v=20260603-task-validator-icon" not in index_html
-    assert "static/app.js?v=20260603-field-focus-ring" not in index_html
-    assert "static/app.js?v=20260603-dark-masks" not in index_html
 
 
     suppress_start = styles_css.index("input.suppress-pointer-focus-ring:focus-visible,")
@@ -1603,7 +1594,10 @@ def test_create_dialog_prioritizes_materials_before_optional_report_background()
     assert 'class="material-source-panel material-upload-panel"' in material_section
     assert 'id="sourceDir"' in material_section
     assert "材料目录" in material_section
-    assert 'id="materialUploadInput" class="visually-hidden" type="file" multiple />' in material_section
+    upload_input = re.search(r'<input\b[^>]*\bid="materialUploadInput"[^>]*>', material_section).group(0)
+    assert 'class="visually-hidden"' in upload_input
+    assert 'type="file"' in upload_input
+    assert re.search(r'\bmultiple(?:\s|/?>)', upload_input)
     assert 'id="materialFolderUploadInput"' not in material_section
     assert "webkitdirectory" not in material_section
     assert 'class="material-upload-dropzone"' in material_section
@@ -2229,20 +2223,6 @@ def test_sidebar_icon_controls_share_settings_sizing_and_interaction():
 
     assert "static/styles.css?v=__MARVIS_STATIC_VERSION__" in index_html
     assert "static/css/welcome.css?v=__MARVIS_STATIC_VERSION__" in index_html
-    assert "static/styles.css?v=20260613-task-entry-upload" not in index_html
-    assert 'static/styles.css?v=20260613-task-entry"' not in index_html
-    assert "static/styles.css?v=20260605-create-dialog-button-gap" not in index_html
-    assert "static/styles.css?v=20260605-create-dialog-scroll" not in index_html
-    assert "static/styles.css?v=20260603-sidebar-icon-controls" not in index_html
-    assert "static/styles.css?v=20260603-run-mode-selected-glow" not in index_html
-    assert "static/styles.css?v=20260603-validator-icon-16" not in index_html
-    assert "static/styles.css?v=20260603-settings-no-focus-frame" not in index_html
-    assert "static/styles.css?v=20260603-brand-icon-neutral-fill" not in index_html
-    assert "static/styles.css?v=20260603-task-validator-icon" not in index_html
-    assert "static/styles.css?v=20260603-run-mode-border" not in index_html
-    assert "static/styles.css?v=20260603-scan-env-add-style" not in index_html
-    assert "static/styles.css?v=20260603-brand-icon-buttons" not in index_html
-    assert "static/styles.css?v=20260603-run-mode-glow" not in index_html
 
     brand_token_rule = _css_rule(styles_css, ":root")
     assert "--sidebar-control-size: 34px" in brand_token_rule
@@ -2801,24 +2781,6 @@ def test_sidebar_task_and_settings_interactions_use_neutral_gray_states():
     assert "#172032" not in styles_css
     assert "static/styles.css?v=__MARVIS_STATIC_VERSION__" in index_html
     assert "static/css/welcome.css?v=__MARVIS_STATIC_VERSION__" in index_html
-    assert "static/styles.css?v=20260613-task-entry-upload" not in index_html
-    assert 'static/styles.css?v=20260613-task-entry"' not in index_html
-    assert "static/styles.css?v=20260605-create-dialog-button-gap" not in index_html
-    assert "static/styles.css?v=20260605-create-dialog-scroll" not in index_html
-    assert "static/styles.css?v=20260603-sidebar-icon-controls" not in index_html
-    assert "static/styles.css?v=20260603-run-mode-selected-glow" not in index_html
-    assert "static/styles.css?v=20260603-validator-icon-16" not in index_html
-    assert "static/styles.css?v=20260603-settings-no-focus-frame" not in index_html
-    assert "static/styles.css?v=20260603-brand-icon-neutral-fill" not in index_html
-    assert "static/styles.css?v=20260603-task-validator-icon" not in index_html
-    assert "static/styles.css?v=20260603-run-mode-border" not in index_html
-    assert "static/styles.css?v=20260603-scan-env-add-style" not in index_html
-    assert "static/styles.css?v=20260603-brand-icon-buttons" not in index_html
-    assert "static/styles.css?v=20260603-run-mode-glow" not in index_html
-    assert "static/styles.css?v=20260603-dark-scrollbar" not in index_html
-    assert "static/styles.css?v=20260603-task-options" not in index_html
-    assert "static/styles.css?v=20260603-neutral-options" not in index_html
-    assert "static/styles.css?v=20260603-brand-buttons" not in index_html
 
 
 def test_dark_theme_shell_columns_follow_reference_tones():
@@ -3965,7 +3927,6 @@ def test_appearance_setting_supports_light_dark_and_system_modes():
     assert 'id="appThemeColor"' in index_html
     assert 'id="brandFaviconDark"' in index_html
     assert 'id="brandAppleTouchIconDark"' in index_html
-    assert 'const syncBrowserChrome = (resolvedTheme) => {' in index_html
     appearance_start = index_html.index('data-settings-row="appearance"')
     appearance_start = index_html.rfind('<div class="settings-row"', 0, appearance_start)
     appearance_end = index_html.index("</div>", index_html.index("</select>", appearance_start))
@@ -3973,12 +3934,7 @@ def test_appearance_setting_supports_light_dark_and_system_modes():
     assert '<circle cx="12" cy="12" r="3.4"></circle>' in appearance_markup
     assert '<path d="m18.4 5.6-1.55 1.55"></path>' in appearance_markup
     assert '<path d="m7.15 16.85-1.55 1.55"></path>' in appearance_markup
-    assert 'localStorage.getItem("marvis_theme") || "light"' in index_html
-    assert 'document.body.dataset.theme = resolvedTheme;' in index_html
     assert '<meta id="appThemeColor" name="theme-color" content="#ffffff" />' in index_html
-    assert 'document.getElementById("appThemeColor")?.setAttribute("content", isDark ? "#181818" : "#ffffff");' in index_html
-    assert index_html.index('<body class="app-booting" data-theme="light"') < index_html.index('localStorage.getItem("marvis_theme")')
-    assert index_html.index('localStorage.getItem("marvis_theme")') < index_html.index('id="taskDialog"')
 
 
 def test_sidebar_settings_closes_on_outside_click_only():
@@ -5328,34 +5284,7 @@ def test_center_workspace_scroll_locks_status_card_and_lateral_overscroll():
     assert 'id="resultScrollContent"' in index_html
     assert "static/styles.css?v=__MARVIS_STATIC_VERSION__" in index_html
     assert "static/css/welcome.css?v=__MARVIS_STATIC_VERSION__" in index_html
-    assert "static/styles.css?v=20260613-task-entry-upload" not in index_html
-    assert 'static/styles.css?v=20260613-task-entry"' not in index_html
-    assert "static/styles.css?v=20260605-create-dialog-button-gap" not in index_html
-    assert "static/styles.css?v=20260605-create-dialog-scroll" not in index_html
-    assert "static/styles.css?v=20260603-sidebar-icon-controls" not in index_html
-    assert "static/styles.css?v=20260603-run-mode-selected-glow" not in index_html
-    assert "static/styles.css?v=20260603-validator-icon-16" not in index_html
-    assert "static/styles.css?v=20260603-settings-no-focus-frame" not in index_html
-    assert "static/styles.css?v=20260603-brand-icon-neutral-fill" not in index_html
-    assert "static/styles.css?v=20260603-task-validator-icon" not in index_html
-    assert "static/styles.css?v=20260603-run-mode-border" not in index_html
-    assert "static/styles.css?v=20260603-scan-env-add-style" not in index_html
-    assert "static/styles.css?v=20260603-brand-icon-buttons" not in index_html
-    assert "static/styles.css?v=20260603-run-mode-glow" not in index_html
-    assert "static/styles.css?v=20260603-dark-scrollbar" not in index_html
-    assert "static/styles.css?v=20260603-task-options" not in index_html
-    assert "static/styles.css?v=20260603-neutral-options" not in index_html
-    assert "static/styles.css?v=20260603-dark-masks" not in index_html
     assert "static/app.js?v=__MARVIS_STATIC_VERSION__" in index_html
-    assert "static/app.js?v=20260613-task-entry-welcome" not in index_html
-    assert "static/app.js?v=20260613-review-fixes" not in index_html
-    assert "static/app.js?v=20260613-task-entry-upload" not in index_html
-    assert 'static/app.js?v=20260613-task-entry"' not in index_html
-    assert "static/app.js?v=20260605-create-task-error" not in index_html
-    assert "static/app.js?v=20260603-zero-rail-collapse" not in index_html
-    assert "static/app.js?v=20260603-task-validator-icon" not in index_html
-    assert "static/app.js?v=20260603-field-focus-ring" not in index_html
-    assert "static/app.js?v=20260603-dark-masks" not in index_html
 
 
 

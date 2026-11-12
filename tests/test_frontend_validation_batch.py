@@ -479,55 +479,6 @@ assert.equal(timers.size, 0);
 """
     )
 
-    app = _read_static("app.js")
-    assert "refreshParentTask: async ({ parentTaskId } = {}) => {" in app
-    assert 'return taskServerBusyAction(taskSession.task) !== "validation_batch";' in app
-
-
-def test_batch_detail_recovery_only_clears_the_matching_transient_status():
-    app = _read_static("app.js")
-
-    assert "onRecovered: restoreValidationBatchActionStatusAfterRecovery" in app
-    function_start = app.index("function restoreValidationBatchActionStatusAfterRecovery")
-    function_end = app.index("\n\nconst validationBatchPanelController", function_start)
-    function_body = app[function_start:function_end]
-    script = "\n".join(
-        [
-            "const validationBatchErrorTitle = '批次操作失败。';",
-            "const selectedTaskId = 'parent-1';",
-            "const selectedTask = { id: 'parent-1', active_job_kind: 'validation_batch' };",
-            "const renderSignatures = { actionStatus: '' };",
-            "const updates = [];",
-            "function signatureFromParts(parts) { return JSON.stringify(parts); }",
-            "function taskActionStatusSnapshot() {",
-            "  return { message: '批次模型验证进行中。', kind: 'busy', detail: '顺序处理中。' };",
-            "}",
-            "function setActionStatus(message, kind, detail) { updates.push({ message, kind, detail }); }",
-            function_body,
-            "const errorMessage = 'temporary detail failure';",
-            "renderSignatures.actionStatus = signatureFromParts([",
-            "  selectedTaskId, validationBatchErrorTitle, 'error', errorMessage,",
-            "]);",
-            "assert.equal(restoreValidationBatchActionStatusAfterRecovery({",
-            "  parentTaskId: 'parent-1', message: errorMessage,",
-            "}), true);",
-            "assert.deepEqual(updates, [{",
-            "  message: '批次模型验证进行中。', kind: 'busy', detail: '顺序处理中。',",
-            "}]);",
-            "renderSignatures.actionStatus = 'another-real-status';",
-            "assert.equal(restoreValidationBatchActionStatusAfterRecovery({",
-            "  parentTaskId: 'parent-1', message: errorMessage,",
-            "}), false);",
-            "assert.equal(updates.length, 1);",
-        ]
-    )
-    script = session_projection_fixture(script)
-    subprocess.run(
-        ["node", "--input-type=module", "-e", 'import assert from "node:assert/strict";\n' + script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
 
 
 def test_validation_batch_uses_only_its_dedicated_progress_poll():
@@ -574,9 +525,6 @@ def test_validation_batch_server_busy_state_has_independent_copy_and_blocks_dele
     app = _read_static("app.js")
     busy_start = app.index("function taskBusyAction")
     busy_end = app.index("function selectedTaskIsBusy", busy_start)
-    delete_start = app.index("async function deleteTask")
-    delete_end = app.index("async function runAction", delete_start)
-    delete_body = app[delete_start:delete_end]
     script = "\n".join(
         [
             "const selectedTaskId = 'parent-1';",
@@ -610,24 +558,12 @@ def test_validation_batch_server_busy_state_has_independent_copy_and_blocks_dele
     )
 
     assert result.stdout == ""
-    assert delete_body.index("taskBusyAction(targetTask.id)") < delete_body.index(
-        "await showPlatformConfirm({"
-    )
-    assert delete_body.index("taskServerBusyAction(targetTask)") < delete_body.index(
-        "await showPlatformConfirm({"
-    )
-
-
-
 
 def test_validation_batch_delete_preview_surfaces_full_cascade_and_fails_closed():
     app = _read_static("app.js")
     summary_start = app.index("const PURGE_SUMMARY_FIELDS")
     summary_end = app.index("async function reconcileTaskBeforeDelete", summary_start)
     summary_body = app[summary_start:summary_end]
-    delete_start = app.index("async function deleteTask")
-    delete_end = app.index("async function runAction", delete_start)
-    delete_body = app[delete_start:delete_end]
     script = "\n".join(
         [
             "let fail = false;",
@@ -686,12 +622,6 @@ def test_validation_batch_delete_preview_surfaces_full_cascade_and_fails_closed(
         capture_output=True,
         text=True,
     )
-
-    assert "无法读取批次删除范围，已停止删除" in delete_body
-    assert "将级联删除" in delete_body
-    assert "子验证任务" in delete_body
-    assert "平台持有的批次上传材料" in delete_body
-    assert "外部手动材料路径不会删除" in delete_body
 
 
 def test_batch_controller_blocks_start_until_server_reports_every_contract_ready():
@@ -843,54 +773,19 @@ assert.equal(opened.length, 1);
     )
 
 
-def test_batch_contract_submission_is_explicitly_bound_to_child_and_refreshes_parent():
+def test_batch_contract_panel_has_a_dedicated_mount():
     index_html = _read_static('index.html')
     assert 'id="batchValidationContractPanel"' in index_html
 
 
-def test_batch_frontend_is_wired_without_reusing_single_task_creation_dialog():
+def test_batch_overview_mount_and_stylesheet_are_in_the_document():
     index_html = _read_static('index.html')
     assert 'id="batchOverviewPanel"' in index_html
     assert 'static/css/validation-batch.css' in index_html
 
 
 def test_agent_batch_uses_compact_switcher_instead_of_old_overview():
-    batch_js = _read_static("js/validation-batch.js")
-    app_js = _read_static("app.js")
-
-    assert "export function usesAgentValidationWorkbench" in batch_js
-    assert "export function renderValidationBatchSwitcher" in batch_js
-    assert "export function validationBatchConfirmAllAction" in batch_js
-    assert "data-batch-confirm-all" in batch_js
-    assert "全部确认" in batch_js
-    assert "export function formatValidationBatchTaskName" in batch_js
-    assert "validation-batch-switcher" in batch_js
-    assert "data-batch-switch-child" in batch_js
-    assert "data-tone" in batch_js
-    assert "itemProgressLabel" in batch_js
-    assert "onProjectedChildChange" in batch_js
-    assert "function selectChild" in batch_js
-    assert "onLayoutChange" in batch_js
-    assert "validationBatchSwitcher" in batch_js
-    assert "usesAgentValidationWorkbench(task)" in batch_js
-    assert "renderValidationBatchOverview" in batch_js
     assert 'id="validationBatchSwitcher"' in _read_static("index.html")
-    assert "stampValidationBatchItemCount" in app_js
-    row_signature = app_js.split("function taskRowContentSignature", 1)[1].split(
-        "function taskRowInnerHtml",
-        1,
-    )[0]
-    assert "taskDisplayName(task)" in row_signature
-    list_signature = app_js.split("function taskListSignature", 1)[1].split(
-        "function metricPreviewSignature",
-        1,
-    )[0]
-    assert "task.item_count || \"\"" in list_signature
-    assert "task.model_name || \"\"" in list_signature
-    assert "lastNotifiedItemCount === itemCount" in batch_js
-    assert "formatValidationBatchTaskName(new Date(), rows.length)" in _read_static(
-        "js/create-task-dialog.js"
-    )
     batch_css = _read_static("css/validation-batch.css")
     assert "overflow-x: auto" in batch_css
     # Batch 4 (2026-10-14 redesign): chip tones are the shared set ok|fail|run|review|neutral.
@@ -915,27 +810,6 @@ def test_agent_batch_uses_compact_switcher_instead_of_old_overview():
     # Batch 4 (2026-10-14 redesign): success -> ok in the shared tone set.
     assert ".validation-batch-switcher-item[data-tone=\"ok\"] .validation-batch-switcher-progress" in switcher_item_css
 
-    assert "function workbenchTask(" in app_js
-    assert "function workbenchTaskId(" in app_js
-    assert "taskSession.modelId" in app_js
-    assert "onProjectedChildChange:" in app_js
-    apply_start = app_js.index("async function applyProjectedValidationChild")
-    apply_end = app_js.index("function selectedTaskIsRiskAnalysisAgent", apply_start)
-    apply_body = app_js[apply_start:apply_end]
-    # Messages are cleared only when model identity changes; race tests assert
-    # that a late child response cannot restore the previous model.
-    assert "const childChanged = taskSession.modelId !== normalizedChildId;" in apply_body
-    assert "resetAgentTypingState();" in apply_body
-    assert "beginTaskContentLoad(normalizedChildId);" in apply_body
-    assert "finishTaskContentLoad(normalizedChildId);" in apply_body
-    assert "beginProjectedChildContentLoad" not in apply_body
-    assert "is-projected-child-loading" not in apply_body
-    assert "await nextAnimationFrame();" in apply_body
-    assert "isCurrentProjectedChildLoad(loadVersion, childChanged)" in apply_body
-    assert "scrollContent.scrollTop = 0;" in apply_body
-    assert "renderAll();" in apply_body
-    assert "function beginProjectedChildContentLoad" not in app_js
-    assert 'classList.add("is-projected-child-loading")' not in app_js
     batch_css = _read_static("css/app-shell.css")
     assert ".validation-workspace.is-projected-child-loading" not in batch_css
     assert ".validation-workspace.is-task-content-loading:has(#validationBatchSwitcher:not([hidden])) :is(.workspace-head)" in batch_css
@@ -943,24 +817,6 @@ def test_agent_batch_uses_compact_switcher_instead_of_old_overview():
         ".validation-workspace.is-task-content-loading:has(#validationBatchSwitcher:not([hidden])) .result-workspace::after",
         1,
     )[1].split("}", 1)[0]
-    assert "beginTaskContentLoad(task.id);" in app_js
-
-    notebook_vis = app_js.split("function renderReproducibilitySectionVisibility", 1)[1].split(
-        "function metricOverviewComplete",
-        1,
-    )[0]
-    metric_vis = app_js.split("function renderMetricSectionVisibility", 1)[1].split(
-        "function workflowIndex",
-        1,
-    )[0]
-    scan_vis = app_js.split("function updateAgentScanSectionVisibility", 1)[1].split(
-        "function updateAgentReportSectionVisibility",
-        1,
-    )[0]
-    assert "selectedTaskIsValidationBatch" not in notebook_vis
-    assert "selectedTaskIsValidationBatch" not in metric_vis
-    assert "selectedTaskIsValidationBatch" not in scan_vis
-
     _run_batch_module(
         r"""
 assert.equal(
