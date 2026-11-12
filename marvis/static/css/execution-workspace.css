@@ -200,6 +200,7 @@
 
 .step.succeeded .step-title {
   color: var(--text-muted);
+  font-weight: 400;
 }
 
 .step.succeeded .step-number,
@@ -209,8 +210,7 @@
 
 .step.skipped .step-title {
   color: var(--text-muted);
-  text-decoration: line-through;
-  text-decoration-thickness: 1px;
+  font-weight: 400;
 }
 
 .step.skipped .step-number,
@@ -1057,6 +1057,7 @@ body[data-theme="dark"] .progress-rail {
 }
 
 .notebook-step strong {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1072,9 +1073,22 @@ body[data-theme="dark"] .progress-rail {
   font-variant-numeric: tabular-nums;
 }
 
-.notebook-step.succeeded strong {
-  text-decoration: line-through;
+.notebook-step.succeeded strong,
+.notebook-step.skipped strong {
+  font-weight: 400;
   color: var(--text-muted);
+}
+
+.step-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.step-elapsed {
+  display: inline-block;
+  width: 8ch;
+  text-align: right;
 }
 
 .metric-grid {

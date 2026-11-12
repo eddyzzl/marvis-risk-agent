@@ -26,7 +26,7 @@ import {
 } from "./driver_manual_analysis.js";
 import { renderModelTuningProgress } from "./model_tuning_progress.js";
 import { planActivityCardHtml } from "./plan_activity_card.js";
-import { getUiLocale, localizeHtml, localizeText } from "../i18n.js";
+import { localizeHtml } from "../i18n.js";
 
 // Wired driver task types drive the plan rail / analysis flow.
 export const PLAN_RAIL_TASK_TYPES = new Set(["data_join", "feature_analysis", "modeling", "strategy", "vintage", "portfolio"]);
@@ -428,6 +428,7 @@ export function createPlanRailController({
   const v2PlanViews = new Map();
   const v2PlanLastFetch = new Map();
   const v2PlanFetchErrors = new Map();
+  const expandedPlanPhases = new Map();
   let planLocaleGeneration = 0;
   // LT-4: real tool input_schema, keyed by "plugin:tool", fetched lazily the
   // first time a failed step renders its retry control. Cached for the life
@@ -529,7 +530,7 @@ export function createPlanRailController({
       renderStepChecker(checkerStatus),
       `<span class="notebook-step-no">${escapeHtml(subNumber)}</span>`,
       '<span class="plan-substep-copy">',
-      `<strong>${escapeHtml(step.title || "未命名步骤")}</strong>`,
+      `<strong title="${escapeHtml(step.title || "未命名步骤")}">${escapeHtml(step.title || "未命名步骤")}</strong>`,
       description ? `<small>${escapeHtml(description)}</small>` : "",
       planStepNeedsReconciliation(step) ? "<small>执行结果待核对 · 已暂停重试</small>" : "",
       tuningProgress,
@@ -541,33 +542,28 @@ export function createPlanRailController({
   function planSubstepGroupHtml(steps, parentNumber) {
     return [
       '<section class="notebook-step-group plan-rail-substeps">',
-      `<h4>子任务 · ${steps.length}</h4>`,
       ...steps.map((step, index) => planSubstepHtml(step, `${parentNumber}.${index + 1}`)),
       "</section>",
     ].join("");
   }
 
   function planPhaseHtml({ phase, steps, number, checkerStatus }) {
-    // D-10: titles are joined into one text node, so translate each before joining.
-    const titles = steps.map((step) => step?.title).filter(Boolean).map((title) => localizeText(title));
-    const separator = getUiLocale() === "en" ? ", " : "、";
-    const hint = titles.length <= 3
-      ? titles.join(separator)
-      : `${titles.slice(0, 3).join(separator)}等 ${titles.length} 个子任务`;
+    const phaseKey = `${phase}:${steps[0]?.id || number}`;
+    const expansionKey = `${selectedTaskId()}:${planId()}:${phaseKey}`;
+    const expanded = expandedPlanPhases.get(expansionKey) ?? !["succeeded", "skipped"].includes(checkerStatus);
     return [
-      `<div class="step plan-rail-step ${escapeHtml(checkerStatus)}" data-plan-phase-key="${escapeHtml(`${phase}:${steps[0]?.id || number}`)}">`,
-      '<div class="step-head">',
+      `<details class="step plan-rail-step ${escapeHtml(checkerStatus)}" data-plan-phase-key="${escapeHtml(phaseKey)}" data-plan-phase-expansion="${escapeHtml(expansionKey)}"${expanded ? " open" : ""}>`,
+      '<summary class="step-head">',
       // D6: a phase waiting on the user shows the mascot instead of the marker;
       // substeps keep the shared review glyph.
       renderStepChecker(checkerStatus),
       `<span class="step-number">${number}</span>`,
       '<span class="step-copy">',
-      `<strong class="step-title">${escapeHtml(phase)}</strong>`,
-      `<small class="step-hint">${escapeHtml(hint)}</small>`,
+      `<strong class="step-title" title="${escapeHtml(phase)}">${escapeHtml(phase)}</strong>`,
       "</span>",
-      "</div>",
+      "</summary>",
       planSubstepGroupHtml(steps, number),
-      "</div>",
+      "</details>",
     ].join("");
   }
 
@@ -1500,13 +1496,11 @@ export function createPlanRailController({
   }
 
   function reconcileSubsteps(section, steps, parentNumber) {
-    const heading = section.querySelector("h4");
-    if (heading) heading.textContent = `子任务 · ${steps.length}`;
     const existing = new Map();
     section.querySelectorAll(":scope > .notebook-step").forEach((node) => {
       if (node.dataset.stepKey) existing.set(node.dataset.stepKey, node);
     });
-    let cursor = heading || null;
+    let cursor = null;
     steps.forEach((step, index) => {
       const key = String(step?.id || `idx:${index}`);
       const html = planSubstepHtml(step, `${parentNumber}.${index + 1}`);
@@ -1555,6 +1549,8 @@ export function createPlanRailController({
         existing.delete(key);
         node.className = `step plan-rail-step ${row.checkerStatus}`;
         const fresh = nodeFromHtml(html);
+        node.open = fresh.open;
+        node.dataset.planPhaseExpansion = fresh.dataset.planPhaseExpansion;
         const head = node.querySelector(":scope > .step-head");
         const freshHead = fresh?.querySelector(":scope > .step-head");
         if (head && freshHead && head.innerHTML !== localizeHtml(freshHead.innerHTML, { context: head })) {
@@ -1635,6 +1631,12 @@ export function createPlanRailController({
   }
 
   function handleClick(event) {
+    const summary = event.target?.closest?.("[data-plan-phase-expansion] > summary");
+    if (summary) {
+      const details = summary.parentElement;
+      expandedPlanPhases.set(details.dataset.planPhaseExpansion, !details.open);
+      return true;
+    }
     const continuationButton = event.target?.closest?.("[data-plan-continue]");
     if (continuationButton) {
       event.preventDefault();

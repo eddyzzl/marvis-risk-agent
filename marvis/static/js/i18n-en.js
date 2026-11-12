@@ -1454,6 +1454,8 @@ export const EN_UI = Object.freeze({
   "单位": "Unit",
   "单位（输入或选择）": "Unit (type or choose)",
   "单元格数": "Cells",
+  "1 格": "1 cell",
+  "{0} 格": "{0} cells",
   "单变量 / 模型": "Univariate / model",
   "单变量候选": "Univariate candidates",
   "单变量候选资产": "Univariate candidate assets",

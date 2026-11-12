@@ -638,6 +638,21 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
   gap: 10px;
 }
 
+#progressRail details.step > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+#progressRail details.step > summary::-webkit-details-marker {
+  display: none;
+}
+
+#progressRail details.step > summary::before {
+  order: 1;
+  align-self: center;
+  margin-inline-end: 0;
+}
+
 #progressRail .step-head > .check-icon,
 #progressRail .step-head > .agent-face {
   margin-top: 1px;
@@ -657,7 +672,13 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
   font-size: 14px;
   font-weight: 500;
   line-height: 1.4;
-  white-space: normal;
+  white-space: nowrap;
+}
+
+#progressRail .step.succeeded .step-title,
+#progressRail .step.skipped .step-title {
+  color: var(--text-muted);
+  font-weight: 400;
 }
 
 #progressRail .step-hint {
@@ -719,6 +740,8 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 }
 
 #progressRail .notebook-step {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  gap: 6px;
   min-height: 24px;
   padding: 2px 0;
   color: var(--text-muted);
@@ -2396,7 +2419,6 @@ td.cell-matrix-heat.is-empty {
 .rail-artifact:has(.step-action-button + .step-action-button) .step-action-button:first-of-type {
   margin-left: auto;
 }
-#progressRail .step-title,
 #progressRail .step-hint {
   text-wrap: pretty;
 }

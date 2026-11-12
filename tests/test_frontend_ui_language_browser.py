@@ -237,7 +237,7 @@ def test_fixed_widgets_round_trip_while_agent_prose_and_raw_values_stay(initial_
 
 
 @pytest.mark.parametrize("status", ["created", "review_required"])
-def test_all_validation_stage_tasks_start_open_and_keep_manual_collapse(status):
+def test_validation_stages_keep_manual_expansion_across_locale_refresh(status):
     playwright = pytest.importorskip("playwright.sync_api")
     task = {
         **_real_modeling_task(),
@@ -262,26 +262,27 @@ def test_all_validation_stage_tasks_start_open_and_keep_manual_collapse(status):
             page.wait_for_selector("body:not(.app-booting)")
             groups = page.locator("#workflowStepper details[data-validation-stage-expansion]")
             assert groups.count() == 4
-            assert groups.evaluate_all("elements => elements.every(element => element.open)")
+            assert groups.evaluate_all("elements => elements.every(element => element.open === !element.classList.contains('succeeded'))")
             for group in groups.all():
                 assert group.is_visible()
-                assert group.locator(".notebook-step").first.is_visible()
+                assert group.locator(".notebook-step").first.is_visible() == group.evaluate("element => element.open")
             first_key = groups.first.get_attribute("data-validation-stage-expansion")
+            manually_open = not groups.first.evaluate("element => element.open")
             groups.first.locator("summary").click()
-            assert not groups.first.evaluate("element => element.open")
+            assert groups.first.evaluate("element => element.open") == manually_open
             # A task-state update plus locale refresh forces real stepper
             # reconstruction, rather than merely inspecting the same node.
             task["status"] = "scanned" if status == "created" else "succeeded"
             _set_locale(page, "en")
             page.wait_for_function(
-                """() => document.querySelector('#workflowStepper details > summary')?.textContent.includes('Stage tasks')""",
+                """() => document.querySelector('#progressRail .step-rail-head h3')?.textContent === 'Validation steps'""",
             )
             restored = page.locator(f'[data-validation-stage-expansion="{first_key}"]')
-            assert not restored.evaluate("element => element.open")
-            assert groups.evaluate_all("elements => elements.slice(1).every(element => element.open)")
+            assert restored.evaluate("element => element.open") == manually_open
+            assert groups.evaluate_all("elements => elements.slice(1).every(element => element.open === !element.classList.contains('succeeded'))")
             page.reload()
             page.wait_for_selector("body:not(.app-booting)")
             assert groups.count() == 4
-            assert groups.evaluate_all("elements => elements.every(element => element.open)")
+            assert groups.evaluate_all("elements => elements.every(element => element.open === !element.classList.contains('succeeded'))")
         finally:
             browser.close()

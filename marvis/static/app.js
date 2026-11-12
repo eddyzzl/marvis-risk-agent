@@ -4210,16 +4210,12 @@ function renderNotebookStepRail(
   const activeIndex = parentStatus === "running" && !hasRunning
     ? tones.findIndex((tone) => tone !== "succeeded" && tone !== "failed")
     : -1;
-  const expansionKey = `${workbenchTaskId()}:${stageId}`;
-  const expanded = expandedValidationStages.get(expansionKey) ?? true;
-  const completed = tones.filter((tone) => tone === "succeeded").length;
   return [
-    `<details class="notebook-step-group" data-validation-stage-expansion="${escapeHtml(expansionKey)}"${expanded ? " open" : ""}>`,
-    `<summary>${escapeHtml(title)} · ${completed}/${notebookSteps.length} 完成</summary>`,
+    `<section class="notebook-step-group" aria-label="${escapeHtml(title)}">`,
     ...notebookSteps.map((step, index) => {
       const title = step.title || step.heading || step.name || `步骤 ${step.step_order ?? index + 1}`;
       const tone = index === activeIndex ? "running" : tones[index];
-      const cells = Number.isFinite(step.cell_count) ? `${step.cell_count} cells` : "";
+      const cells = Number.isFinite(step.cell_count) ? `${step.cell_count} 格` : "";
       const elapsed = formatStepElapsed(step, notebookSteps[index + 1] || stepAfterInLatestNotebookSteps(step));
       const number = parentNumber ? `${parentNumber}.${index + 1}` : `${index + 1}`;
       // Two separate spans so the per-second elapsed updater can rewrite just
@@ -4229,20 +4225,19 @@ function renderNotebookStepRail(
       const elapsedHtml = elapsedKey
         ? `<span class="step-elapsed" data-step-elapsed-key="${escapeHtml(elapsedKey)}">${escapeHtml(elapsed)}</span>`
         : (elapsed ? `<span class="step-elapsed">${escapeHtml(elapsed)}</span>` : "");
-      const separator = cellsHtml && elapsedHtml && elapsed ? '<span class="step-sep"> · </span>' : "";
-      const metaHtml = cellsHtml || elapsedHtml ? `<small>${cellsHtml}${separator}${elapsedHtml}</small>` : "";
+      const metaHtml = cellsHtml || elapsedHtml ? `<small class="step-meta">${cellsHtml}${elapsedHtml}</small>` : "";
       return [
         `<div class="notebook-step ${tone}">`,
         stepCheckerHtml(tone),
         `<span class="notebook-step-no">${escapeHtml(number)}</span>`,
-        "<strong>",
+        `<strong title="${escapeHtml(title)}">`,
         escapeHtml(title),
         "</strong>",
         metaHtml,
         "</div>",
       ].join("");
     }),
-    "</details>",
+    "</section>",
   ].join("");
 }
 
@@ -4319,9 +4314,14 @@ function renderWorkflowStepper({ force = false } = {}) {
   workflowSteps.forEach((step, index) => {
     if (step.action && !stepActionIds.includes(step.action)) return;
     const displayStep = workflowStepForTask(step, task);
-    const item = document.createElement("div");
     const classes = ["step"];
     const stepStatus = workflowStepStatus(index, activeIndex, task);
+    const childSteps = usesPmmlScoringWorkflow(task)
+      ? v2WorkflowSubsteps(step.id, stepStatus)
+      : step.id === "notebook" ? notebookStepsForRail()
+        : step.id === "metrics" ? metricStepsForRail() : [];
+    const hasChildren = childSteps.length > 0;
+    const item = document.createElement(hasChildren ? "details" : "div");
     if (stepStatus === "succeeded") {
       classes.push("succeeded");
     } else if (stepStatus === "running") {
@@ -4337,31 +4337,27 @@ function renderWorkflowStepper({ force = false } = {}) {
     }
     item.className = classes.join(" ");
     item.dataset.stepTarget = displayStep.target;
-    item.tabIndex = 0;
     item.setAttribute("role", "group");
-    const childSteps = usesPmmlScoringWorkflow(task)
-      ? v2WorkflowSubsteps(step.id, stepStatus)
-      : [];
+    if (hasChildren) {
+      const expansionKey = `${renderTaskId}:${step.id}`;
+      item.dataset.validationStageExpansion = expansionKey;
+      item.open = expandedValidationStages.get(expansionKey) ?? stepStatus !== "succeeded";
+    } else {
+      item.tabIndex = 0;
+    }
     item.innerHTML = [
-      '<div class="step-head">',
+      hasChildren ? '<summary class="step-head">' : '<div class="step-head">',
       // The step waiting on the user shows the amber 等你 mark; the rail carries
       // no mascot (2026-10-19 user feedback).
       stepCheckerHtml(stepStatus),
       `<span class="step-number">${index + 1}</span>`,
       '<span class="step-copy">',
-      `<strong class="step-title">${escapeHtml(displayStep.title)}</strong>`,
-      `<small class="step-hint">${escapeHtml(displayStep.hint)}</small>`,
+      `<strong class="step-title" title="${escapeHtml(displayStep.title)}">${escapeHtml(displayStep.title)}</strong>`,
+      !hasChildren && stepStatus !== "succeeded" ? `<small class="step-hint">${escapeHtml(displayStep.hint)}</small>` : "",
       "</span>",
       stepActionButtonHtml(displayStep, stepStatus),
-      "</div>",
-      usesPmmlScoringWorkflow(task)
-        ? renderNotebookStepRail(childSteps, "阶段任务", index + 1, stepStatus, step.id)
-        : step.id === "notebook"
-          ? renderNotebookStepRail(notebookStepsForRail(), "分段进度", index + 1, stepStatus, "notebook")
-          : "",
-      !usesPmmlScoringWorkflow(task) && step.id === "metrics"
-        ? renderNotebookStepRail(metricStepsForRail(), "计算进度", index + 1, stepStatus, "metrics")
-        : "",
+      hasChildren ? "</summary>" : "</div>",
+      hasChildren ? renderNotebookStepRail(childSteps, displayStep.title, index + 1, stepStatus, step.id) : "",
     ].join("");
     nextSteps.appendChild(item);
   });
@@ -10024,12 +10020,6 @@ function scrollToManualWorkflowSection(stepId) {
 }
 
 function handleWorkflowStepperClick(event) {
-  const summary = event.target.closest("[data-validation-stage-expansion] > summary");
-  if (summary) {
-    const details = summary.parentElement;
-    expandedValidationStages.set(details.dataset.validationStageExpansion, !details.open);
-    return;
-  }
   if (planRailController.handleClick(event)) return;
   const actionButton = event.target.closest("[data-step-action]");
   if (actionButton) {
@@ -10040,6 +10030,12 @@ function handleWorkflowStepperClick(event) {
     if (config) runAction(config.action, { actionId, busyText: config.busyText });
     return;
   }
+  const summary = event.target.closest("[data-validation-stage-expansion] > summary");
+  if (summary) {
+    const details = summary.parentElement;
+    expandedValidationStages.set(details.dataset.validationStageExpansion, !details.open);
+    return;
+  }
   const substep = planSubstepFromEvent(event);
   if (substep && locatePlanStepMessage(substep.dataset.planStepId)) return;
   const step = event.target.closest(".step[data-step-target]");
@@ -10047,7 +10043,7 @@ function handleWorkflowStepperClick(event) {
 }
 
 function handleWorkflowStepperKeydown(event) {
-  if (event.target.closest("[data-validation-stage-expansion] > summary")) return;
+  if (event.target.closest("[data-validation-stage-expansion] > summary, [data-plan-phase-expansion] > summary")) return;
   if (!["Enter", " "].includes(event.key)) return;
   const substep = planSubstepFromEvent(event);
   if (substep) {

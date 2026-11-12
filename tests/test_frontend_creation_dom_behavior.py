@@ -190,7 +190,7 @@ def test_step_rail_keeps_scroll_and_nodes_while_elapsed_text_updates_in_browser(
                   cells:rail.querySelector('.step-cells').textContent};
             }""")
             assert result == {"first": "10s", "second": "15s", "same": True, "scroll": 80,
-                              "forcedSame": True, "newScroll": 0, "task": "b", "spans": 1, "cells": "2 cells"}
+                              "forcedSame": True, "newScroll": 0, "task": "b", "spans": 1, "cells": "2 格"}
         finally:
             browser.close()
 
