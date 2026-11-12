@@ -366,6 +366,8 @@ def _infer_risk_flags(meta: Mapping[str, Any]) -> tuple[str, ...]:
     if isinstance(meta.get("dedup"), Mapping):
         _add(("irreversible_dedup_merge",))
     gate_source_tool = _clean_str(meta.get("gate_source_tool"))
+    if meta.get("full_fit_confirmation") is True:
+        _add(("manual_review_full_fit",))
     if gate_source_tool in _HIGH_RISK_GATE_SOURCE_TOOLS:
         _add(_HIGH_RISK_GATE_SOURCE_TOOLS[gate_source_tool])
     step_id = _clean_str(meta.get("step_id")).lower()

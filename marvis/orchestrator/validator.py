@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import re
 
 from marvis.orchestrator.contracts import Plan, PlanStep
+from marvis.feature.screen_fit_gate import is_full_fit_screen
 from marvis.orchestrator.references import parse_step_output_ref
 from marvis.orchestrator.safety import (
     METRIC_FIELDS,
@@ -379,7 +380,7 @@ class PlanValidator:
             required = tool.policy
             actual = step.policy
             if (
-                required.human_decision_gate == "required"
+                (required.human_decision_gate == "required" or is_full_fit_screen(step.tool_ref, step.inputs))
                 and actual.human_decision_gate != "required"
             ):
                 problems.append(

@@ -155,6 +155,9 @@ class PlanMessageComposer:
     def gate_message(
         self, plan: Plan, gate: PlanStep | None, *, run_seq
     ) -> DriverMessage:
+        from marvis.feature.screen_fit_gate import FULL_FIT_SCREEN_QUESTION, is_full_fit_screen
+
+        full_fit_confirmation = bool(gate is not None and is_full_fit_screen(gate.tool_ref, gate.inputs))
         trusted_renderer = None
         if self._workspace is not None:
 
@@ -174,6 +177,9 @@ class PlanMessageComposer:
             load_dataset=self._load_dataset,
         )
         parts = rendered.parts
+        if full_fit_confirmation:
+            parts = [FULL_FIT_SCREEN_QUESTION,
+                     "确认后才会进行全量筛选；也可以先补充样本切分，再继续筛选。"]
         if not parts:
             parts.append("上一步已完成。")
         if rendered.feature_binning is not None:
@@ -213,6 +219,8 @@ class PlanMessageComposer:
         }
         if reply_hint:
             meta[REPLY_HINT_KEY] = reply_hint
+        if full_fit_confirmation:
+            meta["full_fit_confirmation"] = True
         # LT-2: the gate step's own source tool is the reliable signal for the
         # AUTO safety layer (production step_ids are opaque "{plan}-step-N"). Carry
         # it so gates/contracts.infer_gate_envelope can set risk_flags on forced
@@ -236,7 +244,7 @@ class PlanMessageComposer:
             meta["dedup"] = rendered.dedup
         if rendered.join_keys is not None:
             meta["join_keys"] = rendered.join_keys
-        if rendered.modeling_setup is not None:
+        if rendered.modeling_setup is not None and not full_fit_confirmation:
             meta["modeling_setup"] = rendered.modeling_setup
         if rendered.model_delivery is not None:
             meta["model_delivery"] = rendered.model_delivery

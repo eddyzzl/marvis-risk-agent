@@ -208,7 +208,7 @@ def test_screen_iv_reads_the_existing_sample_weight_column(tmp_path):
     frame = pd.DataFrame({"x": [0, 0, 1, 1], "y": [0, 1, 0, 1], "weight": [80, 20, 60, 80]})
     path = tmp_path / "screen.parquet"
     frame.to_parquet(path, index=False)
-    actual = screen_features(DataBackend(tmp_path), path, features=["x"], target_col="y", sample_weight_col="weight", leakage_ks=1)
+    actual = screen_features(DataBackend(tmp_path), path, allow_full_fit=True, features=["x"], target_col="y", sample_weight_col="weight", leakage_ks=1)
     reference = feature_metrics(np.repeat(frame.x, frame.weight), np.repeat(frame.y, frame.weight), feature="x")
     assert actual.scores["x"]["iv"] == reference.iv
     assert actual.scores["x"]["iv_weighting_version"] == "marvis.woe.frequency_weighted.v1"

@@ -9,6 +9,7 @@ from marvis.feature.screen import (
     DEFAULT_SCREEN_BATCH_SIZE,
     screen_features,
     screen_features_non_binary,
+    screen_fit_summary,
     sentinel_screen_notice,
 )
 from marvis.modeling_limits import normalize_n_trials
@@ -115,6 +116,7 @@ def tool_screen_features(inputs: dict, ctx) -> dict:
         max_ks_decay=float(inputs["max_ks_decay"]) if inputs.get("max_ks_decay") is not None else None,
         max_feature_psi=float(inputs["max_feature_psi"]) if inputs.get("max_feature_psi") is not None else None,
         drop_nan_labels=bool(inputs.get("drop_nan_labels")),
+        allow_full_fit=inputs.get("allow_full_fit", False),
     )
     payload = {
         "selection_evidence_ref": selection_ref,
@@ -125,6 +127,7 @@ def tool_screen_features(inputs: dict, ctx) -> dict:
         "unusable": [[feature, reason] for feature, reason in result.unusable],
         "scores": _jsonable(result.scores),
         "n_screened": result.n_screened,
+        **screen_fit_summary(result),
         "nan_labels_dropped": result.nan_labels_dropped,
         "excluded_categorical": excluded_categorical,
         # Stable output contract for downstream governance.  Empty means no
@@ -190,6 +193,7 @@ def _screen_features_non_binary(inputs: dict, ctx) -> dict:
         top_k=_optional_int(inputs.get("top_k")),
         batch_size=int(inputs.get("batch_size", DEFAULT_SCREEN_BATCH_SIZE)),
         drop_nan_labels=bool(inputs.get("drop_nan_labels")),
+        allow_full_fit=inputs.get("allow_full_fit", False),
     )
     payload = {
         "selection_evidence_ref": selection_ref,
@@ -203,6 +207,7 @@ def _screen_features_non_binary(inputs: dict, ctx) -> dict:
         "scores": _jsonable(result.scores),
         "n_screened": result.n_screened,
         "note": "非二分类目标：跳过统计型泄漏KS筛选；语义/时序泄漏与控制列仍硬剔除",
+        **screen_fit_summary(result),
         "nan_labels_dropped": result.nan_labels_dropped,
         "sentinel_columns": _jsonable(result.sentinel_columns) or {},
         "sentinel_notice": sentinel_screen_notice(result.sentinel_columns) if result.sentinel_columns else "",

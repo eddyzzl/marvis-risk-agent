@@ -120,6 +120,8 @@ def _render_screen(o: dict):
         + "\n"
         f"- 剔除**不可用**（常量/稀疏） {len(unusable)} 个"
     )
+    if o.get("fit_split") == "full" and o.get("fit_warning"):
+        text += f"\n\n**{o['fit_warning']}**"
     if excluded_categorical:
         preview = "、".join(
             f"{item.get('column')}（基数{item.get('cardinality')}）"

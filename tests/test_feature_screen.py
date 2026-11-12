@@ -44,7 +44,7 @@ def test_screen_default_feature_reads_are_memory_bounded(tmp_path, monkeypatch):
 
     monkeypatch.setattr(DataBackend, "read_frame", counting_read_frame)
 
-    screen_features(backend, path, features=feature_names, target_col="y", top_k=8)
+    screen_features(backend, path, allow_full_fit=True, features=feature_names, target_col="y", top_k=8)
 
     assert requested_widths
     assert max(requested_widths) <= 16
@@ -69,7 +69,7 @@ def test_screen_hard_excludes_named_post_outcome_fields_before_ks(tmp_path):
 
     result = screen_features(
         backend,
-        path,
+        path, allow_full_fit=True,
         features=[
             "mob3_ever30",
             "mob4_dpd30_amt_fm",
@@ -294,7 +294,7 @@ def test_non_binary_screen_applies_same_semantic_and_identity_hard_exclusions(tm
 
     result = screen_features_non_binary(
         backend,
-        path,
+        path, allow_full_fit=True,
         features=["mob6_ever30", "appl_seq_y", "safe"],
         target_col="target",
         target_type="continuous",
@@ -363,14 +363,13 @@ def test_screen_watch_band_flags_softband_ks_without_blocking(tmp_path):
 
 
 def test_screen_no_split_produces_no_split_flags(tmp_path):
-    """FS-4: without a usable train/test split, split_shift is empty and ks_train/ks_test
-    are absent — never an error."""
+    """FS-4: an explicitly approved full fit has no train/test diagnostic flags."""
     rows = 200
     y = np.array(([0, 1] * 100))
     frame = pd.DataFrame({"f": y.astype(float) + np.linspace(0, 0.5, rows), "y": y})
     backend, path = _write(tmp_path, frame)
 
-    result = screen_features(backend, path, features=["f"], target_col="y")
+    result = screen_features(backend, path, allow_full_fit=True, features=["f"], target_col="y")
 
     assert result.split_shift == ()
     assert "ks_train" not in result.scores["f"]
@@ -423,7 +422,7 @@ def test_screen_surfaces_coverage_and_low_coverage_note_without_changing_rank(tm
     frame = pd.DataFrame({"full": full, "sparse": sparse, "y": y})
     backend, path = _write(tmp_path, frame)
 
-    result = screen_features(backend, path, features=["full", "sparse"], target_col="y")
+    result = screen_features(backend, path, allow_full_fit=True, features=["full", "sparse"], target_col="y")
 
     # coverage is explicit and equals 1 - missing_rate.
     for col in ("full", "sparse"):
@@ -451,7 +450,7 @@ def test_screen_records_iv_binning_convention(tmp_path):
     frame = pd.DataFrame({"f": moderate, "y": y})
     backend, path = _write(tmp_path, frame)
 
-    result = screen_features(backend, path, features=["f"], target_col="y")
+    result = screen_features(backend, path, allow_full_fit=True, features=["f"], target_col="y")
 
     assert "f" in result.selected
     assert result.scores["f"]["iv_binning"] == "equal_frequency_10"
@@ -469,7 +468,7 @@ def test_screen_non_binary_continuous_ranks_by_spearman(tmp_path):
     backend, path = _write(tmp_path, frame, name="non_binary.parquet")
 
     result = screen_features_non_binary(
-        backend, path, features=["weak", "strong"], target_col="target",
+        backend, path, allow_full_fit=True, features=["weak", "strong"], target_col="target",
         target_type="continuous",
     )
 
@@ -478,7 +477,7 @@ def test_screen_non_binary_continuous_ranks_by_spearman(tmp_path):
     assert result.scores["strong"]["ks"] is None  # ks stays None for non-binary (unchanged)
     # top_k now picks the actually-associated feature, not whichever came first in input.
     capped = screen_features_non_binary(
-        backend, path, features=["weak", "strong"], target_col="target",
+        backend, path, allow_full_fit=True, features=["weak", "strong"], target_col="target",
         target_type="continuous", top_k=1,
     )
     assert capped.selected == ("strong",)
@@ -497,7 +496,7 @@ def test_screen_non_binary_multiclass_ranks_by_one_vs_rest_auc(tmp_path):
     backend, path = _write(tmp_path, frame, name="non_binary_mc.parquet")
 
     result = screen_features_non_binary(
-        backend, path, features=["noise", "informative"], target_col="target",
+        backend, path, allow_full_fit=True, features=["noise", "informative"], target_col="target",
         target_type="multiclass",
     )
 
@@ -528,7 +527,7 @@ def test_screen_non_binary_multiclass_accepts_string_class_labels(tmp_path):
 
     result = screen_features_non_binary(
         backend,
-        path,
+        path, allow_full_fit=True,
         features=["noise", "informative"],
         target_col="risk_band_target",
         target_type="multiclass",
@@ -554,7 +553,7 @@ def test_screen_multiclass_requires_confirmation_for_numeric_infinite_labels(tmp
     with pytest.raises(NanLabelNotConfirmedError) as excinfo:
         screen_features_non_binary(
             backend,
-            path,
+            path, allow_full_fit=True,
             features=["feature"],
             target_col="target",
             target_type="multiclass",
@@ -563,7 +562,7 @@ def test_screen_multiclass_requires_confirmation_for_numeric_infinite_labels(tmp
     assert excinfo.value.n_nan == 2
     result = screen_features_non_binary(
         backend,
-        path,
+        path, allow_full_fit=True,
         features=["feature"],
         target_col="target",
         target_type="multiclass",
@@ -589,7 +588,7 @@ def test_screen_non_binary_requires_nan_label_confirmation_and_reports_drop(tmp_
     with pytest.raises(NanLabelNotConfirmedError, match="target"):
         screen_features_non_binary(
             backend,
-            path,
+            path, allow_full_fit=True,
             features=["feature"],
             target_col="target",
             target_type="multiclass",
@@ -597,7 +596,7 @@ def test_screen_non_binary_requires_nan_label_confirmation_and_reports_drop(tmp_
 
     result = screen_features_non_binary(
         backend,
-        path,
+        path, allow_full_fit=True,
         features=["feature"],
         target_col="target",
         target_type="multiclass",
@@ -637,7 +636,7 @@ def test_screen_non_binary_default_feature_reads_are_memory_bounded(
 
     screen_features_non_binary(
         backend,
-        path,
+        path, allow_full_fit=True,
         features=feature_names,
         target_col="target",
         target_type="continuous",
@@ -657,7 +656,7 @@ def test_screen_non_binary_ties_preserve_input_order(tmp_path):
     backend, path = _write(tmp_path, frame, name="non_binary_tie.parquet")
 
     result = screen_features_non_binary(
-        backend, path, features=["good1", "good2"], target_col="target",
+        backend, path, allow_full_fit=True, features=["good1", "good2"], target_col="target",
         target_type="continuous",
     )
 
@@ -731,7 +730,7 @@ def test_screen_no_holdout_split_produces_no_psi(tmp_path):
     frame = pd.DataFrame({"f": y.astype(float) + np.linspace(0, 0.5, rows), "y": y})
     backend, path = _write(tmp_path, frame)
 
-    result = screen_features(backend, path, features=["f"], target_col="y")
+    result = screen_features(backend, path, allow_full_fit=True, features=["f"], target_col="y")
 
     assert "psi_split" not in result.scores["f"]
 
@@ -765,7 +764,7 @@ def test_screen_features_raises_on_nan_label_by_default(tmp_path):
     backend, path = _write(tmp_path, frame)
 
     with pytest.raises(NanLabelNotConfirmedError) as excinfo:
-        screen_features(backend, path, features=["f"], target_col="y")
+        screen_features(backend, path, allow_full_fit=True, features=["f"], target_col="y")
     assert excinfo.value.n_nan == 40
     assert excinfo.value.n_total == 100
     assert excinfo.value.scope == "screen"
@@ -781,7 +780,7 @@ def test_screen_features_drops_and_reports_when_confirmed(tmp_path):
     backend, path = _write(tmp_path, frame)
 
     result = screen_features(
-        backend, path, features=["f"], target_col="y", drop_nan_labels=True,
+        backend, path, allow_full_fit=True, features=["f"], target_col="y", drop_nan_labels=True,
     )
     assert result.nan_labels_dropped == 40
     assert result.selected == ("f",)
@@ -801,7 +800,7 @@ def test_screen_features_clean_labels_reports_zero_dropped(tmp_path):
     frame = pd.DataFrame({"f": feature, "y": y})
     backend, path = _write(tmp_path, frame)
 
-    result = screen_features(backend, path, features=["f"], target_col="y")
+    result = screen_features(backend, path, allow_full_fit=True, features=["f"], target_col="y")
     assert result.nan_labels_dropped == 0
     assert result.selected == ("f",)
     assert result.psi_watch == ()

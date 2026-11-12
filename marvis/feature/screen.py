@@ -24,6 +24,8 @@ import pandas as pd
 from marvis.data.labels import non_binary_target_values, require_labels_confirmed
 from marvis.feature.binning import equal_frequency_edges
 from marvis.feature.correlation import safe_correlation
+from marvis.feature.errors import FeatureError, FitRequiresSplitError
+from marvis.feature.screen_fit_gate import FULL_FIT_SCREEN_WARNING
 from marvis.feature.metrics import (
     DEFAULT_IV_BINS,
     feature_auc,
@@ -164,21 +166,30 @@ class ScreenResult:
     ``NanLabelNotConfirmedError`` before screening (INV-1/INV-2: a NaN label carries no
     supervision signal and must never silently shrink the ranking/leakage basis)."""
     selection_scope: SelectionScope | None = None
+    fit_rows: int = 0
+    fit_split: str = "train"
+    fit_warning: str = ""
 
 
 def _dev_mask(
     frame: pd.DataFrame,
     split_col: str | None,
     holdout_values: tuple[str, ...],
+    *,
+    allow_full_fit: bool = False,
 ) -> np.ndarray:
     """Rows used for screening — exclude the holdout (e.g. OOT) so selection never
     peeks at out-of-time data."""
-    n = len(frame)
-    if not split_col or split_col not in frame.columns or not holdout_values:
-        return np.ones(n, dtype=bool)
-    split = frame[split_col].astype("string")
-    held = split.isin(list(holdout_values)).to_numpy(na_value=False)
-    return ~held
+    if not isinstance(allow_full_fit, bool):
+        raise FeatureError("allow_full_fit must be a boolean")
+    if split_col and split_col in frame.columns and holdout_values:
+        split = frame[split_col].astype("string")
+        held = split.isin(list(holdout_values)).to_numpy(na_value=False)
+        if held.any() and (~held).any():
+            return ~held
+    if allow_full_fit:
+        return np.ones(len(frame), dtype=bool)
+    raise FitRequiresSplitError(tool="screen_features", dataset_id="")
 
 
 def _fit_mask(
@@ -186,21 +197,30 @@ def _fit_mask(
     split_col: str | None,
     holdout_values: tuple[str, ...],
     fit_values: tuple[str, ...] = _TRAIN_VALUES,
+    *,
+    allow_full_fit: bool = False,
 ) -> np.ndarray:
     """Rows allowed to decide the candidate universe.
 
     When the standard ``train`` split exists, every automatic screening
     decision is fitted on train only.  Test remains available to the separate
     diagnostic masks below, while OOT remains available to distribution-only
-    PSI.  Non-standard datasets without a train label retain the legacy
-    exclude-holdout fallback instead of silently producing an empty screen.
+    PSI. Non-standard labels retain the exclude-holdout behavior only when
+    actual holdout rows exist; an unsplit full pool requires explicit approval.
     """
+    if not isinstance(allow_full_fit, bool):
+        raise FeatureError("allow_full_fit must be a boolean")
     if split_col and split_col in frame.columns:
         split = frame[split_col].astype("string")
         fit = split.isin(list(fit_values)).to_numpy(na_value=False)
         if fit.any():
             return fit
-    return _dev_mask(frame, split_col, holdout_values)
+    return _dev_mask(frame, split_col, holdout_values, allow_full_fit=allow_full_fit)
+
+
+def screen_fit_summary(result: ScreenResult) -> dict:
+    return {"fit_rows": result.fit_rows, "fit_split": result.fit_split,
+            "fit_warning": result.fit_warning}
 
 
 def _internal_fit_halves(
@@ -427,6 +447,7 @@ def screen_features(
     max_ks_decay: float | None = None,
     max_feature_psi: float | None = None,
     drop_nan_labels: bool = False,
+    allow_full_fit: bool = False,
 ) -> ScreenResult:
     """Screen ``features`` against ``target_col`` and propose a clean candidate set.
 
@@ -464,12 +485,13 @@ def screen_features(
         split_col=split_col,
         sample_weight_col=sample_weight_col,
     )
-    base_cols = [target_col] + ([split_col] if split_col else [])
+    available = set(backend.column_names(dataset_path))
+    base_cols = [target_col] + ([split_col] if split_col and split_col in available else [])
     if sample_weight_col and sample_weight_col not in base_cols:
         base_cols.append(sample_weight_col)
     base = backend.read_frame(dataset_path, columns=base_cols)
     target = base[target_col].to_numpy(dtype=float)
-    dev = _fit_mask(base, split_col, holdout_values)
+    dev = _fit_mask(base, split_col, holdout_values, allow_full_fit=allow_full_fit)
     iv_weights = None
     if sample_weight_col:
         iv_weights = pd.to_numeric(base[sample_weight_col], errors="coerce").to_numpy(dtype=float)[dev]
@@ -685,6 +707,9 @@ def screen_features(
         ks_decay_watch=tuple(sorted(ks_decay_watch, key=lambda z: z[1])),
         psi_watch=tuple(sorted(psi_watch, key=lambda z: z[1], reverse=True)),
         nan_labels_dropped=nan_labels_dropped,
+        fit_rows=int(dev.sum()),
+        fit_split="full" if allow_full_fit and dev.all() else "train",
+        fit_warning=FULL_FIT_SCREEN_WARNING if allow_full_fit and dev.all() else "",
         selection_scope=SelectionScope.capture(
             dev,
             label_diagnostics=(train_mask | test_mask)
@@ -723,6 +748,7 @@ def screen_features_non_binary(
     top_k: int | None = None,
     batch_size: int = DEFAULT_SCREEN_BATCH_SIZE,
     drop_nan_labels: bool = False,
+    allow_full_fit: bool = False,
 ) -> ScreenResult:
     """Screen regression/multiclass candidates without binary KS leakage math.
 
@@ -746,9 +772,10 @@ def screen_features_non_binary(
         split_col=split_col,
         sample_weight_col=sample_weight_col,
     )
-    base_cols = [target_col] + ([split_col] if split_col else [])
+    available = set(backend.column_names(dataset_path))
+    base_cols = [target_col] + ([split_col] if split_col and split_col in available else [])
     base = backend.read_frame(dataset_path, columns=base_cols)
-    dev = _fit_mask(base, split_col, holdout_values)
+    dev = _fit_mask(base, split_col, holdout_values, allow_full_fit=allow_full_fit)
     target_values = non_binary_target_values(
         base[target_col],
         target_type=target_type,
@@ -805,6 +832,9 @@ def screen_features_non_binary(
         n_screened=len(all_feature_names),
         nan_labels_dropped=nan_labels_dropped,
         selection_scope=SelectionScope.capture(dev),
+        fit_rows=int(dev.sum()),
+        fit_split="full" if allow_full_fit and dev.all() else "train",
+        fit_warning=FULL_FIT_SCREEN_WARNING if allow_full_fit and dev.all() else "",
         sentinel_columns=sentinel_columns,
     )
 

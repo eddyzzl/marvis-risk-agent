@@ -324,11 +324,11 @@ def test_screen_nan_labels_gate_raises_then_drops(tmp_path):
     target = shape.role("target")
 
     with pytest.raises(NanLabelNotConfirmedError) as excinfo:
-        screen_features(backend, dataset_path, features=[feature], target_col=target)
+        screen_features(backend, dataset_path, allow_full_fit=True, features=[feature], target_col=target)
     assert excinfo.value.to_detail()["n_nan"] == shape.extra["n_nan"]
 
     result = screen_features(
-        backend, dataset_path, features=[feature], target_col=target, drop_nan_labels=True
+        backend, dataset_path, allow_full_fit=True, features=[feature], target_col=target, drop_nan_labels=True
     )
     assert result.nan_labels_dropped == shape.extra["n_nan"]
 

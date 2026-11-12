@@ -421,7 +421,12 @@ class ToolRunner:
                 },
             )
             return self._finalize_audited_result(started, target_ref, inputs, result)
-        manifest_human_required = tool.policy.human_decision_gate == "required"
+        from marvis.feature.screen_fit_gate import is_full_fit_screen
+
+        manifest_human_required = (
+            tool.policy.human_decision_gate == "required"
+            or is_full_fit_screen(ref, inputs)
+        )
         manifest_effect_required = tool.policy.effect_authorization == "required"
         context_human_required = bool(
             execution_context is not None
@@ -461,6 +466,35 @@ class ToolRunner:
                 inputs,
                 result,
             )
+        if (
+            manifest.builtin
+            and ref.plugin in {"feature", "modeling"}
+            and ref.tool == "screen_features"
+            and inputs.get("allow_full_fit") is not True
+        ):
+            from marvis.feature.errors import FitRequiresSplitError
+            from marvis.feature.screen_fit_gate import check_screen_fit_scope
+
+            try:
+                check_screen_fit_scope(
+                    inputs, db_path=self._repo.db_path,
+                    datasets_root=self._datasets_root, task_id=task_id,
+                )
+            except FitRequiresSplitError as exc:
+                return self._finalize_audited_result(
+                    started, target_ref, inputs,
+                    _failed_result(started, "fit_requires_split", str(exc), error_detail=exc.to_detail()),
+                )
+            except PermissionError as exc:
+                return self._finalize_audited_result(
+                    started, target_ref, inputs,
+                    _failed_result(started, "permission", str(exc)),
+                )
+            except Exception:
+                return self._finalize_audited_result(
+                    started, target_ref, inputs,
+                    _failed_result(started, "preflight_check_failed", "特征筛选切分预检未能完成，尚未执行工具。"),
+                )
         effective_seed = seed
         if effective_seed is None and tool.determinism == "stochastic":
             effective_seed = _input_seed(inputs)

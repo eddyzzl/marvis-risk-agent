@@ -46,7 +46,14 @@ def _runtime(tmp_path):
     return runner, registry, data_repo, backend
 
 
-def _register_sample(registry, tmp_path):
+def _with_screen_holdout(frame):
+    """Keep the original algorithm sample in train with an explicit held-out tail."""
+    return pd.concat(
+        [frame.assign(split="train"), frame.iloc[:2].assign(split="oot")], ignore_index=True,
+    )
+
+
+def _register_sample(registry, tmp_path, *, screening=False):
     frame = pd.DataFrame({
         "x1": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
         "x2": [2.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0],
@@ -56,6 +63,8 @@ def _register_sample(registry, tmp_path):
         "split": ["base", "base", "base", "base", "cmp", "cmp", "cmp", "cmp"],
         "y": [0, 0, 0, 1, 0, 1, 1, 1],
     })
+    if screening:
+        frame = _with_screen_holdout(frame)
     path = tmp_path / "sample.csv"
     frame.to_csv(path, index=False)
     return registry.register_from_upload("task-feature", path, role="sample")
@@ -1058,11 +1067,11 @@ def test_feature_pack_screen_features_via_runner(tmp_path):
     """The feature pack exposes leakage-aware screening (form B §4), reusing the shared
     screen_features so FEATURE and MODELING screen identically (spec §0/§7)."""
     runner, registry, _repo, _backend = _runtime(tmp_path)
-    dataset = _register_sample(registry, tmp_path)
+    dataset = _register_sample(registry, tmp_path, screening=True)
 
     result = runner.invoke(
         ToolRef("feature", "screen_features"),
-        {"dataset_id": dataset.id, "features": ["x1", "x2", "amount", "missing"], "target_col": "y"},
+        {"split_col": "split", "dataset_id": dataset.id, "features": ["x1", "x2", "amount", "missing"], "target_col": "y"},
         task_id="task-feature",
     )
 
@@ -1078,11 +1087,11 @@ def test_screen_features_reports_excluded_categorical_when_features_inferred(tmp
     """PREP-3/FS-3: when `features` is omitted, candidate inference silently used to drop
     string columns; screen_features must now surface them as excluded_categorical instead."""
     runner, registry, _repo, _backend = _runtime(tmp_path)
-    dataset = _register_sample(registry, tmp_path)
+    dataset = _register_sample(registry, tmp_path, screening=True)
 
     inferred = runner.invoke(
         ToolRef("feature", "screen_features"),
-        {"dataset_id": dataset.id, "features": [], "target_col": "y"},
+        {"split_col": "split", "dataset_id": dataset.id, "features": [], "target_col": "y"},
         task_id="task-feature",
     )
     assert inferred.ok is True, inferred.error
@@ -1093,7 +1102,7 @@ def test_screen_features_reports_excluded_categorical_when_features_inferred(tmp
 
     explicit = runner.invoke(
         ToolRef("feature", "screen_features"),
-        {"dataset_id": dataset.id, "features": ["x1", "x2"], "target_col": "y"},
+        {"split_col": "split", "dataset_id": dataset.id, "features": ["x1", "x2"], "target_col": "y"},
         task_id="task-feature",
     )
     assert explicit.ok is True, explicit.error
@@ -1209,11 +1218,12 @@ def test_screen_features_continuous_skips_leakage_and_keeps_all(tmp_path):
     """A non-binary (continuous) target skips the binary-only leakage KS screen: every
     candidate is selected (ks None), no leakage/suspected flags, and a skip note is set."""
     runner, registry, _repo, _backend = _runtime(tmp_path)
-    dataset = _register_sample(registry, tmp_path)
+    dataset = _register_sample(registry, tmp_path, screening=True)
 
     result = runner.invoke(
         ToolRef("feature", "screen_features"),
         {
+            "split_col": "split",
             "dataset_id": dataset.id,
             "features": ["x1", "x2", "missing"],
             "target_col": "amount",
@@ -1241,9 +1251,11 @@ def test_screen_features_continuous_requires_nan_label_confirmation(tmp_path):
         }
     )
     path = tmp_path / "screen_continuous_nan.csv"
+    frame = _with_screen_holdout(frame)
     frame.to_csv(path, index=False)
     dataset = registry.register_from_upload("task-feature", path, role="sample")
     inputs = {
+        "split_col": "split",
         "dataset_id": dataset.id,
         "features": ["feature"],
         "target_col": "amount",
@@ -1280,12 +1292,14 @@ def test_screen_features_continuous_drops_constant_and_all_missing(tmp_path):
         "amount": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
     })
     path = tmp_path / "screen_unusable.csv"
+    frame = _with_screen_holdout(frame)
     frame.to_csv(path, index=False)
     dataset = registry.register_from_upload("task-feature", path, role="sample")
 
     result = runner.invoke(
         ToolRef("feature", "screen_features"),
         {
+            "split_col": "split",
             "dataset_id": dataset.id,
             "features": ["good1", "good2", "const", "allnan"],
             "target_col": "amount",
@@ -1306,6 +1320,7 @@ def test_screen_features_continuous_drops_constant_and_all_missing(tmp_path):
     capped = runner.invoke(
         ToolRef("feature", "screen_features"),
         {
+            "split_col": "split",
             "dataset_id": dataset.id,
             "features": ["good1", "good2", "const", "allnan"],
             "target_col": "amount",
@@ -1356,16 +1371,16 @@ def test_screen_features_binary_default_runs_leakage_screen_unchanged(tmp_path):
     """Without target_type (or target_type='binary') the leakage screen runs as before:
     no skip note, KS computed per feature."""
     runner, registry, _repo, _backend = _runtime(tmp_path)
-    dataset = _register_sample(registry, tmp_path)
+    dataset = _register_sample(registry, tmp_path, screening=True)
 
     default = runner.invoke(
         ToolRef("feature", "screen_features"),
-        {"dataset_id": dataset.id, "features": ["x1", "x2"], "target_col": "y"},
+        {"split_col": "split", "dataset_id": dataset.id, "features": ["x1", "x2"], "target_col": "y"},
         task_id="task-feature",
     )
     binary = runner.invoke(
         ToolRef("feature", "screen_features"),
-        {"dataset_id": dataset.id, "features": ["x1", "x2"], "target_col": "y", "target_type": "binary"},
+        {"split_col": "split", "dataset_id": dataset.id, "features": ["x1", "x2"], "target_col": "y", "target_type": "binary"},
         task_id="task-feature",
     )
 
@@ -1638,12 +1653,13 @@ def test_screen_features_reports_suspected_categorical_numeric_codes(tmp_path):
         "y": [0, 1] * 16,
     })
     path = tmp_path / "suspected_categorical.csv"
+    frame = _with_screen_holdout(frame)
     frame.to_csv(path, index=False)
     dataset = registry.register_from_upload("task-feature", path, role="sample")
 
     result = runner.invoke(
         ToolRef("feature", "screen_features"),
-        {"dataset_id": dataset.id, "features": [], "target_col": "y"},
+        {"split_col": "split", "dataset_id": dataset.id, "features": [], "target_col": "y"},
         task_id="task-feature",
     )
 
@@ -1747,12 +1763,13 @@ def test_screen_features_reports_sentinel_columns_notice(tmp_path):
         "y": ([0, 1] * 100)[:200],
     })
     path = tmp_path / "sentinel.csv"
+    frame = _with_screen_holdout(frame)
     frame.to_csv(path, index=False)
     dataset = registry.register_from_upload("task-feature", path, role="sample")
 
     result = runner.invoke(
         ToolRef("feature", "screen_features"),
-        {"dataset_id": dataset.id, "features": ["score"], "target_col": "y"},
+        {"split_col": "split", "dataset_id": dataset.id, "features": ["score"], "target_col": "y"},
         task_id="task-feature",
     )
 
@@ -2132,6 +2149,7 @@ def _register_nan_label_screen_sample(registry, tmp_path):
         "x2": [8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0],
         "y": [0, 1, 0, 1, np.nan, 1, 0, 1],
     })
+    frame = _with_screen_holdout(frame)
     path = tmp_path / "screen_nan.csv"
     frame.to_csv(path, index=False)
     return registry.register_from_upload("task-feature", path, role="sample")
@@ -2145,7 +2163,7 @@ def test_tool_screen_features_gate_raises_without_confirmation(tmp_path):
 
     result = runner.invoke(
         ToolRef("feature", "screen_features"),
-        {"dataset_id": dataset.id, "features": ["x1", "x2"], "target_col": "y"},
+        {"split_col": "split", "dataset_id": dataset.id, "features": ["x1", "x2"], "target_col": "y"},
         task_id="task-feature",
     )
     assert result.ok is False
@@ -2163,6 +2181,7 @@ def test_tool_screen_features_gate_drops_when_confirmed(tmp_path):
     result = runner.invoke(
         ToolRef("feature", "screen_features"),
         {
+            "split_col": "split",
             "dataset_id": dataset.id,
             "features": ["x1", "x2"],
             "target_col": "y",
@@ -2177,11 +2196,11 @@ def test_tool_screen_features_gate_drops_when_confirmed(tmp_path):
 def test_tool_screen_features_clean_labels_reports_zero_dropped(tmp_path):
     """D13 regression guard: a fully-labelled screen still succeeds and reports 0 dropped."""
     runner, registry, _repo, _backend = _runtime(tmp_path)
-    dataset = _register_sample(registry, tmp_path)
+    dataset = _register_sample(registry, tmp_path, screening=True)
 
     result = runner.invoke(
         ToolRef("feature", "screen_features"),
-        {"dataset_id": dataset.id, "features": ["x1", "x2"], "target_col": "y"},
+        {"split_col": "split", "dataset_id": dataset.id, "features": ["x1", "x2"], "target_col": "y"},
         task_id="task-feature",
     )
     assert result.ok is True, result.error

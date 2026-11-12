@@ -13,6 +13,11 @@ Sections follow the source modules so a changed template is easy to find.
 from __future__ import annotations
 
 EN_MESSAGE_TEMPLATES: dict[str, str] = {
+    # ------------------------------------------------ feature/screen_fit_gate.py
+    "当前数据没有可用切分，是否用全量数据筛选特征（结果会偏乐观）？": "No usable split is available. Screen features on the full dataset (results may be optimistic)?",
+    "确认后才会进行全量筛选；也可以先补充样本切分，再继续筛选。": "Full-dataset screening runs only after confirmation. You can also add a sample split before continuing.",
+    "使用全量数据筛选特征，结果可能偏乐观，不能作为独立留出集评估依据。": "Features were screened on the full dataset. Results may be optimistic and cannot serve as independent holdout evaluation evidence.",
+    "特征筛选切分预检未能完成，尚未执行工具。": "The feature-screening split check could not finish. The tool has not run.",
     # ------------------------------------------------ agent/renderers.py
     "全量重训失败,已保留原候选:": "Full refit failed; the original candidate is kept:",
     "用 train+test 全量重训时训练过程出错，没有生成新模型；已保留原候选模型，后续报告和交付都使用它。": "Training failed while refitting on train+test, so no new model was produced. The original candidate model is kept and is used for reports and delivery.",

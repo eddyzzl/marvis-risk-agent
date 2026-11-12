@@ -468,6 +468,9 @@
           "max_feature_psi": {
             "type": "number"
           },
+          "allow_full_fit": {
+            "type": "boolean"
+          },
           "drop_nan_labels": {
             "type": "boolean"
           }
@@ -519,6 +522,9 @@
             "type": "integer",
             "minimum": 0
           },
+          "fit_rows": {"type": "integer", "minimum": 0},
+          "fit_split": {"type": "string", "enum": ["train", "full"]},
+          "fit_warning": {"type": "string"},
           "nan_labels_dropped": {
             "type": "integer",
             "minimum": 0

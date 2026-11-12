@@ -9,6 +9,7 @@ from typing import Any
 
 from marvis.canonical_results import CANONICAL_RESULT_TOOLS
 from marvis.governance.errors import AuthorizationError
+from marvis.feature.screen_fit_gate import is_full_fit_screen
 from marvis.job_cancellation import JobCancelled
 from marvis.llm_client import LLMBudgetStop, llm_review_budget
 from marvis.orchestrator.capability import CapabilityTier, resolve_tier
@@ -449,6 +450,12 @@ class PlanExecutor:
                     continue
                 return result
             if (
+                is_full_fit_screen(step.tool_ref, step.inputs)
+                and step.policy.human_decision_gate != "required"
+            ):
+                self._request_full_fit_confirmation(plan, step)
+                return ExecutionResult(plan.id, PlanStatus.AWAITING_CONFIRM, None, None)
+            if (
                 self._requires_human_decision(step)
                 and self._special_value_requires_decision(plan, step)
                 and not self._repo.is_step_confirmed(step.id)
@@ -597,6 +604,13 @@ class PlanExecutor:
                 )
                 if progress_publisher is not None:
                     progress_publisher.finish("failed")
+                if (
+                    result.error_kind == "fit_requires_split"
+                    and step.tool_ref.plugin in {"feature", "modeling"}
+                    and step.tool_ref.tool == "screen_features"
+                ):
+                    self._request_full_fit_confirmation(plan, step)
+                    return
                 self._handle_step_failure(step, result, apply_policy=result.error_kind not in {"unknown_effect", "search_paused", "search_cancelled", "tool_empty_output"})
                 return
 
@@ -1341,6 +1355,26 @@ class PlanExecutor:
         return self._requires_governed_human_decision(step) or bool(
             step.needs_confirmation
         )
+
+    def _request_full_fit_confirmation(self, plan: Plan, step: PlanStep) -> None:
+        """Turn an unsplit screen into a fresh, governed human decision.
+
+        Persist the stronger policy BEFORE enabling the full-pool flag. A
+        crash between writes therefore remains fail-closed. Resetting clears
+        any earlier setup confirmation; its old decision cannot authorize the
+        changed fit scope or its new input fingerprint.
+        """
+        step.policy = replace(step.policy, human_decision_gate="required")
+        step.needs_confirmation = True
+        self._repo.update_step(step)
+        step.inputs = {**step.inputs, "allow_full_fit": True}
+        self._repo.reset_step(step.id, inputs=step.inputs)
+        step.status = StepStatus.PENDING
+        step.output_ref = None
+        step.error = None
+        step.review_verdicts = []
+        self._set_step_status(step, StepStatus.AWAITING_CONFIRM)
+        self._set_plan_status(plan, PlanStatus.AWAITING_CONFIRM)
 
     def _special_value_requires_decision(
         self,

@@ -246,7 +246,10 @@ class FoldSelectionSession:
             parameters.pop("leakage_ks", None)
             parameters["target_type"] = self.target_type
         screen_arguments = {"features": candidates, "target_col": self.target_col,
-                            "sample_weight_col": self.weight_col, **parameters}
+                            "sample_weight_col": self.weight_col, **parameters,
+                            # The projected backend contains only the frozen fit
+                            # membership; validation rows are already inaccessible.
+                            "allow_full_fit": True}
         result = screen(backend, None, **screen_arguments)
         problems = {}
         for name in result.selected:

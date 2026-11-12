@@ -810,6 +810,7 @@ def tool_screen_features(inputs: dict, ctx) -> dict:
         DEFAULT_SCREEN_BATCH_SIZE,
         screen_features,
         sentinel_screen_notice,
+        screen_fit_summary,
     )
 
     runtime = _runtime(ctx)
@@ -852,6 +853,7 @@ def tool_screen_features(inputs: dict, ctx) -> dict:
         batch_size=int(inputs.get("batch_size", DEFAULT_SCREEN_BATCH_SIZE)),
         max_ks_decay=float(inputs["max_ks_decay"]) if inputs.get("max_ks_decay") is not None else None,
         drop_nan_labels=bool(inputs.get("drop_nan_labels")),
+        allow_full_fit=inputs.get("allow_full_fit", False),
     )
     payload = {
         "selected": list(result.selected),
@@ -861,6 +863,7 @@ def tool_screen_features(inputs: dict, ctx) -> dict:
         "unusable": [[feature, reason] for feature, reason in result.unusable],
         "scores": _jsonable(result.scores),
         "n_screened": result.n_screened,
+        **screen_fit_summary(result),
         "nan_labels_dropped": result.nan_labels_dropped,
         "excluded_categorical": excluded_categorical,
     }
@@ -886,6 +889,7 @@ def _screen_features_non_binary(inputs: dict, ctx) -> dict:
     from marvis.feature.screen import (
         DEFAULT_SCREEN_BATCH_SIZE,
         screen_features_non_binary,
+        screen_fit_summary,
     )
 
     runtime = _runtime(ctx)
@@ -911,6 +915,7 @@ def _screen_features_non_binary(inputs: dict, ctx) -> dict:
         top_k=int(inputs["top_k"]) if inputs.get("top_k") is not None else None,
         batch_size=int(inputs.get("batch_size", DEFAULT_SCREEN_BATCH_SIZE)),
         drop_nan_labels=bool(inputs.get("drop_nan_labels")),
+        allow_full_fit=inputs.get("allow_full_fit", False),
     )
     return {
         "selected": list(result.selected),
@@ -924,6 +929,7 @@ def _screen_features_non_binary(inputs: dict, ctx) -> dict:
         "n_screened": result.n_screened,
         "nan_labels_dropped": result.nan_labels_dropped,
         "note": "非二分类目标：跳过统计型泄漏KS筛选；语义/时序泄漏与控制列仍硬剔除",
+        **screen_fit_summary(result),
     }
 
 
