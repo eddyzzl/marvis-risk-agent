@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, BackgroundTasks, Request
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
 from marvis.errors import conflict, unprocessable
 
 from marvis.agent.orchestrator import is_metrics_failure
@@ -14,7 +15,10 @@ from marvis.api_stage_helpers import (
     run_stage_job,
     start_task_job,
 )
-from marvis.api_task_helpers import get_task_or_404, validation_batch_parent_id
+from marvis.api_task_helpers import get_task_or_404, reject_if_task_has_active_job, validation_batch_parent_id
+from marvis.execution_environment import load_execution_environment
+from marvis.institution.policy import require_human_principal
+from marvis.notebook_trust import NotebookTrustRequired, NotebookTrustStore, executes_user_notebook
 from marvis.repositories.tasks import TaskRepository
 from marvis.domain import (
     TASK_TYPE_VALIDATION,
@@ -45,6 +49,38 @@ def _repo(request: Request) -> TaskRepository:
     return TaskRepository(request.app.state.settings.db_path)
 
 
+class NotebookTrustRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    confirmed: StrictBool
+    notebook_sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+@router.get("/tasks/{task_id}/notebook-trust")
+def get_notebook_trust(task_id: str, request: Request) -> dict:
+    task = get_task_or_404(_repo(request), task_id)
+    settings = request.app.state.settings
+    return NotebookTrustStore(settings.db_path).status(
+        task, mode=load_execution_environment(settings.workspace).notebook_network_mode,
+    )
+
+
+@router.post("/tasks/{task_id}/notebook-trust")
+def confirm_notebook_trust(task_id: str, payload: NotebookTrustRequest, request: Request) -> dict:
+    actor = require_human_principal(request)
+    repo = _repo(request)
+    task = get_task_or_404(repo, task_id)
+    reject_if_task_has_active_job(repo, task_id)
+    settings = request.app.state.settings
+    try:
+        return NotebookTrustStore(settings.db_path).confirm(
+            task, expected_sha256=payload.notebook_sha256, confirmed=payload.confirmed,
+            actor=actor["id"], source="ui",
+            mode=load_execution_environment(settings.workspace).notebook_network_mode,
+        )
+    except ValueError as exc:
+        raise unprocessable(str(exc)) from exc
+
+
 def _start_v2_guarded_job(
     request: Request,
     repo: TaskRepository,
@@ -52,6 +88,13 @@ def _start_v2_guarded_job(
     kind: str,
 ):
     task = get_task_or_404(repo, task_id)
+    if kind in {"notebook", "pipeline"} and executes_user_notebook(task) and not is_scan_failure(task):
+        settings = request.app.state.settings
+        trust = NotebookTrustStore(settings.db_path).status(
+            task, mode=load_execution_environment(settings.workspace).notebook_network_mode,
+        )
+        if trust["required"] and not trust["confirmed"]:
+            raise conflict(str(NotebookTrustRequired()))
     if task.task_type == TASK_TYPE_VALIDATION_BATCH:
         raise unprocessable(
             "validation_batch 父任务不能使用通用模型验证阶段接口；"

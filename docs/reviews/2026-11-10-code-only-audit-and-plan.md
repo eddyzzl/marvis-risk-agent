@@ -514,7 +514,7 @@
 
 **验证**：新文件从创建开始为 0600，完整写入、flush/fsync 后再原子替换；失败时保留旧文件字节并清理临时文件。应用启动及读取旧文件时只修正权限、不改配置内容。3 个改前失败的存储回归修复后通过，另补启动检查；设置、存储及预算共 29 项通过，Ruff/diff 检查通过。Windows 跳过 POSIX 权限位断言。
 
-#### ⬜ P2-3 非 macOS 上的 Notebook 隔离
+#### 🟨 P2-3 Notebook 隔离能力披露与人工信任（最低两项已完成）
 
 **为什么**：沙箱和"Notebook 不能反调接口"只在 darwin 实现（`marvis/local_execution.py:100-102`、`marvis/local_peer.py:125`、`marvis/plugins/native_isolation.py:97`），但仓库有 Windows 安装包工作流。
 
@@ -524,6 +524,12 @@
 2. 没有沙箱时，执行 Notebook 前要求一次显式确认（每个任务一次），确认记录进审计。
 3. CI 加一个 macOS 任务，只跑约 22 个带 darwin `skipif` 的测试。
 4. Linux 上用 `bubblewrap` 或 `unshare` 做网络隔离（可选，另立设计）。
+
+**最低两项实施（2026-11-12）**：启动时探测当前执行能力，健康检查、首页创建流程及高级创建弹窗披露网络与文件系统边界。无网络隔离模式执行 v1 Notebook 前必须人工确认；确认绑定任务与 Notebook SHA256，写入与审计同一事务，文件内容改变后需重新确认。手动/API/Agent 执行均有后端门控，AUTO 只能等待；命令行须显式传 `--trust-notebook`。v2 仅读取 Notebook 元数据，不引入执行确认。
+
+**验证**：信任门、Agent/API 251 项通过；Pipeline/执行环境/CLI 88 项通过（1 项 PMML runtime 未运行）；前端/模式/schema/原生网络边界 94 项通过，语言专项 40 项通过。末次可见性与异常处理后专项 11 项通过。实际本地临时工作区验证手动及 Agent 面板、未勾选禁用、人工确认审计、Notebook 改动失效，以及中英文往返；Ruff、JS 语法和 diff 检查通过。证据保存在 `.omc/eval-artifacts/p2-notebook-trust-*` 与 `output/playwright/p2-notebook-*.png`。
+
+**边界**：人工信任是知情确认，不是文件系统隔离；现有 macOS 网络边界保持。新增 macOS CI 和 Linux/Windows 隔离后端未做，本条不标整体完成。
 
 #### ✅ P2-4 资源上限（2026-11-12）
 

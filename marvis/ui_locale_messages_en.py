@@ -13,6 +13,11 @@ Sections follow the source modules so a changed template is easy to find.
 from __future__ import annotations
 
 EN_MESSAGE_TEMPLATES: dict[str, str] = {
+    # ------------------------------------------------ notebook_trust.py
+    "当前平台不隔离 Notebook，仅运行你信任的 Notebook。请先人工确认本任务的 Notebook；自动审查不能代为确认。": "This platform does not isolate Notebooks. Run only trusted Notebooks. Confirm this task's Notebook yourself; automatic review cannot confirm it for you.",
+    "当前平台不隔离 Notebook，仅运行你信任的 Notebook。执行前须由你确认本任务的 Notebook。": "This platform does not isolate Notebooks. Run only trusted Notebooks, and confirm this task's Notebook before execution.",
+    "不隔离文件系统；本地代理与委托 IPC 服务可能转发数据；不是完整的不可信代码沙箱。": "The filesystem is not isolated. Local proxies and delegated IPC services may relay data. This is not a complete sandbox for untrusted code.",
+    "请先明确选择本任务的 Notebook。": "Select this task's Notebook first.",
     # ------------------------------------------------ feature/screen_fit_gate.py
     "当前数据没有可用切分，是否用全量数据筛选特征（结果会偏乐观）？": "No usable split is available. Screen features on the full dataset (results may be optimistic)?",
     "确认后才会进行全量筛选；也可以先补充样本切分，再继续筛选。": "Full-dataset screening runs only after confirmation. You can also add a sample split before continuing.",

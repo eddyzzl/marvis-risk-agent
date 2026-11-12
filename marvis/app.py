@@ -61,6 +61,7 @@ from marvis.db_schema import init_db, sqlite_health
 from marvis.drafts.registry import DraftRegistry
 from marvis.drafts.sandbox import DraftSandbox
 from marvis.execution_environment import load_execution_environment
+from marvis.local_execution import notebook_execution_disclosure
 from marvis.governance.errors import AuthorizationError
 from marvis.governance.repository import (
     DEFAULT_SESSION_TTL_SECONDS,
@@ -512,6 +513,9 @@ def create_app(
     )
     app.state.governance_repo = governance_repo
     app.state.governance_reconciliation = governance_reconciliation
+    app.state.notebook_execution_capability = notebook_execution_disclosure(
+        load_execution_environment(settings.workspace).notebook_network_mode, probe=True,
+    )
     # Per-workspace plugin-admin secret (replaces the old "local-dev" magic
     # header): minted into the workspace on first startup, stored 0600.
     app.state.plugin_admin_token = ensure_plugin_admin_token(settings.plugin_admin_token_path)
@@ -779,6 +783,9 @@ def create_app(
 
     @app.get("/api/health")
     def health() -> dict[str, object]:
+        notebook_mode = load_execution_environment(settings.workspace).notebook_network_mode
+        if app.state.notebook_execution_capability["mode"] != notebook_mode:
+            app.state.notebook_execution_capability = notebook_execution_disclosure(notebook_mode, probe=True)
         # Constructing DataBackend ensures the workspace-scoped DuckDB temp
         # directory exists (PERF-8); duckdb_health() then opens a connection the
         # same way every DataBackend operation does (TST-9c: per-operation, not a
@@ -802,6 +809,7 @@ def create_app(
             "stuck_jobs": stuck_jobs,
             "monitoring_overdue_count": monitoring_overdue_count,
             "llm_configured": _has_configured_llm(settings.workspace),
+            "notebook_execution": app.state.notebook_execution_capability,
             **sqlite_health(settings.db_path),
             **duckdb_health(duckdb_temp_directory),
         }

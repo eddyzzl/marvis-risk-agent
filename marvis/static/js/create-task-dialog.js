@@ -10,6 +10,7 @@ import {
   submitValidationBatchDraft,
 } from "./validation-batch-create.js";
 import { formatValidationBatchTaskName } from "./validation-batch.js";
+import { refreshNotebookCapabilityNotice } from "./notebook-trust.js";
 
 // UX-12: below this total upload size, plain "正在上传材料..." is enough — a
 // percentage readout for a few small files would jump straight to 100% and
@@ -369,6 +370,7 @@ export function createCreateTaskDialogController({
   // batch 5) and either shows it (高级设置) or submits it directly.
   function prepareTaskDialog(taskType = defaultTaskType) {
     applyTaskTypeToDialog(taskType);
+    void refreshNotebookCapabilityNotice($("notebookExecutionNotice"), taskType === "validation");
     resetCreateTaskSpecificInputs({ $ });
     const defaultMode = hasEnabledAgent() || !taskTypeDefinition(taskType).manualEnabled ? "agent" : "manual";
     document.querySelectorAll('input[name="runMode"]').forEach((input) => {

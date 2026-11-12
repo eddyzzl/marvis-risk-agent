@@ -2,6 +2,23 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "正在读取 Notebook 执行边界…": "Checking Notebook execution boundaries…",
+  "Notebook 执行能力尚未确认。": "Notebook execution capabilities have not been confirmed.",
+  "Notebook 执行能力读取失败。": "Could not read Notebook execution capabilities.",
+  "当前平台不隔离 Notebook，仅运行你信任的 Notebook。执行前须由你确认本任务的 Notebook。": "This platform does not isolate Notebooks. Run only trusted Notebooks, and confirm this task's Notebook before execution.",
+  "当前平台不隔离 Notebook，仅运行你信任的 Notebook。请先人工确认本任务的 Notebook；自动审查不能代为确认。": "This platform does not isolate Notebooks. Run only trusted Notebooks. Confirm this task's Notebook yourself; automatic review cannot confirm it for you.",
+  "不隔离文件系统；本地代理与委托 IPC 服务可能转发数据；不是完整的不可信代码沙箱。": "The filesystem is not isolated. Local proxies and delegated IPC services may relay data. This is not a complete sandbox for untrusted code.",
+  "仅本机网络：Notebook 进程树允许 loopback，拒绝其他 socket 网络。": "Local network only: the Notebook process tree allows loopback connections and blocks other socket connections.",
+  "此系统尚无经过原生验证的仅本机网络 backend；未启动 Notebook。": "This system has no verified local-network-only execution backend. The Notebook has not started.",
+  "本机缺少可执行的 sandbox-exec；未启动 Notebook。": "The sandbox-exec tool is unavailable on this computer. The Notebook has not started.",
+  "本机网络策略启动预检失败；未启动 Notebook。": "The network policy startup check failed. The Notebook has not started.",
+  "我已核验此 Notebook，并信任它在本机执行。": "I have reviewed this Notebook and trust it to run on this computer.",
+  "信任并继续": "Trust and continue",
+  "确认信任": "Confirm trust",
+  "Notebook 信任已确认。": "Notebook trust confirmed.",
+  "Notebook 信任状态读取失败。": "Could not read Notebook trust status.",
+  "信任确认未保存，请重新核验 Notebook。": "Trust confirmation was not saved. Review the Notebook again.",
+  "请先明确选择本任务的 Notebook。": "Select this task's Notebook first.",
   "旧损失口径：退出概率归一至桶内；保留原结果，未重算。": "Legacy loss convention: exit probability was redistributed among buckets; original results are preserved without recalculation.",
   "期限内P(损失)": "Horizon P(loss)",
   "最终P(损失)": "Ultimate P(loss)",

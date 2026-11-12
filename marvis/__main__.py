@@ -84,6 +84,8 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Run the model-validation workflow for a task",
     )
     validate_parser.add_argument("task_id")
+    validate_parser.add_argument("--trust-notebook", action="store_true",
+                                help="Explicitly trust this task's current Notebook for local execution without OS network isolation")
     validate_parser.add_argument("--profile", default="")
     validate_parser.add_argument(
         "--workspace",
@@ -306,6 +308,19 @@ def _validate(args: argparse.Namespace) -> None:
     settings = build_settings(workspace)
     environment = load_execution_environment(settings.workspace)
     init_db(settings.db_path)
+    from marvis.notebook_trust import NotebookTrustStore
+    from marvis.repositories.tasks import TaskRepository
+    task = TaskRepository(settings.db_path).get_task(args.task_id)
+    store = NotebookTrustStore(settings.db_path)
+    trust = store.status(task, mode=environment.notebook_network_mode)
+    if trust["required"] and not trust["confirmed"]:
+        if getattr(args, "trust_notebook", False):
+            import getpass
+            print(trust["message"])
+            store.confirm(task, expected_sha256=trust.get("notebook_sha256"), confirmed=True,
+                          actor=f"cli-local:{getpass.getuser()}", source="cli", mode=environment.notebook_network_mode)
+        else:
+            raise SystemExit(f"{trust['message']} 核验后可为本次 validate 命令显式添加 --trust-notebook。")
     run_staged_pipeline(
         task_id=args.task_id,
         settings=PipelineSettings(

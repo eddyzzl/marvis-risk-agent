@@ -7,6 +7,7 @@ import { createOperationsExtensionsPanel } from "./js/operations-extensions-pane
 import { createProductionGovernanceController } from "./js/production-governance-controller.js";
 import { createHistoricalReplayController } from "./js/historical-replay-controller.js";
 import { createWorkerIsolationPanel } from "./js/worker_isolation_panel.js";
+import { createNotebookTrustController } from "./js/notebook-trust.js";
 import { createRiskContextPanel } from "./js/risk-context-panel.js";
 import { createInstitutionAdapterPanel } from "./js/institution-adapter-panel.js";
 import { createInstitutionPanel } from "./js/institution_panel.js";
@@ -375,6 +376,18 @@ const createTaskDialog = createCreateTaskDialogController({
   },
 });
 const materialBindingDialog = createMaterialBindingDialogController({ $, api });
+const notebookTrustController = createNotebookTrustController({
+  container: $("notebookTrustPanel"), request: api,
+  onVisibilityChange: () => updateAgentScanSectionVisibility(),
+  onConfirmed: async (task, { continueRun }) => {
+    if (!isWorkbenchTaskId(task.id)) return;
+    if (continueRun) {
+      await runAction(() => task.run_mode === "agent" ? startAgentValidation() : validateCurrentTask());
+    } else {
+      setActionStatus("Notebook 信任已确认。", "success");
+    }
+  },
+});
 // Batch 5 (2026-10-14 redesign, D7 + 5B): the home page creates tasks from one
 // sentence through the same create dialog (contract unchanged).
 const LAST_VALIDATOR_KEY = "marvis_last_validator";
@@ -2745,6 +2758,7 @@ async function saveExecutionEnvironmentSettings(settings) {
     });
     populateExecutionEnvironmentForm(payload.settings, executionEnvironmentOptions);
     await workerIsolationPanel.refresh();
+    await notebookTrustController.refresh(workbenchTask(), { force: true });
     renderExecutionEnvironmentValidation(payload.validation);
     if (!payload.validation) setExecutionEnvironmentStatus("执行环境已保存。", "success");
   } catch (error) {
@@ -3680,6 +3694,7 @@ function setWorkspaceActionStatus(message, kind = "info", detail = undefined) {
 
 function renderCurrentTask({ force = false } = {}) {
   blindOotController.refresh();
+  void notebookTrustController.refresh(workbenchTask(), { force });
   const nextSignature = currentTaskSignature(taskSession.task);
   if (!force && renderSignatures.currentTask === nextSignature) return;
   renderSignatures.currentTask = nextSignature;
@@ -5953,7 +5968,7 @@ function updateAgentScanSectionVisibility() {
     scanSection.classList.remove("hidden");
     return;
   }
-  const hasScanResult = scanSummaryHasResult();
+  const hasScanResult = scanSummaryHasResult() || $("notebookTrustPanel")?.hidden === false;
   scanSection.classList.toggle("hidden", !hasScanResult);
 }
 

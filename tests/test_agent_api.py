@@ -117,6 +117,7 @@ def _create_task(
     *,
     run_mode: str = "agent",
     validation_workflow_version: int = 1,
+    trust_notebook: bool = False,
 ) -> str:
     response = client.post(
         "/api/tasks",
@@ -135,6 +136,15 @@ def _create_task(
                 "UPDATE tasks SET validation_workflow_version = ? WHERE id = ?",
                 (validation_workflow_version, task_id),
             )
+    if trust_notebook:
+        import nbformat
+        notebook = tmp_path / "explicitly-trusted-fixture.ipynb"
+        nbformat.write(nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell("print('trusted test input')")]), notebook)
+        trust = client.get(f"/api/tasks/{task_id}/notebook-trust").json()
+        confirmed = client.post(f"/api/tasks/{task_id}/notebook-trust", json={
+            "confirmed": True, "notebook_sha256": trust["notebook_sha256"],
+        })
+        assert confirmed.status_code == 200, confirmed.text
     return task_id
 
 
@@ -445,7 +455,7 @@ def test_agent_auto_accept_runs_all_remaining_stages_without_continue_prompts(
     from marvis.agent.validation_app_service import run_agent_validation_job as _run_agent_validation_job
 
     client = _client(tmp_path)
-    task_id = _create_task(client, tmp_path)
+    task_id = _create_task(client, tmp_path, trust_notebook=True)
     repo = TaskRepository(tmp_path / "marvis.sqlite")
     job_id = repo.start_job(task_id, "agent")
     calls: list[str] = []
@@ -502,7 +512,7 @@ def test_agent_auto_accept_runs_all_remaining_stages_without_continue_prompts(
 
     _run_agent_validation_job(
         job_id,
-        SimpleNamespace(db_path=tmp_path / "marvis.sqlite"),
+        SimpleNamespace(db_path=tmp_path / "marvis.sqlite", workspace=tmp_path),
         task_id,
         {"model_id": "m1", "effort": "high"},
         acceptance_mode="auto_accept",
@@ -655,7 +665,7 @@ def test_agent_auto_accept_does_not_add_received_intro_when_auto_advancing(
     from marvis.agent.validation_app_service import run_agent_validation_job as _run_agent_validation_job
 
     client = _client(tmp_path)
-    task_id = _create_task(client, tmp_path)
+    task_id = _create_task(client, tmp_path, trust_notebook=True)
     repo = TaskRepository(tmp_path / "marvis.sqlite")
     job_id = repo.start_job(task_id, "agent")
 
@@ -712,7 +722,7 @@ def test_agent_auto_accept_does_not_add_received_intro_when_auto_advancing(
 
     _run_agent_validation_job(
         job_id,
-        SimpleNamespace(db_path=tmp_path / "marvis.sqlite"),
+        SimpleNamespace(db_path=tmp_path / "marvis.sqlite", workspace=tmp_path),
         task_id,
         {"model_id": "m1", "effort": "high"},
         acceptance_mode="auto_accept",
@@ -2539,7 +2549,7 @@ def test_agent_continue_from_scanned_runs_only_notebook_stage(
             ],
         },
     )
-    task_id = _create_task(client, tmp_path)
+    task_id = _create_task(client, tmp_path, trust_notebook=True)
     repo = TaskRepository(tmp_path / "marvis.sqlite")
     repo.update_status(
         task_id,
@@ -2630,7 +2640,7 @@ def test_agent_semantic_authorization_from_scanned_runs_notebook_stage(
     )
     client = _client(tmp_path)
     _configure_llm(client)
-    task_id = _create_task(client, tmp_path)
+    task_id = _create_task(client, tmp_path, trust_notebook=True)
     repo = TaskRepository(tmp_path / "marvis.sqlite")
     repo.update_status(
         task_id,
@@ -3314,7 +3324,7 @@ def test_agent_reproducibility_summary_prompt_excludes_other_stage_evidence(
             ],
         },
     )
-    task_id = _create_task(client, tmp_path)
+    task_id = _create_task(client, tmp_path, trust_notebook=True)
     repo = TaskRepository(tmp_path / "marvis.sqlite")
     repo.update_status(
         task_id,
@@ -3418,7 +3428,7 @@ def test_agent_continue_retries_notebook_stage_after_notebook_failure(
             ],
         },
     )
-    task_id = _create_task(client, tmp_path)
+    task_id = _create_task(client, tmp_path, trust_notebook=True)
     repo = TaskRepository(tmp_path / "marvis.sqlite")
     repo.update_status(
         task_id,

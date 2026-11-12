@@ -35,6 +35,7 @@ import {
   modelMaterialGaps,
 } from "./home-validation-models.js";
 import { MAX_VALIDATION_BATCH_ROWS, validationFileRole } from "./validation-batch-create.js";
+import { refreshNotebookCapabilityNotice } from "./notebook-trust.js";
 
 const MATERIAL_HINTS = {
   validation: "Notebook、样本、PMML 和数据字典",
@@ -851,6 +852,7 @@ export function createHomeComposer({
       agentFaceHtml({ face: gaps.length ? "wait" : "idle", label: "Agent" }),
       '<div class="home-draft-body">',
       `<p class="home-draft-lead" aria-live="polite">${leadHtml(gaps)}</p>`,
+      draft.taskType === "validation" ? '<p data-notebook-execution-notice role="status"></p>' : "",
       '<form class="home-draft-card" data-home-draft-form novalidate>',
       '<div class="home-draft-row"><span class="home-draft-label">工作类型</span>',
       `<div class="home-draft-chips" role="group" aria-label="工作类型">${typeChipsHtml()}</div></div>`,
@@ -884,6 +886,7 @@ export function createHomeComposer({
       "</div>",
       "</div>",
     ].join("");
+    void refreshNotebookCapabilityNotice(box.querySelector?.("[data-notebook-execution-notice]"), draft.taskType === "validation");
     if (focusKey) {
       const target = box.querySelector?.(focusSelector(focusKey))
         || (focusKey.key === "homeDraftTypes" ? box.querySelector?.('[data-home-draft-type][aria-pressed="true"]') : null);

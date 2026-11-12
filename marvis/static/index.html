@@ -94,6 +94,7 @@
         </header>
         <div class="task-form">
           <input id="taskType" type="hidden" value="validation" />
+          <p id="notebookExecutionNotice" class="wide-field" role="status" hidden></p>
           <details id="validationPrimaryModel" class="validation-create-model-card" open>
             <summary class="validation-create-model-head"><strong>模型 1</strong><span id="primaryModelSummary">待选择材料</span></summary>
             <div class="validation-create-model-fields">
@@ -1879,6 +1880,7 @@
                   选择任务后点击"扫描材料"开始
                 </div>
                 <div id="validationContractPanel" class="validation-contract-panel hidden" aria-live="polite"></div>
+                <div id="notebookTrustPanel" class="validation-contract-panel" aria-live="polite" hidden></div>
                 <div id="agentScanMessages" class="agent-stage-messages agent-stage-after-messages" aria-live="polite"></div>
               </section>
               <section id="notebookSection" class="progress-panel hidden">

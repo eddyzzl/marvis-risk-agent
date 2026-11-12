@@ -148,6 +148,25 @@ def preflight_execution(mode: str = TRUSTED_LOCAL) -> dict:
     return asdict(capability)
 
 
+def notebook_execution_disclosure(mode: str = TRUSTED_LOCAL, *, probe: bool = False) -> dict:
+    """Public capability facts, including the selected mode's human-trust gate.
+
+    A verified loopback backend is a network boundary, never a claim that the
+    filesystem or delegated local services are safe for hostile code.
+    """
+    try:
+        capability = asdict(execution_capability(mode, probe=probe))
+    except LocalExecutionIsolationError as exc:
+        capability = asdict(LocalExecutionCapability(
+            mode=mode, platform=sys.platform, backend="unavailable", available=False,
+            status="invalid_settings", network_restricted=False, message=str(exc),
+        ))
+    requires_trust = bool(capability["available"] and not capability["network_restricted"])
+    return {**capability, "trust_confirmation_required": requires_trust,
+            "warning": ("当前平台不隔离 Notebook，仅运行你信任的 Notebook。执行前须由你确认本任务的 Notebook。"
+                        if requires_trust else capability["message"])}
+
+
 def execution_command(command: list[str], mode: str = TRUSTED_LOCAL) -> list[str]:
     validate_network_mode(mode)
     if not command or not all(isinstance(value, str) and value for value in command):

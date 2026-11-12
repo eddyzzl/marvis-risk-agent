@@ -7,6 +7,8 @@ from typing import Any
 
 from marvis.agent.orchestrator import AgentValidationCancelled
 from marvis.domain import TASK_TYPE_VALIDATION, TaskStatus
+from marvis.execution_environment import load_execution_environment
+from marvis.notebook_trust import NotebookTrustStore, executes_user_notebook
 from marvis.repositories.tasks import TaskRepository
 
 _LOW_RISK_CHAIN_STAGES = frozenset({"scan", "reproducibility", "metrics"})
@@ -75,6 +77,15 @@ def run_agent_validation_job(
                 repo.finish_job(job_id, status="succeeded")
                 return
             callbacks.raise_if_agent_cancelled(task_id)
+            if current_stage == "reproducibility" and executes_user_notebook(task):
+                trust = NotebookTrustStore(settings.db_path).status(
+                    task, mode=load_execution_environment(settings.workspace).notebook_network_mode,
+                )
+                if trust["required"] and not trust["confirmed"]:
+                    repo.add_agent_message(task_id, role="assistant", stage="reproducibility", content=trust["message"],
+                                           metadata={"notebook_trust_required": True, "requires_human": True})
+                    repo.finish_job(job_id, status="succeeded")
+                    return
             stage_auto_accept = auto_accept or (
                 current_stage in _LOW_RISK_CHAIN_STAGES
                 and _should_chain_low_risk_stages(repo.get_task(task_id))

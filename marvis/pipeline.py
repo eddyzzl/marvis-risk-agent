@@ -277,10 +277,12 @@ def run_notebook_stage(
     )
     try:
         artifacts = _scan_artifacts(task) if stage_claimed else _scan_step(repo, task)
-        _clear_generated_artifacts(task_dir, stage="notebook")
         notebook_path = _required_path(
             task, artifacts, FileRole.NOTEBOOK, "notebook", "notebook_path"
         )
+        from marvis.notebook_trust import NotebookTrustStore
+        NotebookTrustStore(settings.db_path).require(task, notebook_path=notebook_path, mode=settings.notebook_network_mode)
+        _clear_generated_artifacts(task_dir, stage="notebook")
         sample_path = _required_path(
             task, artifacts, FileRole.SAMPLE, "sample", "sample_path"
         )
@@ -2200,6 +2202,9 @@ def _notebook_step_v3(
 ) -> NotebookExecutionSession | None:
     from marvis.modeling_holdout.guards import reject_arbitrary_execution
     reject_arbitrary_execution(repo.db_path, task.id)
+    from marvis.notebook_trust import NotebookTrustStore
+    trust_store = NotebookTrustStore(repo.db_path)
+    trust = trust_store.require(task, notebook_path=source_notebook, mode=notebook_network_mode)
     from marvis.modeling_holdout.guards import record_exposure
     if getattr(repo, 'db_path', None) is not None:
         record_exposure(repo.db_path, Path(repo.db_path).parent, sample_path)
@@ -2235,6 +2240,9 @@ def _notebook_step_v3(
         extra_code_cells=extra_code_cells,
     )
     live_session: NotebookExecutionSession | None = None
+    # Preparation must not allow a changed source to inherit an earlier consent.
+    if trust["required"]:
+        trust_store.require(task, notebook_path=source_notebook, mode=notebook_network_mode)
     if keep_alive:
         live_session = NotebookExecutionSession(
             notebook_path=prepared,
@@ -2263,7 +2271,7 @@ def _notebook_step_v3(
             network_mode=notebook_network_mode,
             isolated=isolated,
         )
-    write_json_atomic(execution_dir / "notebook_execution.json", result.execution_policy or {})
+    write_json_atomic(execution_dir / "notebook_execution.json", {**(result.execution_policy or {}), "trust_confirmation": trust})
     _notebook_step_elapsed_s = time.monotonic() - _notebook_step_started_at
     if result.step_events is not None:
         write_json_atomic(notebook_steps_path, result.step_events)

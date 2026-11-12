@@ -237,7 +237,7 @@ _MIGRATION_TABLES = frozenset({
 # _migration_034_validation_batch_source_gc adds a narrowly typed cleanup target
 # for platform-owned validation-batch material trees.  The old migration remains
 # immutable; SQLite requires a table rebuild to extend its CHECK constraint.
-SCHEMA_VERSION = 47
+SCHEMA_VERSION = 48
 
 
 def _migration_001_baseline(conn: sqlite3.Connection) -> None:
@@ -4734,6 +4734,20 @@ def _migration_047_agent_message_submissions(conn: sqlite3.Connection) -> None:
     """)
 
 
+def _migration_048_notebook_trust(conn: sqlite3.Connection) -> None:
+    conn.execute("""
+        CREATE TABLE notebook_trust_confirmations (
+            task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+            notebook_sha256 TEXT NOT NULL,
+            actor TEXT NOT NULL,
+            source TEXT NOT NULL CHECK(source IN ('ui', 'cli')),
+            capability_json TEXT NOT NULL,
+            confirmed_at TEXT NOT NULL,
+            PRIMARY KEY (task_id, notebook_sha256)
+        )
+    """)
+
+
 _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, _migration_001_baseline),
     (2, _migration_002_strategy_versioning),
@@ -4782,6 +4796,7 @@ _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (45, _migration_045_operations_evidence),
     (46, _migration_046_time_facts),
     (47, _migration_047_agent_message_submissions),
+    (48, _migration_048_notebook_trust),
 ]
 
 

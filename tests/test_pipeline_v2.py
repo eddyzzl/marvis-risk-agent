@@ -90,6 +90,15 @@ def _keep_preexisting_pipeline_cases_on_legacy_workflow(
     monkeypatch.setattr(TaskRepository, "create_task", create_legacy)
 
 
+def _trust_notebook_fixture(repo, task):
+    """Explicit consent for this module's known synthetic execution inputs."""
+    from marvis.notebook_trust import NotebookTrustStore
+    store = NotebookTrustStore(repo.db_path)
+    status = store.status(task, mode="trusted_local")
+    store.confirm(task, expected_sha256=status["notebook_sha256"], actor="fixture-human",
+                  source="ui", confirmed=True)
+
+
 @pytest.mark.pmml_runtime
 def test_v2_pmml_scoring_and_metrics_never_execute_notebook(
     ready_validation_task,
@@ -969,6 +978,7 @@ def test_pipeline_end_to_end(tmp_path: Path):
         )
     )
 
+    _trust_notebook_fixture(repo, task)
     run_pipeline(
         task_id=task.id,
         settings=PipelineSettings(
@@ -1096,6 +1106,7 @@ def test_notebook_stage_writes_reproducibility_evidence_before_metrics(
         fake_write_reproducibility_result_in_session,
     )
 
+    _trust_notebook_fixture(repo, task)
     run_notebook_stage(
         task_id=task.id,
         settings=PipelineSettings(
@@ -1192,6 +1203,7 @@ def test_notebook_stage_can_write_reproducibility_in_isolated_worker(
         fake_write_reproducibility_result,
     )
 
+    _trust_notebook_fixture(repo, task)
     run_notebook_stage(
         task_id=task.id,
         settings=PipelineSettings(
@@ -2037,6 +2049,7 @@ def test_staged_metrics_use_live_notebook_sample_without_rerunning_notebook(
         allow_legacy_live_notebook_execution=True,
     )
 
+    _trust_notebook_fixture(repo, task)
     run_notebook_stage(task_id=task.id, settings=settings)
     run_metrics_stage(task_id=task.id, settings=settings)
 
@@ -2094,6 +2107,7 @@ def test_completed_task_cannot_rerun_metrics_after_live_notebook_session_closed(
         allow_legacy_live_notebook_execution=True,
     )
 
+    _trust_notebook_fixture(repo, task)
     run_notebook_stage(task_id=task.id, settings=settings)
     run_metrics_stage(task_id=task.id, settings=settings)
     repo.update_status(task.id, TaskStatus.SUCCEEDED, message="pipeline succeeded")
@@ -2569,6 +2583,7 @@ def test_staged_pipeline_isolated_mode_executes_notebook_once(tmp_path: Path):
     )
     assert settings.notebook_isolated_execution is True
 
+    _trust_notebook_fixture(repo, task)
     run_staged_pipeline(task_id=task.id, settings=settings)
 
     final = repo.get_task(task.id)
@@ -2709,6 +2724,7 @@ def test_staged_pipeline_isolated_mode_merged_run_calls_notebook_step_once(
         db_path=db_path,
         report_template_path=tmp_path / "template.docx",
     )
+    _trust_notebook_fixture(repo, task)
     run_notebook_stage(
         task_id=task.id,
         settings=settings,

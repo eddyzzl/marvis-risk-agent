@@ -350,6 +350,30 @@ def _set_historical_validation_workflow(task_id: str) -> None:
     )
 
 
+def _confirm_route_notebook_trust(tmp_path: Path, task_id: str) -> None:
+    """Give the specific dispatch test an audited consent alongside its task double."""
+    from marvis.db import init_db
+    from marvis.domain import TaskCreate
+    from marvis.repositories.tasks import TaskRepository
+    from marvis.notebook_trust import NotebookTrustStore
+
+    task = FakeTaskRepository.tasks[task_id]
+    source = Path(task.source_dir)
+    if not list(source.glob("*.ipynb")):
+        nbformat.write(nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell("print('trusted test input')")]),
+                       source / "explicitly-trusted-fixture.ipynb")
+    db_path = tmp_path / "marvis.sqlite"
+    init_db(db_path)
+    repo = TaskRepository(db_path)
+    stored = repo.create_task(TaskCreate(model_name=task.model_name, model_version=task.model_version,
+        validator=task.validator, source_dir=task.source_dir, notebook_path=task.notebook_path))
+    with repo.transaction() as conn:
+        conn.execute("UPDATE tasks SET id=?, validation_workflow_version=1 WHERE id=?", (task_id, stored.id))
+    store = NotebookTrustStore(db_path)
+    status = store.status(task, mode="trusted_local")
+    store.confirm(task, expected_sha256=status["notebook_sha256"], actor="fixture-human", source="ui", confirmed=True)
+
+
 def _client(tmp_path: Path, monkeypatch) -> TestClient:
     FakeTaskRepository.tasks = {}
     FakeTaskRepository.deleted = []
@@ -2213,6 +2237,7 @@ def test_completed_task_can_rerun_prior_workflow_stages(tmp_path: Path, monkeypa
     FakeTaskRepository.tasks[task_id] = TaskRecord(
         **{**asdict(FakeTaskRepository.tasks[task_id]), "status": TaskStatus.SUCCEEDED}
     )
+    _confirm_route_notebook_trust(tmp_path, task_id)
     scan_response = client.post(f"/api/tasks/{task_id}/scan")
     FakeTaskRepository.tasks[task_id] = TaskRecord(
         **{**asdict(FakeTaskRepository.tasks[task_id]), "status": TaskStatus.SUCCEEDED}
@@ -2858,6 +2883,7 @@ def test_legacy_validate_endpoint_runs_staged_pipeline_for_cli_compatibility(
         ),
     )
 
+    _confirm_route_notebook_trust(tmp_path, task_id)
     response = client.post(f"/api/tasks/{task_id}/validate", json={})
 
     assert response.status_code == 202
