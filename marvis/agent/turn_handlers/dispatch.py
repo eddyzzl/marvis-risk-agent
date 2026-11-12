@@ -8,6 +8,9 @@ import json
 from dataclasses import replace
 from marvis.agent.auto_drive import decide_gate
 from marvis.agent.memory_bridge import build_memory_anchor
+from marvis.agent.llm_turn_budget import (
+    TurnBudget, TurnBudgetExceeded, bind_turn_budget, budget_stop_response,
+)
 from marvis.agent.plan_driver import CONFIRMATION_SOURCE_AUTO
 from marvis.agent.plan_driver import CONFIRMATION_SOURCE_HUMAN
 from marvis.agent.plan_driver import DriverError
@@ -73,7 +76,7 @@ from marvis.domain import TASK_TYPE_FEATURE_ANALYSIS
 from marvis.domain import TASK_TYPE_MODELING
 from marvis.domain import TASK_TYPE_STRATEGY
 from marvis.domain import TaskRecord
-from marvis.llm_client import LLMClientError
+from marvis.llm_client import LLMClientError, llm_budget_scope
 from marvis.repositories.tasks import TaskRepository
 from . import _registry as _registry_lane
 from . import adhoc as adhoc_lane
@@ -109,6 +112,29 @@ def _safe_semantic_intent_state_snapshot(
 
 
 def dispatch_driver_turn(
+    runtime: contracts_lane.DriverTurnRuntime,
+    repo: TaskRepository,
+    task: TaskRecord,
+    *,
+    user_text: str | None,
+    agent_client,
+    auto_accept_enabled: bool = False,
+    **kwargs,
+) -> dict:
+    budget = TurnBudget.from_client(agent_client or runtime.llm_client)
+    runtime = bind_turn_budget(runtime, budget)
+    with llm_budget_scope(budget):
+        try:
+            return _dispatch_driver_turn(
+                runtime, repo, task, user_text=user_text,
+                agent_client=budget.wrap(agent_client),
+                auto_accept_enabled=auto_accept_enabled, **kwargs,
+            )
+        except TurnBudgetExceeded as exc:
+            return budget_stop_response(repo, task.id, exc)
+
+
+def _dispatch_driver_turn(
     runtime: contracts_lane.DriverTurnRuntime,
     repo: TaskRepository,
     task: TaskRecord,
@@ -811,6 +837,32 @@ def agent_autodrive_turn(
     *,
     client,
 ) -> None:
+    parent = getattr(runtime, "llm_budget", None)
+    budget = TurnBudget(
+        max_calls=shared_lane._auto_gate_budget(runtime, task.id) * 2,
+        max_seconds=parent.max_seconds if parent is not None else TurnBudget.from_client(client).max_seconds,
+        deadline=parent.deadline if parent is not None else None,
+        scope="auto",
+    )
+    # Standalone compatibility calls may use a lightweight runtime double.
+    if isinstance(runtime, contracts_lane.DriverTurnRuntime):
+        runtime = bind_turn_budget(runtime, budget)
+    with llm_budget_scope(budget):
+        try:
+            _agent_autodrive_turn(runtime, repo, task, client=budget.wrap(client))
+        except TurnBudgetExceeded as exc:
+            if parent is not None:
+                raise
+            budget_stop_response(repo, task.id, exc)
+
+
+def _agent_autodrive_turn(
+    runtime: contracts_lane.DriverTurnRuntime,
+    repo: TaskRepository,
+    task: TaskRecord,
+    *,
+    client,
+) -> None:
     turn_fn = _registry_lane.DRIVER_TURN_FUNCS[task.task_type]
     max_gates = shared_lane._auto_gate_budget(runtime, task.id)
     processed_gates = 0
@@ -837,6 +889,9 @@ def agent_autodrive_turn(
         # otherwise the one-time eight-gate fallback can stop immediately before
         # the mandatory human gate it was meant to reach.
         max_gates = max(max_gates, shared_lane._auto_gate_budget(runtime, task.id))
+        budget = getattr(runtime, "llm_budget", None)
+        if budget is not None and budget.scope == "auto":
+            budget.max_calls = max(budget.max_calls, max_gates * 2)
         if processed_gates >= max_gates:
             break
         gate = shared_lane.latest_open_gate(repo.list_agent_messages(task.id))

@@ -504,6 +504,11 @@ def dispatch_driver_turn(
         )
         if cancel_token.is_cancelled() or plan_cancelled:
             repo_.finish_job(job_id, status="cancelled")
+        elif result.get("code") == "llm_turn_budget_exhausted":
+            repo_.finish_job(
+                job_id, status="failed", error_name="TurnBudgetExceeded",
+                error_value="Agent turn stopped at its model-call or time budget",
+            )
         elif result.get("status") == "error":
             messages = result.get("messages") or []
             metadata = (messages[-1].get("metadata") or {}) if messages else {}

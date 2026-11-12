@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 from pathlib import Path
@@ -88,6 +89,18 @@ def save_llm_settings(workspace: str | Path, payload: dict) -> dict:
                 "structured_output": _structured_output(raw_model.get("structured_output")),
                 "thinking_style": _thinking_style(raw_model.get("thinking_style")),
                 "timeout_seconds": _timeout_seconds(raw_model.get("timeout_seconds")),
+                "total_timeout_seconds": _budget_limit(
+                    raw_model.get("total_timeout_seconds", old_model.get("total_timeout_seconds")),
+                    default=None, maximum=86400,
+                ),
+                "turn_max_calls": _budget_limit(
+                    raw_model.get("turn_max_calls", old_model.get("turn_max_calls")),
+                    default=10, maximum=1000,
+                ),
+                "turn_max_seconds": _budget_limit(
+                    raw_model.get("turn_max_seconds", old_model.get("turn_max_seconds")),
+                    default=900, maximum=86400,
+                ),
                 "context_window": _context_window(raw_model.get("context_window")),
                 "max_output_tokens": _max_output_tokens(raw_model.get("max_output_tokens")),
             }
@@ -227,6 +240,9 @@ def _public_model(model: dict) -> dict:
         "structured_output": _structured_output(model.get("structured_output")),
         "thinking_style": _thinking_style(model.get("thinking_style")),
         "timeout_seconds": int(model.get("timeout_seconds") or 60),
+        "total_timeout_seconds": _budget_limit(model.get("total_timeout_seconds"), default=None, maximum=86400),
+        "turn_max_calls": _budget_limit(model.get("turn_max_calls"), default=10, maximum=1000),
+        "turn_max_seconds": _budget_limit(model.get("turn_max_seconds"), default=900, maximum=86400),
         "context_window": _context_window(model.get("context_window")),
         "max_output_tokens": _max_output_tokens(model.get("max_output_tokens")),
         "has_api_key": bool(_resolved_api_key(model)),
@@ -276,6 +292,16 @@ def _timeout_seconds(value) -> int:
     except (TypeError, ValueError):
         timeout = 60
     return min(max(timeout, 5), 300)
+
+
+def _budget_limit(value, *, default: int | None, maximum: int) -> int | None:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(number) or number < 1:
+        return default
+    return min(int(number), maximum)
 
 
 # LLM-5: context_window/max_output_tokens defaults mirror marvis.llm_client's

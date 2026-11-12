@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+from marvis.agent.llm_turn_budget import TurnBudget
 from marvis.domain import TASK_TYPE_DATA_JOIN
 from marvis.domain import TASK_TYPE_FEATURE_ANALYSIS
 from marvis.domain import TASK_TYPE_MODELING
@@ -56,6 +57,7 @@ class DriverTurnRuntime:
     recovery_responder: Callable[..., tuple[str, dict]] | None = None
     hook_dispatcher: object | None = None
     cancellation_check: Callable[[], None] | None = None
+    llm_budget: TurnBudget | None = None
 
 
 @dataclass(frozen=True)

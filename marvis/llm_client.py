@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import wraps
 from http.client import HTTPException
 import json
 import math
@@ -10,6 +13,7 @@ import hashlib
 import uuid
 import logging
 import time
+from typing import Protocol
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
@@ -17,6 +21,47 @@ from urllib.parse import urlsplit
 from marvis.agent.json_reply import strip_thinking
 
 logger = logging.getLogger(__name__)
+
+
+class LLMCallBudget(Protocol):
+    """Request-owned limit; the transport does not own Agent turn policy."""
+
+    deadline: float
+
+    def begin_call(self) -> None: ...
+
+    def check_time(self) -> None: ...
+
+
+_llm_call_budget: ContextVar[LLMCallBudget | None] = ContextVar("llm_call_budget", default=None)
+
+
+@contextmanager
+def llm_budget_scope(budget: LLMCallBudget):
+    token = _llm_call_budget.set(budget)
+    try:
+        yield budget
+    finally:
+        _llm_call_budget.reset(token)
+
+
+def _budgeted_completion(complete):
+    @wraps(complete)
+    def call(self, *args, **kwargs):
+        budget = _llm_call_budget.get()
+        if budget is not None:
+            budget.begin_call()
+        try:
+            result = complete(self, *args, **kwargs)
+        except Exception:
+            if budget is not None:
+                budget.check_time()
+            raise
+        if budget is not None:
+            budget.check_time()
+        return result
+
+    return call
 
 
 class LLMClientErrorKind(StrEnum):
@@ -214,6 +259,7 @@ class OpenAICompatibleLLMClient:
         self.profile = profile
         self._on_call_recorded = on_call_recorded
 
+    @_budgeted_completion
     def complete(
         self,
         *,
@@ -399,10 +445,17 @@ class OpenAICompatibleLLMClient:
         deadline = started + _call_budget_seconds(
             self.profile, timeout, max_tokens=effective_max_tokens
         )
+        turn_budget = _llm_call_budget.get()
+        if turn_budget is not None:
+            deadline = min(deadline, turn_budget.deadline)
         retry_count = 0
 
         def can_retry() -> bool:
             return retry_count < max_retries and time.monotonic() < deadline
+
+        def pause_before_retry() -> None:
+            time.sleep(min(_RETRY_BACKOFF_SECONDS, max(0.0, deadline - time.monotonic())))
+
         # Runtime evaluation uses a private loopback model gateway. All clients,
         # including tool-worker clients, carry the same whitelisted trace to it.
         # No prompt, response body or credential is put in this metadata.
@@ -451,7 +504,7 @@ class OpenAICompatibleLLMClient:
                 # output and must remain fail-closed.
                 if not delta_fired["value"] and can_retry():
                     retry_count += 1
-                    time.sleep(_RETRY_BACKOFF_SECONDS)
+                    pause_before_retry()
                     continue
                 self._record_call(
                     recorder,
@@ -490,7 +543,7 @@ class OpenAICompatibleLLMClient:
                     and can_retry()
                 ):
                     retry_count += 1
-                    time.sleep(_RETRY_BACKOFF_SECONDS)
+                    pause_before_retry()
                     continue
                 self._record_call(
                     recorder, caller=caller, model_name=model_name,
@@ -520,7 +573,7 @@ class OpenAICompatibleLLMClient:
                 )
                 if can_retry():
                     retry_count += 1
-                    time.sleep(_RETRY_BACKOFF_SECONDS)
+                    pause_before_retry()
                     continue
                 self._record_call(
                     recorder, caller=caller, model_name=model_name,
@@ -538,7 +591,7 @@ class OpenAICompatibleLLMClient:
             except TimeoutError:
                 if not delta_fired["value"] and can_retry():
                     retry_count += 1
-                    time.sleep(_RETRY_BACKOFF_SECONDS)
+                    pause_before_retry()
                     continue
                 error_kind = (
                     LLMClientErrorKind.STREAM_INTERRUPTED
@@ -563,7 +616,7 @@ class OpenAICompatibleLLMClient:
                 # content would make the UI roll back partial output.
                 if not delta_fired["value"] and can_retry():
                     retry_count += 1
-                    time.sleep(_RETRY_BACKOFF_SECONDS)
+                    pause_before_retry()
                     continue
                 self._record_call(
                     recorder, caller=caller, model_name=model_name,
@@ -583,7 +636,7 @@ class OpenAICompatibleLLMClient:
             if not content:
                 if not delta_fired["value"] and can_retry():
                     retry_count += 1
-                    time.sleep(_RETRY_BACKOFF_SECONDS)
+                    pause_before_retry()
                     continue
                 error_kind = _empty_response_error_kind(
                     usage,
