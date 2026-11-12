@@ -167,7 +167,7 @@
 
 | # | 动作 | 约省 | 位置 |
 |---|---|---|---|
-| S1 | 删除无非测试入边的模块及其测试 | 1.9K | `decision_twin/counterfactual.py`(857)、`orchestrator/eval/runtime_cases.py`(263)、`sample_data.py`(217)、`kernel_probe.py`(183)、`orchestrator/eval/runtime_archive_online.py`(182)、`runtime_archive_strategy.py`(123)、`data/sampler.py`(46)、`db.py`(39)、`drafts/language.py`(31) |
+| S1 | 删除确无入口的模块；逐项复核后收窄 | 857 | `decision_twin/counterfactual.py`；其余 8 项为实际入口、验收基础设施或兼容垫片，保留，证据见实施记录 |
 | S2 | 删除已核实的死函数 | 0.55K | `interactive_tree_revision.py:445`、`candidate_stability_tools.py:1676`、`interactive_tree_revision_v2.py:1610`、`validation_batch_runner.py:495`、`validation_app_service.py:1285/1393/1413`、`agent/validation_stages.py:1038`、`pool_impact_tools.py:1684`、`scorecard_candidate.py:547/656`、`strategy_adoption.py:75` |
 | S3 | 49 组 AST 相同的函数并入共享模块 | 0.78K | 新建 `marvis/packs/strategy/_shared.py` 或扩充 `input_validation.py` |
 | S4 | `_canonical_json` / `_sha256` / `_object_without_duplicate_keys` 统一为一个带 `error=` 参数的实现 | 1.0K | 逐个副本核对 `ensure_ascii` / `allow_nan` / `sort_keys`，保证哈希输出不变 |
@@ -700,6 +700,10 @@ T0-5 首 10 个慢文件实测：509 项前后均通过，测试源码字节、�
 第二批移除 58 条 JS 源码代理，新增 8 项创建重开/预填、composer、错误无障碍状态、恢复过滤与刷新、记忆变更、澄清表单等消费者行为测试；合跑 259 项通过，最终专项 8 项通过。隔离副本的 5 个实质变异（保留旧输入、恢复后遗漏失败过滤、错误 aria 降级、idle 不终止、记忆置信度变更不刷新）全部被检出。U3/U4 的 24 条旧 CSS 锁定也已移除，由两项各自的真实 DOM 与样式验收接替。前一批 Notebook 信任导致的 API 失败已修复，当前 Agent/API/信任门 251 项全部通过。全库仍在按源码与运行输出分开分类，不以删除有价值的视觉/打包契约凑 80%。
 
 #### ⬜ S1-S6 低风险删除
+
+**S1 已按复核范围完成（2026-11-12）**：只移除未接入的 `decision_twin/counterfactual.py`（857 行）及其自包含 10 项测试（389 行），能力表同步移除该未接入核心描述。现有 Champion/Challenger/反事实 comparison/replay 路径未删除，133 项现存 Decision Twin 回归及 Ruff/diff 通过。
+
+原清单另外 8 项保留：`sample_data.py` 被 `scripts/ks_baseline.py` 使用；`kernel_probe.py` 是 Windows 安装器的 `-m` 入口；`runtime_archive_online.py` 与 `runtime_archive_strategy.py` 由 formal adapters 动态装载；`runtime_cases.py` 提供独立 CLI 且供 38 个跨域测试使用；`db.py`、`drafts/language.py` 是明确兼容再导出；`data/sampler.py` 尚在约定的兼容周期。不能把静态 import 零入边当作删除依据。原 1.9K 估计不成立。
 
 每个单独提交。S1、S2 删之前再用下面两条命令确认零引用（含字符串引用和 manifest）：
 
