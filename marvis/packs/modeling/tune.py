@@ -1015,6 +1015,7 @@ def _run_scorecard_trial(
     from marvis.feature.binning import chimerge_edges, monotonic_direction, monotonic_edges
     from marvis.feature.encode import woe_encode
     from marvis.feature.iv import compute_woe_iv, woe_result_from_binning
+    from marvis.feature.weights import woe_weighting_metadata
 
     max_bins = int(params.pop("scorecard_max_bins"))
     target = ytr.astype(int)
@@ -1024,11 +1025,11 @@ def _run_scorecard_trial(
         # PREP-9: minimum bin share (5%), consistent with the scorecard training
         # path (recipes/scorecard.py::_fit_woe_maps), so tuned trials are evaluated
         # on the same WOE convention the final model will actually use.
-        edges = chimerge_edges(values, target, max_bins=max_bins, min_bin_pct=0.05)
+        edges = chimerge_edges(values, target, max_bins=max_bins, min_bin_pct=0.05, sample_weight=wtr)
         if enforce_monotonic:
-            resolved_direction = monotonic_direction(values, target, edges, direction=monotonic_direction_hint)
-            edges = monotonic_edges(values, target, edges, direction=resolved_direction)
-        binning = compute_woe_iv(values, target, edges, feature=feature)
+            resolved_direction = monotonic_direction(values, target, edges, direction=monotonic_direction_hint, sample_weight=wtr)
+            edges = monotonic_edges(values, target, edges, direction=resolved_direction, sample_weight=wtr)
+        binning = compute_woe_iv(values, target, edges, feature=feature, sample_weight=wtr)
         woe_maps[feature] = woe_result_from_binning(binning)
 
     def _encode(frame: pd.DataFrame) -> pd.DataFrame:
@@ -1049,7 +1050,8 @@ def _run_scorecard_trial(
     model.fit(train_woe, target, sample_weight=wtr)
     score_fn = lambda data: model.predict_proba(_encode(data))[:, 1]  # noqa: E731
     record = _score_trial(
-        params={**trial_params, "scorecard_max_bins": max_bins},
+        params={**trial_params, "scorecard_max_bins": max_bins,
+                **({"woe_weighting": woe_weighting_metadata()} if wtr is not None else {})},
         train_preds=score_fn(train), ytr=ytr,
         test_preds=score_fn(test), yte=yte,
         oot=oot, oot_has_labels=oot_has_labels, target_col=target_col,

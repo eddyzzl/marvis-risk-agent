@@ -797,6 +797,10 @@
               "woe"
             ]
           },
+          "sample_weight_col": {
+            "type": "string",
+            "description": "Optional frequency-weight column for IV and WOE binning; other diagnostics retain their existing definitions."
+          },
           "split_col": {
             "type": "string",
             "minLength": 1

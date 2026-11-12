@@ -325,6 +325,7 @@ MODELING = WorkflowTemplate(
                 "features": "$ref:治理特殊值.output.selected",
                 "target_col": "{slot:target_col}",
                 "split_col": "$ref:切分样本.output.split_col",
+                "sample_weight_col": "$ref:选择建模规格.output.sample_weight_col",
                 # FS-2/D11: selection must fit TRAIN ONLY. Do NOT forward the screen's
                 # ['oot'] holdout slot here — let select_features apply its own
                 # ('test','oot') default so IV/corr/VIF/top_k never see test-split
@@ -664,6 +665,7 @@ MODELING_WITH_JOIN = WorkflowTemplate(
                 "features": "$ref:治理特殊值.output.selected",
                 "target_col": "{slot:target_col}",
                 "split_col": "$ref:切分样本.output.split_col",
+                "sample_weight_col": "$ref:选择建模规格.output.sample_weight_col",
                 # FS-2/D11: selection must fit TRAIN ONLY. Do NOT forward make_split's
                 # ['oot'] holdout into select — let select_features apply its own
                 # ('test','oot') default so IV/corr/VIF/top_k never see test-split

@@ -259,7 +259,8 @@ class FoldSelectionSession:
                 sentinel_columns=result.sentinel_columns, problems=problems)
         backend.policies = self.policies
         selection_arguments = {"features": list(result.selected), "target_col": self.target_col,
-            "target_type": self.target_type, "allow_full_fit": True, **self.selection_parameters}
+            "target_type": self.target_type, "sample_weight_col": self.weight_col,
+            "allow_full_fit": True, **self.selection_parameters}
         selected = select_features(backend, None, **selection_arguments)
         if not selected.selected:
             raise ModelingError("fold selection produced no usable features")

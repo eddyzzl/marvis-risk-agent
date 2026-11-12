@@ -5,13 +5,14 @@ import numpy as np
 from marvis.feature.binning import assign_bins
 from marvis.feature.contracts import Bin, BinningResult, WOEResult
 from marvis.feature.errors import FeatureError
+from marvis.feature.weights import validated_sample_weight
 
 
 def _smoothed_woe_iv(
-    bad: int,
-    good: int,
-    total_bad: int,
-    total_good: int,
+    bad: float,
+    good: float,
+    total_bad: float,
+    total_good: float,
     n_groups: int,
     *,
     smoothing: float,
@@ -39,6 +40,7 @@ def compute_woe_iv(
     feature: str,
     smoothing: float = 0.5,
     na_as_bin: bool = True,
+    sample_weight: np.ndarray | None = None,
 ) -> BinningResult:
     """Compute WOE/IV with a single platform-wide convention.
 
@@ -51,7 +53,11 @@ def compute_woe_iv(
     tgt = np.asarray(target, dtype=float)
     if arr.shape != tgt.shape:
         raise FeatureError("values and target must have the same shape")
+    weights = validated_sample_weight(sample_weight, arr.shape)
     valid_target = np.isfinite(tgt)
+    if weights is not None:
+        valid_target &= weights > 0
+        weights = weights[valid_target]
     target_values = tgt[valid_target]
     if target_values.size == 0 or not np.all(np.isin(target_values, [0, 1])):
         raise FeatureError("target must be binary 0/1")
@@ -71,8 +77,13 @@ def compute_woe_iv(
         denominator_mask = bin_index != -1
 
     denominator_target = target_int[denominator_mask]
-    total_bad = int(np.sum(denominator_target == 1))
-    total_good = int(np.sum(denominator_target == 0))
+    if weights is None:
+        total_bad = int(np.sum(denominator_target == 1))
+        total_good = int(np.sum(denominator_target == 0))
+    else:
+        denominator_weights = weights[denominator_mask]
+        total_bad = float(denominator_weights[denominator_target == 1].sum())
+        total_good = float(denominator_weights[denominator_target == 0].sum())
     if total_bad == 0 or total_good == 0:
         raise FeatureError("target must contain both good and bad classes")
 
@@ -81,8 +92,8 @@ def compute_woe_iv(
     group_count = len(groups)
     for group in groups:
         mask = bin_index == group
-        count = int(np.sum(mask))
-        bad = int(np.sum(target_int[mask] == 1))
+        count = int(np.sum(mask)) if weights is None else float(weights[mask].sum())
+        bad = int(np.sum(target_int[mask] == 1)) if weights is None else float(weights[mask & (target_int == 1)].sum())
         good = count - bad
         woe, iv_contribution = _smoothed_woe_iv(
             bad, good, total_bad, total_good, group_count, smoothing=smoothing

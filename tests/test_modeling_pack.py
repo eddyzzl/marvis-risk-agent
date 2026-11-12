@@ -1106,6 +1106,32 @@ def test_select_features_supports_woe_space_on_train_split(tmp_path):
         assert selected.output["scores"][feature]["monotonic_direction"] in {"increasing", "decreasing"}
 
 
+def test_select_features_tool_preserves_weighted_iv_contract(tmp_path):
+    from marvis.feature.iv import compute_woe_iv
+
+    runner, _plugins, registry, _backend, _settings, task = _runtime(tmp_path)
+    frame = pd.DataFrame({
+        "x1": [0, 0, 1, 1], "y": [0, 1, 0, 1],
+        "weight": [80, 20, 60, 80], "split": ["train"] * 4,
+    })
+    path = tmp_path / "weighted_selection.parquet"
+    frame.to_parquet(path, index=False)
+    dataset = registry.register_existing(path, task_id=task.id, role="modeling_sample")
+    result = runner.invoke(ToolRef("modeling", "select_features"), {
+        "dataset_id": dataset.id, "features": ["x1"], "target_col": "y", "split_col": "split",
+        "sample_weight_col": "weight", "iv_min": 0, "space": "woe", "sign_check": False,
+    }, task_id=task.id)
+    assert result.ok, result.error
+    oracle = compute_woe_iv(
+        np.repeat(frame.x1.to_numpy(), frame.weight.to_numpy()),
+        np.repeat(frame.y.to_numpy(), frame.weight.to_numpy()),
+        [-np.inf, .5, np.inf], feature="x1",
+    )
+    assert result.output["scores"]["x1"]["iv"] == oracle.total_iv
+    assert result.output["scores"]["x1"]["iv_weighting_version"] == "marvis.woe.frequency_weighted.v1"
+    assert result.output["selection_evidence_ref"]["content_hash"]
+
+
 def test_select_features_tool_without_holdout_key_fits_train_only(tmp_path):
     """D11/FS-2: the default modeling template's 精选特征 step no longer forwards the
     screen's ['oot'] holdout into select_features. With no holdout_values key, the tool

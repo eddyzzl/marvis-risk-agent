@@ -8,9 +8,10 @@ class Bin:
     index: int
     lower: float
     upper: float
-    count: int
-    bad_count: int
-    good_count: int
+    # Unweighted results retain integer row counts; weighted fits expose mass.
+    count: int | float
+    bad_count: int | float
+    good_count: int | float
     bad_rate: float
     woe: float
     iv_contribution: float

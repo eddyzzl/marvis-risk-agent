@@ -8,6 +8,7 @@ import re
 from marvis.artifacts import ArtifactUnitOfWork, TransactionalArtifactStore
 from marvis.feature.binning import equal_frequency_edges
 from marvis.feature.metrics import DEFAULT_IV_BINS, feature_metrics, feature_psi
+from marvis.feature.weights import WOE_WEIGHTING_NOTE, WOE_WEIGHTING_VERSION
 from marvis.llm_client import LLMClientError, OpenAICompatibleLLMClient
 from marvis.llm_prompts import REPORT_NARRATIVE_SYS as _REPORT_NARRATIVE_SYS_SPEC
 from marvis.llm_settings import LLMSettingsError, resolve_llm_model
@@ -246,6 +247,7 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
     )
     calibration = _artifact_calibration_rows(artifact)
     project_meta = dict(inputs.get("project_meta") or {})
+    project_meta.update(_scorecard_weighting_report_meta(artifact))
     dataset_split = _dataset_split_rows(experiment.metrics, split_profile=split_profile)
     if refit_scope is not None:
         from marvis.packs.modeling.development_refit_reporting import dataset_split_rows, diagnostic_rows
@@ -505,6 +507,22 @@ def _feature_importance_rows(artifact: ModelArtifact | None, *, feature_dictiona
             })
         rows.append(row)
     return rows
+
+
+def _scorecard_weighting_report_meta(artifact: ModelArtifact | None) -> dict:
+    # Trust the trained artifact's versioned convention, never merely the task's
+    # requested weight column: older scorecards weighted LR but not their WOE.
+    if artifact is None or artifact.algorithm != "scorecard":
+        return {}
+    weighting = artifact.params.get("woe_weighting")
+    if not isinstance(weighting, dict) or weighting.get("version") != WOE_WEIGHTING_VERSION:
+        return {}
+    return {
+        "评分卡分箱口径": WOE_WEIGHTING_NOTE,
+        "评分卡口径版本": weighting["version"],
+        "样本权重列": weighting.get("sample_weight_col", ""),
+        "评分卡箱计数单位": "样本权重之和",
+    }
 
 
 def _scorecard_table_rows(artifact: ModelArtifact | None) -> list[dict]:

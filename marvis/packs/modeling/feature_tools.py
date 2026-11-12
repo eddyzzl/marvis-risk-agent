@@ -51,6 +51,7 @@ def tool_select_features(inputs: dict, ctx) -> dict:
         drop_nan_labels=bool(inputs.get("drop_nan_labels")),
         space=str(inputs.get("space") or "raw"),
         split_col=split_col,
+        sample_weight_col=_optional_str(inputs.get("sample_weight_col")),
         split_value=inputs.get("split_value"),
         holdout_values=tuple(str(v) for v in holdout) if holdout else ("test", "oot"),
         allow_full_fit=bool(inputs.get("allow_full_fit")),

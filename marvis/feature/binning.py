@@ -3,6 +3,9 @@ from __future__ import annotations
 import numpy as np
 
 from marvis.feature.errors import BinningError
+from marvis.feature.weights import validated_sample_weight
+
+_BinStats = dict[str, int | float]
 
 
 def equal_frequency_edges(
@@ -10,9 +13,16 @@ def equal_frequency_edges(
     bin_count: int,
     *,
     min_bin_pct: float = 0.0,
+    sample_weight: np.ndarray | None = None,
 ) -> np.ndarray:
     _validate_bin_count(bin_count)
-    arr = _finite_values(values)
+    weights = validated_sample_weight(sample_weight, np.asarray(values).shape)
+    if weights is None:
+        arr = _finite_values(values)
+    else:
+        raw = np.asarray(values, dtype=float)
+        mask = np.isfinite(raw) & (weights > 0)
+        arr, weights = raw[mask], weights[mask]
     if arr.size == 0:
         return np.array([-np.inf, np.inf], dtype=float)
     unique_values = np.unique(arr)
@@ -20,15 +30,50 @@ def equal_frequency_edges(
         midpoint = float((unique_values[0] + unique_values[1]) / 2)
         return np.array([-np.inf, midpoint, np.inf], dtype=float)
     quantiles = np.linspace(0, 1, int(bin_count) + 1)
-    edges = np.unique(np.quantile(arr, quantiles))
+    edges = np.unique(
+        np.quantile(arr, quantiles) if weights is None
+        else _frequency_weighted_quantile(arr, weights, quantiles)
+    )
     if edges.size <= 1:
         return np.array([-np.inf, np.inf], dtype=float)
     edges = edges.astype(float)
     edges[0] = -np.inf
     edges[-1] = np.inf
     if min_bin_pct > 0:
-        edges = _merge_small_count_bins(arr, edges, min_bin_pct)
+        edges = _merge_small_count_bins(arr, edges, min_bin_pct, sample_weight=weights)
     return edges
+
+
+def _frequency_weighted_quantile(
+    values: np.ndarray, weights: np.ndarray, quantiles: np.ndarray,
+) -> np.ndarray:
+    """Linear quantiles of the weighted empirical population without expansion.
+
+    Integer frequencies reproduce np.repeat without allocating repeated rows.
+    Fractional masses use interpolated weighted-CDF midpoints, aggregating ties
+    first so fuzzy good/bad copies cannot move an edge by their ordering. This
+    remains usable when weights sum to less than one. Unit weights take the
+    original np.quantile path above to preserve its exact bits.
+    """
+    if not np.all(weights == np.floor(weights)):
+        distinct, inverse = np.unique(values, return_inverse=True)
+        mass = np.bincount(inverse, weights=weights)
+        positions = (np.cumsum(mass) - .5 * mass) / mass.sum()
+        return np.interp(quantiles, positions, distinct)
+    order = np.argsort(values, kind="mergesort")
+    ordered = values[order]
+    cumulative = np.cumsum(weights[order])
+    positions = quantiles * max(0.0, float(cumulative[-1]) - 1.0)
+    below = np.floor(positions)
+    above = np.ceil(positions)
+    left = ordered[np.minimum(np.searchsorted(cumulative, below, side="right"), ordered.size - 1)]
+    right = ordered[np.minimum(np.searchsorted(cumulative, above, side="right"), ordered.size - 1)]
+    fraction = positions - below
+    # Same stable linear interpolation as NumPy's default quantile method.
+    return np.where(
+        fraction < .5, left + (right - left) * fraction,
+        right - (right - left) * (1 - fraction),
+    )
 
 
 def degraded_bin_diagnostic(
@@ -98,13 +143,17 @@ def chimerge_edges(
     min_pvalue: float = 0.05,
     init_bins: int = 100,
     min_bin_pct: float = 0.0,
+    sample_weight: np.ndarray | None = None,
 ) -> np.ndarray:
     _validate_bin_count(max_bins)
-    arr, tgt = _finite_pairs(values, target)
+    arr, tgt, weights = _finite_weighted_pairs(values, target, sample_weight)
     if arr.size == 0 or np.unique(arr).size <= 1:
         return np.array([-np.inf, np.inf], dtype=float)
-    edges = equal_frequency_edges(arr, min(init_bins, max_bins * 20, arr.size))
-    stats = _bin_stats(arr, tgt, edges)
+    population = arr.size if weights is None else max(1, int(np.ceil(weights.sum())))
+    if weights is not None and not np.all(weights == np.floor(weights)):
+        population = max(arr.size, population)
+    edges = equal_frequency_edges(arr, min(init_bins, max_bins * 20, population), sample_weight=weights)
+    stats = _bin_stats(arr, tgt, edges, sample_weight=weights)
     edges = _edges_without_empty_bins(edges, stats)
     stats = [stat for stat in stats if stat["count"] > 0]
     if len(stats) <= 1:
@@ -138,14 +187,15 @@ def monotonic_direction(
     edges: np.ndarray,
     *,
     direction: str = "auto",
+    sample_weight: np.ndarray | None = None,
 ) -> str:
     """Resolve the bad-rate monotonic direction for a binned binary target."""
-    arr, tgt = _finite_pairs(values, target)
+    arr, tgt, weights = _finite_weighted_pairs(values, target, sample_weight)
     edge_arr = np.asarray(edges, dtype=float)
     if arr.size == 0:
         return _normalize_direction(direction, default="increasing")
-    stats = [stat for stat in _bin_stats(arr, tgt, edge_arr) if stat["count"] > 0]
-    return _resolve_monotonic_direction(direction, arr, tgt, stats)
+    stats = [stat for stat in _bin_stats(arr, tgt, edge_arr, sample_weight=weights) if stat["count"] > 0]
+    return _resolve_monotonic_direction(direction, arr, tgt, stats, sample_weight=weights)
 
 
 def monotonic_edges(
@@ -154,13 +204,14 @@ def monotonic_edges(
     edges: np.ndarray,
     *,
     direction: str = "auto",
+    sample_weight: np.ndarray | None = None,
 ) -> np.ndarray:
     """Merge adjacent bins until bin bad rates are monotonic.
 
     The merge is a post-processing step over an existing edge proposal. It keeps
     the original open endpoints and only removes inner split points.
     """
-    arr, tgt = _finite_pairs(values, target)
+    arr, tgt, weights = _finite_weighted_pairs(values, target, sample_weight)
     edge_arr = np.asarray(edges, dtype=float)
     if edge_arr.ndim != 1 or edge_arr.size < 2:
         raise BinningError("edges must be a one-dimensional array with at least 2 values")
@@ -169,13 +220,13 @@ def monotonic_edges(
     if arr.size == 0:
         return edge_arr.astype(float)
 
-    stats = _bin_stats(arr, tgt, edge_arr)
+    stats = _bin_stats(arr, tgt, edge_arr, sample_weight=weights)
     edge_arr = _edges_without_empty_bins(edge_arr, stats)
     stats = [stat for stat in stats if stat["count"] > 0]
     if len(stats) <= 1:
         return np.array([-np.inf, np.inf], dtype=float)
 
-    resolved_direction = _resolve_monotonic_direction(direction, arr, tgt, stats)
+    resolved_direction = _resolve_monotonic_direction(direction, arr, tgt, stats, sample_weight=weights)
     while len(stats) > 1 and not _stats_monotonic(stats, resolved_direction):
         index = _least_distinct_violating_pair(stats, resolved_direction)
         stats[index] = _merge_stats(stats[index], stats[index + 1])
@@ -247,29 +298,47 @@ def _finite_pairs(values: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, n
     return arr[mask], tgt[mask].astype(int)
 
 
-def _bin_stats(values: np.ndarray, target: np.ndarray, edges: np.ndarray) -> list[dict[str, int]]:
+def _finite_weighted_pairs(
+    values: np.ndarray, target: np.ndarray, sample_weight: np.ndarray | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    weights = validated_sample_weight(sample_weight, np.asarray(values).shape)
+    if weights is None:
+        arr, tgt = _finite_pairs(values, target)
+        return arr, tgt, None
+    arr, tgt = np.asarray(values, dtype=float), np.asarray(target, dtype=float)
+    if arr.shape != tgt.shape:
+        raise BinningError("values and target must have the same shape")
+    mask = np.isfinite(arr) & np.isfinite(tgt) & (weights > 0)
+    return arr[mask], tgt[mask].astype(int), weights[mask]
+
+
+def _bin_stats(
+    values: np.ndarray, target: np.ndarray, edges: np.ndarray, *, sample_weight=None,
+) -> list[_BinStats]:
     assigned = assign_bins(values, edges)
     stats = []
     for index in range(len(edges) - 1):
         mask = assigned == index
-        bad = int(np.sum(target[mask] == 1))
-        count = int(np.sum(mask))
+        bad = int(np.sum(target[mask] == 1)) if sample_weight is None else float(sample_weight[mask & (target == 1)].sum())
+        count = int(np.sum(mask)) if sample_weight is None else float(sample_weight[mask].sum())
         stats.append({"good": count - bad, "bad": bad, "count": count})
     return stats
 
 
-def _merge_small_count_bins(values: np.ndarray, edges: np.ndarray, min_bin_pct: float) -> np.ndarray:
+def _merge_small_count_bins(
+    values: np.ndarray, edges: np.ndarray, min_bin_pct: float, *, sample_weight=None,
+) -> np.ndarray:
     """Merge any bin whose share of ``values`` is below ``min_bin_pct`` into its
     smaller neighbor (PREP-9), for binning methods with no target/good-bad split to
     drive a chi2-based merge (:func:`equal_frequency_edges`). Repeats until every
     surviving bin clears the threshold or only one bin remains."""
     edges = np.asarray(edges, dtype=float)
-    total = values.size
+    total = values.size if sample_weight is None else float(sample_weight.sum())
     if total == 0 or edges.size <= 2:
         return edges
     min_count = min_bin_pct * total
     while edges.size > 2:
-        counts = _bin_counts(values, edges)
+        counts = _bin_counts(values, edges, sample_weight=sample_weight)
         small = [index for index, count in enumerate(counts) if count < min_count]
         if not small:
             break
@@ -287,14 +356,16 @@ def _merge_small_count_bins(values: np.ndarray, edges: np.ndarray, min_bin_pct: 
     return edges
 
 
-def _bin_counts(values: np.ndarray, edges: np.ndarray) -> list[int]:
+def _bin_counts(values: np.ndarray, edges: np.ndarray, *, sample_weight=None) -> list[float]:
     assigned = assign_bins(values, edges)
+    if sample_weight is not None:
+        return [float(sample_weight[assigned == index].sum()) for index in range(len(edges) - 1)]
     return [int(np.sum(assigned == index)) for index in range(len(edges) - 1)]
 
 
 def _merge_small_share_stats(
-    stats: list[dict[str, int]], edges: np.ndarray, min_bin_pct: float
-) -> tuple[list[dict[str, int]], np.ndarray]:
+    stats: list[_BinStats], edges: np.ndarray, min_bin_pct: float
+) -> tuple[list[_BinStats], np.ndarray]:
     """Merge any bin whose share of the fit rows is below ``min_bin_pct`` (PREP-9)
     into its statistically-nearest neighbor (chi2-least-distinct), same merge rule
     :func:`chimerge_edges` already uses for its ``max_bins`` reduction. Runs after
@@ -317,7 +388,7 @@ def _merge_small_share_stats(
     return stats, edges
 
 
-def _least_distinct_adjacent_pair_containing_smallest(stats: list[dict[str, int]]) -> int:
+def _least_distinct_adjacent_pair_containing_smallest(stats: list[_BinStats]) -> int:
     """Like :func:`_least_distinct_adjacent_pair`, but restricted to adjacent pairs
     that include the smallest bin -- so a below-threshold bin always gets merged
     (into whichever neighbor is statistically closest), rather than some unrelated
@@ -328,7 +399,7 @@ def _least_distinct_adjacent_pair_containing_smallest(stats: list[dict[str, int]
     return min(chi2_values, key=lambda item: item[1])[0]
 
 
-def _edges_without_empty_bins(edges: np.ndarray, stats: list[dict[str, int]]) -> np.ndarray:
+def _edges_without_empty_bins(edges: np.ndarray, stats: list[_BinStats]) -> np.ndarray:
     kept = [edges[0]]
     for index, stat in enumerate(stats):
         if stat["count"] > 0:
@@ -336,7 +407,7 @@ def _edges_without_empty_bins(edges: np.ndarray, stats: list[dict[str, int]]) ->
     return np.asarray(kept, dtype=float)
 
 
-def _least_distinct_adjacent_pair(stats: list[dict[str, int]]) -> int:
+def _least_distinct_adjacent_pair(stats: list[_BinStats]) -> int:
     chi2_values = [
         _adjacent_chi2(stats[index], stats[index + 1])
         for index in range(len(stats) - 1)
@@ -344,7 +415,7 @@ def _least_distinct_adjacent_pair(stats: list[dict[str, int]]) -> int:
     return int(np.argmin(chi2_values))
 
 
-def _adjacent_chi2(left: dict[str, int], right: dict[str, int]) -> float:
+def _adjacent_chi2(left: _BinStats, right: _BinStats) -> float:
     from scipy.stats import chi2_contingency
 
     chi2, _pvalue, _dof, _expected = chi2_contingency(
@@ -354,7 +425,7 @@ def _adjacent_chi2(left: dict[str, int], right: dict[str, int]) -> float:
     return float(chi2)
 
 
-def _adjacent_pvalue(left: dict[str, int], right: dict[str, int]) -> float:
+def _adjacent_pvalue(left: _BinStats, right: _BinStats) -> float:
     from scipy.stats import chi2_contingency
 
     _chi2, pvalue, _dof, _expected = chi2_contingency(
@@ -364,14 +435,14 @@ def _adjacent_pvalue(left: dict[str, int], right: dict[str, int]) -> float:
     return float(pvalue)
 
 
-def _smoothed_contingency(left: dict[str, int], right: dict[str, int]) -> np.ndarray:
+def _smoothed_contingency(left: _BinStats, right: _BinStats) -> np.ndarray:
     return np.asarray(
         [[left["good"], left["bad"]], [right["good"], right["bad"]]],
         dtype=float,
     ) + 0.5
 
 
-def _merge_stats(left: dict[str, int], right: dict[str, int]) -> dict[str, int]:
+def _merge_stats(left: _BinStats, right: _BinStats) -> _BinStats:
     return {
         "good": left["good"] + right["good"],
         "bad": left["bad"] + right["bad"],
@@ -383,7 +454,9 @@ def _resolve_monotonic_direction(
     direction: str,
     values: np.ndarray,
     target: np.ndarray,
-    stats: list[dict[str, int]],
+    stats: list[_BinStats],
+    *,
+    sample_weight: np.ndarray | None = None,
 ) -> str:
     normalized = _normalize_direction(direction, default="")
     if normalized:
@@ -395,6 +468,11 @@ def _resolve_monotonic_direction(
         return "increasing"
     if decreasing_violation < increasing_violation:
         return "decreasing"
+    if sample_weight is not None:
+        centered_values = values - np.average(values, weights=sample_weight)
+        centered_target = target - np.average(target, weights=sample_weight)
+        covariance = float(np.sum(sample_weight * centered_values * centered_target))
+        return "decreasing" if covariance < 0 else "increasing"
     if np.std(values) > 0 and np.std(target) > 0:
         corr = float(np.corrcoef(values, target)[0, 1])
         if np.isfinite(corr) and corr < 0:
@@ -418,14 +496,14 @@ def _normalize_direction(direction: str, *, default: str) -> str:
     return aliases[value] or default
 
 
-def _stats_monotonic(stats: list[dict[str, int]], direction: str) -> bool:
+def _stats_monotonic(stats: list[_BinStats], direction: str) -> bool:
     rates = [_bad_rate(stat) for stat in stats]
     if direction == "increasing":
         return all(left <= right for left, right in zip(rates, rates[1:]))
     return all(left >= right for left, right in zip(rates, rates[1:]))
 
 
-def _least_distinct_violating_pair(stats: list[dict[str, int]], direction: str) -> int:
+def _least_distinct_violating_pair(stats: list[_BinStats], direction: str) -> int:
     rates = [_bad_rate(stat) for stat in stats]
     if direction == "increasing":
         violating = [index for index, (left, right) in enumerate(zip(rates, rates[1:])) if left > right]
@@ -442,7 +520,7 @@ def _total_direction_violation(rates: list[float], direction: str) -> float:
     return float(sum(max(0.0, right - left) for left, right in zip(rates, rates[1:])))
 
 
-def _bad_rate(stat: dict[str, int]) -> float:
+def _bad_rate(stat: _BinStats) -> float:
     return float(stat["bad"] / stat["count"]) if stat["count"] else 0.0
 
 
