@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import json
+import logging
 import os
 from pathlib import Path
 
 from marvis.safe_paths import assert_within
+
+logger = logging.getLogger(__name__)
 
 # ARCH-5: host<->worker subprocess protocol version. Bump whenever the job
 # dict schema, the result protocol shape, or guard semantics (network/file/
@@ -69,10 +72,13 @@ class ToolContext:
             temporary.write_bytes(encoded)
             os.replace(temporary, target)
             return True
-        except Exception:
+        except Exception as exc:
+            # Progress is non-authoritative. Never turn an executed tool into
+            # a retry merely because its optional progress file is unavailable.
+            logger.debug("tool_progress_write_failed error_type=%s", type(exc).__name__)
             if temporary is not None:
                 try:
                     temporary.unlink(missing_ok=True)
-                except Exception:
-                    pass
+                except Exception as cleanup_exc:
+                    logger.debug("tool_progress_cleanup_failed error_type=%s", type(cleanup_exc).__name__)
             return False

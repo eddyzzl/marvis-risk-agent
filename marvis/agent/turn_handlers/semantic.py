@@ -43,12 +43,15 @@ from marvis.repositories.tasks import TaskRepository
 from pathlib import Path
 import hashlib
 import json
+import logging
 import re
 from . import adhoc as adhoc_lane
 from . import c1_state as c1_state_lane
 from . import contracts as contracts_lane
 from . import data_context as data_context_lane
 from . import shared as shared_lane
+
+logger = logging.getLogger(__name__)
 
 
 def _semantic_intent_clarification_response(
@@ -185,7 +188,8 @@ def _maybe_answer_result_question(
         return None
     try:
         plan = _latest_finished_plan(runtime, task)
-    except Exception:  # noqa: BLE001 - unreadable history is not an answer
+    except Exception as exc:  # unreadable history is not an answer
+        logger.debug("finished_plan_lookup_failed error_type=%s", type(exc).__name__)
         return None
     if plan is None:
         return None
@@ -196,7 +200,8 @@ def _maybe_answer_result_question(
             continue
         try:
             output = runtime.plan_repo.load_bound_step_output(step.id)
-        except Exception:  # noqa: BLE001 - no bound output, no answer
+        except Exception as exc:  # no bound output, no answer
+            logger.debug("bound_history_output_unavailable error_type=%s", type(exc).__name__)
             continue
         answer = _vintage_result_answer(output, step.inputs or {})
         if answer is not None:

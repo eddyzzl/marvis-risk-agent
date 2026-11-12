@@ -14,6 +14,7 @@ import importlib.util
 import ipaddress
 import itertools
 import json
+import logging
 import math
 import operator
 import os
@@ -242,8 +243,10 @@ def _run_identity_bound_tool(job: dict) -> dict:
                 import numpy as np
 
                 np.random.seed(ctx.seed)
-            except Exception:
-                pass
+            except ImportError:
+                # NumPy is optional for pure Python plugins. A present but
+                # broken RNG/invalid seed must fail instead of losing determinism.
+                logging.getLogger(__name__).debug("numpy_seed_skipped: numpy unavailable")
         result = func(job["inputs"], ctx)
     if not isinstance(result, dict):
         raise TypeError(f"tool must return dict, got {type(result).__name__}")

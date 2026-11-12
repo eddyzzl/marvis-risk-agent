@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+import logging
 from marvis.agent.memory_bridge import build_workflow_memory_context
 from marvis.agent.memory_bridge import capture_agent_memory_for_driver_done
 from marvis.agent.plan_driver import PlanDriver
@@ -21,6 +22,8 @@ from marvis.orchestrator.capability import resolve_tier
 from marvis.orchestrator.contracts import plan_fingerprint
 from marvis.repositories.tasks import TaskRepository
 from . import contracts as contracts_lane
+
+logger = logging.getLogger(__name__)
 
 
 def append_driver_messages(
@@ -157,8 +160,10 @@ def _append_driver_messages_core(
                     stored_message,
                     task_id=task.id,
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                # The message already retains memory references; an audit
+                # side-table failure must not discard the delivered result.
+                logger.warning("memory_use_audit_failed error_type=%s", type(exc).__name__)
 
 
 def append_workflow_error(

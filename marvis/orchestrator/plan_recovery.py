@@ -90,8 +90,10 @@ class PlanStepRecovery:
             if run_id:
                 try:
                     self._repo.finish_step_run(run_id, **kwargs)
-                except Exception:
-                    continue
+                except Exception as exc:
+                    raise RuntimeError(
+                        "step_run_recovery_failed: 执行记录恢复失败，已停止后续步骤。"
+                    ) from exc
 
     def _recover_step_runs_for_output(
         self,
@@ -128,8 +130,10 @@ class PlanStepRecovery:
                         ),
                         error_kind="ServerRestart",
                     )
-            except Exception:
-                continue
+            except Exception as exc:
+                raise RuntimeError(
+                    "step_run_recovery_failed: 执行记录恢复失败，已停止结果确认。"
+                ) from exc
 
     def _recover_checking_step(self, plan: Plan, step: PlanStep) -> None:
         version = _step_output_version(step)

@@ -1245,8 +1245,10 @@ def _unrestored_steps(plan_repo, ctx: FailureContext, original_inputs: dict) -> 
                 current.inputs = dict(inputs)
                 plan_repo.update_step(current)
                 continue
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:
+                # The remaining-changes result below explicitly reports this
+                # failed restore; retain diagnostics without exposing inputs.
+                logger.debug("repair_step_restore_failed error_type=%s", type(exc).__name__)
         remaining.append(f"「{current.title}」的输入还是改过的")
     failed = next((item for item in fresh.steps if item.id == ctx.step.id), None)
     if failed is not None and getattr(failed.status, "value", failed.status) != "failed":

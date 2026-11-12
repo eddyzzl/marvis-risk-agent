@@ -1,3 +1,5 @@
+import logging
+
 from marvis.errors import conflict, unprocessable
 
 from marvis.agent.orchestrator import (
@@ -23,6 +25,7 @@ from marvis.pipeline import NOTEBOOK_STAGE_FAILURE_PREFIX, REPORT_STAGE_FAILURE_
 
 
 AGENT_STOP_ACK_CONTENT = "已停止当前动作，请问有什么指示？"
+logger = logging.getLogger(__name__)
 AGENT_STOP_STATUS_MESSAGE = "已停止当前动作"
 
 
@@ -171,7 +174,17 @@ def handle_agent_stop_message_with_callbacks(
     else:
         request_agent_cancellation_fn(task.id, job_id=active_job_id)
     request_notebook_cancellation_fn(task.id)
-    mark_agent_cancelled(repo, task.id)
+    if mark_agent_cancelled(repo, task.id) is False:
+        content = "已发送停止请求，但任务状态更新失败。请稍后刷新确认停止结果。"
+        repo.add_agent_message(
+            task.id, role="assistant", stage="chat", content=content,
+            metadata={"intent": "stop", "cancel_requested": True, "code": "cancellation_status_update_failed"},
+        )
+        return {
+            "task_id": task.id, "status": "cancel_requested",
+            "code": "cancellation_status_update_failed", "message": content,
+            "messages": repo.list_agent_messages(task.id),
+        }
     if agent_has_stop_ack_message(repo, task.id):
         ack_content = AGENT_STOP_ACK_CONTENT
     else:
@@ -207,7 +220,7 @@ def raise_if_agent_cancelled(task_id: str, *, job_id: str | None = None) -> None
     _raise_if_agent_cancelled(task_id, job_id=job_id)
 
 
-def mark_agent_cancelled(repo: TaskRepository, task_id: str) -> None:
+def mark_agent_cancelled(repo: TaskRepository, task_id: str) -> bool:
     try:
         task = repo.get_task(task_id)
         resume_status_by_current = {
@@ -218,14 +231,14 @@ def mark_agent_cancelled(repo: TaskRepository, task_id: str) -> None:
         }
         resume_status = resume_status_by_current.get(task.status)
         if resume_status is None:
-            return
+            return True
         if task.status == resume_status:
             repo.update_status_message(
                 task_id,
                 AGENT_STOP_STATUS_MESSAGE,
                 reason_code=TASK_STATUS_REASON_USER_CANCELLED,
             )
-            return
+            return True
         repo.update_status(
             task_id,
             resume_status,
@@ -233,5 +246,9 @@ def mark_agent_cancelled(repo: TaskRepository, task_id: str) -> None:
             expected=task.status,
             reason_code=TASK_STATUS_REASON_USER_CANCELLED,
         )
-    except Exception:
-        pass
+        return True
+    except Exception as exc:
+        # Cancellation signals were already sent. Keep them effective, while
+        # reporting that the durable UI status could not yet be synchronized.
+        logger.warning("cancellation_status_update_failed error_type=%s", type(exc).__name__)
+        return False

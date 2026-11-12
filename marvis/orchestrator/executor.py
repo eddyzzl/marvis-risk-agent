@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+import logging
 import threading
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -48,6 +49,7 @@ from marvis.state_machine import ConflictError
 
 
 MAX_STEP_RETRIES = 1
+logger = logging.getLogger(__name__)
 NO_PROGRESS_WINDOW = 4
 NO_PROGRESS_THRESHOLD = 2
 _DETERMINISTIC_TEMPLATE_IDS = frozenset(
@@ -57,6 +59,10 @@ _DETERMINISTIC_TEMPLATE_IDS = frozenset(
         "strategy_roll_rate_analysis",
     }
 )
+
+
+class PreflightCheckError(RuntimeError):
+    """An admission checker failed before tool dispatch."""
 
 
 def _accepts_progress_callback(invoke) -> bool:
@@ -167,9 +173,9 @@ class _ToolProgressPublisher:
             self._last_progress = snapshot
             try:
                 self._plan_repo.update_step_run_progress(self._run_id, snapshot)
-            except Exception:
+            except Exception as exc:
                 # Progress is observability, never a reason to fail the tool.
-                pass
+                logger.debug("step_progress_persistence_failed error_type=%s", type(exc).__name__)
             self._write_message(snapshot, status="running", streaming=True)
 
     def flush(self) -> None:
@@ -202,7 +208,8 @@ class _ToolProgressPublisher:
             return fallback
         try:
             plan = self._plan_repo.load_plan(self._plan_id)
-        except Exception:
+        except Exception as exc:
+            logger.debug("progress_terminal_lookup_failed error_type=%s", type(exc).__name__)
             return fallback
         return "cancelled" if plan.status == PlanStatus.CANCELLED else fallback
 
@@ -254,9 +261,10 @@ class _ToolProgressPublisher:
                     metadata=metadata,
                 )
                 return True
-            except Exception:
+            except Exception as exc:
                 # Conversation persistence is best-effort and must not change
                 # the deterministic result. Try the canonical repository next.
+                logger.debug("progress_message_persistence_failed error_type=%s", type(exc).__name__)
                 continue
         return False
 
@@ -478,13 +486,18 @@ class PlanExecutor:
                 inputs=resolved_inputs,
                 invocation_contract=invocation_contract,
             )
-            rejection = self._preflight_rejection(plan, step, resolved_inputs)
+            rejection_kind = "preflight_rejected"
+            try:
+                rejection = self._preflight_rejection(plan, step, resolved_inputs)
+            except PreflightCheckError as exc:
+                rejection = str(exc)
+                rejection_kind = "preflight_check_failed"
             if rejection is not None:
                 self._finish_step_run(
                     run_id,
                     status="failed",
                     error=rejection,
-                    error_kind="preflight_rejected",
+                    error_kind=rejection_kind,
                     duration_ms=0,
                 )
                 self._handle_step_failure(
@@ -493,7 +506,7 @@ class PlanExecutor:
                         ok=False,
                         output=None,
                         error=rejection,
-                        error_kind="preflight_rejected",
+                        error_kind=rejection_kind,
                         duration_ms=0,
                     ),
                     apply_policy=False,
@@ -828,8 +841,8 @@ class PlanExecutor:
         """Run the tool's read-only admission check, if one is registered.
 
         The check never writes and never decides success; it can only reject
-        inputs the tool would reject anyway. An error inside the check itself
-        is ignored so the tool keeps the final word.
+        inputs the tool would reject anyway. An unavailable check stops dispatch
+        because admission has not been established.
         """
         if step.sub_agent_scope:
             return None
@@ -838,8 +851,9 @@ class PlanExecutor:
             return None
         try:
             return check(resolved_inputs, task_id=plan.task_id)
-        except Exception:  # noqa: BLE001 - admission is advisory; the tool decides
-            return None
+        except Exception as exc:
+            logger.warning("preflight_check_failed error_type=%s", type(exc).__name__)
+            raise PreflightCheckError("预检未能完成，尚未执行工具；请检查运行环境后重试。") from exc
 
     def _prepare_invocation(self, step: PlanStep) -> dict | None:
         """Only runners enforcing the dispatch handshake can prove safety."""
@@ -909,8 +923,9 @@ class PlanExecutor:
                     "trigger_step_id": trigger_step_id,
                 },
             )
-        except Exception:
-            pass
+        except Exception as exc:
+            # Cancellation is already durable; event telemetry cannot undo it.
+            logger.warning("cancellation_event_persistence_failed error_type=%s", type(exc).__name__)
         self._dispatch(
             "workflow.cancelled",
             {"plan_id": plan.id, "step_id": trigger_step_id},
@@ -1381,8 +1396,14 @@ class PlanExecutor:
     def _no_progress(self, plan: Plan, failed_step: PlanStep) -> bool:
         try:
             recent = self._repo.recent_failed_tool_refs(plan.id, limit=NO_PROGRESS_WINDOW)
-        except Exception:
-            return False
+        except Exception as exc:
+            logger.warning("failure_history_unavailable error_type=%s", type(exc).__name__)
+            failed_step.error = (
+                "failure_history_unavailable：无法核对失败历史，已停止自动重规划；"
+                "请检查执行记录后重试。"
+            )
+            self._repo.update_step(failed_step)
+            return True
         return recent.count(failed_step.tool_ref.label()) >= NO_PROGRESS_THRESHOLD
 
     def _set_plan_status(self, plan: Plan, status: PlanStatus) -> None:
@@ -1402,7 +1423,10 @@ class PlanExecutor:
             return
         try:
             self._hooks.dispatch(event, payload, task_id=task_id)
-        except Exception:
+        except Exception as exc:
+            # These notifications follow a durable state change. Completion
+            # hooks use complete_step/complete_workflow and remain fail-closed.
+            logger.warning("hook_dispatch_failed event=%s error_type=%s", event, type(exc).__name__)
             return
 
 

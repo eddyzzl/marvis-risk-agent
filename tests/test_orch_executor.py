@@ -340,6 +340,7 @@ def _executor(
     hooks=None,
     authorizer=None,
     task_repo=None,
+    preflight_checks=None,
 ):
     return PlanExecutor(
         repo,
@@ -350,6 +351,7 @@ def _executor(
         HarnessState(repo),
         authorizer=authorizer,
         task_repo=task_repo,
+        preflight_checks=preflight_checks,
     )
 
 
@@ -2465,3 +2467,68 @@ def test_plan_executor_disabled_explore_model_finalizes_instead_of_staying_runni
 
     assert result.status == PlanStatus.DONE
     assert repo.load_plan("plan-1").status == PlanStatus.DONE
+
+
+@pytest.mark.parametrize("policy", ["fail", "retry", "skip"])
+def test_preflight_fault_never_dispatches_or_records_success(tmp_path, policy):
+    plan = _plan(_step("step-1"))
+    repo = _repo(tmp_path, plan)
+    runner = FakeRunner([_ok({"echoed": "must not execute"})], policies={"echo": policy})
+
+    def broken_preflight(inputs, *, task_id):
+        raise OSError("private input must not escape")
+
+    result = _executor(repo, runner, preflight_checks={"_sample.echo": broken_preflight}).run("plan-1")
+    assert runner.calls == []
+    assert result.status == PlanStatus.FAILED
+    assert repo.latest_failed_step_run_error_kind("step-1") == "preflight_check_failed"
+    assert "private input" not in repo.load_plan("plan-1").steps[0].error
+
+
+def test_failure_history_fault_prevents_replanning(tmp_path, monkeypatch):
+    repo = _repo(tmp_path, _plan(_step("step-1", tool="fail_tool", status=StepStatus.FAILED)))
+    planner = FakeAdaptivePlanner(replanned_steps=[_step("step-2", tool="echo")])
+    runner = FakeRunner([])
+
+    def broken_history(*args, **kwargs):
+        raise OSError("private db detail")
+
+    monkeypatch.setattr(repo, "recent_failed_tool_refs", broken_history)
+    result = _adaptive_executor(repo, runner, planner).run("plan-1")
+    assert result.status == PlanStatus.FAILED
+    assert planner.replan_calls == []
+    assert runner.calls == []
+    assert "failure_history_unavailable" in repo.load_plan("plan-1").steps[0].error
+
+
+@pytest.mark.parametrize("with_output", [False, True])
+def test_recovery_cannot_complete_after_ledger_finalization_fault(tmp_path, monkeypatch, with_output):
+    repo = _repo(tmp_path, _plan(_step("step-1", status=StepStatus.RUNNING), status=PlanStatus.RUNNING))
+    run_id = _seed_run_for_checking_step(repo, "step-1")
+    if with_output:
+        repo.store_step_output("step-1", {"echoed": "old result"}, evidence={"run_id": run_id})
+    runner, hooks = FakeRunner([]), FakeHooks()
+
+    def broken_finish(*args, **kwargs):
+        raise OSError("ledger unavailable")
+
+    monkeypatch.setattr(repo, "finish_step_run", broken_finish)
+    with pytest.raises(RuntimeError, match="step_run_recovery_failed"):
+        _executor(repo, runner, hooks=hooks).run("plan-1")
+    assert runner.calls == []
+    assert hooks.calls == []
+    assert repo.load_plan("plan-1").steps[0].status == StepStatus.RUNNING
+
+
+def test_noncompletion_hook_fault_is_observable_without_undoing_cancellation(tmp_path, caplog):
+    class BrokenHooks:
+        def dispatch(self, *args, **kwargs):
+            raise RuntimeError("private hook details")
+
+    repo = _repo(tmp_path, _plan(_step("step-1")))
+    executor = _executor(repo, FakeRunner([]), hooks=BrokenHooks())
+    with caplog.at_level("WARNING"):
+        executor._cancel_plan(repo.load_plan("plan-1"))
+    assert repo.load_plan("plan-1").status == PlanStatus.CANCELLED
+    assert "hook_dispatch_failed" in caplog.text
+    assert "private hook details" not in caplog.text

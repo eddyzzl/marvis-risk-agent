@@ -524,7 +524,7 @@
 
 **核对与验证**：当前内置 manifest 共 156 个工具均有顶层必填输出字段；外部插件仍允许声明合法空对象。生产 ToolRunner 本来已有完整输出 schema 校验，本项补上执行器接收自定义 runner / sub-agent 结果后的空输出边界。6 个回归用例改前全部误记为完成，改后 fail/retry/skip 三种策略都保留失败 ledger、无成功输出和完成 hook；合法空对象与零值仍可成功。`tests/test_orch_executor.py` 74 项通过，Ruff 通过。原计划中的 `plugins/executor.py` 路径已更正。
 
-#### ⬜ P2-8 静默吞异常
+#### ✅ P2-8 静默吞异常（2026-11-12）
 
 Agent 运行时范围内 238 处 `except Exception`，其中 40 处是 `pass` 或 `continue`。找法：
 
@@ -533,6 +533,10 @@ grep -rnE -A1 'except (Exception|BaseException)' --include='*.py' marvis/agent m
 ```
 
 逐个分三类处理：确实可以忽略的，加一行说明为什么并记 debug 日志；应该让用户知道的，改成带原因码的消息；掩盖了真实故障的，去掉捕获。优先处理这四处：`plugins/executor.py:1389`（hook 分发）、`:1368`（`_no_progress` 探测出错时返回 False，等于"有进展"，方向反了）、`:825`（预检当建议）、`agent/plan_recovery.py:93,131`（恢复收尾出错即跳过）。
+
+**复核与实施**：当前执行器和恢复模块实际位于 `orchestrator/`。AST 枚举本范围内捕获 Exception/BaseException 后直接 pass/continue 的处理器共 17 处；6 处已通过用户展示、拒绝报告或日志明确反馈，保留；其余 11 处按用途处理。预检异常记 `preflight_check_failed`、不执行工具也不按 skip/retry 假装成功；失败历史不可读时停止自动重规划；执行账本恢复失败立即上抛，禁止继续确认结果；已落盘状态后的通知 hook 失败只记脱敏原因码，不撤销取消动作。进度文件、历史问答、记忆审计、修复剩余项保留合理降级并加诊断。NumPy 不存在仍允许纯 Python 工具，已安装但设种子失败不再忽略。取消状态写回失败时会明确提示用户“已发送停止请求，但任务状态更新失败”，不虚报已停止。
+
+**验证**：8 项故障注入测试改前失败；执行器 81 项、恢复/重试安全/工作流修复/Agent API 208 项、插件运行/分层模块 89 项通过（另有 3 项含 PMML 名称的用例未选入本轮），相关 Ruff/diff 检查通过。本项没有删除其余正常的异常边界。
 
 #### ✅ P2-9 流中途超时不重复输出（2026-11-12）
 
