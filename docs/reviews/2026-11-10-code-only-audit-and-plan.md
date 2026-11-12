@@ -482,9 +482,11 @@
 
 **实施与验证**：访问守卫在分配本地身份前校验 Host/Origin，默认只接受三种回环主机；`MARVIS_ALLOWED_HOSTS` 接受逗号分隔的精确主机，可选端口，不支持通配符。显式允许列表不绕过原有 token/可信代理/远程只读权限。拒绝多重 Host/Origin、userinfo、错误端口、opaque origin 和伪装域名；按有效端口比较同源。`testserver` 仅通过测试夹具显式允许。12 项缺口回归改前失败，修复后新测试及全部应用安全回归共 62 项通过；Ruff/diff 检查通过。部署变量已补入 runbook。
 
-#### ⬜ P2-2 API key 落盘
+#### ✅ P2-2 API key 落盘（2026-11-12）
 
 `marvis/llm_settings.py:117-122`：改成先写同目录临时文件（创建时权限 0600），再 `os.replace` 原子替换；已有文件启动时修正权限为 0600。可以照 `marvis/routers/plugins.py` 里插件管理 token 的写法。Windows 上 `chmod` 基本无效，测试按平台跳过权限断言。
+
+**验证**：新文件从创建开始为 0600，完整写入、flush/fsync 后再原子替换；失败时保留旧文件字节并清理临时文件。应用启动及读取旧文件时只修正权限、不改配置内容。3 个改前失败的存储回归修复后通过，另补启动检查；设置、存储及预算共 29 项通过，Ruff/diff 检查通过。Windows 跳过 POSIX 权限位断言。
 
 #### ⬜ P2-3 非 macOS 上的 Notebook 隔离
 

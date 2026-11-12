@@ -68,7 +68,7 @@ from marvis.governance.repository import (
 )
 from marvis.governance.service import GovernanceService
 from marvis.llm_client import OpenAICompatibleLLMClient
-from marvis.llm_settings import load_llm_settings, resolve_llm_model
+from marvis.llm_settings import load_llm_settings, resolve_llm_model, secure_llm_settings_file
 from marvis.memory_policy import load_memory_policy
 from marvis.orchestrator.executor import PlanExecutor
 from marvis.orchestrator.harness_state import HarnessState
@@ -420,6 +420,7 @@ def create_app(
     | None = None,
 ) -> FastAPI:
     settings = workspace if isinstance(workspace, Settings) else build_settings(workspace)
+    secure_llm_settings_file(settings.workspace)
     logger.info("MARVIS starting up workspace=%s version=%s", settings.workspace, __version__)
     init_db(settings.db_path)
     validation_batch_upload_gc = ValidationBatchUploadGarbageCollector(

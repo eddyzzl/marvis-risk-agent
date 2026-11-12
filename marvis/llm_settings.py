@@ -5,6 +5,7 @@ import math
 import os
 import re
 from pathlib import Path
+import tempfile
 from uuid import uuid4
 
 
@@ -129,10 +130,22 @@ def save_llm_settings(workspace: str | Path, payload: dict) -> dict:
     }
     path = _settings_path(workspace_path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps(private_settings, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    temporary_path = None
+    try:
+        # mkstemp creates owner-only permissions before any credential is written.
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=path.parent,
+            prefix=".llm-", suffix=".tmp", delete=False,
+        ) as temporary:
+            temporary_path = Path(temporary.name)
+            os.chmod(temporary_path, 0o600)
+            json.dump(private_settings, temporary, ensure_ascii=False, indent=2)
+            temporary.flush()
+            os.fsync(temporary.fileno())
+        os.replace(temporary_path, path)
+    finally:
+        if temporary_path is not None:
+            temporary_path.unlink(missing_ok=True)
     return _public_settings(private_settings)
 
 
@@ -187,11 +200,19 @@ def _settings_path(workspace: Path) -> Path:
     return workspace / "settings" / "llm.json"
 
 
+def secure_llm_settings_file(workspace: str | Path) -> None:
+    """Tighten a legacy file at startup and before subsequent reads."""
+    path = _settings_path(Path(workspace))
+    if path.exists():
+        path.chmod(0o600)
+
+
 def _load_private_settings(workspace: Path) -> dict:
     path = _settings_path(workspace)
     if not path.exists():
         return {"default_model_id": "", "role_overrides": {}, "models": []}
     try:
+        secure_llm_settings_file(workspace)
         payload = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
         raise LLMSettingsError(f"大模型配置读取失败：{exc}") from exc
