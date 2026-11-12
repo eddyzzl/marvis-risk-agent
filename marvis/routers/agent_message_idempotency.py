@@ -13,7 +13,7 @@ import time
 from fastapi import HTTPException
 
 from marvis.api_schemas import AgentMessageRequest
-from marvis.errors import conflict
+from marvis.errors import conflict, domain_error
 from marvis.repositories.tasks import TaskRepository
 
 
@@ -51,7 +51,7 @@ def run_message_submission(
         if receipt["state"] == "failed":
             # Do not persist or replay arbitrary exception text, credentials or
             # internal provider bodies. A new deliberate send may use a new id.
-            raise HTTPException(
+            raise domain_error(
                 status_code=receipt["error_status"] or 409,
                 detail={
                     "code": "client_message_previous_failure",

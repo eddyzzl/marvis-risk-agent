@@ -50,7 +50,7 @@ def bad_request(detail: str) -> HTTPException:
     return HTTPException(status_code=400, detail=detail)
 
 
-def payload_too_large(detail: str) -> HTTPException:
+def payload_too_large(detail: object) -> HTTPException:
     """413 -- upload/payload exceeds a configured guardrail. ``detail`` verbatim."""
     return HTTPException(status_code=413, detail=detail)
 

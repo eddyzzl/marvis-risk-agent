@@ -5,8 +5,8 @@ import os
 import shutil
 from uuid import uuid4
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
-from marvis.errors import server_error, unprocessable
+from fastapi import APIRouter, File, Form, Request, UploadFile
+from marvis.errors import payload_too_large, server_error, unprocessable
 
 from marvis.safe_paths import assert_within
 
@@ -65,7 +65,7 @@ async def _save_upload_file(upload: UploadFile, destination: Path) -> int:
                     break
                 size_bytes += len(chunk)
                 if size_bytes > limit:
-                    raise HTTPException(status_code=413, detail={
+                    raise payload_too_large({
                         "code": "material_file_too_large", "max_bytes": limit,
                         "message": "单个材料文件超过上传大小上限，请缩小文件或调整服务配置。",
                     })
