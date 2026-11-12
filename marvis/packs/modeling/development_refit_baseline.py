@@ -5,7 +5,8 @@ import numpy as np
 import pandas as pd
 
 from marvis.packs.modeling.errors import ModelingError
-from marvis.validation.binning import bin_distribution, equal_frequency_bin_edges
+from marvis.feature.metrics import PSI_VERSION, psi_distribution
+from marvis.validation.binning import equal_frequency_bin_edges
 
 
 def development_baseline(frame, scores, features, *, source, membership):
@@ -17,18 +18,17 @@ def development_baseline(frame, scores, features, *, source, membership):
     for feature in features:
         values = pd.to_numeric(frame[feature], errors="coerce").to_numpy(dtype=float)
         finite = values[np.isfinite(values)]
-        if not len(finite):
-            continue
-        quantiles = np.unique(np.quantile(finite, np.linspace(0, 1, 11)))
+        quantiles = np.unique(np.quantile(finite, np.linspace(0, 1, 11))) if len(finite) else np.array([])
         if len(quantiles) < 2:
             quantiles = np.array([-np.inf, np.inf])
         distributions[feature] = {
             "sample_count": len(finite), "missing_rate": float(1 - len(finite) / len(values)),
             "quantile_edges": quantiles.tolist(),
-            "bin_proportions": bin_distribution(finite, quantiles).tolist(),
+            "bin_proportions": psi_distribution(values, quantiles).tolist(),
         }
     return {
-        "schema_version": 1,
+        "schema_version": 2,
+        "psi_version": PSI_VERSION,
         "baseline_scope": "development_fit",
         "source_dataset_id": source.id, "source_dataset_content_hash": source.content_hash,
         "fit_membership_sha256": membership["sha256"],
@@ -38,7 +38,8 @@ def development_baseline(frame, scores, features, *, source, membership):
         # Its explicit scope is the whole development fit, never held-out test.
         "score_distribution": {"train": {
             "sample_count": len(frame), "population_scope": "development_fit",
-            "bin_proportions": bin_distribution(scores, edges).tolist(),
+            "missing_rate": 0.0,
+            "bin_proportions": psi_distribution(scores, edges).tolist(),
         }},
         "feature_distributions": distributions,
         "independent_test_evaluation": "unavailable_original_test_consumed_in_fit",

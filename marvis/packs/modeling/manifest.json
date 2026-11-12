@@ -4242,6 +4242,8 @@
               "null"
             ]
           },
+          "psi_version": {"type": "string", "enum": ["psi.v1_without_missing", "psi.v2_with_missing"]},
+          "psi_comparison_policy": {"const": "same_version_only"},
           "overall_level": {
             "type": "string",
             "enum": [
@@ -4313,6 +4315,10 @@
                 "feature": {
                   "type": "string"
                 },
+                "psi_version": {"type": "string", "enum": ["psi.v1_without_missing", "psi.v2_with_missing"]},
+                "missing_rate_expected": {"type": ["number", "null"]},
+                "missing_rate_actual": {"type": ["number", "null"]},
+                "missing_rate_delta": {"type": ["number", "null"]},
                 "csi": {
                   "type": "number"
                 },

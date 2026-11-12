@@ -30,6 +30,7 @@ from marvis.feature.metrics import (
     feature_ks,
     feature_metrics,
     feature_psi,
+    missing_rate_comparison,
 )
 from marvis.feature.transform import detect_sentinel_values
 from marvis.feature.selection_scope import SelectionScope
@@ -569,6 +570,8 @@ def screen_features(
                     except Exception:
                         psi_split = None
                 scores[col]["psi_split"] = psi_split
+                if psi_split is not None:
+                    scores[col].update(missing_rate_comparison(values[psi_train_mask], values[psi_holdout_mask]))
             deterministic_subgroup = None
             fit_a_mask = fit_b_mask = None
             if (

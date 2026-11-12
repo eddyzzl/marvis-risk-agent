@@ -223,6 +223,10 @@ def _append_psi_detail_sheet(workbook: Workbook, rows: list[dict]) -> None:
         ("base", "基准"),
         ("compare", "对比"),
         ("psi", "PSI"),
+        ("missing_rate_expected", "基准缺失率"),
+        ("missing_rate_actual", "当前缺失率"),
+        ("missing_rate_delta", "缺失率变化"),
+        ("psi_version", "PSI版本"),
     ]
     sheet.append([label for _key, label in columns])
     for cell in sheet[1]:
@@ -242,6 +246,10 @@ def _append_psi_detail_sheet(workbook: Workbook, rows: list[dict]) -> None:
                     _cell(point.get("base")),
                     _cell(point.get("compare")),
                     _cell(point.get("psi")),
+                    _cell(point.get("missing_rate_expected")),
+                    _cell(point.get("missing_rate_actual")),
+                    _cell(point.get("missing_rate_delta")),
+                    _cell(point.get("psi_version") or "psi.v1_without_missing"),
                 ])
     sheet.freeze_panes = "A2"
     sheet.auto_filter.ref = sheet.dimensions

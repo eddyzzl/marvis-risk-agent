@@ -125,16 +125,16 @@ def _baseline(rng):
 
 def test_score_and_csi_trend_equal_installed_trend_kernels():
     from marvis.packs.analysis.trend import feature_csi_trend, score_stability_trend
-    from dataclasses import asdict
+    from marvis.packs.analysis.tools import _trend_output
 
     rng = np.random.default_rng(9)
     baseline = _baseline(rng)
     months = [(m, pd.DataFrame({"score": rng.normal(shift, 1, 200), "a": rng.normal(shift, 1, 200), "b": rng.normal(0, 3, 200)}))
               for m, shift in (("2026-01", 0), ("2026-02", .4), ("2026-05", 1.2))]
-    score = asdict(score_stability_trend(baseline, months, score_col="score"))
+    score = _trend_output(score_stability_trend(baseline, months, score_col="score"))
     _close(port.score_trend_reference(baseline["score_edges"], baseline["score_distribution"]["train"]["bin_proportions"],
                                       [(m, f["score"].tolist()) for m, f in months]), score)
-    csi = asdict(feature_csi_trend(baseline, months))
+    csi = _trend_output(feature_csi_trend(baseline, months))
     _close(port.csi_trend_reference(baseline["feature_distributions"], [(m, {c: f[c].tolist() for c in f}) for m, f in months]), csi)
     assert score["red_flags"][0]["kind"] == "month_gap"
 

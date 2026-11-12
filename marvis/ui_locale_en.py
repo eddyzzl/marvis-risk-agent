@@ -10,6 +10,30 @@ from __future__ import annotations
 
 # Card titles, table headers, gate labels, step titles and status names.
 EN_LABELS: dict[str, str] = {
+    "稳定性趋势完成": "Stability trend complete",
+    "最大特征 CSI": "Maximum feature CSI",
+    "评分 PSI": "Score PSI",
+    "逐月稳定性": "Monthly stability",
+    "特征稳定性": "Feature stability",
+    "风险等级": "Risk level",
+    "非缺失样本数": "Non-missing sample count",
+    "本期缺失率": "Current missing rate",
+    "缺失率变化（百分点）": "Missing-rate change (percentage points)",
+    "稳定性指标": "Stability metric",
+    "计算口径": "Calculation convention",
+    "v2（含缺失箱）": "v2 (including missing bin)",
+    "旧利润口径（违约户计全额利息）": "Legacy profit convention (full interest for defaults)",
+    "现行利润口径（违约户仅计违约前利息）": "Current profit convention (interest before default only)",
+    "未知利润口径（请核对产物版本）": "Unknown profit convention (check artifact version)",
+    "未声明 PD 观察期，按与贷款期限一致处理": "PD observation horizon is unspecified; the loan term is assumed",
+    "利润口径": "Profit convention",
+    "PSI版本": "PSI version",
+    "基准缺失率": "Baseline missing rate",
+    "当前缺失率": "Current missing rate",
+    "缺失率变化": "Missing-rate change",
+    "缺失率监控": "Missing-rate monitoring",
+    "含缺失箱": "Including missing bin",
+    "旧版（不含缺失箱）": "Legacy (excluding missing bin)",
     "不能作为验收结论": "Cannot serve as an acceptance conclusion",
     "不能作为历史同期结论": "Cannot serve as a historical-period conclusion",
     "2D/3D Cross 阈值规则搜索": "2D/3D cross threshold rule search",
@@ -872,6 +896,12 @@ EN_LABELS: dict[str, str] = {
 # Table cells are values; only these exact platform verdict/status words are
 # translated there, so a user field that happens to share a label is safe.
 EN_CELL_LABELS: dict[str, str] = {
+    "旧利润口径（违约户计全额利息）": "Legacy profit convention (full interest for defaults)",
+    "现行利润口径（违约户仅计违约前利息）": "Current profit convention (interest before default only)",
+    "未知利润口径（请核对产物版本）": "Unknown profit convention (check artifact version)",
+    "未声明 PD 观察期，按与贷款期限一致处理": "PD observation horizon is unspecified; the loan term is assumed",
+    "含缺失箱": "Including missing bin",
+    "旧版（不含缺失箱）": "Legacy (excluding missing bin)",
     "LightGBM 回归": "LightGBM regression",
     "LightGBM 多分类": "LightGBM multiclass",
     "XGBoost 回归": "XGBoost regression",

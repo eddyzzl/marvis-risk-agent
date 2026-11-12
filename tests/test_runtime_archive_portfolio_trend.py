@@ -19,8 +19,8 @@ from test_runtime_agent_benchmark import fixture_model
 from test_runtime_workflow_families import _business_protocol
 
 
-@pytest.fixture(scope="module")
-def trend_archive(tmp_path_factory):
+@pytest.fixture(scope="module", params=["legacy", "v2"])
+def trend_archive(tmp_path_factory, request):
     import marvis.orchestrator.eval.runtime_runner as runner
     from marvis.domain import TaskCreate
     from marvis.packs.modeling.contracts import Experiment, ModelArtifact, TrainConfig
@@ -37,6 +37,14 @@ def trend_archive(tmp_path_factory):
     path = paths["dataset_root"] / material["path"]
     frame = pd.read_parquet(path)
     frame["score"] = [0.1 if i % 3 else 0.9 for i in range(len(frame))]
+    baseline = {
+        "score_edges": [float("-inf"), 0.5, float("inf")],
+        "score_distribution": {"train": {"bin_proportions": [0.5, 0.5]}},
+    }
+    if request.param == "v2":
+        frame.loc[frame.index[::5], "score"] = float("nan")
+        baseline.update(schema_version=2, psi_version="psi.v2_with_missing")
+        baseline["score_distribution"]["train"] = {"bin_proportions": [0.49, 0.49, 0.02], "missing_rate": 0.02}
     frame.to_parquet(path, index=False)
     material["sha256"] = digest(path.read_bytes())
     suite["cases"] = [case]
@@ -58,9 +66,7 @@ def trend_archive(tmp_path_factory):
                 metrics=None, artifact_id="frozen_baseline", status="succeeded", created_at="2026-01-01T00:00:00Z"))
             repo.create_model_artifact(ModelArtifact(id="frozen_baseline", experiment_id="frozen_experiment", algorithm="lr",
                 model_path="", pmml_path=None, feature_list=("score",), params={}, woe_maps=None,
-                created_at="2026-01-01T00:00:00Z", baseline_distributions={
-                    "score_edges": [float("-inf"), 0.5, float("inf")],
-                    "score_distribution": {"train": {"bin_proportions": [0.5, 0.5]}}}))
+                created_at="2026-01-01T00:00:00Z", baseline_distributions=baseline))
             with closing(sqlite3.connect(db)) as conn:
                 raw = conn.execute("SELECT baseline_distributions_json FROM model_artifacts WHERE id='frozen_baseline'").fetchone()[0]
             frozen.update(experiment_id="frozen_experiment", artifact_id="frozen_baseline", task_id=task.id,
@@ -97,7 +103,9 @@ def trend_archive(tmp_path_factory):
 def test_score_trend_and_workbook_recomputed_without_producer(trend_archive, monkeypatch):
     import marvis.packs.analysis.trend as producer
     import marvis.validation.binning as bins
-    for module, name in ((producer, "score_stability_trend"), (bins, "bin_distribution"), (bins, "compute_psi")):
+    import marvis.feature.metrics as metrics
+    for module, name in ((producer, "score_stability_trend"), (bins, "bin_distribution"), (bins, "compute_psi"),
+                         (metrics, "psi_distribution"), (metrics, "compute_psi")):
         monkeypatch.setattr(module, name, lambda *a, **k: pytest.fail("producer used by independent adjudicator"))
     archive, sha, binding = trend_archive
     result = revalidate_portfolio_archive(archive, expected_manifest_sha256=sha, frozen_binding=binding)

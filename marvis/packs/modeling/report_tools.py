@@ -11,7 +11,7 @@ from marvis.data.inferred_labels import (
     inferred_label_mask, observed_label_rows,
 )
 from marvis.feature.binning import equal_frequency_edges
-from marvis.feature.metrics import DEFAULT_IV_BINS, feature_metrics, feature_psi
+from marvis.feature.metrics import DEFAULT_IV_BINS, feature_metrics, feature_psi, missing_rate_comparison
 from marvis.feature.weights import WOE_WEIGHTING_NOTE, WOE_WEIGHTING_VERSION
 from marvis.llm_client import LLMClientError, OpenAICompatibleLLMClient
 from marvis.llm_prompts import REPORT_NARRATIVE_SYS as _REPORT_NARRATIVE_SYS_SPEC
@@ -800,6 +800,7 @@ def _univariate_rows(runtime: _Runtime, dataset_path: Path, artifact, config: Tr
                     "missing_rate": None,
                     "unique_count": None,
                     "psi_vs_train": psi,
+                    **(missing_rate_comparison(train_values, split_values_arr) if psi is not None else {}),
                 })
                 continue
             metrics = feature_metrics(
@@ -818,6 +819,7 @@ def _univariate_rows(runtime: _Runtime, dataset_path: Path, artifact, config: Tr
                 "missing_rate": metrics.missing_rate,
                 "unique_count": metrics.unique_count,
                 "psi_vs_train": psi,
+                **(missing_rate_comparison(train_values, split_values_arr) if psi is not None else {}),
             })
     return rows
 

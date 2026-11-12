@@ -346,9 +346,16 @@ def _workbook(path, reference, gate):
                     "non_absorbing": "未进入吸收态", "unestimated": "无法估计"}
         loss_chain = [{label: statuses[row[key]] if key == "absorption_status" else row[key]
                        for key, label in labels.items()} for row in loss_chain]
+    trend_rows = (reference.get("trend") or {}).get("trend") or []
+    if (reference.get("trend") or {}).get("psi_version") == "psi.v2_with_missing":
+        labels = {"month": "月份", "metric": "稳定性指标", "level": "风险等级", "sample_count": "非缺失样本数",
+                  "psi_version": "计算口径", "missing_rate_expected": "基准缺失率",
+                  "missing_rate_actual": "本期缺失率", "missing_rate_delta": "缺失率变化"}
+        trend_rows = [{label: "v2（含缺失箱）" if key == "psi_version" else row.get(key)
+                       for key, label in labels.items()} for row in trend_rows]
     sheets = dict(zip(_SHEETS, [overview, table(migration_rows),
                   table(reference["flow"]["net_flows"]), table(segment["segments"]),
-                  table(reference["trend"]["trend"]) if "trend" in reference else [["无数据（未提供 experiment_id，趋势步已剪除）"]],
+                  table(trend_rows) if "trend" in reference else [["无数据（未提供 experiment_id，趋势步已剪除）"]],
                   table(loss["el_by_month"]) + [[]] + [[loss_title]] + table(loss_chain),
                   table(flag_rows) if flag_rows else [["无红旗"]]]))
     book = load_workbook(path, read_only=True, data_only=False, keep_links=False)
@@ -454,8 +461,11 @@ def revalidate_portfolio_archive(archive: Path, *, expected_manifest_sha256: str
                 raise ValueError("declared score column missing")
             months = [(str(month), group[request.score_col].tolist())
                       for month, group in frame.groupby(frame[request.snapshot_col].astype(str), sort=True)]
+            train = (baseline.get("score_distribution") or {}).get("train") or {}
             reference["trend"] = score_trend_reference(baseline.get("score_edges") or [],
-                ((baseline.get("score_distribution") or {}).get("train") or {}).get("bin_proportions") or [], months)
+                train.get("bin_proportions") or [], months,
+                psi_version=baseline.get("psi_version") or "psi.v1_without_missing",
+                missing_rate_expected=train.get("missing_rate"))
         for key in _METRICS:
             for flag in reference[key]["red_flags"]:
                 flag["message"] = reference_flag_text(flag, method_version=binding.loss_method_version)

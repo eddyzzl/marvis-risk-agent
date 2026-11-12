@@ -1128,6 +1128,12 @@ def _score_band_table(rows) -> dict | None:
     }
 
 
+def _psi_version_label(version) -> str:
+    if version == "psi.v2_with_missing":
+        return "含缺失箱"
+    return "旧版（不含缺失箱）"
+
+
 def _render_feature_metrics(o: dict):
     metrics = [
         metric for metric in (o.get("metrics") or []) if isinstance(metric, dict)
@@ -1315,13 +1321,17 @@ def _render_feature_metrics(o: dict):
                                 str(point.get("base") or ""),
                                 str(point.get("compare") or ""),
                                 _num(point.get("psi")),
+                                _pct(point.get("missing_rate_expected")),
+                                _pct(point.get("missing_rate_actual")),
+                                _pct(point.get("missing_rate_delta")),
+                                _psi_version_label(point.get("psi_version")),
                             ]
                         )
             if psi_detail_rows:
                 tables.append(
                     {
                         "title": "PSI 明细",
-                        "columns": ["特征", "口径", "基准", "对比", "PSI"],
+                        "columns": ["特征", "口径", "基准", "对比", "PSI", "基准缺失率", "当前缺失率", "缺失率变化", "PSI版本"],
                         "rows": psi_detail_rows,
                     }
                 )
@@ -2769,6 +2779,7 @@ def _render_monitor_run(o: dict):
     amber_flags = [c for c in checks if c.get("level") == "amber"]
     label = _MONITOR_LEVEL_LABEL.get(overall, overall)
     text = f"**监控运行完成**:总体判级【{label}】。{o.get('recommendation') or ''}"
+    text += f" PSI/CSI：{_psi_version_label(o.get('psi_version'))}；不同版本的数值不可直接比较。"
     if red_flags:
         names = "、".join(str(c.get("label") or c.get("id")) for c in red_flags)
         text += f" 红旗:{names}。"
@@ -2802,13 +2813,21 @@ def _render_monitor_run(o: dict):
         tables.append(
             {
                 "title": "特征漂移 Top",
-                "columns": ["特征", "CSI"],
+                "columns": ["特征", "CSI", "基准缺失率", "当前缺失率", "缺失率变化"],
                 "rows": [
-                    [str(row.get("feature") or ""), _fmt(row.get("csi"))]
+                    [str(row.get("feature") or ""), _fmt(row.get("csi")),
+                     _pct(row.get("missing_rate_expected")), _pct(row.get("missing_rate_actual")),
+                     _pct(row.get("missing_rate_delta"))]
                     for row in drifted[:10]
                 ],
             }
         )
+    missing = [c for c in checks if c.get("id") in {"score_psi", "missing_rate_delta_max"}
+               and c.get("missing_rate_actual") is not None]
+    if missing:
+        tables.append({"title": "缺失率监控", "columns": ["项", "基准缺失率", "当前缺失率", "缺失率变化"],
+                       "rows": [[str(c.get("top_feature") or "模型分数"), _pct(c.get("missing_rate_expected")),
+                                 _pct(c.get("missing_rate_actual")), _pct(c.get("missing_rate_delta"))] for c in missing]})
     return text, tables
 
 
@@ -3004,6 +3023,39 @@ def _render_el_estimate(o: dict):
         )
     if red_flags:
         tables.append(_data_quality_flag_table(red_flags, step_label="损失估计"))
+    return text, tables
+
+
+def _render_stability_trend(o: dict):
+    points = [row for row in (o.get("trend") or []) if isinstance(row, dict)]
+    feature_points = [row for row in (o.get("per_feature_trend") or []) if isinstance(row, dict)]
+    versioned = o.get("psi_version") == "psi.v2_with_missing"
+    metric = "最大特征 CSI" if o.get("metric_name") == "max_csi" else "评分 PSI"
+    text = f"**稳定性趋势完成**:{len(points)} 个月，{metric}；{_psi_version_label(o.get('psi_version'))}。不同版本的数值不可直接比较。"
+    if versioned and feature_points:
+        text += " 月度缺失率对应当月 CSI 最高的特征。"
+    missing_columns = ["基准缺失率", "本期缺失率", "缺失率变化（百分点）"] if versioned else []
+
+    def missing_values(row):
+        if not versioned:
+            return []
+        delta = row.get("missing_rate_delta")
+        return [_pct(row.get("missing_rate_expected")), _pct(row.get("missing_rate_actual")),
+                _num(delta * 100) if isinstance(delta, (int, float)) else "n/a"]
+
+    tables = []
+    if points:
+        tables.append({"title": "逐月稳定性", "columns": ["月份", metric, "风险等级", "非缺失样本数", *missing_columns],
+                       "rows": [[str(row.get("month") or ""), _num(row.get("metric")),
+                                 _MONITOR_LEVEL_LABEL.get(str(row.get("level")), str(row.get("level"))),
+                                 _fmt(row.get("sample_count")), *missing_values(row)] for row in points]})
+    if feature_points:
+        tables.append({"title": "特征稳定性", "columns": ["月份", "特征", "CSI", "非缺失样本数", *missing_columns],
+                       "rows": [[str(row.get("month") or ""), str(row.get("feature") or ""), _num(row.get("csi")),
+                                 _fmt(row.get("sample_count")), *missing_values(row)] for row in feature_points]})
+    flags = [row for row in (o.get("red_flags") or []) if isinstance(row, dict)]
+    if flags:
+        tables.append(_data_quality_flag_table(flags, step_label="稳定性趋势"))
     return text, tables
 
 
@@ -3233,6 +3285,8 @@ _RENDERERS = {
     "bucket_migration": _render_bucket_migration,
     "segment_profile": _render_segment_profile,
     "expected_loss_estimate": _render_el_estimate,
+    "score_stability_trend": _render_stability_trend,
+    "feature_csi_trend": _render_stability_trend,
     "portfolio_gate_summary": _render_portfolio_gate_summary,
     "portfolio_report": _render_portfolio_report,
     "resolve_special_values": _render_resolve_special_values,

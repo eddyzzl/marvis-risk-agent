@@ -173,7 +173,14 @@ def _write_trend(workbook: Workbook, trend: dict | None) -> None:
     if not trend:
         sheet["A1"] = "无数据（未提供 experiment_id，趋势步已剪除）"
         return
-    _write_dict_table(sheet, trend.get("trend") or [])
+    rows = trend.get("trend") or []
+    if trend.get("psi_version") == "psi.v2_with_missing":
+        labels = {"month": "月份", "metric": "稳定性指标", "level": "风险等级", "sample_count": "非缺失样本数",
+                  "psi_version": "计算口径", "missing_rate_expected": "基准缺失率",
+                  "missing_rate_actual": "本期缺失率", "missing_rate_delta": "缺失率变化"}
+        rows = [{label: "v2（含缺失箱）" if key == "psi_version" else row.get(key)
+                 for key, label in labels.items()} for row in rows]
+    _write_dict_table(sheet, rows)
 
 
 def _write_expected_loss(workbook: Workbook, expected_loss: dict | None) -> None:

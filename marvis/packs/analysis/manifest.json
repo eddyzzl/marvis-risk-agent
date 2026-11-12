@@ -531,6 +531,10 @@
           "metric_name": {
             "type": "string"
           },
+          "psi_version": {
+            "type": "string",
+            "enum": ["psi.v2_with_missing"]
+          },
           "trend": {
             "type": "array",
             "items": {
@@ -619,6 +623,10 @@
         "properties": {
           "metric_name": {
             "type": "string"
+          },
+          "psi_version": {
+            "type": "string",
+            "enum": ["psi.v2_with_missing"]
           },
           "trend": {
             "type": "array",

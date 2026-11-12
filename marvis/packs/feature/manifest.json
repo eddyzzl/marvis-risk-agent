@@ -255,10 +255,14 @@
           "dataset_id": {"type": "string"},
           "feature": {"type": "string"},
           "psi": {"type": "number", "minimum": 0},
+          "psi_version": {"const": "psi.v2_with_missing"},
+          "missing_rate_expected": {"type": "number", "minimum": 0, "maximum": 1},
+          "missing_rate_actual": {"type": "number", "minimum": 0, "maximum": 1},
+          "missing_rate_delta": {"type": "number", "minimum": -1, "maximum": 1},
           "edges": {"type": "array", "items": {"type": "number"}},
           "bin_distributions": {"type": "object"}
         },
-        "required": ["dataset_id", "feature", "psi", "edges", "bin_distributions"],
+        "required": ["dataset_id", "feature", "psi", "edges", "bin_distributions", "psi_version", "missing_rate_expected", "missing_rate_actual", "missing_rate_delta"],
         "additionalProperties": false
       },
       "determinism": "deterministic",

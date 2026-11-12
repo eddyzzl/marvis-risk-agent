@@ -317,10 +317,12 @@ def _extra_sheets(collinear, binning, metrics=()):
             rows += [[], ["特征A", "特征B", "相关系数"]] + [[_cell(a), _cell(b), _cell(c)] for a, b, c in collinear["collinear_pairs"]]
         sheets["共线性(VIF)"] = rows
     if any(isinstance(row.get(f"{view}_series"), list) for row in metrics for view in _PSI_LABELS):
-        rows = [["特征", "PSI口径", "基准", "对比", "PSI"]]
+        rows = [["特征", "PSI口径", "基准", "对比", "PSI", "基准缺失率", "当前缺失率", "缺失率变化", "PSI版本"]]
         for row in metrics:
             for view, label in _PSI_LABELS.items():
-                rows.extend([_cell(row["feature"]), label, _cell(point["base"]), _cell(point["compare"]), _cell(point["psi"])]
+                rows.extend([_cell(row["feature"]), label, _cell(point["base"]), _cell(point["compare"]), _cell(point["psi"]),
+                             _cell(point.get("missing_rate_expected")), _cell(point.get("missing_rate_actual")),
+                             _cell(point.get("missing_rate_delta")), _cell(point.get("psi_version") or "psi.v1_without_missing")]
                             for point in row.get(f"{view}_series", []))
         sheets["PSI明细"] = rows
     if binning:

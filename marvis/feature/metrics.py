@@ -15,6 +15,8 @@ from marvis.feature.weights import validated_sample_weight
 
 # FS-9: the equal-frequency IV binning convention used by feature_metrics() by default.
 DEFAULT_IV_BINS = 10
+PSI_VERSION = "psi.v2_with_missing"
+LEGACY_PSI_VERSION = "psi.v1_without_missing"
 
 # Public metric names accepted by ``selected_feature_metrics``.  The ordinary
 # ``feature_metrics`` function below intentionally keeps its historical
@@ -245,6 +247,7 @@ def compute_psi(
     actual_dist: np.ndarray,
     *,
     smoothing: float = 1e-6,
+    missing_bin: bool = False,
 ) -> float:
     expected = np.asarray(expected_dist, dtype=float)
     actual = np.asarray(actual_dist, dtype=float)
@@ -252,6 +255,10 @@ def compute_psi(
         raise FeatureError("PSI distributions must have the same shape")
     if np.any(expected < 0) or np.any(actual < 0):
         raise FeatureError("PSI distributions must be non-negative")
+    # An absent missing bin on both sides must not perturb historical values
+    # through the zero-bin smoothing and re-normalization below.
+    if missing_bin and expected.size and expected[-1] == actual[-1] == 0:
+        expected, actual = expected[:-1], actual[:-1]
     expected = np.where(expected <= 0, smoothing, expected)
     actual = np.where(actual <= 0, smoothing, actual)
     expected_total = float(expected.sum())
@@ -275,6 +282,7 @@ def feature_psi(
         _bin_distribution(base_values, edges),
         _bin_distribution(compare_values, edges),
         smoothing=smoothing,
+        missing_bin=True,
     )
 
 
@@ -291,7 +299,16 @@ def weighted_feature_psi(
         _weighted_bin_distribution(base_values, edges, base_weights),
         _weighted_bin_distribution(compare_values, edges, compare_weights),
         smoothing=smoothing,
+        missing_bin=True,
     )
+
+
+def missing_rate_comparison(base_values, compare_values) -> dict:
+    expected, actual = (np.asarray(values, dtype=float) for values in (base_values, compare_values))
+    expected_rate = float(np.mean(~np.isfinite(expected))) if expected.size else 0.0
+    actual_rate = float(np.mean(~np.isfinite(actual))) if actual.size else 0.0
+    return {"psi_version": PSI_VERSION, "missing_rate_expected": expected_rate,
+            "missing_rate_actual": actual_rate, "missing_rate_delta": actual_rate - expected_rate}
 
 
 def feature_metrics(
@@ -448,16 +465,19 @@ def selected_feature_metrics(
         else:
             edges = equal_frequency_edges(values_arr, bins)
             row["psi"] = feature_psi(values_arr, compare_values, edges)
+            row.update(missing_rate_comparison(values_arr, compare_values))
     return row
 
 
 def _bin_distribution(values: np.ndarray, edges: np.ndarray) -> np.ndarray:
     assigned = assign_bins(values, edges)
-    valid = assigned >= 0
-    if not np.any(valid):
-        return np.zeros(len(edges) - 1, dtype=float)
-    counts = np.bincount(assigned[valid], minlength=len(edges) - 1).astype(float)
-    return counts / counts.sum()
+    bins = np.where(assigned >= 0, assigned, len(edges) - 1)
+    counts = np.bincount(bins, minlength=len(edges)).astype(float)
+    return counts / counts.sum() if counts.sum() else counts
+
+
+# The last bin always represents non-finite values, including all-missing data.
+psi_distribution = _bin_distribution
 
 
 def _weighted_bin_distribution(values: np.ndarray, edges: np.ndarray, weights: np.ndarray) -> np.ndarray:
@@ -466,17 +486,17 @@ def _weighted_bin_distribution(values: np.ndarray, edges: np.ndarray, weights: n
     if values_arr.shape != weight_arr.shape:
         raise FeatureError("values and weights must have the same shape")
     assigned = assign_bins(values_arr, edges)
-    valid = (assigned >= 0) & np.isfinite(weight_arr)
+    valid = np.isfinite(weight_arr)
     if not np.any(valid):
-        return np.zeros(len(edges) - 1, dtype=float)
+        return np.zeros(len(edges), dtype=float)
     clipped_weights = np.clip(weight_arr[valid], 0.0, None)
     counts = np.bincount(
-        assigned[valid],
+        np.where(assigned[valid] >= 0, assigned[valid], len(edges) - 1),
         weights=clipped_weights,
-        minlength=len(edges) - 1,
+        minlength=len(edges),
     ).astype(float)
     total = float(counts.sum())
-    return counts / total if total > 0 else np.zeros(len(edges) - 1, dtype=float)
+    return counts / total if total > 0 else np.zeros(len(edges), dtype=float)
 
 
 def _finite_binary_pairs(scores: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -513,6 +533,8 @@ def _finite_binary_weighted_triples(
 
 __all__ = [
     "DEFAULT_IV_BINS",
+    "PSI_VERSION",
+    "LEGACY_PSI_VERSION",
     "bootstrap_ks_ci",
     "compute_psi",
     "feature_auc",
@@ -523,6 +545,8 @@ __all__ = [
     "SELECTABLE_BASE_METRICS",
     "feature_psi",
     "head_tail_lift",
+    "missing_rate_comparison",
+    "psi_distribution",
     "weighted_feature_auc",
     "weighted_feature_ks",
     "weighted_feature_psi",

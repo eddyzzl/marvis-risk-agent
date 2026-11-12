@@ -20,7 +20,19 @@ def _finite(values):
     return result
 
 
-def baseline_reference(frame, predict, config, *, development_mask=None, source=None, membership_sha256=None):
+def distribution_with_missing(values, edges):
+    finite = _finite(values)
+    rate = 1 - len(finite) / len(values) if len(values) else 0.0
+    return [v * (1 - rate) for v in distribution_reference(finite, edges)] + [rate]
+
+
+def baseline_reference(frame, predict, config, *, development_mask=None, source=None, membership_sha256=None,
+                       psi_version="psi.v2_with_missing"):
+    if psi_version not in {None, "psi.v1_without_missing", "psi.v2_with_missing"}:
+        raise ValueError("unsupported independent baseline PSI version")
+    with_missing = psi_version == "psi.v2_with_missing"
+    def distribution(values, edges):
+        return distribution_with_missing(values, edges) if with_missing else distribution_reference(values, edges)
     features = config["features"]
     if development_mask is None:
         train = frame.loc[frame[config["split_col"]] == config["split_values"]["train"]]
@@ -30,29 +42,35 @@ def baseline_reference(frame, predict, config, *, development_mask=None, source=
     if len(scores) != len(train) or not scores:
         raise ValueError("independent baseline score population invalid")
     edges = edges_reference(scores)
-    distribution = {"train": {"sample_count": len(scores), "bin_proportions": distribution_reference(scores, edges)}}
+    score_distributions = {"train": {"sample_count": len(scores), "bin_proportions": distribution(scores, edges)}}
+    if with_missing:
+        score_distributions["train"]["missing_rate"] = 0.0
     if development_mask is None:
         for role in ("test", "oot"):
             if config["split_values"].get(role) is not None:
                 part = frame.loc[frame[config["split_col"]] == config["split_values"][role]]
                 values = _finite(predict(part)) if len(part) else []
                 if values:
-                    distribution[role] = {"sample_count": len(values), "bin_proportions": distribution_reference(values, edges)}
+                    score_distributions[role] = {"sample_count": len(values), "bin_proportions": distribution(values, edges)}
+                    if with_missing:
+                        score_distributions[role]["missing_rate"] = 0.0
     feature_baselines = {}
     for feature in features:
         values = _finite(pd.to_numeric(train[feature], errors="coerce").tolist())
-        if not values:
+        if not values and not with_missing:
             continue
-        quantiles = [quantile_reference(values, index / 10) for index in range(11)]
+        quantiles = [quantile_reference(values, index / 10) for index in range(11)] if values else [-math.inf, math.inf]
         if development_mask is not None:
             quantiles = sorted(set(quantiles))
             if len(quantiles) < 2:
                 quantiles = [-math.inf, math.inf]
         feature_baselines[feature] = {"sample_count": len(values), "missing_rate": 1 - len(values) / len(train),
-            "quantile_edges": quantiles, "bin_proportions": distribution_reference(values, quantiles)}
-    result = {"schema_version": 1, "bin_count": 10, "score_edges": edges,
-        "score_direction": "higher_is_riskier", "score_distribution": distribution,
+            "quantile_edges": quantiles, "bin_proportions": distribution(train[feature].tolist() if with_missing else values, quantiles)}
+    result = {"schema_version": 2 if with_missing else 1, "bin_count": 10, "score_edges": edges,
+        "score_direction": "higher_is_riskier", "score_distribution": score_distributions,
         "feature_distributions": feature_baselines}
+    if psi_version is not None:
+        result["psi_version"] = psi_version
     if development_mask is not None:
         result.update(baseline_scope="development_fit", source_dataset_id=source["id"],
             source_dataset_content_hash=source["content_hash"], fit_membership_sha256=membership_sha256,

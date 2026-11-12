@@ -37,6 +37,8 @@ from marvis.data.preprocessing_evidence import (
 from marvis.files import sha256_file
 from marvis.feature.iv import compute_woe_iv, woe_result_from_binning
 from marvis.feature.metrics import (
+    missing_rate_comparison,
+    psi_distribution,
     feature_psi,
     head_tail_lift,
     selected_feature_metrics,
@@ -427,14 +429,14 @@ def _feature_psi_series(
         base = np.asarray(values, dtype=float)[labels == base_label]
         compare = np.asarray(values, dtype=float)[labels == compare_label]
         finite_base = base[np.isfinite(base)]
-        finite_compare = compare[np.isfinite(compare)]
-        if finite_base.size < 2 or finite_compare.size < 2:
+        if not base.size or not compare.size:
             continue
         edges = equal_frequency_edges(finite_base, bins)
         rows.append({
             "base": str(base_label),
             "compare": str(compare_label),
             "psi": float(feature_psi(base, compare, edges)),
+            **missing_rate_comparison(base, compare),
         })
     if rows:
         return rows, None
@@ -1066,6 +1068,7 @@ def tool_compute_psi(inputs: dict, ctx) -> dict:
         "dataset_id": dataset.id,
         "feature": feature,
         "psi": float(psi),
+        **missing_rate_comparison(base, compare),
         "edges": _jsonable(edges),
         "bin_distributions": {
             "base": _jsonable(_bin_distribution(base, edges)),
@@ -1713,14 +1716,7 @@ def _filter_columns(spec: Any) -> list[str]:
 
 
 def _bin_distribution(values: np.ndarray, edges: np.ndarray) -> np.ndarray:
-    from marvis.feature.binning import assign_bins
-
-    assigned = assign_bins(values, edges)
-    valid = assigned >= 0
-    if not np.any(valid):
-        return np.zeros(len(edges) - 1, dtype=float)
-    counts = np.bincount(assigned[valid], minlength=len(edges) - 1).astype(float)
-    return counts / counts.sum()
+    return psi_distribution(values, edges)
 
 
 def _assert_columns(frame: pd.DataFrame, columns: list[str]) -> None:

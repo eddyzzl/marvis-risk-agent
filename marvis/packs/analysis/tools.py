@@ -484,11 +484,19 @@ def _trend_thresholds(payload) -> tuple[float, float]:
 
 
 def _trend_output(result) -> dict:
+    def point_output(point):
+        row = asdict(point)
+        if result.psi_version is None:
+            for key in ("psi_version", "missing_rate_expected", "missing_rate_actual", "missing_rate_delta"):
+                row.pop(key, None)
+        return _jsonable(row)
+
     return {
         "metric_name": result.metric_name,
-        "trend": [_jsonable(asdict(point)) for point in result.trend],
-        "per_feature_trend": [_jsonable(asdict(point)) for point in result.per_feature_trend],
+        "trend": [point_output(point) for point in result.trend],
+        "per_feature_trend": [point_output(point) for point in result.per_feature_trend],
         "red_flags": _jsonable(result.red_flags),
+        **({"psi_version": result.psi_version} if result.psi_version else {}),
     }
 
 def _profit_params(payload) -> ProfitParams | None:

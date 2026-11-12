@@ -60,10 +60,12 @@ def test_train_model_persists_baseline_distributions_with_correct_equal_frequenc
     assert baseline["score_direction"] == "higher_is_riskier"
 
     train_bins = baseline["score_distribution"]["train"]["bin_proportions"]
-    assert len(train_bins) == 10
+    assert baseline["schema_version"] == 2
+    assert baseline["psi_version"] == "psi.v2_with_missing"
+    assert len(train_bins) == 11
     # Equal-frequency by construction: each bin holds exactly 1/10 of the 140
     # train rows (140 divides evenly by 10, so there's no rounding slack).
-    assert train_bins == pytest.approx([0.1] * 10, abs=1e-9)
+    assert train_bins == pytest.approx([0.1] * 10 + [0.0], abs=1e-9)
     assert baseline["score_distribution"]["train"]["sample_count"] == 140
     assert "test" in baseline["score_distribution"]
     assert "oot" in baseline["score_distribution"]

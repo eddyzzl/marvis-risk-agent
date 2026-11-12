@@ -41,7 +41,8 @@ from marvis.packs.modeling.tune_checkpoint import (
 from marvis.packs.modeling.tune_isolation import (
     run_tuning_recipe_isolated as _run_tuning_recipe_isolated,
 )
-from marvis.validation.binning import bin_distribution, equal_frequency_bin_edges
+from marvis.validation.binning import equal_frequency_bin_edges
+from marvis.feature.metrics import PSI_VERSION, psi_distribution
 from pathlib import Path
 
 from marvis.packs.modeling._common import (
@@ -1542,7 +1543,8 @@ def _compute_baseline_distributions(
     score_distribution: dict[str, dict] = {
         "train": {
             "sample_count": int(finite_train_scores.size),
-            "bin_proportions": [float(value) for value in bin_distribution(finite_train_scores, edges)],
+            "missing_rate": float(1 - finite_train_scores.size / train_scores.size),
+            "bin_proportions": psi_distribution(train_scores, edges).tolist(),
         }
     }
     for split_name in ("test", "oot"):
@@ -1561,7 +1563,8 @@ def _compute_baseline_distributions(
             continue
         score_distribution[split_name] = {
             "sample_count": int(finite_split_scores.size),
-            "bin_proportions": [float(value) for value in bin_distribution(finite_split_scores, edges)],
+            "missing_rate": float(1 - finite_split_scores.size / split_scores.size),
+            "bin_proportions": psi_distribution(split_scores, edges).tolist(),
         }
 
     feature_distributions: dict[str, dict] = {}
@@ -1570,29 +1573,21 @@ def _compute_baseline_distributions(
             continue
         values = pd.to_numeric(train_frame[feature], errors="coerce").to_numpy(dtype=float)
         finite_values = values[np.isfinite(values)]
-        if finite_values.size == 0:
-            continue
-        quantiles = np.quantile(finite_values, np.linspace(0.0, 1.0, BASELINE_SCORE_BIN_COUNT + 1))
+        quantiles = (np.quantile(finite_values, np.linspace(0.0, 1.0, BASELINE_SCORE_BIN_COUNT + 1))
+                     if finite_values.size else np.array([-np.inf, np.inf]))
         feature_distributions[str(feature)] = {
             "sample_count": int(finite_values.size),
             "missing_rate": float(1.0 - finite_values.size / values.size) if values.size else 0.0,
             "quantile_edges": [float(value) for value in quantiles],
-            # FIN-3 #2: store the feature's ACTUAL train-time bin proportions under
-            # these quantile edges. Equal-frequency edges make the distribution
-            # uniform only when values are distinct; a feature with many repeated
-            # values collapses np.unique edges so the surviving bins are NOT equal-
-            # sized, and monitor_run's CSI uniform(1/bin) expectation would be wrong.
-            # bin_distribution is computed against the same collapsed edges, so its
-            # length matches quantile_edges (len(edges)-1) and gives the true baseline
-            # occupancy. Older snapshots lack this key; monitor_run falls back to
-            # uniform for them (see _monitor_run_feature_csi_checks).
-            "bin_proportions": [
-                float(value) for value in bin_distribution(finite_values, quantiles)
-            ],
+            # Retain actual occupancy (ties need not form uniform quantile bins).
+            # V2 divides by the full population and appends the missing bin;
+            # only legacy snapshots may use the reader's uniform fallback.
+            "bin_proportions": psi_distribution(values, quantiles).tolist(),
         }
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
+        "psi_version": PSI_VERSION,
         "created_at": datetime.now(UTC).isoformat(),
         "bin_count": BASELINE_SCORE_BIN_COUNT,
         "score_edges": [float(value) for value in edges],

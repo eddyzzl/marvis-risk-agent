@@ -209,9 +209,16 @@ def monitoring_receipt(workspace: Path, task_id, evidence, outputs, submission):
         raise ValueError("monitoring source rows changed")
     baseline = artifact.baseline_distributions
     edges = np.array(baseline["score_edges"], dtype=float)
-    indices = np.searchsorted(edges[1:-1], actual_scores, side="right")
-    observed = np.bincount(indices, minlength=len(edges) - 1) / len(actual_scores)
+    finite = actual_scores[np.isfinite(actual_scores)]
+    indices = np.searchsorted(edges[1:-1], finite, side="right")
+    counts = np.bincount(indices, minlength=len(edges) - 1)
     expected = np.array(baseline["score_distribution"]["train"]["bin_proportions"], dtype=float)
+    if baseline.get("psi_version") == "psi.v2_with_missing":
+        observed = np.append(counts, len(actual_scores) - len(finite)) / len(actual_scores)
+        if expected[-1] == observed[-1] == 0:
+            observed, expected = observed[:-1], expected[:-1]
+    else:
+        observed = counts / len(finite)
     observed, expected = np.where(observed <= 0, 1e-6, observed), np.where(expected <= 0, 1e-6, expected)
     observed, expected = observed / observed.sum(), expected / expected.sum()
     psi = float(np.sum((observed - expected) * np.log(observed / expected)))

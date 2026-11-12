@@ -30,10 +30,12 @@ def _float(value):
 
 
 def _distribution(values, edges):
-    counts = [0] * (len(edges) - 1)
+    counts = [0] * len(edges)
     for value in values:
         if math.isfinite(value):
             counts[min(bisect_right(edges, value, 1, len(edges) - 1), len(edges) - 1) - 1] += 1
+        else:
+            counts[-1] += 1
     total = sum(counts)
     return [c / total for c in counts] if total else [0.0] * len(counts)
 
@@ -42,7 +44,11 @@ def psi_reference(base, compare, *, bins=10):
     base, compare = [_float(v) for v in base], [_float(v) for v in compare]
     edges = equal_frequency_edges(base, bins)
     expected, actual = _distribution(base, edges), _distribution(compare, edges)
-    return {"psi": psi(expected, actual), "edges": edges,
+    expected_rate, actual_rate = expected[-1], actual[-1]
+    value = psi(expected[:-1], actual[:-1]) if expected_rate == actual_rate == 0 else psi(expected, actual)
+    return {"psi": value, "edges": edges, "psi_version": "psi.v2_with_missing",
+            "missing_rate_expected": expected_rate, "missing_rate_actual": actual_rate,
+            "missing_rate_delta": actual_rate - expected_rate,
             "bin_distributions": {"base": expected, "compare": actual}}
 
 
@@ -75,9 +81,11 @@ def psi_series_reference(values, labels, view, *, bins=10):
     for base_label, compare_label in psi_pairs(labels, view):
         base = [v for v, label in zip(values, labels, strict=True) if label == base_label]
         compare = [v for v, label in zip(values, labels, strict=True) if label == compare_label]
-        if sum(map(math.isfinite, base)) < 2 or sum(map(math.isfinite, compare)) < 2:
+        if not base or not compare:
             continue
-        rows.append({"base": base_label, "compare": compare_label, "psi": psi_reference(base, compare, bins=bins)["psi"]})
+        reference = psi_reference(base, compare, bins=bins)
+        rows.append({"base": base_label, "compare": compare_label,
+                     **{k: reference[k] for k in ("psi", "psi_version", "missing_rate_expected", "missing_rate_actual", "missing_rate_delta")}})
     return {"series": rows, "psi": max((r["psi"] for r in rows), default=None)}
 
 

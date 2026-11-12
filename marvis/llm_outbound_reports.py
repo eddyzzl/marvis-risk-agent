@@ -149,8 +149,10 @@ def modeling_report_prompt(summary):
         "cum_bad_pct", "lift", "ks", "平均利率", "平均期数", "平均授信金额", "平均放款金额", "额度使用率",
         "金额逾期率", "累计金额逾期率", "金额lift",
     )) for row in _rows(summary.get("oot_bin_table"))]
-    clean["univariate"] = [{**_feature(row), **_labels(row, {"split": _SPLITS}),
-        **_numeric(row, ("iv", "ks", "auc", "sample_count", "coverage", "missing_rate", "unique_count", "psi_vs_train"))}
+    clean["univariate"] = [{**_feature(row), **_labels(row, {
+        "split": _SPLITS, "psi_version": {"psi.v1_without_missing", "psi.v2_with_missing"}}),
+        **_numeric(row, ("iv", "ks", "auc", "sample_count", "coverage", "missing_rate", "unique_count", "psi_vs_train",
+                         "missing_rate_expected", "missing_rate_actual", "missing_rate_delta"))}
         for row in _rows(summary.get("univariate")) if _feature(row)]
     clean["calibration"] = [{**_numeric(row, ("sample_count", "positive_count", "brier_raw", "brier_calibrated",
         "ece_raw", "ece_calibrated", "bin", "prob_lower", "prob_upper", "avg_predicted_pd", "observed_bad_rate",
@@ -166,6 +168,7 @@ def modeling_report_prompt(summary):
         for row in _rows(summary.get("section_status"))]
     return _mint_prompt({"structured_summary": clean, "instruction": (
         "Explain only these platform-computed aggregates. Missing evidence is unknown. "
+        "PSI values with different versions must not be compared or ranked; unversioned historical PSI excludes missing values. "
         "Product names, report prose, individual records and model internals are withheld. "
         "Explain group effects without inventing group names. Return sample, vintage, model and stress text."
     )})

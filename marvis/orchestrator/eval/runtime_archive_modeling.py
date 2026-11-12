@@ -398,6 +398,7 @@ def _model_values(session, experiment_id, artifact_id, frame):
     if baseline is not None:
         source = session.conn.execute("SELECT id, content_hash FROM datasets WHERE id=?", (config["dataset_id"],)).fetchone()
         expected_baseline = baseline_reference(original_frame, predict, config,
+            psi_version=baseline.get("psi_version"),
             development_mask=masks["development"] if development else None,
             source=source, membership_sha256=proof["memberships"]["development_fit"]["sha256"] if development else None)
         validate_baseline(baseline, expected_baseline, tolerance=tolerance)

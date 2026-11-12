@@ -5,9 +5,11 @@ import numpy as np
 import pandas as pd
 import uuid
 from marvis.artifacts import ArtifactUnitOfWork
-from marvis.feature.metrics import feature_auc, feature_ks
+from marvis.feature.metrics import (
+    LEGACY_PSI_VERSION, PSI_VERSION, compute_psi, feature_auc, feature_ks, psi_distribution,
+)
 from marvis.packs.modeling.errors import ModelingError
-from marvis.validation.binning import bin_distribution, compute_psi
+from marvis.validation.binning import bin_distribution
 
 from marvis.packs.modeling._common import _effective_seed, _optional_float, _optional_str, _unique_columns
 from marvis.packs.modeling._runtime import (
@@ -279,6 +281,10 @@ def _assert_scoring_output_columns_available(
 #: fail); oot_ks_drop/oot_auc_drop flag when live discrimination has fallen well
 #: below the model's own development-period reading.
 MONITOR_RUN_THRESHOLDS = {
+    "missing_rate_delta_max": {
+        "label": "Max absolute missing-rate change vs baseline",
+        "metric": "missing_rate_delta_max", "direction": "max", "warn": 0.05, "fail": None,
+    },
     "score_psi": {
         "label": "Score PSI vs baseline",
         "metric": "score_psi",
@@ -472,7 +478,10 @@ def _calculate_monitor_run(inputs: dict, ctx) -> dict:
         frame, scores, target_col, experiment.metrics, thresholds
     )
 
-    checks = [score_check, *feature_checks, *label_checks]
+    missing_check = _monitor_run_missing_rate_check(
+        frame, scores, artifact.feature_list, baseline, thresholds["missing_rate_delta_max"]
+    )
+    checks = [score_check, *feature_checks, missing_check, *label_checks]
     overall_level = _monitor_run_overall_level(check["level"] for check in checks)
     recommendation = _monitor_run_recommendation(overall_level)
 
@@ -484,6 +493,8 @@ def _calculate_monitor_run(inputs: dict, ctx) -> dict:
         "dataset_id": dataset.id,
         "row_count": row_count,
         "score_direction": artifact.score_direction,
+        "psi_version": _baseline_psi_version(baseline),
+        "psi_comparison_policy": "same_version_only",
         "overall_level": overall_level,
         "recommendation": recommendation,
         "checks": checks,
@@ -516,23 +527,71 @@ def _monitor_run_level(value, spec: dict) -> tuple[str, str, str]:
 
 
 def _monitor_run_score_psi_check(scores: np.ndarray, baseline: dict, spec: dict) -> dict:
+    version = _baseline_psi_version(baseline)
+    with_missing = version == PSI_VERSION
     edges = np.asarray(baseline.get("score_edges") or [], dtype=float)
-    train_dist = ((baseline.get("score_distribution") or {}).get("train") or {}).get("bin_proportions")
+    train = (baseline.get("score_distribution") or {}).get("train") or {}
+    train_dist = train.get("bin_proportions")
     finite_scores = scores[np.isfinite(scores)]
-    if edges.size < 2 or not train_dist or finite_scores.size == 0:
+    extra = {"psi_version": version, **_missing_rates(train, scores)}
+    if edges.size < 2 or not train_dist or scores.size == 0 or (not with_missing and finite_scores.size == 0):
         level, status, message = _monitor_run_level(None, spec)
         return {
             "id": "score_psi", "label": spec.get("label"), "metric": "score_psi",
             "value": None, "level": level, "status": status, "message": message,
+            **extra,
         }
-    actual_dist = bin_distribution(finite_scores, edges)
-    psi = compute_psi(np.asarray(train_dist, dtype=float), actual_dist)
+    actual_dist = psi_distribution(scores, edges) if with_missing else bin_distribution(finite_scores, edges)
+    expected = _versioned_distribution(train, edges.size - 1) if with_missing else np.asarray(train_dist, dtype=float)
+    psi = compute_psi(expected, actual_dist, missing_bin=with_missing)
     level, status, message = _monitor_run_level(psi, spec)
     return {
         "id": "score_psi", "label": spec.get("label"), "metric": "score_psi",
         "value": float(psi), "level": level, "status": status, "message": message,
         "sample_count": int(finite_scores.size),
+        **extra,
     }
+
+
+def _baseline_psi_version(baseline: dict) -> str:
+    version = baseline.get("psi_version") or LEGACY_PSI_VERSION
+    if version not in {PSI_VERSION, LEGACY_PSI_VERSION}:
+        raise ModelingError(f"unsupported baseline PSI version: {version}")
+    return version
+
+
+def _versioned_distribution(stored: dict, bin_count: int) -> np.ndarray:
+    values = np.asarray(stored.get("bin_proportions") or [], dtype=float)
+    rate = stored.get("missing_rate")
+    if (values.shape != (bin_count + 1,) or not np.isfinite(values).all()
+            or np.any(values < 0) or not np.isclose(values.sum(), 1.0)
+            or not isinstance(rate, (int, float)) or not np.isclose(rate, values[-1])):
+        raise ModelingError("v2 baseline requires complete distribution including the missing bin")
+    return values
+
+
+def _missing_rates(stored: dict, values: np.ndarray) -> dict:
+    expected = stored.get("missing_rate")
+    expected = float(expected) if isinstance(expected, (int, float)) and 0 <= expected <= 1 else None
+    actual = float(np.mean(~np.isfinite(values))) if values.size else None
+    return {"missing_rate_expected": expected, "missing_rate_actual": actual,
+            "missing_rate_delta": actual - expected if actual is not None and expected is not None else None}
+
+
+def _monitor_run_missing_rate_check(frame, scores, features, baseline, spec):
+    rows = [{"top_feature": "model_score", **_missing_rates(
+        (baseline.get("score_distribution") or {}).get("train") or {}, np.asarray(scores, dtype=float))}]
+    for feature in features:
+        stored = (baseline.get("feature_distributions") or {}).get(feature)
+        if isinstance(stored, dict) and feature in frame:
+            values = pd.to_numeric(frame[feature], errors="coerce").to_numpy(dtype=float)
+            rows.append({"top_feature": str(feature), **_missing_rates(stored, values)})
+    rows = [row for row in rows if row["missing_rate_delta"] is not None]
+    worst = max(rows, key=lambda row: abs(row["missing_rate_delta"])) if rows else {}
+    value = abs(worst["missing_rate_delta"]) if worst else None
+    level, status, message = _monitor_run_level(value, spec)
+    return {"id": "missing_rate_delta_max", "metric": "missing_rate_delta_max", "label": spec.get("label"),
+            "value": value, "level": level, "status": status, "message": message, **worst}
 
 
 def _feature_csi_expected(feature_baseline: dict, bin_count: int) -> np.ndarray:
@@ -560,6 +619,8 @@ def _feature_csi_expected(feature_baseline: dict, bin_count: int) -> np.ndarray:
 def _monitor_run_feature_csi_checks(
     frame: pd.DataFrame, feature_list: tuple[str, ...], baseline: dict, spec: dict
 ) -> tuple[list[dict], list[dict]]:
+    version = _baseline_psi_version(baseline)
+    with_missing = version == PSI_VERSION
     feature_baselines = baseline.get("feature_distributions") or {}
     rows: list[dict] = []
     for feature in feature_list:
@@ -571,13 +632,15 @@ def _monitor_run_feature_csi_checks(
             continue
         values = pd.to_numeric(frame[feature], errors="coerce").to_numpy(dtype=float)
         finite_values = values[np.isfinite(values)]
-        if finite_values.size == 0:
+        if values.size == 0 or (not with_missing and finite_values.size == 0):
             continue
-        actual_dist = bin_distribution(finite_values, edges)
+        actual_dist = psi_distribution(values, edges) if with_missing else bin_distribution(finite_values, edges)
         bin_count = edges.size - 1
-        expected_dist = _feature_csi_expected(feature_baseline, bin_count)
-        csi = compute_psi(expected_dist, actual_dist)
-        rows.append({"feature": str(feature), "csi": float(csi), "sample_count": int(finite_values.size)})
+        expected_dist = (_versioned_distribution(feature_baseline, bin_count) if with_missing
+                         else _feature_csi_expected(feature_baseline, bin_count))
+        csi = compute_psi(expected_dist, actual_dist, missing_bin=with_missing)
+        rows.append({"feature": str(feature), "csi": float(csi), "sample_count": int(finite_values.size),
+                     "psi_version": version, **_missing_rates(feature_baseline, values)})
     rows.sort(key=lambda item: (-item["csi"], item["feature"]))
     worst_value = rows[0]["csi"] if rows else None
     level, status, message = _monitor_run_level(worst_value, spec)
@@ -585,6 +648,7 @@ def _monitor_run_feature_csi_checks(
         "id": "feature_csi_max", "label": spec.get("label"), "metric": "feature_csi_max",
         "value": worst_value, "level": level, "status": status, "message": message,
         "top_feature": rows[0]["feature"] if rows else None,
+        "psi_version": version,
     }
     return [summary_check], rows[:10]
 

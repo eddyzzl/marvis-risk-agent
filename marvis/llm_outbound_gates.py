@@ -172,8 +172,10 @@ def _screen(value):
     if isinstance(scores, dict):
         if len(scores) > 10000:
             raise OutboundContextError("筛选指标过大，未截断或发送请求。")
-        out["feature_metrics"] = [{"feature": field, **_numeric(row, (
+        out["feature_metrics"] = [{"feature": field,
+            **_labels(row, {"psi_version": {"psi.v1_without_missing", "psi.v2_with_missing"}}), **_numeric(row, (
             "ks", "iv", "missing_rate", "unique_count", "ks_train", "ks_test", "ks_decay", "psi_split",
+            "missing_rate_expected", "missing_rate_actual", "missing_rate_delta",
             "assoc_score", "deterministic_outcome_fit_a_count", "deterministic_outcome_fit_b_count",
         ))} for field, row in scores.items() if _identifier(field) is not _DROP and isinstance(row, dict)]
     return out

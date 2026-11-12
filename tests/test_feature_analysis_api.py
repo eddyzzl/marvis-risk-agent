@@ -609,6 +609,7 @@ def test_feature_renderer_only_shows_selected_metrics_and_formats_psi_reasons():
         "train",
         "oot",
         "0.1200",
+        "n/a", "n/a", "n/a", "旧版（不含缺失箱）",
     ]
     for absent in ("数据质量", "头尾 Lift（风险方向）", "含义方向一致性"):
         assert absent not in by_title

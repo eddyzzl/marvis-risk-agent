@@ -15,6 +15,7 @@ from .runtime_archive_reader import _Unsupported
 from .runtime_monitoring_reference import monitoring_reference, validate_thresholds
 
 DEFAULT_DECLARED_THRESHOLDS = {
+    "missing_rate_delta_max": {"label": "Max absolute missing-rate change vs baseline", "metric": "missing_rate_delta_max", "direction": "max", "warn": .05, "fail": None},
     "score_psi": {"label": "Score PSI vs baseline", "metric": "score_psi", "direction": "max", "warn": .10, "fail": .25},
     "feature_csi_max": {"label": "Max feature CSI vs baseline", "metric": "feature_csi_max", "direction": "max", "warn": .10, "fail": .25},
     "ks_drop": {"label": "KS drop vs development", "metric": "ks_drop", "direction": "max", "warn": .05, "fail": .10},
@@ -103,7 +104,7 @@ def revalidate_monitoring_archive(archive: Path, *, expected_manifest_sha256: st
                     raise ValueError("monitoring workspace binding missing")
                 equal(frozen["workspace_binding"], {key: workspace[key] for key in (
                     "revision", "analysis_generation", "active_dataset_id", "active_dataset_content_hash")})
-        declared = {k: dict(v) for k, v in DEFAULT_DECLARED_THRESHOLDS.items()}
+        declared = {k: dict(v) for k, v in DEFAULT_DECLARED_THRESHOLDS.items() if k in binding.thresholds}
         overrides = (monitor["input"].get("monitoring_policy") or {}).get("thresholds", {})
         for key, fields in overrides.items():
             if key not in declared or not isinstance(fields, dict) or set(fields) - set(declared[key]):
