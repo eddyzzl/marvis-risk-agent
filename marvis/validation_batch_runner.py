@@ -8,13 +8,8 @@ from pathlib import Path
 from typing import Any
 import zipfile
 
-from marvis.agent.service import (
-    agent_conclusions_confirmed,
-    fallback_word_conclusions,
-    generate_word_conclusions,
-)
+from marvis.agent.service import agent_conclusions_confirmed
 from marvis.agent.quick_replies import quick_reply, with_quick_replies
-from marvis.agent.validation_evidence import agent_evidence_from_settings
 from marvis.api_scan_helpers import perform_scan_task
 from marvis.api_stage_helpers import pipeline_settings_from_settings, run_stage_job
 from marvis.api_task_helpers import allowed_material_roots, validation_batch_parent_id
@@ -490,64 +485,6 @@ def _run_item_stage(stage: str, func: Callable, **kwargs) -> None:
         func(**kwargs)
     except Exception as exc:
         raise ValidationBatchItemError(stage, str(exc)) from exc
-
-
-def _write_report_conclusions(
-    *,
-    repo: TaskRepository,
-    settings,
-    task_id: str,
-    model_profile: dict,
-) -> None:
-    task = repo.get_task(task_id)
-    evidence = agent_evidence_from_settings(settings, task_id)
-    generated: dict[str, str] = {}
-    if model_profile:
-        try:
-            generated, _metadata = generate_word_conclusions(
-                task=task,
-                evidence=evidence,
-                model_profile=model_profile,
-            )
-        except Exception:
-            generated = {}
-    values, narrative_source = compose_batch_report_conclusions(
-        generated=generated,
-        fallback=fallback_word_conclusions(task=task, evidence=evidence),
-    )
-    if not agent_conclusions_confirmed(values):
-        raise ValidationBatchItemError(
-            "report_conclusion",
-            "report conclusions are incomplete",
-        )
-    _current, revision = repo.get_report_values(task_id)
-    repo.update_agent_report_conclusions_with_audit(
-        task_id,
-        values,
-        expected_revision=revision,
-        audit={
-            "kind": "report.agent_conclusions.generated",
-            "target_ref": task_id,
-            "outcome": "succeeded",
-            "detail": {
-                "keys": sorted(values),
-                "expected_revision": revision,
-                "source": narrative_source,
-                "batch": True,
-            },
-        },
-    )
-    repo.add_agent_message(
-        task_id,
-        role="assistant",
-        stage="word_conclusion_generated",
-        content=(
-            "报告结论已自动生成，正在直接生成最终 Word 报告。"
-            if narrative_source.startswith("agent_generated")
-            else "平台已根据确定性指标生成保守报告结论，正在直接生成最终 Word 报告。"
-        ),
-        metadata={"narrative_source": narrative_source, "batch": True},
-    )
 
 
 def compose_batch_report_conclusions(

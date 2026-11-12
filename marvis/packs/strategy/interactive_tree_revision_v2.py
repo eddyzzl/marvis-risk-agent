@@ -1607,28 +1607,6 @@ def _visible_node_ids(
     return tuple(visible)
 
 
-def _pruned_frontier(
-    source: Mapping[str, Any],
-    *,
-    current_frontier: tuple[str, ...],
-    node_id: str,
-) -> tuple[str, ...]:
-    nodes = source["tree_result"]["tree"]["nodes"]
-    by_id = {item["node_id"]: item for item in nodes}
-    path = tuple(by_id[node_id]["path"])
-    descendants = {
-        item
-        for item in current_frontier
-        if tuple(by_id[item]["path"])[: len(path)] == path
-    }
-    if not descendants:
-        raise InteractiveTreeRevisionV2Error(
-            "v2 prune does not cover any current frontier node"
-        )
-    selected = (set(current_frontier) - descendants) | {node_id}
-    return tuple(item["node_id"] for item in nodes if item["node_id"] in selected)
-
-
 def _pruned_frontier_from_current(
     current: Mapping[str, Any],
     *,

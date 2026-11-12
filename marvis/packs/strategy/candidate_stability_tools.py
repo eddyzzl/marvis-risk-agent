@@ -1673,38 +1673,6 @@ def _file_identity(value: os.stat_result) -> tuple[int, int, int]:
 
 
 
-def _require_dataset_path(path: Path, *, root: Path) -> None:
-    resolved_root = root.absolute()
-    if (
-        not path.is_absolute()
-        or resolved_root.is_symlink()
-        or path.is_symlink()
-        or not path.is_file()
-    ):
-        raise StrategyError(
-            "candidate stability dataset must be a regular file"
-        )
-    current = path.parent
-    while current != resolved_root:
-        if current.is_symlink():
-            raise StrategyError(
-                "candidate stability dataset path traverses a symlink"
-            )
-        if current == current.parent:
-            break
-        current = current.parent
-    try:
-        path.resolve(strict=True).relative_to(
-            resolved_root.resolve(strict=True)
-        )
-    except (OSError, ValueError) as exc:
-        raise StrategyError(
-            "candidate stability dataset escaped dataset storage"
-        ) from exc
-
-
-
-
 def _require_exact_fields(
     value: Mapping[str, Any],
     expected: frozenset[str],

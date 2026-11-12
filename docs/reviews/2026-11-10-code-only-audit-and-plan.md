@@ -707,6 +707,8 @@ T0-5 首 10 个慢文件实测：509 项前后均通过，测试源码字节、�
 
 原清单另外 8 项保留：`sample_data.py` 被 `scripts/ks_baseline.py` 使用；`kernel_probe.py` 是 Windows 安装器的 `-m` 入口；`runtime_archive_online.py` 与 `runtime_archive_strategy.py` 由 formal adapters 动态装载；`runtime_cases.py` 提供独立 CLI 且供 38 个跨域测试使用；`db.py`、`drafts/language.py` 是明确兼容再导出；`data/sampler.py` 尚在约定的兼容周期。不能把静态 import 零入边当作删除依据。原 1.9K 估计不成立。
 
+**S2 已按复核范围完成（2026-11-12）**：移除 8 个文件中 10 个无调用函数及专用 import/export，净减 247 行；不以旧行号误删仍活跃的阶段回调，保留两层明确声明兼容的自动报告入口。全部保留函数的 AST 未变。直接策略/批次/报告回归 161 项通过、1 项暴露 P1 采纳输出 schema 缺口；该缺口经单独补修后 typed adoption 24 项通过。另 31 项 Agent API 回归、Ruff/diff 与入口/manifest/字符串引用核对通过。未删除测试。`compose_batch_report_conclusions` 与 v2 candidate fragments helper 作为新出现的孤立项另记，不自动扩大删除范围。
+
 每个单独提交。S1、S2 删之前再用下面两条命令确认零引用（含字符串引用和 manifest）：
 
 ```bash

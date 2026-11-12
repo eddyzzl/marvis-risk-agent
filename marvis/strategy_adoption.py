@@ -72,19 +72,8 @@ def normalize_adoption_reason(value: object) -> str:
     return reason
 
 
-def is_valid_adoption_reason(value: object) -> bool:
-    """Cheap predicate for gate rendering/guards without duplicating policy."""
-
-    try:
-        normalize_adoption_reason(value)
-    except AdoptionReasonError:
-        return False
-    return True
-
-
 __all__ = [
     "ADOPTION_REASON_MIN_LENGTH",
     "AdoptionReasonError",
-    "is_valid_adoption_reason",
     "normalize_adoption_reason",
 ]

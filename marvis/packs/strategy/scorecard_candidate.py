@@ -544,14 +544,6 @@ def canonical_scorecard_band_asset_json(
     return _canonical_json(validate_scorecard_band_asset(payload))
 
 
-def scorecard_band_asset_content_hash(
-    payload: Mapping[str, Any],
-) -> str:
-    """Hash canonical persisted bytes of one full band asset."""
-
-    return _sha256(canonical_scorecard_band_asset_json(payload))
-
-
 def build_scorecard_cutoff_selection(
     full_band_asset: Mapping[str, Any],
     *,
@@ -651,14 +643,6 @@ def canonical_scorecard_cutoff_selection_json(
     """Return the sole canonical JSON encoding of a valid selection."""
 
     return _canonical_json(validate_scorecard_cutoff_selection(payload))
-
-
-def scorecard_cutoff_selection_content_hash(
-    payload: Mapping[str, Any],
-) -> str:
-    """Hash canonical persisted bytes of one cutoff selection."""
-
-    return _sha256(canonical_scorecard_cutoff_selection_json(payload))
 
 
 def scorecard_cutoff_selection_to_verified_candidate_fragment(
@@ -2134,8 +2118,6 @@ __all__ = [
     "build_scorecard_cutoff_selection",
     "canonical_scorecard_band_asset_json",
     "canonical_scorecard_cutoff_selection_json",
-    "scorecard_band_asset_content_hash",
-    "scorecard_cutoff_selection_content_hash",
     "scorecard_cutoff_selection_to_verified_candidate_fragment",
     "validate_scorecard_band_asset",
     "validate_scorecard_cutoff_selection",

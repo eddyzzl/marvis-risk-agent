@@ -53,10 +53,8 @@ from marvis.agent.validation_runner import (
 )
 from marvis.agent.validation_stages import (
     ValidationStageDependencies,
-    add_agent_auto_stage_start_message as add_agent_auto_stage_start_message_impl,
     add_agent_diagnostic_failure_message,
     add_agent_continue_prompt as add_agent_continue_prompt_impl,
-    add_agent_failure_summary as add_agent_failure_summary_impl,
     add_agent_input_confirmation_prompt as add_agent_input_confirmation_prompt_impl,
     auto_confirm_agent_report_conclusions as auto_confirm_agent_report_conclusions_impl,
     finalize_agent_opening_message as finalize_agent_opening_message_impl,
@@ -1287,21 +1285,6 @@ def open_agent_stage(
     )
 
 
-def add_agent_auto_stage_start_message(
-    repo_: TaskRepository,
-    *,
-    task_id: str,
-    stage: str,
-    model_profile: dict,
-) -> None:
-    return add_agent_auto_stage_start_message_impl(
-        repo_,
-        task_id=task_id,
-        stage=stage,
-        model_profile=model_profile,
-    )
-
-
 def finalize_agent_opening_message(
     repo_: TaskRepository,
     *,
@@ -1411,28 +1394,6 @@ def auto_confirm_agent_report_conclusions(
         model_profile=model_profile,
         values=values,
         expected_revision=expected_revision,
-        deps=validation_stage_dependencies(),
-    )
-
-
-def add_agent_failure_summary(
-    repo_: TaskRepository,
-    *,
-    task_id: str,
-    task: TaskRecord,
-    stage_label: str,
-    error: str,
-    model_profile: dict,
-    evidence: dict | None = None,
-) -> None:
-    return add_agent_failure_summary_impl(
-        repo_,
-        task_id=task_id,
-        task=task,
-        stage_label=stage_label,
-        error=error,
-        model_profile=model_profile,
-        evidence=evidence,
         deps=validation_stage_dependencies(),
     )
 

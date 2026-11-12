@@ -1681,15 +1681,6 @@ def _pool_development_sample_binding(development) -> dict[str, Any]:
     }
 
 
-def _pool_sample_binding(
-    pool: Mapping[str, Any], *, task_id: str
-) -> dict[str, Any]:
-    identities = [entry["source"]["evidence_identity"] for entry in pool["entries"]]
-    if not identities or any(identity != identities[0] for identity in identities[1:]):
-        raise StrategyError("Strategy Pool entries do not share one sample identity")
-    return {"task_id": task_id, **dict(identities[0])}
-
-
 def _lineage_sample_design_ref(lineage) -> StrategyRiskDevelopmentRef:
     candidate = getattr(lineage, "candidate", None)
     if candidate is not None:

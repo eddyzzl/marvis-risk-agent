@@ -442,58 +442,6 @@ def canonical_interactive_tree_revision_json(
     )
 
 
-def interactive_tree_revision_to_candidate_fragments(
-    payload: Mapping[str, Any],
-    automatic_tree_asset: Mapping[str, Any],
-    *,
-    parent_revision: Mapping[str, Any] | None = None,
-    ancestor_revisions: Sequence[Mapping[str, Any]] = (),
-) -> list[dict[str, Any]]:
-    """Return detached generic candidate fragments for Pool adapters."""
-
-    if (
-        isinstance(payload, Mapping)
-        and payload.get("schema_version")
-        == INTERACTIVE_TREE_REVISION_V2_SCHEMA_VERSION
-    ):
-        from marvis.packs.strategy.interactive_tree_revision_v2 import (
-            interactive_tree_revision_v2_to_candidate_fragments,
-        )
-
-        return interactive_tree_revision_v2_to_candidate_fragments(
-            payload,
-            automatic_tree_asset,
-            parent_revision=parent_revision,
-            ancestor_revisions=ancestor_revisions,
-        )
-
-    revision = validate_interactive_tree_revision(
-        payload,
-        automatic_tree_asset,
-        parent_revision=parent_revision,
-        ancestor_revisions=ancestor_revisions,
-    )
-    return [
-        {
-            "asset_type": INTERACTIVE_TREE_ASSET_TYPE,
-            "asset_id": revision["semantic_tree_id"],
-            "asset_hash": revision["tree"]["tree_hash"],
-            "candidate_id": revision["candidate_evidence"]["candidate_id"],
-            "evidence_hash": revision["candidate_evidence"]["evidence_hash"],
-            "fragment_id": item["fragment_id"],
-            "fragment_hash": item["fragment_hash"],
-            "rule_id": item["rule_id"],
-            "effect_id": item["effect_id"],
-            "condition": deepcopy(item["condition"]),
-            "requirements": [],
-            "metrics": deepcopy(item["metrics"]),
-            "source_node_id": item["source_node_id"],
-            "leaf_id": item["leaf_id"],
-        }
-        for item in revision["fragments"]
-    ]
-
-
 def interactive_tree_topology_evidence(
     automatic_tree_asset: Mapping[str, Any],
     *,
@@ -1254,6 +1202,5 @@ __all__ = [
     "InteractiveTreeRevisionError",
     "build_interactive_tree_revision",
     "canonical_interactive_tree_revision_json",
-    "interactive_tree_revision_to_candidate_fragments",
     "validate_interactive_tree_revision",
 ]
