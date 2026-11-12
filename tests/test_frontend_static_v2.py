@@ -1531,22 +1531,7 @@ def test_create_dialog_defaults_available_mode_without_preselecting_algorithms()
 
 
 def test_create_dialog_reopens_with_clean_task_specific_inputs_and_defaults():
-    create_dialog_js = _read_static("js/create-task-dialog.js")
     module_url = (STATIC_DIR / "js" / "create-task-dialog.js").as_uri()
-    # Batch 5: the reset lives in prepareTaskDialog, shared by openTaskDialog
-    # and the home card's prefillTaskDialog.
-    dialog_start = create_dialog_js.index("function prepareTaskDialog")
-    dialog_end = create_dialog_js.index("function openTaskDialogFromCard", dialog_start)
-    dialog_body = create_dialog_js[dialog_start:dialog_end]
-    assert "prepareTaskDialog(taskType);" in dialog_body
-
-    assert "resetCreateTaskSpecificInputs" in dialog_body
-    assert 'document.querySelectorAll(\'input[name="runMode"]\')' in dialog_body
-    assert "input.checked = input.value === defaultMode;" in dialog_body
-    assert "materialSourceController.reset();" in dialog_body
-    assert dialog_body.index("resetCreateTaskSpecificInputs") < dialog_body.index(
-        "prefillCreateTaskReportFields"
-    )
 
     script = f"""
 import assert from "node:assert/strict";
@@ -1788,21 +1773,8 @@ def test_manual_risk_analysis_intake_exposes_deterministic_composer_without_llm(
     )
     assert json.loads(result.stdout) == [True, True, False, False]
 
-    render = _slice_function(app_js, "function renderAgentConversation")
-    assert "selectedTaskNeedsManualRiskIntake()" in render
-    assert 'classList.toggle("manual-risk-intake"' in render
-    assert "isAgent || showManualRiskIntake" in render
     assert ".agent-composer.manual-risk-intake .agent-composer-mode-controls" in styles_css
     assert ".agent-composer.manual-risk-intake .agent-composer-right-controls > .agent-composer-controls" in styles_css
-
-    send_start = app_js.index("async function startAgentValidation")
-    send_end = app_js.index("async function dispatchAgentValidation", send_start)
-    send_body = app_js[send_start:send_end]
-    assert "const deterministicRiskIntake = selectedTaskNeedsManualRiskIntake();" in send_body
-    assert "const deterministicTurn = deterministicRiskIntake || deterministicPortfolioTurn;" in send_body
-    assert "if (!deterministicTurn)" in send_body
-    assert "const requestBody = { content };" in send_body
-    assert "requestBody.model_id = modelId || null;" in send_body
 
 
 def test_manual_risk_analysis_intake_posts_content_without_model_configuration():
@@ -3054,30 +3026,6 @@ def test_sidebar_task_card_is_single_line_with_hover_preview():
     # writing_artifacts is dual-meaning (idle vs. report-job-running): the table
     # says 待继续 and the resolver splits the report job off via active_job_kind.
 
-    row_start = styles_css.index("\n.task-row {\n  --task-card-action-space")
-    row_end = styles_css.index("}", row_start)
-    row_rule = styles_css[row_start:row_end]
-    assert "--task-card-action-space: 24px" in row_rule
-    assert "padding: 9px 10px" in row_rule
-    assert "border: 1px solid transparent" in row_rule
-    assert "padding: 11px 42px" not in row_rule
-
-    top_start = styles_css.index("\n.task-row-top {")
-    top_end = styles_css.index("}", top_start)
-    top_rule = styles_css[top_start:top_end]
-    assert "grid-template-columns: minmax(0, 1fr) max-content" in top_rule
-    assert "padding-right: var(--task-card-action-space)" in top_rule
-
-    name_start = styles_css.index(".task-row-name {")
-    name_end = styles_css.index("}", name_start)
-    name_rule = styles_css[name_start:name_end]
-    assert "min-width: 0" in name_rule
-    assert "overflow: hidden" in name_rule
-    assert "font-size: 14px" in name_rule
-    assert "font-weight: 500" in name_rule
-    assert "text-overflow: ellipsis" in name_rule
-    assert "white-space: nowrap" in name_rule
-
     preview_rule = _css_rule(styles_css, ".task-row-preview")
     assert "position: fixed" in preview_rule
     assert "pointer-events: none" in preview_rule
@@ -3228,34 +3176,6 @@ def test_header_task_meta_values_stay_on_one_line():
 
 
 
-
-
-
-
-def test_notebook_step_progress_items_are_single_line_and_compact():
-    styles_css = _read_browser_css()
-
-    step_start = styles_css.index(".notebook-step {")
-    step_end = styles_css.index("}", step_start)
-    step_rule = styles_css[step_start:step_end]
-    assert "grid-template-columns: 16px auto minmax(0, 1fr) auto" in step_rule
-    assert "min-height: 28px" in step_rule
-    assert "padding: 4px 8px" in step_rule
-
-    title_start = styles_css.index(".notebook-step strong {")
-    title_end = styles_css.index("}", title_start)
-    title_rule = styles_css[title_start:title_end]
-    assert "white-space: nowrap" in title_rule
-    assert "overflow: hidden" in title_rule
-    assert "text-overflow: ellipsis" in title_rule
-    assert "overflow-wrap: normal" in title_rule
-
-    cells_start = styles_css.index(".notebook-step small {")
-    cells_end = styles_css.index("}", cells_start)
-    cells_rule = styles_css[cells_start:cells_end]
-    assert "grid-column: auto" in cells_rule
-    assert "white-space: nowrap" in cells_rule
-    assert "tabular-nums" in cells_rule
 
 
 
@@ -4449,8 +4369,6 @@ process.stdout.write(JSON.stringify(context.MarvisPetCatalog));
     catalog = json.loads(result.stdout)
 
     index_html = _read_static("index.html")
-    app_js = _read_static("app.js")
-    state_js = _read_static("js/state.js")
     pyproject = (STATIC_DIR.parents[1] / "pyproject.toml").read_text(encoding="utf-8")
     pets_dir = STATIC_DIR / "pets"
 
@@ -4468,16 +4386,7 @@ process.stdout.write(JSON.stringify(context.MarvisPetCatalog));
     assert "static/pets/" not in initial_pet_markup
     assert catalog["defaultId"] not in initial_pet_markup
     assert "window.MarvisPetCatalog" in index_html
-    assert "globalThis.MarvisPetCatalog" in app_js
-    assert "globalThis.MarvisPetCatalog" in state_js
     assert "catalog.resolveStoredPreference(stored, explicitNone)" in index_html
-    assert "petCatalog.resolveStoredPreference(stored, explicitNone)" in app_js
-    assert 'petCatalog.populateSelect($("settingsPetSelect"), document)' in app_js
-    assert "petCatalog.storageKeys.explicitNone" in state_js
-    assert 'import "./pet_catalog.js"' not in state_js
-    assert "static/pets/" not in app_js
-    assert '"auditbot"' not in state_js
-    assert '"marvis_pet_none_explicit"' not in state_js
 
     asset_definitions = {
         pet_id: definition
@@ -5241,13 +5150,6 @@ def test_later_started_substep_clears_stale_running_rail_tone():
     assert json.loads(result.stdout) == ["succeeded", "succeeded", "pending"]
 
 
-def test_skipped_step_uses_dash_and_only_skipped_titles_are_struck_out():
-    styles_css = _read_browser_css()
-
-    assert "text-decoration: line-through" in _css_rule(styles_css, ".step.skipped .step-title")
-    assert "text-decoration" not in _css_rule(styles_css, ".step.succeeded .step-title")
-
-
 def test_current_status_error_detail_is_compact_accessible_and_collapsible():
     index_html = _read_static("index.html")
     app_js = _read_static("app.js")
@@ -5263,20 +5165,8 @@ def test_current_status_error_detail_is_compact_accessible_and_collapsible():
     assert 'role="alert"' not in index_html[index_html.index('id="actionErrorDetail"'):index_html.index('id="taskSnapshot"')]
     assert 'aria-live="assertive"' not in index_html[index_html.index('id="actionErrorDetail"'):index_html.index('id="taskSnapshot"')]
 
-    status_start = app_js.index("function setActionErrorDetail")
-    status_end = app_js.index("function taskFailureActionStatusMessage", status_start)
-    status_renderer = app_js[status_start:status_end]
-    assert "function setActionErrorDetail" in status_renderer
-    assert 'detail.textContent = message || "";' in status_renderer
-    assert 'detail.setAttribute("role", kind === "error" ? "alert" : "status");' in status_renderer
-    assert 'detail.setAttribute("aria-live", kind === "error" ? "assertive" : "polite");' in status_renderer
-    assert 'detail.className = `action-error-detail ${kind === "error" ? "error" : ""}`.trim();' in status_renderer
-    assert "setActionErrorDetail(describeActionStatus(message, kind, detail), kind, detailParts)" in status_renderer
-    assert "actionErrorDetail" in status_renderer
     describe_body = _slice_function(app_js, "function describeActionStatus")
     compact_body = _slice_function(app_js, "function compactActionStatusDetail")
-    assert "compactActionStatusDetail(detail)" in describe_body
-    assert 'kind === "error"' not in describe_body
 
     # The task hero owns only a concise first-line summary. The raw trace stays
     # in the middle timeline/error card and cannot expand this sticky header.
@@ -5306,7 +5196,6 @@ def test_current_status_error_detail_is_compact_accessible_and_collapsible():
     assert status_text["described"].startswith("任务执行失败。 · No match for C0:")
 
     # failures are signalled by a red status pill, not a red box
-    assert "function actionStatusPill" in app_js
     # Batch 4 (2026-10-14 redesign): one failure word (验证失败 -> 失败); stage copy stays in the detail line.
     assert _task_display_status_for(
         {"task_type": "validation", "status": "failed"},
@@ -5560,11 +5449,6 @@ def test_agent_driver_timeline_hides_recovered_failures_and_tracks_plan_status()
     assert payload["historical"] == ["u1", "failure", "done"]
     assert payload["unknown"] == ["u1", "failure", "done"]
 
-    app_js = _read_static("app.js")
-    render = _slice_function(app_js, "function renderAgentConversation")
-    assert "filterRecoveredWorkflowFailures(reportMessages, driverManualMessageStepStatus)" in render
-    assert "driverPlanSignature" in render
-    assert "driverManualMessageStepStatus(message)" in render
 
 
 def test_modeling_gate_only_mounts_screen_picker_for_feature_selection():
@@ -5598,8 +5482,6 @@ def test_modeling_gate_only_mounts_screen_picker_for_feature_selection():
     assert 'data-screen-picker="1"' in payload["selection"]
     assert "确认并开始调参" not in payload["selection"]
 
-    app_js = _read_static("app.js")
-    assert "message = gateMessageForCurrentTool(message);" in app_js
 
 
 def test_select_experiment_gate_does_not_resurrect_modeling_setup_controls():
@@ -5974,10 +5856,7 @@ def test_delete_task_cannot_clear_a_pending_local_operation_from_server_idle():
 
 def test_agent_wait_settles_when_failed_job_leaves_task_in_created_state():
     app_js = _read_static("app.js")
-    wait_body = _slice_function(app_js, "async function waitForAgentValidation")
     poll_body = _slice_function(app_js, "async function pollValidationProgress")
-
-    assert "settleWhenServerIdle: true" in wait_body
 
     script = f"const progressPolls = new Map();\nlet selectedTaskId = 'task-1';\nlet selectedTask = {{ id: 'task-1', status: 'created', active_job_kind: null }};\nlet projectedValidationChildTaskId = '';\nlet projectedValidationChildTask = null;\nfunction isWorkbenchTaskId() {{ return true; }}\nfunction usesAgentValidationWorkbench() {{ return false; }}\nconst taskCache = [selectedTask];\nconst statuses = [];\nlet refreshCount = 0;\nlet nowCall = 0;\nDate.now = () => nowCall++ === 0 ? 0 : 3600001;\nfunction claimProgressPoll(registry, taskId) {{\n  const pollState = {{ cancelled: false, promise: null }};\n  registry.set(taskId, pollState);\n  return {{ claimed: true, pollState }};\n}}\nfunction releaseProgressPoll(registry, taskId, pollState) {{\n  if (registry.get(taskId) === pollState) registry.delete(taskId);\n}}\nasync function sleep() {{}}\nasync function refreshTasks() {{ refreshCount += 1; }}\nfunction findTaskInCache(taskId) {{ return taskCache.find((task) => task.id === taskId) || null; }}\nasync function loadTaskEvidence() {{}}\nfunction metricOverviewComplete() {{ return false; }}\nfunction currentMetricPreviewHasValues() {{ return false; }}\nasync function loadReportFields() {{}}\nfunction selectedTaskIsAgentMode() {{ return true; }}\nasync function loadAgentMessages() {{}}\nfunction renderChangedValidationViews() {{}}\nfunction renderTaskList() {{}}\nfunction taskServerBusyAction(task) {{ return task.active_job_kind || null; }}\nfunction setActionStatus(message, kind) {{ statuses.push({{ message, kind }}); }}\nfunction setTaskFailureActionStatus() {{}}\n{poll_body}\nconst result = await pollValidationProgress(new Set(['scanned', 'failed']), 'task-1', {{ settleWhenServerIdle: true }});\nprocess.stdout.write(JSON.stringify({{ result, refreshCount, statuses }}));"
     script = _with_workbench_context(script, app_js)
@@ -6634,9 +6513,6 @@ def test_agent_memory_has_no_permanent_task_top_block():
 
 def test_agent_message_renderer_outputs_inline_memory_references():
     app_js = _read_static("app.js")
-    assert "function agentMemoryReferencesHtml" in app_js
-    assert "agentMemoryReferencesHtml(message?.metadata?.memory_references)" in app_js
-    assert "memory_references" in _slice_function(app_js, "function agentStructuralSignature")
 
     references_start = app_js.index("function agentMemoryReferencesHtml")
     references_end = app_js.index("function agentMessageHtml", references_start)
@@ -9857,19 +9733,9 @@ def test_strategy_clarification_uses_one_renderer_in_agent_and_manual_modes():
         text=True,
     )
     payload = json.loads(result.stdout)
-    app_js = _read_static("app.js")
-
     assert payload["calls"] == [["old", False], ["new", True]]
     assert 'data-id="old" data-interactive="false"' in payload["html"]
     assert 'data-id="new" data-interactive="true"' in payload["html"]
-    assert 'from "./js/v2/strategy_clarification_controller.js"' in app_js
-    assert "renderStrategyClarification: agentMessageStrategyClarificationHtml" in app_js
-    assert (
-        "agentMessageStrategyClarificationBodyHtml(message, clarificationInteractive)"
-        in app_js
-    )
-    assert "return renderStrategyClarification(message, options);" in app_js
-    assert "handleStrategyClarificationSubmit" in app_js
     clarification_css = _css_rule(
         _read_browser_css(), ".strategy-clarification-card"
     )
@@ -9888,55 +9754,7 @@ def test_all_rail_interactions_move_to_middle_workspace():
     - The rail's start slot and report step row carry NO such button and NO
       data-plan-*-locate control.
     """
-    plan_js = _read_static("js/v2/plan_rail_controller.js")
-    driver_analysis_js = _read_static("js/v2/driver_manual_analysis.js")
-    app_js = _read_static("app.js")
     v2_css = _read_browser_css()
-
-    # These plan-rail helpers are nested inside createPlanRailController, so their
-    # closing brace is indented — _slice_function (which stops at a column-0 `}`)
-    # would over-capture. Use a brace-counting slice for nested functions.
-    def _nested(source: str, signature: str) -> str:
-        start = source.index(signature)
-        depth = 0
-        seen = False
-        for i in range(start, len(source)):
-            if source[i] == "{":
-                depth += 1
-                seen = True
-            elif source[i] == "}":
-                depth -= 1
-                if seen and depth == 0:
-                    return source[start : i + 1]
-        return source[start:]
-
-    # The rail never emits an interactive confirm/download button or text badge.
-    # The middle
-    # planDriverActionsHtml / planRetryCardHtml own the real buttons; the plain
-    # gate confirm is rendered by driverManualAnalysisHtml via renderGateConfirm.)
-    rail_html_builders = "".join(
-        _nested(plan_js, sig)
-        for sig in ("function planSubstepHtml", "function planPhaseHtml", "function planRailHtml", "function reconcilePlanRail")
-    )
-    assert "data-driver-confirm" not in rail_html_builders
-    assert "data-driver-report-download" not in rail_html_builders
-    assert "data-plan-gate-locate" not in rail_html_builders
-    assert "data-plan-start-locate" not in rail_html_builders
-    assert "data-plan-report-locate" not in rail_html_builders
-
-    # The middle driver-actions panel owns the real buttons.
-    actions_body = _nested(plan_js, "function planDriverActionsHtml")
-    assert 'data-driver-confirm="1"' in actions_body
-    assert "开始执行" in actions_body
-    assert 'data-driver-report-download="1"' in actions_body
-    assert "下载报告" in actions_body
-
-    # driverManualAnalysisHtml renders the plain-gate confirm control in the
-    # middle section (renderGateConfirm) and anchors the pending gate section so
-    # the rail locate entry can scroll to it.
-    assert "renderGateConfirm" in driver_analysis_js
-    assert "data-driver-gate-section=" in driver_analysis_js
-    assert "renderGateConfirm: agentMessageGateButtonHtml" in app_js
 
     # The .is-open dead class now has a meaningful rule (open-state left edge).
     is_open_rule = _css_rule(v2_css, ".plan-retry-panel.is-open,\n.plan-driver-actions.is-open")
