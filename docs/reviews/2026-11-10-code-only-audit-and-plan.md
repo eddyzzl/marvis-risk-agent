@@ -92,6 +92,8 @@
 
 43.6 万行测试里，217 个文件读 `marvis/static` 源码，约 1,715 条 `assert "字面量" in 源码`；`tests/test_frontend_static_v2.py` 一个文件 11,062 行。这类断言保护的是"代码长这样"，不是"功能是对的"，并且让每次删改都要同步改测试。CI 已经从 4 片拆到 8 片，每片上限 120 分钟。[已核实]
 
+> 2026-11-11 实测更正：CI 慢不是这些断言造成的。它们单个不到 0.1 秒，这一档合计只占测试总时间的 1.2%；时间花在 487 个 5 秒以上的测试（46%）和分片方式上。删这些断言的理由只剩"让重构不被无意义的红测试拖住"。数据和做法见第 7 节 P3 的 T0。
+
 ---
 
 ## 3. 三个月后失败的最可能原因
@@ -232,7 +234,7 @@
 
 ## 7. 修改计划
 
-每一项都按同一格式写：**为什么**、**改哪里**、**怎么改**、**怎么验收**。标 ✅ 的已在分支 `p0-dialog-usability` 完成；标 ⬜ 的未做。
+每一项都按同一格式写：**为什么**、**改哪里**、**怎么改**、**怎么验收**。标 ✅ 的已完成并合并到本地 `main`（提交 `75a722bd`，2026-11-11，未推送）；标 ⬜ 的未做。
 
 通用约定：
 
@@ -524,9 +526,73 @@ grep -rnE -A1 'except (Exception|BaseException)' --include='*.py' marvis/agent m
 
 ### P3：做减法
 
-**顺序很重要**：T1 → S1-S6 → M1-M4 → 分层修复 → M5-M7 → H1/H2。减法清单本身在第 5.2 节，这里只写做法。
+**顺序很重要**：T0 → T1 → S1-S6 → M1-M4 → 分层修复 → M5-M7 → H1/H2。减法清单本身在第 5.2 节，这里只写做法。
 
-#### ⬜ T1 测试解耦（先做，否则后面每一步都很贵）
+#### ⬜ T0 测试提速（2026-11-11 实测；最先做，后面每一项都要反复跑测试）
+
+**为什么**：改一处要等一个多小时才知道有没有弄坏别的，后面所有项都会被拖慢。慢的原因是少数重测试和跑法，不是测试数量。
+
+**实测**（提交 `75a722bd`，快速测试范围 `-m "not slow and not e2e and not llm and not pmml_runtime"`，本机 16 核）：
+
+- 17,031 个测试全部通过，耗时合计 3.3 小时（8 组同时跑时量的，单独串行会略少）。
+- 按文件分 8 组并行，35 分钟跑完，各组 19–35 分钟，没有互相干扰导致的失败。
+- 时间分布：
+
+  | 单个测试耗时 | 测试数 | 占测试数 | 占总时间 |
+  |---|---|---|---|
+  | 不到 0.1 秒 | 11,062 | 65.0% | 1.2% |
+  | 0.1–1 秒 | 3,063 | 18.0% | 8.2% |
+  | 1–5 秒 | 2,419 | 14.2% | 44.7% |
+  | 5–30 秒 | 461 | 2.7% | 35.8% |
+  | 30 秒以上 | 26 | 0.2% | 10.0% |
+
+- 最慢的 100 个文件（共 976 个）占 69%；`test_strategy_*` 占 31%，`test_runtime_*` 占 13%，`test_modeling_*` 占 9%。
+- 74% 的时间在测试本体，20% 在测试前的准备（fixture）。
+- CI（2026-11-10 的 main，run 42753351122）：快速测试 8 片合计 6.2 小时，单片 32–63 分钟；每片最慢 25 个合计 200 个测试占 31%，其中 64% 是准备时间。
+
+明细数据：
+
+- [2026-11-11-test-timing-by-file.csv](2026-11-11-test-timing-by-file.csv)：每个文件的测试数、合计/平均/最大秒数、准备秒数、5 秒以上的测试数。
+- [2026-11-11-test-timing-slow-tests.csv](2026-11-11-test-timing-slow-tests.csv)：487 个 5 秒以上的测试（分布在 144 个文件里，合计 5,494 秒）。
+
+重新计时的命令（把测试文件按行数从大到小轮流分进 8 个清单 `group0.txt`…`group7.txt`，每组一个进程）：
+
+```bash
+xargs /opt/miniconda3/envs/py_313/bin/python -m pytest -q -p no:cacheprovider -m "not slow and not e2e and not llm and not pmml_runtime" --durations=0 --durations-min=0.5 --junitxml=junit0.xml < group0.txt
+```
+
+**怎么改**（按收益排序，前三步不删任何测试）：
+
+1. **T0-1 本机按文件分组并行。** 给 `scripts/check` 加 `--jobs N`：把选中的测试文件分成 N 组，每组起一个 pytest 进程，任一组失败则整体失败，最后合并输出各组的汇总行。分组优先按 `2026-11-11-test-timing-by-file.csv` 的 `total_seconds` 配平（从大到小，每次放进当前最轻的组），没有记录的文件按行数。必须按文件分，不能按单个测试分，原因见 T0-2。装 `pytest-xdist` 用 `-n 8 --dist loadfile` 是另一条路，但没有试过，且要加开发依赖。
+2. **T0-2 CI 按文件分片并配平。** `scripts/pytest_shard.py::shard_for_nodeid` 现在按单个测试的 nodeid 取哈希，同一个文件的测试被打散到 8 片，文件级和会话级共用的准备在每片各做一遍（`core_originals` 一次 55–100 秒，8 片都出现）。改成按文件路径分片（对 `item.nodeid.split("::")[0]` 取哈希），再进一步按耗时表配平。现有的"每个测试恰好属于一片"的测试要保留并改成对文件成立。
+3. **T0-3 共用的准备函数搬进 `tests/conftest.py`。** 一个 fixture 被另一个测试文件 import 后，pytest 把它当成两份，各做一遍。已确认三处：
+   - `tests/test_formal_safety_adapters.py:17` 从 `tests/test_runtime_fault_archives.py` import `core_originals`；
+   - `tests/test_formal_core_native_archives.py:14-15` 从 `tests/test_runtime_domain_archives.py` import `actual_archive`、`actual_refit_archive`（本机实测多花 265 秒）。
+
+   把这三个 fixture 连同它们依赖的辅助函数搬到 `tests/conftest.py`（或 `tests/support/` 下由 conftest 注册），原文件删掉定义和 import。再用下面的命令找其余同类情况，逐个确认被 import 的名字是不是 fixture：
+   ```bash
+   grep -rnE "^from tests\.test_[a-z_0-9]+ import" tests --include='test_*.py'
+   ```
+   全库有 483 行跨测试文件 import，大多数 import 的是普通辅助函数，那些不影响耗时，可以留到 T1 再整理。
+4. **T0-4 给 5 秒以上的测试分层（需要先定取舍）。** 487 个测试占 46% 的时间，按 `pyproject.toml` 里 `slow` 的定义（超过约 5 秒）本该打标记，但都没打。直接标 `slow` 会让它们从 CI 的快速测试里消失，只在手动触发的全量检查里跑。建议新加一个标记 `heavy`：CI 快速测试照跑，本机日常用 `scripts/check --affected` 时跳过，阶段收尾用 `--affected-full` 或全量。名单直接取 `2026-11-11-test-timing-slow-tests.csv`。
+5. **T0-5 压 1–5 秒这一档。** 2,419 个测试占 45%，是最大的一块。按 `2026-11-11-test-timing-by-file.csv` 从上往下逐个文件看，常见的三种做法：
+   - 每个测试都重建工作区、数据库、FastAPI 应用的，把只读的部分提成文件级 fixture，测试里只做各自的改动；
+   - 每个测试都真实训练一次的，同一份训练结果供多个只读断言共用；
+   - 同一条端到端路径被多个测试各走一遍、只在最后一步断言不同的，合成一个测试里的多个断言，或者用一次运行的产物做参数化断言。
+
+   先做的 10 个文件：`tests/test_strategy_v2_agent_workflows.py`（435 秒）、`tests/test_strategy_report_bundle_tools.py`（398）、`tests/test_fold_tuning.py`（194）、`tests/test_modeling_holdout.py`（193）、`tests/test_modeling_api.py`（184）、`tests/test_agent_api.py`（168）、`tests/test_native_producer_recovery.py`（156）、`tests/test_strategy_request_turn.py`（151）、`tests/test_strategy_report_bundle_turn_e2e.py`（151）、`tests/test_feature_pack.py`（149）。每个文件慢在哪还没有逐个看过，动手前先用 `--durations=0` 确认是准备慢还是本体慢。
+
+**怎么验收**：
+
+- T0-1：`scripts/check --fast --jobs 8` 在本机 40 分钟内跑完且全部通过；故意改坏一个测试，整体退出码非 0。
+- T0-2：CI 快速测试各片耗时的最大值和最小值相差不超过 15 分钟；合计机器时间比 6.2 小时明显下降（具体能降多少没有数据，以改后第一次 CI 为准）。
+- T0-3：用 `--setup-show` 跑相关的四个文件，`core_originals`、`actual_archive[modeling]` 等每个只出现一次 SETUP。
+- T0-4：标记后本机日常跑法的耗时合计下降四成以上；CI 快速测试的测试总数不变。
+- T0-5：每改一个文件，附改动前后该文件的 `total_seconds`，测试数量和断言内容不减少。
+
+#### ⬜ T1 测试解耦（在 T0 之后先做，否则后面每次重构都会碰坏一批测试）
+
+**T1 不提速**：源码字符串断言都落在不到 0.1 秒那一档，整档只占总时间的 1.2%。做它的理由是这些断言锁死了实现细节，一重构就红，而且红了也不代表功能坏了。
 
 1. 找出全部源码字符串断言：
    ```bash
@@ -540,7 +606,7 @@ grep -rnE -A1 'except (Exception|BaseException)' --include='*.py' marvis/agent m
 3. 每删一批，用变异检查确认没丢覆盖：手动把对应功能改坏，确认仍有测试失败。
 4. `marvis/api.py:1-85` 那批"为测试保留的再导出"：让测试改从真实模块导入，然后删掉再导出。
 
-**验收**：源码字符串断言数量下降八成以上；CI 分片从 8 回到 4 且每片不超过 60 分钟；前端关键流程各有至少一个行为测试。
+**验收**：源码字符串断言数量下降八成以上；前端关键流程各有至少一个行为测试。（原先写的"CI 分片从 8 回到 4"已删：实测表明删这些断言不省时间，CI 耗时的验收归 T0。）
 
 #### ⬜ S1-S6 低风险删除
 
