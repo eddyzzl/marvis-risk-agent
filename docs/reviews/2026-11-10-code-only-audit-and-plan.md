@@ -522,9 +522,11 @@ grep -rnE -A1 'except (Exception|BaseException)' --include='*.py' marvis/agent m
 
 逐个分三类处理：确实可以忽略的，加一行说明为什么并记 debug 日志；应该让用户知道的，改成带原因码的消息；掩盖了真实故障的，去掉捕获。优先处理这四处：`plugins/executor.py:1389`（hook 分发）、`:1368`（`_no_progress` 探测出错时返回 False，等于"有进展"，方向反了）、`:825`（预检当建议）、`agent/plan_recovery.py:93,131`（恢复收尾出错即跳过）。
 
-#### ⬜ P2-9 流中途超时不重复输出
+#### ✅ P2-9 流中途超时不重复输出（2026-11-12）
 
 `marvis/llm_client.py` 的 `except TimeoutError` 分支：重试条件加上 `not delta_fired["value"]`，和旁边 `OSError` 分支一致。已经向界面推过内容后超时，按"流中断"报错，不重试。
+
+**验证**：`test_interruption_after_on_delta_is_not_retried[TimeoutError]` 改动前失败（发生一次重试并返回 `timeout`）；改动后网络中断和超时两种情况都只调用一次、只显示一次增量，并记录 `stream_interrupted`。`tests/test_llm_client.py` 全部 58 项通过，Ruff 和 `git diff --check` 通过。未发出任何增量的超时继续保留原有重试行为。
 
 ### P3：做减法
 

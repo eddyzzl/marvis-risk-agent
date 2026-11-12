@@ -925,6 +925,9 @@ def test_http_4xx_is_not_retried(monkeypatch):
 
 
 class _InterruptedAfterDeltaResponse:
+    def __init__(self, error_type=RemoteDisconnected):
+        self.error_type = error_type
+
     def __enter__(self):
         return self
 
@@ -933,17 +936,19 @@ class _InterruptedAfterDeltaResponse:
 
     def __iter__(self):
         yield 'data: {"choices":[{"delta":{"content":"partial"}}]}\n'.encode("utf-8")
-        raise RemoteDisconnected("stream dropped after first delta")
+        raise self.error_type("stream dropped after first delta")
 
 
-def test_interruption_after_on_delta_is_not_retried(monkeypatch):
+@pytest.mark.parametrize("error_type", [RemoteDisconnected, TimeoutError])
+def test_interruption_after_on_delta_is_not_retried(monkeypatch, error_type):
     monkeypatch.setattr("marvis.llm_client.time.sleep", lambda _s: None)
     calls = {"n": 0}
     deltas = []
+    records = []
 
     def fake_urlopen(request, timeout):
         calls["n"] += 1
-        return _InterruptedAfterDeltaResponse()
+        return _InterruptedAfterDeltaResponse(error_type)
 
     monkeypatch.setattr("marvis.llm_client.urlopen", fake_urlopen)
 
@@ -954,12 +959,18 @@ def test_interruption_after_on_delta_is_not_retried(monkeypatch):
                 "model_name": "m",
                 "api_key": "secret",
             }
-        ).complete(system_prompt="s", user_prompt=outbound_prompt({}), on_delta=deltas.append)
+        ).complete(
+            system_prompt="s", user_prompt=outbound_prompt({}),
+            on_delta=deltas.append, on_call_recorded=records.append,
+        )
 
     assert calls["n"] == 1
     assert deltas == ["partial"]
     assert exc_info.value.error_kind is LLMClientErrorKind.STREAM_INTERRUPTED
     assert exc_info.value.retry_count == 0
+    assert len(records) == 1
+    assert records[0]["error_kind"] == "stream_interrupted"
+    assert records[0]["retry_count"] == 0
 
 
 def _capture_payload(monkeypatch):

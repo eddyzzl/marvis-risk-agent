@@ -536,21 +536,25 @@ class OpenAICompatibleLLMClient:
                     retry_count=retry_count,
                 ) from None
             except TimeoutError:
-                if can_retry():
+                if not delta_fired["value"] and can_retry():
                     retry_count += 1
                     time.sleep(_RETRY_BACKOFF_SECONDS)
                     continue
+                error_kind = (
+                    LLMClientErrorKind.STREAM_INTERRUPTED
+                    if delta_fired["value"] else LLMClientErrorKind.TIMEOUT
+                )
                 self._record_call(
                     recorder, caller=caller, model_name=model_name,
                     prompt_chars=prompt_chars, usage={}, started=started,
                     streamed=bool(stream), ok=False,
-                    error_kind=LLMClientErrorKind.TIMEOUT,
+                    error_kind=error_kind,
                     retry_count=retry_count, prompt_name=prompt_name,
                     prompt_version=prompt_version, truncated=truncated,
                 )
                 raise LLMClientError(
-                    "LLM request timed out",
-                    error_kind=LLMClientErrorKind.TIMEOUT,
+                    "LLM stream interrupted" if delta_fired["value"] else "LLM request timed out",
+                    error_kind=error_kind,
                     retry_count=retry_count,
                 ) from None
             except (OSError, HTTPException):
