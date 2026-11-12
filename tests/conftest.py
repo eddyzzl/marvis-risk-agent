@@ -35,7 +35,11 @@ from typing import Protocol  # noqa: E402
 
 import pytest  # noqa: E402
 
-pytest_plugins = ("tests.support.runtime_archive_fixtures",)
+pytest_plugins = (
+    "tests.support.runtime_archive_fixtures",
+    "tests.support.builtin_pack_fixtures",
+    "scripts.pytest_heavy",
+)
 
 
 @pytest.fixture(autouse=True)

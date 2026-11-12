@@ -31,6 +31,7 @@ AFFECTED_FULL=0
 PROFILE=0
 JOBS=1
 FAST_MARKERS="not slow and not e2e and not llm and not pmml_runtime"
+DAILY_MARKERS="$FAST_MARKERS and not heavy"
 
 usage() {
   cat <<'USAGE'
@@ -46,10 +47,11 @@ Options:
   --skip-bandit   Skip the bandit check over changed marvis/*.py files.
   --fast          Run only the fast test tier
                   (-m "not slow and not e2e and not llm and not pmml_runtime").
+                  Retains measured heavy cases for unchanged CI coverage.
   --affected      Run tests affected by the current git diff. Uses
                   CHECK_DIFF_RANGE when set; otherwise checks local changes.
-                  Runs only fast tests and falls back to the fast tier when
-                  mapping is uncertain.
+                  Runs fast tests excluding measured heavy cases; falls back
+                  to that same daily tier when mapping is uncertain.
   --affected-full Run every tier in the affected test files. When mapping is
                   uncertain, remove the tier filter; explicit pytest selectors
                   passed after "--" still apply. Use at phase close.
@@ -188,11 +190,11 @@ if [[ "$AFFECTED" -eq 1 && "$RUN_PYTEST" -eq 1 ]]; then
   set -e
   if [[ "$AFFECTED_STATUS" -eq 2 ]]; then
     if [[ "$AFFECTED_FULL" -eq 0 ]]; then
-      echo "affected mode: mapping uncertain; running fast tier" >&2
+      echo "affected mode: mapping uncertain; running daily tier (fast without heavy)" >&2
       if [[ "$PYTEST_ARGS_ARE_DEFAULT" -eq 1 ]]; then
-        PYTEST_ARGS=("-q" "-m" "$FAST_MARKERS")
+        PYTEST_ARGS=("-q" "-m" "$DAILY_MARKERS")
       else
-        PYTEST_ARGS=("-m" "$FAST_MARKERS" "${PYTEST_ARGS[@]}")
+        PYTEST_ARGS=("-m" "$DAILY_MARKERS" "${PYTEST_ARGS[@]}")
       fi
     else
       echo "affected-full mode: mapping uncertain; running all test tiers" >&2
@@ -209,7 +211,7 @@ if [[ "$AFFECTED" -eq 1 && "$RUN_PYTEST" -eq 1 ]]; then
     done < "$AFFECTED_OUTPUT_FILE"
     PYTEST_ARGS=("${AFFECTED_TESTS[@]}" "${PYTEST_ARGS[@]}")
     if [[ "$AFFECTED_FULL" -eq 0 ]]; then
-      PYTEST_ARGS+=("-m" "$FAST_MARKERS")
+      PYTEST_ARGS+=("-m" "$DAILY_MARKERS")
     fi
   fi
   cleanup_affected_output

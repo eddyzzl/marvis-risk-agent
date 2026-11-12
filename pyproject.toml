@@ -72,6 +72,7 @@ testpaths = ["tests"]
 pythonpath = [".", "tests"]
 addopts = "--strict-markers --timeout=600 --timeout-method=thread"
 markers = [
+  "heavy: measured >=5s cases; retained in CI --fast, excluded only from daily --affected",
   "slow: real training/real subprocess/JVM-warm-up tests that take more than ~5s",
   "e2e: tests that start a real service (FastAPI app, browser, etc.)",
   "llm: LLM evaluation/eval-set tests",

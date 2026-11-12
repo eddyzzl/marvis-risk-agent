@@ -319,7 +319,7 @@ def test_discover_changed_files_keeps_untracked_runtime_and_test_files(tmp_path:
     assert changed == ["marvis/new_runtime.py", "tests/test_new_runtime.py"]
 
 
-def test_check_fast_excludes_heavy_and_pmml_runtime_tests(tmp_path: Path):
+def test_check_fast_excludes_slow_tiers_but_retains_heavy_cases(tmp_path: Path):
     capture = tmp_path / "python-args.txt"
     fake_python = tmp_path / "python"
     _write(
@@ -732,7 +732,7 @@ def test_check_affected_runs_only_mapped_test_file(tmp_path: Path):
         "tests/test_core.py",
         "-q",
         "-m",
-        "not slow and not e2e and not llm and not pmml_runtime",
+        "not slow and not e2e and not llm and not pmml_runtime and not heavy",
     ]
 
 
@@ -937,12 +937,12 @@ def test_check_affected_fallback_keeps_one_fast_marker_with_custom_args(tmp_path
     )
 
     assert completed.returncode == 0, completed.stderr
-    assert "running fast tier" in completed.stderr
+    assert "running daily tier (fast without heavy)" in completed.stderr
     assert capture.read_text(encoding="utf-8").splitlines() == [
         "-m",
         "pytest",
         "-m",
-        "not slow and not e2e and not llm and not pmml_runtime",
+        "not slow and not e2e and not llm and not pmml_runtime and not heavy",
         "-x",
     ]
 
