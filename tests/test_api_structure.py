@@ -13,14 +13,6 @@ def test_settings_routes_live_in_dedicated_module():
     )
 
 
-def test_task_payload_helpers_live_in_dedicated_module():
-    from marvis import api_task_payloads
-    from marvis.api import _task_payload
-
-    assert _task_payload is api_task_payloads.task_payload
-    assert api_task_payloads.task_payload.__module__ == "marvis.api_task_payloads"
-
-
 # --- ARCH-7 error-taxonomy convergence guard --------------------------------
 #
 # marvis/routers/* should raise HTTP errors through the semantic factories in

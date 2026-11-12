@@ -21,21 +21,11 @@ Deleted on 2026-11-02 (zero users): `agent_rerun_stage`, `answer_chat_message`,
 `_validation_service.*` aliases (`_repo`, `_task_tier`, `_open_agent_stage`,
 `_normalize_effort`, `_agent_memory_context`, …), and the unused `logger`.
 
-| Symbol | Defined in | Users | Reason kept | Delete when |
-| --- | --- | --- | --- | --- |
-| `router` | `marvis.api` (real) | `marvis/app.py`, tests | production route root | never (not an alias) |
-| `AgentValidationCancelled` | `agent.orchestrator` | `tests/test_agent_api.py` | test imports via api | test imports from `marvis.agent.orchestrator` |
-| `_agent_evidence_from_settings` | `agent.validation_evidence` | `tests/test_agent_api.py` | monkeypatch target | test patches the leaf module |
-| `_format_conclusion_values` | `agent.validation_messages` | `tests/test_agent_api.py` | test import | test imports leaf |
-| `_run_agent_validation_job_impl` | `agent.validation_runner` | `tests/test_agent_api.py` | test import | test imports leaf |
-| `_run_agent_scan_stage_impl`, `_run_agent_metrics_stage_impl` | `agent.validation_stages` | `tests/test_agent_api.py` | test import | test imports leaf |
-| `_run_stage_job` | `api_stage_helpers` | `tests/test_api_v2.py` | test import | test imports leaf |
-| `_task_payload` | `api_task_payloads` | `tests/test_api_structure.py` | structure test | test imports leaf |
-| `_agent_has_stop_ack_message`, `_clear_agent_cancellation` | `agent.validation_service` | `tests/test_api_v2.py`, `tests/test_agent_api.py` | test import | tests import leaf |
-| `_request_agent_cancellation` | wrapper over `agent.orchestrator.request_agent_cancellation` | `tests/test_agent_api.py` | test import | test calls orchestrator |
-| `_run_agent_validation_job`, `_run_agent_word_conclusion_stage` | `agent.validation_app_service` | `tests/test_agent_api.py`, `tests/test_report_narrative_context.py` | test import | tests import `validation_app_service` |
-| `_dispatch_agent_validation_job` | shim translating `repo=` → `repo_=` | `tests/test_agent_api.py` | old keyword signature | test calls `validation_app_service.dispatch_agent_validation_job(repo_=…)` |
-| `_add_streaming_agent_message`, `_stream_agent_message` | `agent.validation_app_service` | `tests/test_agent_api.py` | test import | test imports leaf |
+2026-11-12 T1: all remaining test-only validation re-exports and the
+`repo=` signature shim were removed. Tests import the owning service modules
+and call `dispatch_agent_validation_job(repo_=...)` directly. The production
+`router` remains. Alias-identity tests were removed; their existing behavior
+regressions remain in the API, cancellation, streaming and report suites.
 
 ## `marvis/db.py` (repository facade)
 

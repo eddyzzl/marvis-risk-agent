@@ -1352,8 +1352,6 @@ def test_initialization_failure_shows_service_connection_error():
     app_js = _read_static("app.js")
     init_body = _slice_function(app_js, "async function initializeApp")
 
-    assert "initializeApp();" in app_js
-    assert "服务连接失败，请检查后端是否运行。" in init_body
     script = r'''
 import assert from 'node:assert/strict';
 const taskSession = { taskId: null, task: null };
@@ -1382,7 +1380,6 @@ assert.deepEqual(finished, ['render', 'restore', 'focus', 'boot', 'render', 'res
         ["node", "--input-type=module", "-e", script], capture_output=True, text=True,
     check=False)
     assert result.returncode == 0, result.stderr
-    assert "runAction(async () => {\n  await refreshTasks();" not in app_js
 
 
 def test_create_dialog_hides_v2_config_controls():
@@ -1434,20 +1431,18 @@ def test_create_dialog_auto_fills_removed_report_values():
     defaults_end = create_dialog_js.index("function prefillCreateTaskReportFields", defaults_start)
     defaults = create_dialog_js[defaults_start:defaults_end]
 
-    assert 'const today = formatDateInput();' in defaults
-    assert '"TEXT:draft_date": today' in defaults
-    assert '"TEXT:revision_date": today' in defaults
-    assert '"TEXT:revision_version": "V1"' in defaults
-    assert '"TEXT:revision_author": seed.validator' in defaults
-    assert '"TEXT:revision_description": "初稿"' in defaults
-    assert "...validationNarrativeDefaults(seed.modelName)" in defaults
     narrative = _slice_function(create_dialog_js, "function validationNarrativeDefaults(")
     payload = _run_node_capture_json(f"let modelName = '模型A';\nfunction taskTextSeed() {{ return {{ modelName, validator: 'qa', reportTitle: '测试报告' }}; }}\nfunction formatDateInput() {{ return '2026-09-17'; }}\n{narrative}\n{defaults}\nconst generic = defaultCreateReportValues();\nmodelName = '渠道甲T卡 MOB6'; const t = defaultCreateReportValues();\nmodelName = '渠道甲A卡 MOB3'; const a = defaultCreateReportValues();\nprocess.stdout.write(JSON.stringify({{ generic, t, a }}));")
     for variant in payload.values():
+        assert variant["TEXT:draft_date"] == "2026-09-17"
+        assert variant["TEXT:revision_date"] == "2026-09-17"
+        assert variant["TEXT:revision_version"] == "V1"
+        assert variant["TEXT:revision_author"] == "qa"
+        assert variant["TEXT:revision_description"] == "初稿"
+        assert "TEXT:data_source_summary" not in variant
+        assert "TEXT:dataset_split_summary" not in variant
         for key in ("model_overview", "model_scope", "sample_audience", "bad_sample_definition", "good_sample_definition"):
             assert variant[f"TEXT:{key}"] == "", "Model names must not invent business facts"
-    assert '"TEXT:data_source_summary"' not in defaults
-    assert '"TEXT:dataset_split_summary"' not in defaults
 
 
 def test_create_dialog_uses_visual_run_mode_cards():
@@ -9414,15 +9409,6 @@ def test_gate_confirm_button_states_consequence_by_tool():
     for every gate — the button looks identical today whether it just accepts
     a read-only screening result or writes artifacts to disk.
     """
-    driver_gate_js = _read_static("js/v2/driver_gate_confirm.js")
-
-    assert "export function gateConfirmLabel(toolName)" in driver_gate_js
-    assert 'execute_join: "确认并执行拼接"' in driver_gate_js
-    assert 'screen_features: "确认所选特征"' in driver_gate_js
-    assert 'train_model: "确认并开始训练"' in driver_gate_js
-    assert 'configure_tuning: "确认调参配置并开始调参"' in driver_gate_js
-    assert 'generate_model_reports: "确认并生成报告"' in driver_gate_js
-    assert 'post_training_action: "确认模型交付"' in driver_gate_js
 
     module_url = (STATIC_DIR / "js" / "v2" / "driver_gate_confirm.js").as_uri()
     script = "\n".join(
@@ -9430,10 +9416,13 @@ def test_gate_confirm_button_states_consequence_by_tool():
             f"import {{ renderDriverGateButton }} from {json.dumps(module_url)};",
             "const message = { metadata: { kind: 'gate', step_id: 'gate-1' } };",
             "const joinHtml = renderDriverGateButton(message, { gateStepTool: 'execute_join' });",
+            "const screenHtml = renderDriverGateButton(message, { gateStepTool: 'screen_features' });",
+            "const trainHtml = renderDriverGateButton(message, { gateStepTool: 'train_model' });",
+            "const tuneHtml = renderDriverGateButton(message, { gateStepTool: 'configure_tuning' });",
             "const reportHtml = renderDriverGateButton(message, { gateStepTool: 'generate_model_reports' });",
             "const deliveryHtml = renderDriverGateButton(message, { gateStepTool: 'post_training_action' });",
             "const genericHtml = renderDriverGateButton(message, {});",
-            "process.stdout.write(JSON.stringify({ joinHtml, reportHtml, deliveryHtml, genericHtml }));",
+            "process.stdout.write(JSON.stringify({ joinHtml, screenHtml, trainHtml, tuneHtml, reportHtml, deliveryHtml, genericHtml }));",
         ]
     )
     script = session_projection_fixture(script)
@@ -9446,6 +9435,9 @@ def test_gate_confirm_button_states_consequence_by_tool():
     payload = json.loads(result.stdout)
 
     assert "确认并执行拼接" in payload["joinHtml"]
+    assert "确认所选特征" in payload["screenHtml"]
+    assert "确认并开始训练" in payload["trainHtml"]
+    assert "确认调参配置并开始调参" in payload["tuneHtml"]
     assert "确认并生成报告" in payload["reportHtml"]
     assert "确认模型交付" in payload["deliveryHtml"]
     assert ">确认<" in payload["genericHtml"]
@@ -10283,55 +10275,15 @@ def test_acceptance_mode_chip_explains_auto_mode_scope():
     # fires the composer notice once on switching INTO auto mode.
 
 
-def test_calibration_and_score_band_chart_functions_exist_in_metric_tables():
-    """VD-4: metric-tables.js must export the two new chart renderers and
-    interaction attacher, mirroring the existing ROC card export shape."""
-    metric_tables_js = _read_static("js/metric-tables.js")
-    assert "export function renderCalibrationCard(chart)" in metric_tables_js
-    assert "export function renderScoreBandCard(chart)" in metric_tables_js
-    assert "export function attachCalibrationInteractions(rootEl)" in metric_tables_js
-    node_check = subprocess.run(
-        ["node", "--check", str(STATIC_DIR / "js" / "metric-tables.js")],
-        capture_output=True,
-        text=True,
-    check=False)
-    assert node_check.returncode == 0, node_check.stderr
-
-
-def test_app_js_wires_calibration_and_score_band_charts_into_driver_tables():
-    """VD-4: app.js must import the new renderers and mount them above their
-    driver table via driverTableChartHtml, keyed off table.chart.kind (see
-    marvis/agent/renderers.py::_calibration_table / _score_band_table)."""
-    app_js = _read_static("app.js")
-    assert "renderCalibrationCard," in app_js
-    assert "renderScoreBandCard," in app_js
-    assert "attachCalibrationInteractions," in app_js
-    chart_fn = _slice_function(app_js, "function driverTableChartHtml")
-    assert 'chart.kind === "calibration_curve"' in chart_fn
-    assert 'chart.kind === "score_band_bars"' in chart_fn
-    tables_fn = _slice_function(app_js, "function agentMessageTablesHtml")
-    assert "driverTableChartHtml(table?.chart)" in tables_fn
-    node_check = subprocess.run(
-        ["node", "--check", str(STATIC_DIR / "app.js")],
-        capture_output=True,
-        text=True,
-    check=False)
-    assert node_check.returncode == 0, node_check.stderr
-
-
 def test_calibration_reliability_curve_renders_diagonal_and_tiered_points():
     """VD-4 acceptance: the calibration chart must draw a diagonal reference
     (perfect-calibration) line plus one point per reliability-curve bin, with
     points that deviate from the diagonal tagged into the warn/critical PSI
     tier so they read as visually distinct from well-calibrated points."""
-    metric_tables_js = _read_static("js/metric-tables.js")
-    renderer_body = _slice_function(metric_tables_js, "export function renderCalibrationCard(chart)")
-
-    ui_utils_url = (STATIC_DIR / "js" / "ui-utils.js").as_uri()
+    module_url = (STATIC_DIR / "js" / "metric-tables.js").as_uri()
     script = "\n".join(
         [
-            f"import {{ escapeHtml }} from {json.dumps(ui_utils_url)};",
-            renderer_body,
+            f"import {{ renderCalibrationCard }} from {json.dumps(module_url)};",
             "const chart = {",
             "  kind: 'calibration_curve',",
             "  points: [",
@@ -10373,9 +10325,8 @@ def test_calibration_reliability_curve_renders_diagonal_and_tiered_points():
 def test_calibration_reliability_curve_renders_nothing_for_empty_points():
     """Empty/missing calibration data must not crash or draw an empty frame —
     driverTableChartHtml skips the chart entirely when points is empty."""
-    metric_tables_js = _read_static("js/metric-tables.js")
-    renderer_body = _slice_function(metric_tables_js, "export function renderCalibrationCard(chart)")
-    script = f"{renderer_body}\nconst html = renderCalibrationCard({{ kind: 'calibration_curve', points: [] }});\nprocess.stdout.write(JSON.stringify({{ html }}));"
+    module_url = (STATIC_DIR / "js" / "metric-tables.js").as_uri()
+    script = f"import {{ renderCalibrationCard }} from {json.dumps(module_url)};\nconst html = renderCalibrationCard({{ kind: 'calibration_curve', points: [] }});\nprocess.stdout.write(JSON.stringify({{ html }}));"
     script = session_projection_fixture(script)
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script], check=True, capture_output=True, text=True
@@ -10384,24 +10335,16 @@ def test_calibration_reliability_curve_renders_nothing_for_empty_points():
     assert "暂无校准数据" in html
     assert 'class="calibration-point"' not in html
 
-    app_js = _read_static("app.js")
-    chart_fn = _slice_function(app_js, "function driverTableChartHtml")
-    assert "chart.points.length === 0) return" in chart_fn
-
 
 def test_score_band_chart_renders_bars_and_bad_rate_line():
     """VD-4 acceptance: the score-band chart must draw one sample-count bar
     plus one bad-rate line point per band, labelled with the bin index on the
     x-axis, matching the payload's data_field mapping (bin/score bounds/
     sample_count/bad_rate — see marvis/agent/renderers.py::_score_band_table)."""
-    metric_tables_js = _read_static("js/metric-tables.js")
-    renderer_body = _slice_function(metric_tables_js, "export function renderScoreBandCard(chart)")
-
-    ui_utils_url = (STATIC_DIR / "js" / "ui-utils.js").as_uri()
+    module_url = (STATIC_DIR / "js" / "metric-tables.js").as_uri()
     script = "\n".join(
         [
-            f"import {{ escapeHtml }} from {json.dumps(ui_utils_url)};",
-            renderer_body,
+            f"import {{ renderScoreBandCard }} from {json.dumps(module_url)};",
             "const chart = {",
             "  kind: 'score_band_bars',",
             "  split: 'oot',",
@@ -10435,9 +10378,8 @@ def test_score_band_chart_renders_bars_and_bad_rate_line():
 
 
 def test_score_band_chart_renders_nothing_for_empty_bands():
-    metric_tables_js = _read_static("js/metric-tables.js")
-    renderer_body = _slice_function(metric_tables_js, "export function renderScoreBandCard(chart)")
-    script = f"{renderer_body}\nconst html = renderScoreBandCard({{ kind: 'score_band_bars', split: 'oot', bands: [] }});\nprocess.stdout.write(JSON.stringify({{ html }}));"
+    module_url = (STATIC_DIR / "js" / "metric-tables.js").as_uri()
+    script = f"import {{ renderScoreBandCard }} from {json.dumps(module_url)};\nconst html = renderScoreBandCard({{ kind: 'score_band_bars', split: 'oot', bands: [] }});\nprocess.stdout.write(JSON.stringify({{ html }}));"
     script = session_projection_fixture(script)
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script], check=True, capture_output=True, text=True
@@ -10445,6 +10387,37 @@ def test_score_band_chart_renders_nothing_for_empty_bands():
     html = json.loads(result.stdout)["html"]
     assert "暂无分段数据" in html
     assert 'class="score-band-bar"' not in html
+
+
+def test_calibration_hover_reports_nearest_observation_and_clears_outside_plot():
+    module_url = (STATIC_DIR / "js" / "metric-tables.js").as_uri()
+    script = f"import {{ attachCalibrationInteractions }} from {json.dumps(module_url)};\n" + r'''
+import assert from "node:assert/strict";
+const events = {}, readout = { textContent: "" }, line = { style: {} };
+const attributes = { "data-cal-x": "[0.1,0.7]", "data-cal-y": "[0.2,0.6]",
+  "data-roc-plot-x": "20", "data-roc-plot-w": "100" };
+const svg = {
+  getAttribute: key => attributes[key],
+  querySelector: () => line,
+  getBoundingClientRect: () => ({ left: 10, width: 140 }),
+  viewBox: { baseVal: { width: 140 } },
+  addEventListener: (name, callback) => { events[name] = callback; },
+};
+const card = { querySelector: selector => selector === ".calibration-svg" ? svg : readout };
+attachCalibrationInteractions(null);
+attachCalibrationInteractions({ querySelectorAll: () => [card] });
+events.mousemove({ clientX: 42 });
+assert.equal(readout.textContent, "预测 10.0%  ·  实际 20.0%");
+events.mousemove({ clientX: 95 });
+assert.equal(readout.textContent, "预测 70.0%  ·  实际 60.0%");
+events.mousemove({ clientX: 0 });
+assert.equal(readout.textContent, "移动鼠标到图上查看预测概率 / 实际坏率");
+events.mousemove({ clientX: 42 });
+events.mouseleave();
+assert.equal(readout.textContent, "移动鼠标到图上查看预测概率 / 实际坏率");
+assert.equal(line.style.display, "none");
+'''
+    subprocess.run(["node", "--input-type=module", "-e", script], check=True, capture_output=True, text=True)
 
 
 def test_driver_wide_tables_keep_a_local_horizontal_scroll_viewport():
@@ -10476,9 +10449,6 @@ def test_driver_table_chart_html_mounts_above_table_and_skips_when_absent():
     app_js = _read_static("app.js")
     metric_tables_js = _read_static("js/metric-tables.js")
     tables_fn = _slice_function(app_js, "function agentMessageTablesHtml")
-    widget_call = tables_fn[tables_fn.index("renderWorkflowDataWidget"):]
-    chart_before_table = widget_call.index("chartHtml,") < widget_call.index("tableHtml:")
-    assert chart_before_table
 
     kind_body = _slice_function(app_js, "function driverColumnKindFromHeader")
     cell_body = _slice_function(app_js, "function driverTableCellHtml")
@@ -10522,6 +10492,9 @@ def test_driver_table_chart_html_mounts_above_table_and_skips_when_absent():
             "};",
             "process.stdout.write(JSON.stringify({",
             "  noChartHtml: agentMessageTablesHtml(messageNoChart),",
+            "  emptyChart: driverTableChartHtml({kind: 'calibration_curve', points: []}),",
+            "  unknownChart: driverTableChartHtml({kind: 'unknown'}),",
+            "  bandChart: driverTableChartHtml({kind: 'score_band_bars', bands: [{bin: 1, sample_count: 20, bad_rate: 0.1}]}),",
             "  withChartHtml: agentMessageTablesHtml(messageWithChart),",
             "}));",
         ]
@@ -10535,6 +10508,9 @@ def test_driver_table_chart_html_mounts_above_table_and_skips_when_absent():
     # No chart field -> no chart wrapper injected, table still renders.
     assert "agent-inline-table-chart" not in parsed["noChartHtml"]
     assert "报告章节状态" in parsed["noChartHtml"]
+    assert parsed["emptyChart"] == ""
+    assert parsed["unknownChart"] == ""
+    assert 'class="score-band-bar"' in parsed["bandChart"]
 
     # Chart present -> chart wrapper appears before the table's own <table>.
     with_chart = parsed["withChartHtml"]

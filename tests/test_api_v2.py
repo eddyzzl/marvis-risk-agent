@@ -10,7 +10,8 @@ from docx import Document
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from marvis.api import _agent_has_stop_ack_message, router
+from marvis.agent.validation_service import agent_has_stop_ack_message as _agent_has_stop_ack_message
+from marvis.api import router
 from marvis.domain import (
     TASK_STATUS_REASON_SERVER_RESTART,
     TASK_STATUS_REASON_USER_CANCELLED,
@@ -2439,7 +2440,7 @@ def test_stage_job_records_cancelled_when_stage_returns_cancelled_task(
     tmp_path: Path,
     monkeypatch,
 ):
-    from marvis.api import _run_stage_job
+    from marvis.api_stage_helpers import run_stage_job as _run_stage_job
 
     client = _client(tmp_path, monkeypatch)
     task_id = client.post(
@@ -2475,7 +2476,7 @@ def test_stage_job_records_cancelled_when_stage_returns_cancelled_task(
 
 
 def test_stage_job_dispatches_before_and_after_hooks(tmp_path: Path, monkeypatch):
-    from marvis.api import _run_stage_job
+    from marvis.api_stage_helpers import run_stage_job as _run_stage_job
 
     client = _client(tmp_path, monkeypatch)
     task_id = client.post(
@@ -2513,7 +2514,7 @@ def test_stage_job_wires_hook_dispatcher_into_pipeline_memory_boundary(
     tmp_path: Path,
     monkeypatch,
 ):
-    from marvis.api import _run_stage_job
+    from marvis.api_stage_helpers import run_stage_job as _run_stage_job
     from marvis.pipeline import PipelineSettings
 
     client = _client(tmp_path, monkeypatch)
@@ -2550,7 +2551,7 @@ def test_stage_job_does_not_execute_after_queued_job_is_cancelled(
     tmp_path: Path,
     monkeypatch,
 ):
-    from marvis.api import _run_stage_job
+    from marvis.api_stage_helpers import run_stage_job as _run_stage_job
 
     client = _client(tmp_path, monkeypatch)
     task_id = client.post(

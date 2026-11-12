@@ -61,14 +61,6 @@ def test_stop_intent_requires_an_explicit_non_negated_command(content, expected)
     assert is_stop_validation_intent(content) is expected
 
 
-def test_validation_agent_job_loop_lives_outside_api_module():
-    from marvis import api
-    from marvis.agent import validation_runner
-
-    assert validation_runner.run_agent_validation_job.__module__ == "marvis.agent.validation_runner"
-    assert api._run_agent_validation_job_impl is validation_runner.run_agent_validation_job
-
-
 def test_validation_agent_job_does_not_execute_after_queue_claim_is_lost(tmp_path):
     from marvis.agent.validation_runner import (
         ValidationJobCallbacks,
@@ -117,29 +109,6 @@ def test_validation_agent_job_does_not_execute_after_queue_claim_is_lost(tmp_pat
     assert calls == []
     assert clear_calls == [(task_id, job_id)]
     assert repo.get_job(job_id)["status"] == "cancelled"
-
-
-def test_validation_agent_evidence_helper_lives_outside_api_module():
-    from marvis import api
-    from marvis.agent import validation_evidence
-
-    assert (
-        validation_evidence.agent_evidence_from_settings.__module__
-        == "marvis.agent.validation_evidence"
-    )
-    assert api._agent_evidence_from_settings is validation_evidence.agent_evidence_from_settings
-
-
-def test_validation_agent_stage_impl_lives_outside_api_module():
-    from marvis import api
-    from marvis.agent import validation_stages
-
-    assert (
-        validation_stages.run_agent_scan_stage.__module__
-        == "marvis.agent.validation_stages"
-    )
-    assert api._run_agent_scan_stage_impl is validation_stages.run_agent_scan_stage
-    assert api._run_agent_metrics_stage_impl is validation_stages.run_agent_metrics_stage
 
 
 def _create_task(
@@ -473,7 +442,7 @@ def test_agent_auto_accept_runs_all_remaining_stages_without_continue_prompts(
     tmp_path,
     monkeypatch,
 ):
-    from marvis.api import _run_agent_validation_job
+    from marvis.agent.validation_app_service import run_agent_validation_job as _run_agent_validation_job
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -683,7 +652,7 @@ def test_agent_auto_accept_does_not_add_received_intro_when_auto_advancing(
     tmp_path,
     monkeypatch,
 ):
-    from marvis.api import _run_agent_validation_job
+    from marvis.agent.validation_app_service import run_agent_validation_job as _run_agent_validation_job
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -771,7 +740,7 @@ def test_agent_auto_accept_dispatch_does_not_precreate_received_intro_for_next_s
     tmp_path,
     monkeypatch,
 ):
-    from marvis.api import _dispatch_agent_validation_job
+    from marvis.agent.validation_app_service import dispatch_agent_validation_job as _dispatch_agent_validation_job
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -786,7 +755,7 @@ def test_agent_auto_accept_dispatch_does_not_precreate_received_intro_for_next_s
     )
 
     payload = _dispatch_agent_validation_job(
-        repo=repo,
+        repo_=repo,
         task=task,
         settings=SimpleNamespace(db_path=tmp_path / "marvis.sqlite"),
         model_profile={"model_id": "m1", "effort": "high"},
@@ -1230,7 +1199,7 @@ def test_clear_agent_cancellation_is_scoped_to_one_task():
 
 
 def test_agent_auto_review_stops_at_real_report_draft(tmp_path, monkeypatch):
-    from marvis.api import _run_agent_validation_job
+    from marvis.agent.validation_app_service import run_agent_validation_job as _run_agent_validation_job
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -1265,7 +1234,7 @@ def test_agent_word_conclusions_auto_accept_generates_report_without_confirmatio
     tmp_path,
     monkeypatch,
 ):
-    from marvis.api import _run_agent_word_conclusion_stage
+    from marvis.agent.validation_app_service import run_agent_word_conclusion_stage as _run_agent_word_conclusion_stage
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -1321,7 +1290,7 @@ def test_agent_word_conclusion_stage_passes_rewrite_instruction_to_llm(
     tmp_path,
     monkeypatch,
 ):
-    from marvis.api import _run_agent_word_conclusion_stage
+    from marvis.agent.validation_app_service import run_agent_word_conclusion_stage as _run_agent_word_conclusion_stage
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -1373,7 +1342,7 @@ def test_agent_word_conclusion_llm_failure_uses_fallback_and_generates_report(
     tmp_path,
     monkeypatch,
 ):
-    from marvis.api import _run_agent_word_conclusion_stage
+    from marvis.agent.validation_app_service import run_agent_word_conclusion_stage as _run_agent_word_conclusion_stage
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -1425,7 +1394,7 @@ def test_agent_word_conclusion_stage_passes_prior_stage_summaries_to_llm(
     tmp_path,
     monkeypatch,
 ):
-    from marvis.api import _run_agent_word_conclusion_stage
+    from marvis.agent.validation_app_service import run_agent_word_conclusion_stage as _run_agent_word_conclusion_stage
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -2148,7 +2117,7 @@ def test_agent_chat_question_receives_current_validation_context(
 
 
 def test_agent_evidence_adds_overfitting_check_from_split_ks(tmp_path):
-    from marvis.api import _agent_evidence_from_settings
+    from marvis.agent.validation_evidence import agent_evidence_from_settings as _agent_evidence_from_settings
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -3718,13 +3687,11 @@ def test_agent_stop_keeps_active_job_guard_until_worker_finishes(tmp_path, monke
 
 
 def test_agent_streaming_message_consumes_cancellation_after_quiet_producer(tmp_path):
-    from marvis.api import (
-        AgentValidationCancelled,
-        _add_streaming_agent_message,
-        _clear_agent_cancellation,
-        _request_agent_cancellation,
-        _stream_agent_message,
-    )
+    from marvis.agent.orchestrator import AgentValidationCancelled
+    from marvis.agent.validation_app_service import add_streaming_agent_message as _add_streaming_agent_message
+    from marvis.agent.validation_service import clear_agent_and_notebook_cancellation as _clear_agent_cancellation
+    from marvis.agent.orchestrator import request_agent_cancellation as _request_agent_cancellation
+    from marvis.agent.validation_app_service import stream_agent_message as _stream_agent_message
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -3780,7 +3747,7 @@ def test_agent_word_conclusion_stage_shows_thinking_while_llm_generates_draft(
         "marvis.agent.service.OpenAICompatibleLLMClient",
         FakeLLMClient,
     )
-    from marvis.api import _run_agent_word_conclusion_stage
+    from marvis.agent.validation_app_service import run_agent_word_conclusion_stage as _run_agent_word_conclusion_stage
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -3838,7 +3805,7 @@ def test_agent_word_conclusion_stage_falls_back_when_llm_draft_is_empty(
     tmp_path,
     monkeypatch,
 ):
-    from marvis.api import _run_agent_word_conclusion_stage
+    from marvis.agent.validation_app_service import run_agent_word_conclusion_stage as _run_agent_word_conclusion_stage
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -3897,7 +3864,7 @@ def test_agent_word_conclusion_stage_falls_back_when_llm_draft_is_empty(
 
 
 def test_agent_word_conclusion_display_uses_fixed_business_order():
-    from marvis.api import _format_conclusion_values
+    from marvis.agent.validation_messages import format_conclusion_values as _format_conclusion_values
 
     content = _format_conclusion_values(
         {
@@ -3919,7 +3886,7 @@ def test_agent_word_conclusion_display_uses_fixed_business_order():
 
 
 def test_agent_word_conclusion_dispatch_returns_draft_thinking_message(tmp_path):
-    from marvis.api import _dispatch_agent_validation_job
+    from marvis.agent.validation_app_service import dispatch_agent_validation_job as _dispatch_agent_validation_job
 
     client = _client(tmp_path)
     task_id = _create_task(client, tmp_path)
@@ -3927,7 +3894,7 @@ def test_agent_word_conclusion_dispatch_returns_draft_thinking_message(tmp_path)
     _advance_to_writing_artifacts(repo, task_id)
 
     result = _dispatch_agent_validation_job(
-        repo=repo,
+        repo_=repo,
         task=repo.get_task(task_id),
         settings=client.app.state.settings,
         model_profile={

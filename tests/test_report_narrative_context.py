@@ -4,7 +4,7 @@ import json
 import pytest
 
 from marvis.agent.service import fallback_word_conclusions
-from marvis.api import _run_agent_word_conclusion_stage
+from marvis.agent.validation_app_service import run_agent_word_conclusion_stage as _run_agent_word_conclusion_stage
 from marvis.state_machine import ConflictError
 from tests import test_report_draft_generation_race as draft_fixture
 from tests.test_report_draft_generation_race import VALUES, configure
