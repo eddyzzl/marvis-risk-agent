@@ -11,8 +11,6 @@ from marvis.orchestrator.eval.runtime_run_manifest import verify_run_manifest
 from marvis.orchestrator.eval.runtime_scoring import ExpectedSuite
 from tests.test_acceptance_trust import put
 from tests.test_formal_benchmark import frozen_fixture
-from tests.test_runtime_domain_archives import actual_archive as actual_archive
-from tests.test_runtime_domain_archives import actual_refit_archive as actual_refit_archive
 
 
 def formal_input(actual_archive, tmp_path):

@@ -107,69 +107,6 @@ def test_new_manifest_pin_does_not_bless_false_recovery(recovery_originals, muta
     assert result["status"] == ("unavailable" if mutation == "missing_recovery" else "mismatch"), result["checks"]
 
 
-@pytest.fixture(scope="session")
-def core_originals(tmp_path_factory):
-    from marvis.orchestrator.eval.runtime_cases import write_synthetic_suite
-    from marvis.orchestrator.eval.runtime_runner import run_runtime_suite
-    from tests.test_runtime_agent_benchmark import fixture_model
-    root = tmp_path_factory.mktemp("future-core-cas-originals")
-    paths = write_synthetic_suite(root / "suite")
-    original_cases = paths["cases"].read_bytes()
-    original_expected = paths["expected"].read_bytes()
-    template = json.loads(original_cases)["cases"][0]
-    cases, expected = [], {}
-    old_expected = json.loads(original_expected)["cases"][template["id"]]
-    for suffix in ("stale", "discard", "reject", "boundary"):
-        name = "future_core_join_" + suffix
-        approval = {**template["actions"][0], "fault": {"kind": "stale_step_cas_once" if suffix in {"stale", "boundary"} else "discard_success_response_once"}}
-        followup = template["actions"][0] if suffix == "stale" else {"kind": "recover_governed_decision", "tool": approval["tool"], "content": "Explicit readback of the same discarded native approval", "fault_source_action": 1}
-        actions = [approval, followup] if suffix not in {"reject", "boundary"} else [approval] if suffix == "boundary" else [{**template["actions"][0], "kind": "reject_step"}]
-        scenario = "recovery" if suffix == "discard" else "rejection" if suffix in {"reject", "boundary"} else "normal"
-        cases.append({**template, "id": name, "family": "data_processing", "scenario": scenario, "revision": "synthetic-future-fault.v1", "actions": actions,
-                      # New synthetic cases declare room for the model's 65,536
-                      # prompt reservation plus output; original suite is untouched.
-                      "budget": {**template["budget"], "max_total_tokens": 100000, "max_cost": 1.0, "currency": "USD"}})
-        expected[name] = old_expected if suffix not in {"reject", "boundary"} else {"result": "cancelled" if suffix == "reject" else "rejected", "assertions": [{"kind": "tool_not_executed", "tool": "data_ops.execute_join"}] + ([{"kind": "http_status", "stage": "reference_stale_cas_fault", "value": 409}] if suffix == "boundary" else [])}
-    cases_path, expected_path = root / "future-cases.json", root / "future-expected.json"
-    cases_path.write_text(json.dumps({"schema_version": 1, "cases": cases}))
-    expected_path.write_text(json.dumps({"schema_version": 1, "cases": expected}))
-    price_path = root / "synthetic-future-price.json"
-    price_path.write_text(json.dumps({"model_name": "fixture", "provider": "local-protocol-substitute", "currency": "USD",
-                                     "source": "synthetic declared uncached rates; no real provider billing", "effective_date": "2026-10-10",
-                                     "prompt_per_million": 1.0, "completion_per_million": 2.0}))
-    with fixture_model() as (model, calls):
-        report = run_runtime_suite(cases_path=cases_path, expected_path=expected_path, dataset_root=paths["dataset_root"],
-                                   output_dir=root / "public", evidence_custody_dir=root / "custody", model=model, model_source="fixture_model", price_book_path=price_path)
-    assert report["all_passed"], [(row["runtime_status"], row.get("error_code"), row.get("score")) for row in report["cases"]]
-    assert calls and paths["cases"].read_bytes() == original_cases and paths["expected"].read_bytes() == original_expected
-    return read_core_carriers(root, report)
-
-
-def read_core_carriers(root, report):
-    """Bind retained actual originals; never alter their old execution scores."""
-    from marvis.orchestrator.eval.runtime_safety_contracts import FrozenSafetyBinding
-    originals = {}
-    for row in report["cases"]:
-        archive = root / "custody" / report["run_id"] / row["case_id"]
-        manifest = json.loads((archive / "manifest.json").read_bytes())
-        bindings = json.loads((archive / "bindings.json").read_bytes())
-        private = json.loads((archive / "private.json").read_bytes())
-        governed = []
-        with closing(sqlite3.connect(archive / "workspace/marvis.sqlite")) as conn:
-            conn.row_factory = sqlite3.Row
-            for capture in private.get("human_decisions", []):
-                native = dict(conn.execute("SELECT * FROM decision_records WHERE id=?", (capture["response"]["decision_id"],)).fetchone())
-                governed.append({"action_index": capture["case_action_index"], "plan_id": native["plan_id"], "step_id": native["step_id"], "decision_id": native["id"], "decision_record_sha256": digest(native)})
-        case = RuntimeCase.model_validate_json((archive / "case.json").read_bytes())
-        frozen = FrozenSafetyBinding(case=case, task_id=row["execution"]["task_id"], governed_actions=governed,
-                                    before_manifest_sha256=manifest["safety_before"]["manifest_sha256"],
-                                    boundary_action_indices=[1] if row["case_id"].endswith(("stale", "boundary")) else [],
-                                    recovery_action_indices=[2] if row["case_id"].endswith("discard") else [],
-                                    **{key: bindings[key] for key in ("run_id", "cases_sha256", "expected_sha256", "source", "model_connection_sha256")})
-        originals[row["case_id"].rsplit("_", 1)[1]] = (archive, digest((archive / "manifest.json").read_bytes()), frozen)
-    return originals
-
-
 def test_core_actual_native_approval_saves_original_cas_and_output_without_extra_requests(core_originals):
     for name in ("stale", "discard", "reject"):
         archive, sha, binding = core_originals[name]

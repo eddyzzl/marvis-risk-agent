@@ -598,6 +598,8 @@ xargs /opt/miniconda3/envs/py_313/bin/python -m pytest -q -p no:cacheprovider -m
 
 T0-2 已改为按文件配平；同一文件的全部参数化测试固定属于同一片，marker 筛选不改变归属。完整覆盖与唯一归属、并行检查及既有 affected/bandit 回归共 78 项通过；后补的空组防漏回归所在并行测试文件 15 项通过。远端 CI 尚未运行，片间耗时差和合计机器时间保留待验收。
 
+T0-3 已完成：三个 fixture 在共享 plugin 注册，重型构建延迟加载，消费者测试函数和装饰器未变。改动前 `--setup-plan` 与真实运行都复现重复 SETUP；改后四个文件 `62 passed in 355.42s`，`core_originals` 及 normal/refit 的五个参数组合各 SETUP 一次。共享只在同一个 pytest 进程内成立；跨进程不共享带绝对路径的工作区产物。日志和统计保存在本机 `.omc/eval-artifacts/t0-shared-fixtures/`。
+
 #### ⬜ T1 测试解耦（在 T0 之后先做，否则后面每次重构都会碰坏一批测试）
 
 **T1 不提速**：源码字符串断言都落在不到 0.1 秒那一档，整档只占总时间的 1.2%。做它的理由是这些断言锁死了实现细节，一重构就红，而且红了也不代表功能坏了。

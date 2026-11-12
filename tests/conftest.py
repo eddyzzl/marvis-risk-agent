@@ -35,6 +35,8 @@ from typing import Protocol  # noqa: E402
 
 import pytest  # noqa: E402
 
+pytest_plugins = ("tests.support.runtime_archive_fixtures",)
+
 
 class _CollectedItem(Protocol):
     def get_closest_marker(self, name: str): ...
