@@ -18,6 +18,7 @@ from fastapi.staticfiles import StaticFiles
 
 from marvis import __version__
 from marvis.errors import not_found
+from marvis.http_authority import browser_authority_error
 from marvis.agent_memory.consolidation import (
     CONSOLIDATION_TRIGGERS,
     ConsolidationScheduler,
@@ -559,6 +560,9 @@ def create_app(
 
     @app.middleware("http")
     async def _local_access_guard(request, call_next):
+        authority_error = browser_authority_error(request)
+        if authority_error is not None:
+            return authority_error
         method = request.method.upper()
         path = request.url.path
         is_local = _is_local_client(_effective_client_host(request))

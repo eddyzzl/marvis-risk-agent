@@ -92,7 +92,7 @@ WSL2 中运行时，页面里的材料目录也要填写 Linux/WSL 路径，例�
 
 MARVIS 的默认信任模型是"回环地址（127.0.0.1）即可信"——这在单人笔记本上成立，但 CLI 本身建议的 JupyterHub 部署方式恰恰是一台**多用户共享服务器**：同一台机器上其他已登录用户的进程同样能连到 `127.0.0.1:8000`，默认会被判定为本地可信客户端，从而获得读取全部借款人明细、删除任务、安装插件（插件在服务账号下执行任意代码）等全部权限。
 
-如果部署在共享主机 / 多账号 Linux 服务器上，按需组合下面三个环境变量：
+如果部署在共享主机 / 多账号 Linux 服务器上，按需组合下面的环境变量：
 
 ### `MARVIS_LOCAL_TOKEN`：本机私有 API 令牌（推荐，最先配置）
 
@@ -106,6 +106,12 @@ marvis serve --host 127.0.0.1 --port 8000 --workspace ./workspace
 浏览器首次打开首页（直连本机或经已配置的可信代理，`GET /`）会收到 HTTP Basic 认证提示；用户名可任意填写，密码填上述令牌。认证成功后，服务端以 `Cache-Control: no-store` 返回页面并注入令牌，前端 `api()` 封装会在同源 API 请求中显式回传 `X-Marvis-Token`。Basic 可验证私有读取；写操作仍绝不只依赖浏览器缓存的 Basic 凭证，避免跨站表单请求滥用。该令牌只在已认证的本机首页或可信代理链路下发；即使同时开启了 `MARVIS_ALLOW_REMOTE_READ`，其他远程客户端也读不到它。
 
 这只是一层轻量防护：任何能读到 `MARVIS_LOCAL_TOKEN` 环境变量，或已持有令牌并完成首页认证的本机用户，仍然可以拿到令牌。真正的隔离需要更彻底的方案（例如监听 Unix domain socket 并设置 0700 权限，目前尚未实现）或系统级用户隔离（容器/虚拟机）。
+
+### `MARVIS_ALLOWED_HOSTS`：显式允许的访问主机
+
+默认仅接受 `localhost`、`127.0.0.1` 和 `[::1]` 的 Host。通过局域网域名、IP 或反向代理访问时，把实际 Host 加入逗号分隔的 `MARVIS_ALLOWED_HOSTS`，例如 `marvis.example:8443,192.168.1.10`。带端口的项只允许该端口；不带端口的项允许该主机的任意端口。不支持通配符。
+
+非 GET/HEAD/OPTIONS 请求若携带 Origin，必须与请求 Host 的主机和有效端口一致，或匹配上述显式列表，否则返回 403；不允许的 Host 返回 421。命令行请求可以不带 Origin。这些检查不会授予本地权限，现有本地令牌、可信代理与远程只读限制仍然生效。
 
 ### `MARVIS_ALLOW_REMOTE_READ`：允许非本机客户端只读访问
 
@@ -125,10 +131,10 @@ export MARVIS_TRUSTED_PROXY_HOSTS="127.0.0.1"
 
 多个可信代理地址用逗号分隔。未在该列表中的回环对端携带的转发头会被直接忽略（fail closed），不会被当作本地请求。与 `MARVIS_LOCAL_TOKEN` 同时设置时，只有经这个可信代理、并且完成 Basic bootstrap 或显式携带 token 的客户端才可使用私有读写工作台；转发地址本身**不会**获得本地权限。代理必须覆盖来自客户端的 `X-Forwarded-For`，并通过 HTTPS 保护 Basic/token 传输。
 
-### 三者的组合建议
+### 组合建议
 
-- 单人笔记本：三者都不需要设置，维持当前行为。
-- 团队共享的 JupyterHub 服务器：至少设置 `MARVIS_LOCAL_TOKEN`；如果通过反向代理访问，还需要设置 `MARVIS_TRUSTED_PROXY_HOSTS`；`MARVIS_ALLOW_REMOTE_READ` 按是否需要跨机器只读查看再决定，不开启也不影响本机通过代理正常使用。
+- 单人笔记本：通过 localhost 或回环地址访问时，这些变量都不需要设置。
+- 团队共享的 JupyterHub 服务器：至少设置 `MARVIS_LOCAL_TOKEN`；如果通过反向代理访问，还需要设置 `MARVIS_TRUSTED_PROXY_HOSTS` 和外部访问域名对应的 `MARVIS_ALLOWED_HOSTS`；`MARVIS_ALLOW_REMOTE_READ` 按是否需要跨机器只读查看再决定。
 
 ## 多 worktree / 多版本同时启动
 

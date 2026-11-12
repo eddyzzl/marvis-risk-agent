@@ -537,7 +537,7 @@ def test_local_write_with_basic_password_is_rejected_when_local_token_configured
         "/api/tasks",
         json={},
         auth=("marvis", "s3cr3t-token"),
-        headers={"Origin": "https://attacker.example"},
+        headers={"Origin": "http://testserver"},
     )
 
     assert response.status_code == 403

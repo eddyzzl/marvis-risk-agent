@@ -38,6 +38,13 @@ import pytest  # noqa: E402
 pytest_plugins = ("tests.support.runtime_archive_fixtures",)
 
 
+@pytest.fixture(autouse=True)
+def allow_testclient_host(monkeypatch):
+    # TestClient's synthetic host is not implicitly trusted by production.
+    configured = os.environ.get("MARVIS_ALLOWED_HOSTS", "")
+    monkeypatch.setenv("MARVIS_ALLOWED_HOSTS", ",".join(filter(None, [configured, "testserver"])))
+
+
 class _CollectedItem(Protocol):
     def get_closest_marker(self, name: str): ...
 

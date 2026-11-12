@@ -469,7 +469,7 @@
 
 ### P2：安全和可靠性
 
-#### ⬜ P2-1 Host 和 Origin 校验
+#### ✅ P2-1 Host 和 Origin 校验（2026-11-12）
 
 **为什么**：`marvis/app.py:560-689` 的本地访问守卫只看对端是不是回环地址。没设本地 token 时，用户浏览器里的任意网页可以对多段表单端点发跨站 POST（`routers/materials.py:61`、`validation_batches.py:80`、`scans.py:137`、`data.py:169,498`），DNS 重绑定也可以读接口。
 
@@ -479,6 +479,8 @@
 2. 非 GET/HEAD/OPTIONS 请求：有 `Origin` 头时，它的主机和端口必须等于 `Host`（或在允许列表里），否则 403。没有 `Origin` 头的放行（命令行工具和测试客户端不带）。
 
 **验收**：`Host: evil.example` 被拒；带 `Origin: https://evil.example` 的表单 POST 被拒；页面自身的请求正常；`TestClient` 默认的 `Host: testserver` 需要在测试夹具里加入允许列表，注意这会碰到很多现有测试，先跑一遍看范围。
+
+**实施与验证**：访问守卫在分配本地身份前校验 Host/Origin，默认只接受三种回环主机；`MARVIS_ALLOWED_HOSTS` 接受逗号分隔的精确主机，可选端口，不支持通配符。显式允许列表不绕过原有 token/可信代理/远程只读权限。拒绝多重 Host/Origin、userinfo、错误端口、opaque origin 和伪装域名；按有效端口比较同源。`testserver` 仅通过测试夹具显式允许。12 项缺口回归改前失败，修复后新测试及全部应用安全回归共 62 项通过；Ruff/diff 检查通过。部署变量已补入 runbook。
 
 #### ⬜ P2-2 API key 落盘
 
