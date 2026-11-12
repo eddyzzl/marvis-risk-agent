@@ -1,7 +1,12 @@
 """Migration 44: persistent identities, authority, and signed resource versions."""
 
+from marvis.schema_components import ensure_component_schema, run_migrations
 
-def create_schema(conn):
+
+SCHEMA_VERSION = 1
+
+
+def _migration_001(conn):
     statements = [
         """CREATE TABLE IF NOT EXISTS institution_settings(
             singleton INTEGER PRIMARY KEY CHECK(singleton=1), mode TEXT NOT NULL
@@ -68,3 +73,14 @@ def create_schema(conn):
                      "BEGIN SELECT RAISE(ABORT,'identity binding immutable'); END")
         conn.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_no_delete BEFORE DELETE ON {table} "
                      "BEGIN SELECT RAISE(ABORT,'identity binding immutable'); END")
+
+
+_MIGRATIONS = [(1, _migration_001)]
+
+
+def migrate(conn, from_version):
+    run_migrations(conn, from_version, name="institution", target_version=SCHEMA_VERSION, migrations=_MIGRATIONS)
+
+
+def create_schema(conn):
+    ensure_component_schema(conn, "institution")

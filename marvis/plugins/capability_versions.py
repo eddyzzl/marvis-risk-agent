@@ -21,9 +21,13 @@ from marvis.plugins.publisher_trust import (
     verify_signature,
 )
 from marvis.repositories.audit import _write_audit_row
+from marvis.schema_components import ensure_component_schema, run_migrations
 
 
-def create_capability_schema(conn):
+SCHEMA_VERSION = 1
+
+
+def _migration_001(conn):
     statements = [
         """CREATE TABLE IF NOT EXISTS capability_settings(
             singleton INTEGER PRIMARY KEY CHECK(singleton=1),
@@ -89,6 +93,17 @@ def create_capability_schema(conn):
           OR NEW.proposal_hash IS NOT OLD.proposal_hash OR NEW.expires_at IS NOT OLD.expires_at
           OR OLD.status='confirmed'
         BEGIN SELECT RAISE(ABORT,'proposal binding immutable'); END""")
+
+
+_MIGRATIONS = [(1, _migration_001)]
+
+
+def migrate(conn, from_version):
+    run_migrations(conn, from_version, name="capability", target_version=SCHEMA_VERSION, migrations=_MIGRATIONS)
+
+
+def create_capability_schema(conn):
+    ensure_component_schema(conn, "capability")
 
 
 def _has_schema(conn):

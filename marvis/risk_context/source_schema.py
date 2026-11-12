@@ -1,11 +1,13 @@
 """Additive source-only schema, initialized by the normal application and worker."""
 
-from marvis.db_schema import connect
+from marvis.schema_components import ensure_component_at_path, execute_schema_script, run_migrations
 
 
-def ensure_source_schema(db_path):
-    with connect(db_path) as conn:
-        conn.executescript("""
+SCHEMA_VERSION = 1
+
+
+def _migration_001(conn):
+    execute_schema_script(conn, """
         CREATE TABLE IF NOT EXISTS source_profiles (
           id TEXT PRIMARY KEY, payload TEXT NOT NULL, created_by TEXT NOT NULL,
           created_at REAL NOT NULL, failures INTEGER NOT NULL DEFAULT 0,
@@ -31,3 +33,14 @@ def ensure_source_schema(db_path):
           ON source_attempts(profile_id,started_at);
         CREATE INDEX IF NOT EXISTS source_request_task ON source_requests(task_id,created_at);
         """)
+
+
+_MIGRATIONS = [(1, _migration_001)]
+
+
+def migrate(conn, from_version):
+    run_migrations(conn, from_version, name="source", target_version=SCHEMA_VERSION, migrations=_MIGRATIONS)
+
+
+def ensure_source_schema(db_path):
+    ensure_component_at_path(db_path, "source")

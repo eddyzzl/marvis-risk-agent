@@ -4,8 +4,13 @@ from __future__ import annotations
 
 import sqlite3
 
+from marvis.schema_components import ensure_component_schema, run_migrations
 
-def ensure_agent_memory_schema(conn: sqlite3.Connection) -> None:
+
+SCHEMA_VERSION = 1
+
+
+def _migration_001(conn: sqlite3.Connection) -> None:
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS agent_memory_entries (
@@ -128,4 +133,15 @@ def ensure_agent_memory_schema(conn: sqlite3.Connection) -> None:
     )
 
 
-__all__ = ["ensure_agent_memory_schema"]
+_MIGRATIONS = [(1, _migration_001)]
+
+
+def migrate(conn: sqlite3.Connection, from_version: int) -> None:
+    run_migrations(conn, from_version, name="agent_memory", target_version=SCHEMA_VERSION, migrations=_MIGRATIONS)
+
+
+def ensure_agent_memory_schema(conn: sqlite3.Connection) -> None:
+    ensure_component_schema(conn, "agent_memory")
+
+
+__all__ = ["SCHEMA_VERSION", "migrate", "ensure_agent_memory_schema"]

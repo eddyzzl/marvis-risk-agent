@@ -520,13 +520,15 @@
 
 **验证**：以工作区数据库路径与类别登记排队/执行中的任务，hook 和手动整理共享同一个单线程执行器；重复请求返回 `already_running`。16 个并发事件和手动/后台竞争测试在改动前均失败，修复后仅执行一次；执行失败、提交失败都会释放占位，允许后续重试。记忆整理、捕获 hook、HTTP 与 V2 接线四组测试 69 项通过；补充提交失败恢复用例后整理测试 8 项通过，Ruff 通过。该锁保护同一应用进程内的线程，不宣称跨进程调度协调。
 
-#### ⬜ P2-6 无版本的附属表并入迁移链
+#### ✅ P2-6 无版本的附属表并入迁移链（2026-11-12）
 
 约 30 张表用 `CREATE TABLE IF NOT EXISTS` 且没有版本：`marvis/agent_memory_schema.py`（5）、`marvis/institution/schema.py`（12）、`marvis/risk_context/source_schema.py`（4）、`marvis/reference_decision/schema.py`（3）、`marvis/plugins/capability_versions.py`（6）。以后加列没有升级路径。
 
 **怎么改**：每个附属 schema 模块暴露 `SCHEMA_VERSION` 和 `migrate(conn, from_version)`；在 `marvis/db_schema.py::init_db` 的迁移链末尾统一调用，各自的版本记在一张 `schema_components(name, version)` 表里。第一次迁移只登记当前版本，不改结构。照 `marvis/operations/schema.py` 现有的 `operations_schema_meta` 做法即可。
 
 **验收**：全新工作区和从 V3.0.1 升级的工作区，表结构一致；降级保护仍然有效。
+
+**实施与验证**：五个组件各自声明版本和迁移，统一写入 `schema_components`；首次初始化只补已有 DDL 与登记，不改既有记录。主库与组件在一次事务中升级，读写前均检查所有已知及未知组件，拒绝未来版本；兼容初始化入口不能绕过该检查。移除 `executescript` 的隐式提交，按完整 SQL 语句执行，保留触发器。15 项新增测试先红后绿，相关数据库、记忆、机构、source/reference、capability/plugin 回归共 327 项通过；Ruff/diff 检查通过。只操作测试数据库，尚未升级真实业务工作区。
 
 #### ✅ P2-7 空输出不算成功（2026-11-12）
 

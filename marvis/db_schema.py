@@ -8,7 +8,15 @@ from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 
-from marvis.agent_memory_schema import ensure_agent_memory_schema
+# Historical main migrations keep their frozen v1 DDL. Live component versions
+# are checked and advanced separately after the main migration chain.
+from marvis.agent_memory_schema import _migration_001 as ensure_agent_memory_schema
+from marvis.schema_components import (
+    SchemaDowngradeError as SchemaDowngradeError,
+    migrate_components,
+    preflight_database,
+    preflight_database_path,
+)
 from marvis.strategy_lifecycle import (
     ASSET_STATUS_ADOPTED_LOCAL,
     ASSET_STATUS_DRAFT,
@@ -84,8 +92,8 @@ _MIGRATION_TABLES = frozenset({
 # _MIGRATIONS is the explicit, ordered, one-directional upgrade path: each
 # entry is (version, callable). init_db reads the current user_version and
 # runs every migration whose version is greater than it, strictly in order,
-# each in its own transaction immediately followed by stamping that
-# migration's version. This is the extension point for future schema changes
+# stamping each version inside one transaction covering the pending main and
+# component upgrades. This is the extension point for future schema changes
 # -- append a new (version, function) tuple; never edit a migration that has
 # already shipped.
 #
@@ -4667,13 +4675,13 @@ def _migration_042_strategy_workbench_state(conn: sqlite3.Connection) -> None:
 
 
 def _migration_043_governed_capability_versions(conn: sqlite3.Connection) -> None:
-    from marvis.plugins.capability_versions import create_capability_schema
+    from marvis.plugins.capability_versions import _migration_001 as create_capability_schema
 
     create_capability_schema(conn)
 
 
 def _migration_044_institution_identity_and_sync(conn: sqlite3.Connection) -> None:
-    from marvis.institution.schema import create_schema
+    from marvis.institution.schema import _migration_001 as create_schema
 
     create_schema(conn)
 
@@ -4777,42 +4785,26 @@ _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
 ]
 
 
-class SchemaDowngradeError(RuntimeError):
-    """Raised when a database's schema_version is newer than this code knows
-    how to handle -- i.e. an older marvis checkout opened a database that a
-    newer checkout already migrated further. There is no downgrade migration
-    path (ARCH-10 explicitly does not attempt one): silently proceeding could
-    misinterpret columns/tables a later migration added, so we refuse to
-    touch the database instead of risking silent corruption."""
-
-
 def init_db(db_path: Path) -> None:
+    preflight_database_path(db_path, SCHEMA_VERSION)
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with connect(db_path) as conn:
-        current_version = _read_schema_version(conn)
-        if current_version > SCHEMA_VERSION:
-            raise SchemaDowngradeError(
-                f"database {db_path} 的 schema_version={current_version} 高于当前代码支持的"
-                f" SCHEMA_VERSION={SCHEMA_VERSION}；这通常意味着该数据库被更新版本的 marvis 迁移过，"
-                f"而当前运行的是旧代码。请升级 marvis 后再打开此数据库，不支持降级迁移。"
-            )
-        for version, migration in _MIGRATIONS:
-            if version <= current_version:
-                continue
-            try:
-                # sqlite3 no longer starts an implicit transaction for DDL.
-                # Begin explicitly so the migration body and its version stamp
-                # either both persist or both roll back.  This also makes any
-                # migration-local SAVEPOINT genuinely nested instead of letting
-                # RELEASE commit schema changes before user_version is stamped.
-                conn.execute("BEGIN IMMEDIATE")
+        # Recheck under the writer lock, then commit main and component versions
+        # together. A component failure must not leave the main schema advanced.
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            current_version = preflight_database(conn, SCHEMA_VERSION)
+            for version, migration in _MIGRATIONS:
+                if version <= current_version:
+                    continue
                 migration(conn)
                 conn.execute(f"PRAGMA user_version = {int(version)}")
-                conn.commit()
-            except Exception:
-                conn.rollback()
-                raise
-            current_version = version
+                current_version = version
+            migrate_components(conn)
+            conn.commit()
+        except BaseException:
+            conn.rollback()
+            raise
 
 
 def _read_schema_version(conn: sqlite3.Connection) -> int:
