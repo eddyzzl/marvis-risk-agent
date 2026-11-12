@@ -796,6 +796,12 @@ def test_batch_manual_review_link_accepts_only_local_request_hosts(
         headers={"host": host},
     )
 
+    if not expected_base_url:
+        assert response.status_code == 421, response.text
+        assert response.json()["detail"]["code"] == "host_not_allowed"
+        assert calls == []
+        assert TaskRepository(client.app.state.settings.db_path).get_active_job_kind(parent_task_id) is None
+        return
     assert response.status_code == 202, response.text
     assert calls[0]["manual_review_base_url"] == expected_base_url
 
