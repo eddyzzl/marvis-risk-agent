@@ -7,7 +7,7 @@ import pytest
 
 from marvis.orchestrator.eval.runtime_archive_safety import revalidate_recovery_archive
 from marvis.orchestrator.eval.runtime_native_json import decode_native
-from test_runtime_domain_archives import _model_binding
+from tests.support.runtime_archive_builders import _model_binding
 from test_runtime_modeling_portfolio_recovery import _run_case
 from test_runtime_safety_archives import repin_private
 
