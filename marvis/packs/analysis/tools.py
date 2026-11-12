@@ -159,6 +159,7 @@ def tool_segment_profile(inputs: dict, ctx) -> dict:
             else None
         ),
         "ead_concentration_basis": result.ead_concentration_basis,
+        **({"profit_convention": result.profit_convention} if result.profit_convention is not None else {}),
         "red_flags": _jsonable(result.red_flags),
     }
 
@@ -500,6 +501,8 @@ def _profit_params(payload) -> ProfitParams | None:
         lgd=float(data["lgd"]),
         operating_cost_per_loan=float(data["operating_cost_per_loan"]),
         term_months=int(data["term_months"]),
+        default_timing_fraction=data.get("default_timing_fraction", 0.5),
+        pd_horizon_months=data.get("pd_horizon_months"),
     )
 
 

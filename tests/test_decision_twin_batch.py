@@ -226,8 +226,9 @@ def test_economic_values_use_existing_row_engine_and_do_not_assert_observation(b
         sum(r["score"] * 500 for r in approved)
     )
     assert measured["value"]["profit"] == pytest.approx(
-        sum(150 - r["score"] * 500 - 8 for r in approved)
+        sum(180 * (1 - r["score"] * 0.5) - r["score"] * 500 - 30 - 8 for r in approved)
     )
+    assert measured["profit_convention"]["formula_version"] == "profit.v2"
     assert first["metrics"]["protected_groups"]["status"] == "measured"
     assert first["metrics"]["operations_capacity"]["value"] == 12
     assert receipt["observed_actions"]["origin"] == "external_history_import"

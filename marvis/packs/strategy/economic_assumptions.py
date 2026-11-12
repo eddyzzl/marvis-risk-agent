@@ -7,6 +7,7 @@ import pandas as pd
 from marvis.domain import StrategyProfitInput
 from marvis.orchestrator.evidence import payload_hash
 from marvis.packs.strategy.economics import pricing_metrics
+from marvis.packs.strategy.profit import profit_convention
 
 
 _SOURCE_FIELDS = (
@@ -32,6 +33,8 @@ _SCENARIO_FIELDS = frozenset(
         "term_months",
         "conversion_rate",
         "utilization_rate",
+        "default_timing_fraction",
+        "pd_horizon_months",
     }
 )
 
@@ -65,6 +68,10 @@ def assess_profit_assumptions(
         result["missing"] = ["profit_contract"]
         return result
     assumptions = asdict(contract)
+    result["profit_convention"] = profit_convention(
+        default_timing_fraction=contract.default_timing_fraction,
+        pd_horizon_months=contract.pd_horizon_months, term_months=contract.term_months,
+    )
     result.update(
         currency=contract.currency,
         assumptions=assumptions,
@@ -145,6 +152,8 @@ def _calculate(frame, contract):
         funding_rate=contract.funding_rate,
         term_months=contract.term_months,
         operating_cost_per_loan=cost,
+        default_timing_fraction=contract.default_timing_fraction,
+        pd_horizon_months=contract.pd_horizon_months,
     )["economics"]
     # Customer-level values are not needed for this reusable summary contract.
     return {key: value for key, value in measured.items() if key != "by_row"}

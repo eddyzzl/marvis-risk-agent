@@ -24,6 +24,7 @@ from marvis.feature.binning import assign_bins, degraded_bin_diagnostic, equal_f
 from marvis.packs.strategy.dsl import parse_strategy_spec, strategy_spec_hash
 from marvis.packs.strategy.economics import limit_metrics, pricing_metrics
 from marvis.packs.strategy.errors import StrategyError
+from marvis.packs.strategy.profit import validate_profit_timing
 
 
 CANDIDATE_DESIGN_SCHEMA_VERSION = "strategy.candidate_design.v1"
@@ -324,6 +325,8 @@ def normalize_candidate_economics_inputs(
 
     names = _ECONOMIC_NAMES[strategy_type]
     allowed = {key for name in names for key in (f"{name}_col", f"{name}_value")}
+    optional = {"default_timing_fraction", "pd_horizon_months"} if strategy_type == "pricing" else set()
+    allowed |= optional
     unexpected = sorted(set(economics_inputs) - allowed)
     if unexpected:
         raise CandidateDesignError(
@@ -334,7 +337,17 @@ def normalize_candidate_economics_inputs(
         )
 
     whitelist = _column_whitelist(allowed_columns)
-    normalized: dict[str, Any] = {}
+    normalized: dict[str, Any] = {
+        key: economics_inputs[key] for key in optional if key in economics_inputs
+    }
+    if strategy_type == "pricing":
+        try:
+            validate_profit_timing(
+                economics_inputs.get("default_timing_fraction", 0.5),
+                economics_inputs.get("pd_horizon_months"),
+            )
+        except ValueError as exc:
+            raise CandidateDesignError(str(exc)) from exc
     missing: list[str] = []
     for name in names:
         column_key = f"{name}_col"
@@ -686,6 +699,8 @@ def _design_pricing_actions(
                 operating_cost_per_loan=_slice_numeric_input(
                     resolved["operating_cost_per_loan"], mask
                 ),
+                default_timing_fraction=economics_inputs.get("default_timing_fraction", 0.5),
+                pd_horizon_months=economics_inputs.get("pd_horizon_months"),
             )
             economics = metrics["economics"]
             assert economics is not None

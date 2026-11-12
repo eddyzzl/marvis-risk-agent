@@ -122,12 +122,12 @@ def test_task_analysis_artifact_identity_includes_producer_version(monkeypatch):
     )
 
     assert original_provenance["schema_version"] == "task-artifact-provenance.v1"
-    assert original_provenance["producer_version"] == "strategy.profit_calc.v1"
+    assert original_provenance["producer_version"] == "strategy.profit_calc.v2"
 
     monkeypatch.setitem(
         strategy_tools._TASK_ANALYSIS_PRODUCER_VERSIONS,
         "profit",
-        "strategy.profit_calc.v2",
+        "strategy.profit_calc.v3",
     )
     upgraded_stem = strategy_tools._analysis_artifact_stem(
         "profit",
@@ -141,7 +141,7 @@ def test_task_analysis_artifact_identity_includes_producer_version(monkeypatch):
     )
 
     assert upgraded_stem != original_stem
-    assert upgraded_provenance["producer_version"] == "strategy.profit_calc.v2"
+    assert upgraded_provenance["producer_version"] == "strategy.profit_calc.v3"
 
 
 def test_task_analysis_artifact_registration_failure_rolls_back_files_and_rows(

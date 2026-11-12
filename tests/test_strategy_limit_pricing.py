@@ -68,19 +68,19 @@ def test_limit_pricing_matrix_hand_calculated_2x2x2():
         band_edges=[1.0, 2.0, 3.0],
     )
 
-    # Band [1,2), PD proxy 0.5. profit/loan = EAD*rate - EAD*PD*LGD - EAD*fund - cost.
+    # Band [1,2), PD proxy 0.5. profit/loan = EAD*rate*(1-PD*0.5) - EAD*PD*LGD - EAD*fund - cost.
     low = _cell(result, "[1,2)", 100.0, 0.10)
     assert low.pd == 0.5
     assert low.el == pytest.approx(50.0)  # 100*0.5*0.5 * 2 loans
     assert low.ead == pytest.approx(200.0)
-    assert low.expected_profit == pytest.approx((100 * 0.10 - 100 * 0.5 * 0.5 - 100 * 0.02 - 1) * 2)
-    assert low.expected_profit == pytest.approx(-36.0)
-    assert low.roa == pytest.approx(-0.18)
+    assert low.expected_profit == pytest.approx((100 * 0.10 * 0.75 - 100 * 0.5 * 0.5 - 100 * 0.02 - 1) * 2)
+    assert low.expected_profit == pytest.approx(-41.0)
+    assert low.roa == pytest.approx(-0.205)
     assert low.feasible is False
 
     low_hi_rate = _cell(result, "[1,2)", 200.0, 0.20)
-    assert low_hi_rate.expected_profit == pytest.approx((200 * 0.20 - 200 * 0.5 * 0.5 - 200 * 0.02 - 1) * 2)
-    assert low_hi_rate.expected_profit == pytest.approx(-30.0)
+    assert low_hi_rate.expected_profit == pytest.approx((200 * 0.20 * 0.75 - 200 * 0.5 * 0.5 - 200 * 0.02 - 1) * 2)
+    assert low_hi_rate.expected_profit == pytest.approx(-50.0)
 
     # Band [2,3], PD 0.0 -> no EL, all feasible.
     hi = _cell(result, "[2,3)", 200.0, 0.20)

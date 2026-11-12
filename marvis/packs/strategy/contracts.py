@@ -42,6 +42,10 @@ class ProfitResult:
     operating_cost: float
     net_profit: float
     roa: float
+    # Missing on historical payloads: loading them must not upgrade their formula.
+    formula_version: str | None = None
+    warnings: tuple[str, ...] = ()
+    pd_horizon_adjusted: bool = False
 
 
 @dataclass(frozen=True)

@@ -23,7 +23,9 @@ from marvis.packs.strategy.economics import (
 )
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.evaluator import evaluate_strategy_frame
-from marvis.packs.strategy.profit import ProfitParams
+from marvis.packs.strategy.profit import (
+    ProfitParams, profit_convention, validate_profit_convention, validate_profit_timing,
+)
 from marvis.packs.strategy.sample_design_execution import (
     StrategyRiskDevelopmentRef,
 )
@@ -325,6 +327,7 @@ _NORMALIZED_INPUT_KEYS = {
 _OPTIONAL_NORMALIZED_INPUT_KEYS = {
     "sample_design_ref",
     "runtime_requirements",
+    "profit_convention",
 }
 _LIMIT_ECONOMICS_INPUT_KEYS = {"pd", "lgd", "utilization"}
 _PRICING_ECONOMICS_INPUT_KEYS = {
@@ -335,6 +338,7 @@ _PRICING_ECONOMICS_INPUT_KEYS = {
     "term_months",
     "operating_cost_per_loan",
 }
+_OPTIONAL_PROFIT_INPUT_KEYS = {"default_timing_fraction", "pd_horizon_months"}
 
 
 def _validate_backtest_semantics(result: StrategyBacktestResult) -> None:
@@ -385,6 +389,11 @@ def _validate_normalized_input(result: StrategyBacktestResult) -> None:
             strategy_effect_hash=normalized["strategy_effect_hash"],
             baseline_effect_hash=baseline_hash,
         )
+    if "profit_convention" in normalized:
+        try:
+            validate_profit_convention(normalized["profit_convention"])
+        except ValueError as exc:
+            raise StrategyError(f"normalized_input.{exc}") from exc
     expected_literals = {
         "missing_label_policy": "exclude_from_label_metrics",
         "population_rate_denominator": "population_count",
@@ -409,7 +418,13 @@ def _validate_normalized_input(result: StrategyBacktestResult) -> None:
     else:
         allowed_economics_keys = set()
     actual_economics_keys = set(kinds)
-    if actual_economics_keys not in (set(), allowed_economics_keys):
+    optional_economics_keys = (
+        _OPTIONAL_PROFIT_INPUT_KEYS if result.strategy_type == "pricing" else set()
+    )
+    if actual_economics_keys and (
+        not allowed_economics_keys <= actual_economics_keys
+        or actual_economics_keys - allowed_economics_keys - optional_economics_keys
+    ):
         raise StrategyError(
             "normalized_input economics inputs must be empty or a complete bundle"
         )
@@ -535,7 +550,7 @@ def _validate_approval_profit_input(value: object) -> None:
             "lgd",
             "operating_cost_per_loan",
             "term_months",
-        },
+        } | (set(params) & _OPTIONAL_PROFIT_INPUT_KEYS),
         name="normalized_input.approval_profit_input.params",
     )
     for key in ("annual_rate", "funding_rate", "lgd"):
@@ -557,6 +572,9 @@ def _validate_approval_profit_input(value: object) -> None:
         "term_months",
         minimum=1,
         name="normalized_input.approval_profit_input.params",
+    )
+    validate_profit_timing(
+        params.get("default_timing_fraction", 1.0), params.get("pd_horizon_months")
     )
 
 
@@ -1520,6 +1538,7 @@ def run_typed_backtest(
     computed_economics: Mapping[str, Any] = economics or {}
     normalized_economics_inputs: dict[str, NumericInput] = {}
     missing_economics_warning: str | None = None
+    calculated_convention = None
 
     if parsed.strategy_type in {"approval", "reject"}:
         actions = _normalized_actions(evaluation.action_type)
@@ -1543,6 +1562,12 @@ def run_typed_backtest(
                 target,
                 actions,
                 approval_profit_inputs,
+            )
+            params = approval_profit_inputs.params
+            calculated_convention = profit_convention(
+                default_timing_fraction=params.default_timing_fraction,
+                pd_horizon_months=params.pd_horizon_months,
+                term_months=params.term_months,
             )
     elif parsed.strategy_type == "segmentation":
         segments = _normalized_segments(evaluation.action_values)
@@ -1591,6 +1616,7 @@ def run_typed_backtest(
                 **normalized_economics_inputs,
             )
             metrics, breakdown, computed_economics = _pricing_result(calculated)
+            calculated_convention = calculated.get("profit_convention")
             transitions = _change_transitions(
                 metrics,
                 population_count=population_count,
@@ -1611,6 +1637,8 @@ def run_typed_backtest(
         warnings.append("no labeled rows; bad-rate metrics are undefined")
     if missing_economics_warning is not None:
         warnings.append(missing_economics_warning)
+    if calculated_convention is not None:
+        warnings.extend(calculated_convention["warnings"])
 
     normalized_input = {
         "strategy_schema_version": parsed.schema_version,
@@ -1634,6 +1662,8 @@ def run_typed_backtest(
             approval_profit_inputs
         ),
     }
+    if calculated_convention is not None:
+        normalized_input["profit_convention"] = calculated_convention
     if sample_design_ref is not None:
         normalized_input["sample_design_ref"] = (
             _strategy_development_ref(sample_design_ref).to_ref_dict()
@@ -1891,6 +1921,8 @@ def _approval_profit_economics(
         funding_rate=params.funding_rate,
         term_months=params.term_months,
         operating_cost_per_loan=params.operating_cost_per_loan,
+        default_timing_fraction=params.default_timing_fraction,
+        pd_horizon_months=params.pd_horizon_months,
     )
     economics = dict(calculated["economics"] or {})
     economics["expected_profit"] = economics["profit"]
@@ -1913,6 +1945,8 @@ def _approval_profit_input_summary(
             "lgd": params.lgd,
             "operating_cost_per_loan": params.operating_cost_per_loan,
             "term_months": params.term_months,
+            "default_timing_fraction": params.default_timing_fraction,
+            "pd_horizon_months": params.pd_horizon_months,
         },
     }
 
@@ -1940,6 +1974,8 @@ def _normalized_economic_inputs(
             "funding_rate",
             "term_months",
             "operating_cost_per_loan",
+            "default_timing_fraction",
+            "pd_horizon_months",
         }
     )
     unsupported = sorted(set(keys) - allowed)

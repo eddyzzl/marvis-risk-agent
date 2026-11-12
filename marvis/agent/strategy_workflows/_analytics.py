@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 import math
 from typing import Any
+from marvis.packs.strategy.profit import validate_profit_timing
 
 from ._input_validation import (
     bounded_number as _bounded_number,
@@ -26,6 +27,17 @@ _PROFIT_PARAMETER_FIELDS = {
     "operating_cost_per_loan",
     "term_months",
 }
+_OPTIONAL_PROFIT_PARAMETER_FIELDS = {"default_timing_fraction", "pd_horizon_months"}
+
+
+def _profit_timing_inputs(inputs):
+    try:
+        validate_profit_timing(
+            inputs.get("default_timing_fraction", 0.5), inputs.get("pd_horizon_months")
+        )
+    except ValueError as exc:
+        raise StrategyWorkflowValidationError(str(exc)) from exc
+    return {key: inputs[key] for key in _OPTIONAL_PROFIT_PARAMETER_FIELDS if key in inputs}
 
 
 def validate_profit_inputs(
@@ -49,7 +61,7 @@ def validate_profit_inputs(
             "profit_calc 的 profit_params 字段名必须是文本。"
         )
     missing_params = sorted(_PROFIT_PARAMETER_FIELDS - set(params))
-    unexpected_params = sorted(set(params) - _PROFIT_PARAMETER_FIELDS)
+    unexpected_params = sorted(set(params) - _PROFIT_PARAMETER_FIELDS - _OPTIONAL_PROFIT_PARAMETER_FIELDS)
     if missing_params:
         raise StrategyWorkflowValidationError(
             "profit_calc 的 profit_params 缺少字段："
@@ -85,6 +97,7 @@ def validate_profit_inputs(
             "利润 term_months 必须是大于等于 1 的整数。"
         )
     normalized_params["term_months"] = term_months
+    normalized_params.update(_profit_timing_inputs(params))
     normalized: dict[str, Any] = {
         "ead_col": _column(
             inputs["ead_col"],
@@ -208,6 +221,8 @@ def validate_limit_pricing_inputs(
         "el_ead_max",
         "strategy_id",
         "drop_nan_labels",
+        "default_timing_fraction",
+        "pd_horizon_months",
     }
     _reject_fields(inputs, allowed, workflow="limit_pricing_matrix")
     required = {
@@ -285,6 +300,7 @@ def validate_limit_pricing_inputs(
             "limit_pricing_matrix term_months 必须是 1 到 600 的整数。"
         )
     normalized["term_months"] = term_months
+    normalized.update(_profit_timing_inputs(inputs))
     if has_pd:
         normalized["pd_col"] = _column(
             inputs["pd_col"],

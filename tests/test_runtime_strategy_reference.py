@@ -6,7 +6,7 @@ import pytest
 
 from marvis.orchestrator.eval.runtime_archive_domain import numbers
 from marvis.orchestrator.eval.runtime_archive_strategy import _bad_target
-from marvis.orchestrator.eval.runtime_strategy_reference import native_economics_bindings, typed_impact_reference
+from marvis.orchestrator.eval.runtime_strategy_reference import economics_reference, native_economics_bindings, typed_impact_reference
 from marvis.packs.strategy.dsl import canonical_strategy_json
 from marvis.packs.strategy.typed_backtest import run_typed_backtest
 from tests.test_strategy_typed_backtest import _decision_spec, _limit_spec, _pricing_spec, _segmentation_spec
@@ -31,13 +31,30 @@ def test_five_native_typed_profiles_have_independent_population_transitions_and_
         "operating_cost_per_loan_value": 10} if kind == "pricing" else None
     observed = run_typed_backtest(frame, spec, target_col="y", baseline=baseline, economics_inputs=native_inputs).to_dict()
     independent = typed_impact_reference(frame.to_dict("records"), json.loads(canonical_strategy_json(spec)), "y",
-        baseline=json.loads(canonical_strategy_json(baseline)), economics=native_economics_bindings(tool_inputs, kind, frame.columns))
+        baseline=json.loads(canonical_strategy_json(baseline)), economics=native_economics_bindings(
+            tool_inputs, kind, frame.columns,
+            profit_convention=observed["normalized_input"].get("profit_convention"),
+        ))
     numbers(observed, independent)
     assert independent["population_count"] == 4 and independent["labeled_count"] == 3
     if kind == "limit":
         assert [row["assigned_limit"] for row in independent["breakdown"]] == [0, 1000, 2000]
     if kind in {"limit", "pricing"}:
         assert independent["economics"]
+
+
+def test_independent_profit_oracle_retains_legacy_and_checks_new_horizon():
+    inputs = {"ead": 10_000.0, "pd": 0.1, "lgd": 0.6, "funding_rate": 0.04,
+              "term_months": 12, "operating_cost_per_loan": 50.0}
+    assert economics_reference([{}], [0.24], "pricing", inputs)["profit"] == 1350.0
+    current = {**inputs, "default_timing_fraction": 0.25, "pd_horizon_months": 6}
+    assert economics_reference([{}], [0.24], "pricing", current)["profit"] == pytest.approx(468.0)
+    payload = {key + "_value": value for key, value in inputs.items()}
+    with pytest.raises(ValueError, match="authenticated request"):
+        native_economics_bindings(payload, "pricing", [], profit_convention={
+            "formula_version": "profit.v2", "default_timing_fraction": 0.25,
+            "pd_horizon_months": None,
+        })
 
 
 @pytest.mark.parametrize("payload", [

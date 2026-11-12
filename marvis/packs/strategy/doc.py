@@ -1,4 +1,5 @@
 from __future__ import annotations
+from marvis.packs.strategy.profit import profit_formula_label
 
 
 # The strategy doc never recomputes metrics (INV-1): every number here comes from
@@ -276,6 +277,7 @@ def _decision_backtest_lines(
         f"- 拒绝客群坏率：{_pct(metrics.get('reject_bad_rate'))}",
         f"- 人工复核率：{_pct(metrics.get('review_rate'))}",
         f"- 预期利润：{_num(economics.get('expected_profit'))}",
+        f"- 利润口径：{profit_formula_label((payload.get('normalized_input', {}).get('profit_convention') or {}).get('formula_version'))}",
         f"- 标签覆盖率：{_pct(payload.get('label_coverage'))}",
     ]
     if economics.get("profit_note"):
@@ -354,6 +356,7 @@ def _pricing_backtest_lines(
         f"- 预期收入：{_num(economics.get('revenue'))}",
         f"- 预期损失：{_num(economics.get('expected_loss'))}",
         f"- 预期利润：{_num(economics.get('profit'))}",
+        f"- 利润口径：{profit_formula_label((payload.get('normalized_input', {}).get('profit_convention') or {}).get('formula_version'))}",
         f"- ROA：{_pct(economics.get('roa'))}",
         f"- 较基线利润变化：{_num(economics.get('profit_delta_vs_baseline'))}",
         f"- 标签覆盖率：{_pct(payload.get('label_coverage'))}",

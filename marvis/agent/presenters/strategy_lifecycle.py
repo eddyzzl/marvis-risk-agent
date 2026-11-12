@@ -1,6 +1,7 @@
 """Strategy lifecycle, analytics, monitoring, and rule presenters."""
 
 from __future__ import annotations
+from marvis.packs.strategy.profit import profit_formula_label
 
 
 from marvis.agent.presenters._shared import (
@@ -109,6 +110,9 @@ def _render_backtest_strategy(o: dict):
     else:
         text = f"**策略回测完成**:未知策略类型 `{strategy_type}`，请检查结构化结果。"
         tables = []
+    if economics and strategy_type in {"approval", "reject", "pricing"}:
+        convention = (o.get("normalized_input") or {}).get("profit_convention") or {}
+        text += f" {profit_formula_label(convention.get('formula_version'))}。"
     return _append_backtest_warnings(text, tables, o)
 
 
@@ -791,6 +795,8 @@ def _render_limit_pricing_matrix(o: dict):
         f"**额度×定价矩阵完成**：{len(matrix)} 个 band×额度×定价单元，"
         f"推荐 {len(recommended)} 档（每带利润最大可行档）。"
     )
+    text += f" {profit_formula_label(o.get('formula_version'))}。"
+    text += " ".join(str(warning) for warning in (o.get("warnings") or []))
     red_items = [flag for flag in red_flags if flag.get("level") == "red"]
     if red_items:
         names = "、".join(str(flag.get("code")) for flag in red_items)
@@ -866,6 +872,7 @@ def _render_profit_calc(o: dict):
     registered_artifacts = [item for item in artifacts if item.get("artifact_id")]
     total_profit = sum(float(row.get("net_profit") or 0.0) for row in results)
     text = f"**利润分析完成**：{len(results)} 个分群，合计净利润 {_num(total_profit)}。"
+    text += f" {profit_formula_label(o.get('formula_version'))}。"
     if warnings:
         text += f" {len(warnings)} 条数据质量提示。"
     if registered_artifacts:

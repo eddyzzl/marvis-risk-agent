@@ -23,6 +23,9 @@ import pandas as pd
 
 from marvis.packs.strategy.bands import _resolve_edges
 from marvis.packs.strategy.errors import StrategyError
+from marvis.packs.strategy.profit import (
+    PROFIT_FORMULA_VERSION, profit_components, profit_convention,
+)
 
 # A cell is feasible only if it clears roa>=0 AND its per-unit expected loss stays
 # within this fraction of EAD. Overridable per call; the default keeps a positive-ROA
@@ -51,6 +54,8 @@ class PricingParams:
     term_months: int
     cost_per_loan: float
     el_ead_max: float = _DEFAULT_EL_EAD_MAX
+    default_timing_fraction: float = 0.5
+    pd_horizon_months: int | None = None
 
 
 @dataclass(frozen=True)
@@ -59,6 +64,9 @@ class LimitPricingResult:
     recommended: tuple[dict, ...]
     band_edges: tuple[float, ...]
     red_flags: tuple[dict, ...]
+    formula_version: str | None = None
+    warnings: tuple[str, ...] = ()
+    pd_horizon_adjusted: bool = False
 
 
 def limit_pricing_matrix(
@@ -74,6 +82,10 @@ def limit_pricing_matrix(
     band_edges: list[float] | None = None,
     n_bands: int = 5,
 ) -> LimitPricingResult:
+    convention = profit_convention(
+        default_timing_fraction=params.default_timing_fraction,
+        pd_horizon_months=params.pd_horizon_months, term_months=params.term_months,
+    )
     _assert_columns(df, [score_col])
     if not limit_grid:
         raise StrategyError("limit_pricing_matrix requires at least one limit")
@@ -110,6 +122,8 @@ def limit_pricing_matrix(
             pd_col=pd_col,
             target_col=target_col,
             target_bad_value=target_bad_value,
+            term_months=params.term_months,
+            pd_horizon_months=params.pd_horizon_months,
         )
 
         band_cells: list[PricingCell] = []
@@ -149,6 +163,9 @@ def limit_pricing_matrix(
         recommended=tuple(recommended),
         band_edges=tuple(edges),
         red_flags=tuple(red_flags),
+        formula_version=PROFIT_FORMULA_VERSION,
+        warnings=tuple(convention["warnings"]),
+        pd_horizon_adjusted=convention["pd_horizon_adjusted"],
     )
 
 
@@ -160,13 +177,16 @@ def _price_cell(
     band_pd: float,
     params: PricingParams,
 ) -> PricingCell:
-    term_factor = float(params.term_months) / 12.0
     ead_per_loan = float(limit)
-    # Per-loan components, identical in form to profit._profit_result.
-    revenue = ead_per_loan * float(rate) * term_factor
-    el_per_loan = ead_per_loan * float(band_pd) * float(params.lgd)
-    funding = ead_per_loan * float(params.funding_rate) * term_factor
-    op = float(params.cost_per_loan)
+    components = profit_components(
+        ead=ead_per_loan, pd_values=float(band_pd), annual_rate=float(rate),
+        funding_rate=float(params.funding_rate), lgd=float(params.lgd),
+        term_months=params.term_months, operating_cost_per_loan=float(params.cost_per_loan),
+        default_timing_fraction=params.default_timing_fraction,
+        # band_pd has already been converted to the loan horizon before averaging.
+        pd_horizon_months=None,
+    )
+    revenue, el_per_loan, funding, op = components[:4]
     profit_per_loan = revenue - el_per_loan - funding - op
 
     total_ead = ead_per_loan * count
@@ -180,7 +200,7 @@ def _price_cell(
         limit=float(limit),
         rate=float(rate),
         count=count,
-        pd=float(band_pd),
+        pd=float(components.pd),
         el=total_el,
         ead=total_ead,
         expected_profit=expected_profit,
@@ -195,6 +215,8 @@ def _band_pd(
     pd_col: str | None,
     target_col: str | None,
     target_bad_value: int,
+    term_months: int | None = None,
+    pd_horizon_months: int | None = None,
 ) -> float:
     if len(band_df) == 0:
         return 0.0
@@ -203,9 +225,14 @@ def _band_pd(
     if values.empty:
         return 0.0
     if pd_col is not None:
+        if pd_horizon_months is not None and pd_horizon_months != term_months:
+            values = 1.0 - (1.0 - values) ** (float(term_months) / pd_horizon_months)
         return float(values.mean())
     # PD proxy: the band's empirical bad rate under the governed target polarity.
-    return float((values == target_bad_value).mean())
+    probability = float((values == target_bad_value).mean())
+    if pd_horizon_months is not None and pd_horizon_months != term_months:
+        probability = 1.0 - (1.0 - probability) ** (float(term_months) / pd_horizon_months)
+    return probability
 
 
 def _fmt_edge(value: float) -> str:

@@ -6,6 +6,7 @@ from typing import Any, TypeAlias
 import pandas as pandas
 
 from marvis.packs.strategy.errors import StrategyError
+from marvis.packs.strategy.profit import profit_components, profit_convention
 
 
 NumericInput: TypeAlias = pandas.Series | int | float
@@ -111,6 +112,8 @@ def pricing_metrics(
     funding_rate: NumericInput | None = None,
     term_months: NumericInput | None = None,
     operating_cost_per_loan: NumericInput | None = None,
+    default_timing_fraction: float = 0.5,
+    pd_horizon_months: int | None = None,
 ) -> dict[str, Any]:
     """Summarize risk-based prices and, when complete, row-level economics.
 
@@ -120,6 +123,10 @@ def pricing_metrics(
     than a fabricated zero.
     """
 
+    profit_convention(
+        default_timing_fraction=default_timing_fraction,
+        pd_horizon_months=pd_horizon_months,
+    )
     rates = _required_series(
         assigned_rate,
         name="assigned_rate",
@@ -207,6 +214,12 @@ def pricing_metrics(
             funding_rate=funding_values,
             term_months=term_values,
             operating_cost=operating_values,
+            default_timing_fraction=default_timing_fraction,
+            pd_horizon_months=pd_horizon_months,
+        )
+        result["profit_convention"] = profit_convention(
+            default_timing_fraction=default_timing_fraction,
+            pd_horizon_months=pd_horizon_months, term_months=term_values,
         )
     return result
 
@@ -221,6 +234,8 @@ def _pricing_economics(
     funding_rate: pandas.Series,
     term_months: pandas.Series,
     operating_cost: pandas.Series,
+    default_timing_fraction: float,
+    pd_horizon_months: int | None,
 ) -> dict[str, Any]:
     rows: list[dict[str, float | int | None]] = []
     revenue_values: list[float] = []
@@ -237,24 +252,22 @@ def _pricing_economics(
             1.0 / 12.0,
             name="term_factor",
         )
-        revenue = _checked_product(
-            exposure,
-            float(rates.iloc[position]),
-            term_factor,
-            name="revenue",
+        component_args = dict(
+            ead=exposure, pd_values=float(pd_values.iloc[position]),
+            lgd=float(lgd.iloc[position]),
+            funding_rate=float(funding_rate.iloc[position]),
+            term_months=float(term_months.iloc[position]),
+            term_factor=term_factor,
+            operating_cost_per_loan=float(operating_cost.iloc[position]),
+            default_timing_fraction=default_timing_fraction,
+            pd_horizon_months=pd_horizon_months,
         )
-        expected_loss = _checked_product(
-            exposure,
-            float(pd_values.iloc[position]),
-            float(lgd.iloc[position]),
-            name="expected_loss",
+        components = profit_components(
+            annual_rate=float(rates.iloc[position]), **component_args,
         )
-        funding_cost = _checked_product(
-            exposure,
-            float(funding_rate.iloc[position]),
-            term_factor,
-            name="funding_cost",
-        )
+        revenue = _checked_product(components.revenue, name="revenue")
+        expected_loss = _checked_product(components.expected_loss, name="expected_loss")
+        funding_cost = _checked_product(components.funding_cost, name="funding_cost")
         op_cost = float(operating_cost.iloc[position])
         profit = _checked_sum(
             [revenue, -expected_loss, -funding_cost, -op_cost],
@@ -271,11 +284,11 @@ def _pricing_economics(
             "profit_delta_vs_baseline": None,
         }
         if baseline_rates is not None:
+            baseline_components = profit_components(
+                annual_rate=float(baseline_rates.iloc[position]), **component_args,
+            )
             baseline_revenue = _checked_product(
-                exposure,
-                float(baseline_rates.iloc[position]),
-                term_factor,
-                name="baseline_revenue",
+                baseline_components.revenue, name="baseline_revenue",
             )
             baseline_profit = _checked_sum(
                 [baseline_revenue, -expected_loss, -funding_cost, -op_cost],

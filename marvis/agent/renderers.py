@@ -2909,6 +2909,12 @@ def _render_segment_profile(o: dict):
         f"**细分画像完成**:{len(segments)} 个细分，top1 占比 {_pct(conc.get('top1_pct'))}，"
         f"HHI {_fmt(conc.get('hhi'))}。"
     )
+    if any(row.get("net_profit") is not None for row in segments):
+        from marvis.packs.strategy.profit import profit_formula_label
+
+        convention = o.get("profit_convention") or {}
+        text += f" {profit_formula_label(convention.get('formula_version'))}。"
+        text += " ".join(str(warning) for warning in convention.get("warnings", []))
     # Which segment that is and whether it is flagged, read off the step's own
     # rows (eval S9: the user asked about concentration and got no sentence).
     sized = [r for r in segments if isinstance(r.get("pop_pct"), (int, float))]

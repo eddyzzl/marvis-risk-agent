@@ -218,16 +218,29 @@ def typed_impact_reference(rows, spec, target, *, baseline=None, economics=None,
             "metrics": metrics, "breakdown": breakdown, "economics": economic, "transitions": transitions}
 
 
-def native_economics_bindings(payload, kind, columns):
+def native_economics_bindings(payload, kind, columns, *, profit_convention=None):
     """Translate an authenticated tool input without importing its calculator."""
     if payload is None:
         return None
     required = {"pd", "lgd", "utilization"} if kind == "limit" else {
         "ead", "pd", "lgd", "funding_rate", "term_months", "operating_cost_per_loan"} if kind == "pricing" else set()
     allowed = {name + suffix for name in required for suffix in ("_col", "_value")}
+    optional = {"default_timing_fraction", "pd_horizon_months"} if kind == "pricing" else set()
+    allowed |= optional
     if not isinstance(payload, dict) or not required or set(payload) - allowed:
         raise ValueError("unsupported native economics binding")
-    result = {}
+    result = {key: payload[key] for key in optional if key in payload}
+    if profit_convention is not None:
+        if kind != "pricing" or profit_convention.get("formula_version") != "profit.v2":
+            raise ValueError("unsupported independent profit convention")
+        timing = payload.get("default_timing_fraction", 0.5)
+        horizon = payload.get("pd_horizon_months")
+        if (profit_convention.get("default_timing_fraction") != timing
+                or profit_convention.get("pd_horizon_months") != horizon):
+            raise ValueError("profit convention differs from authenticated request")
+        result["default_timing_fraction"] = timing
+        if horizon is not None:
+            result["pd_horizon_months"] = horizon
     for name in required:
         selected = [key for key in (name + "_col", name + "_value") if key in payload and payload[key] not in (None, "")]
         if len(selected) != 1:
@@ -246,8 +259,18 @@ def native_economics_bindings(payload, kind, columns):
 
 def economics_reference(rows, values, kind, inputs, *, old=None):
     required = {"pd", "lgd", "utilization"} if kind == "limit" else {"ead", "pd", "lgd", "funding_rate", "term_months", "operating_cost_per_loan"}
-    if set(inputs) != required:
+    optional = {"default_timing_fraction", "pd_horizon_months"} if kind == "pricing" else set()
+    if not required <= set(inputs) or set(inputs) - required - optional:
         raise ValueError("complete explicit economics inputs required")
+    # No marker means the authenticated archived v1 calculation, whose full
+    # contractual interest must remain reproducible. This oracle stays independent
+    # of the platform's profit calculator and validation helpers.
+    timing = inputs.get("default_timing_fraction", 1.0)
+    horizon = inputs.get("pd_horizon_months")
+    if not _numeric(timing) or not math.isfinite(timing) or not 0 <= timing <= 1:
+        raise ValueError("invalid default timing fraction")
+    if horizon is not None and (isinstance(horizon, bool) or not isinstance(horizon, int) or not 1 <= horizon <= 1200):
+        raise ValueError("invalid PD horizon")
     def get(key, row):
         binding = inputs[key]
         value = row[binding["column"]] if isinstance(binding, dict) and set(binding) == {"column"} else binding
@@ -267,10 +290,14 @@ def economics_reference(rows, values, kind, inputs, *, old=None):
     eads, rate_numerator = [], []
     for i, (row, rate) in enumerate(zip(rows, values, strict=True)):
         exposure, term = get("ead", row), get("term_months", row) / 12
-        revenue, loss = exposure * rate * term, exposure * get("pd", row) * get("lgd", row)
+        probability = get("pd", row)
+        if horizon is not None:
+            probability = 1 - (1 - probability) ** (get("term_months", row) / horizon)
+        interest_weight = 1 - probability * (1 - timing)
+        revenue, loss = exposure * rate * term * interest_weight, exposure * probability * get("lgd", row)
         funding, operating = exposure * get("funding_rate", row) * term, get("operating_cost_per_loan", row)
         profit = revenue - loss - funding - operating
-        delta = None if old is None else exposure * (rate - old[i]) * term
+        delta = None if old is None else exposure * (rate - old[i]) * term * interest_weight
         by_row.append({"position": i, "revenue": revenue, "expected_loss": loss, "funding_cost": funding,
             "operating_cost": operating, "profit": profit, "roa": profit / exposure if exposure else None,
             "profit_delta_vs_baseline": delta})

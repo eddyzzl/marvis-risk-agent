@@ -2208,6 +2208,8 @@
                 "minimum": 0,
                 "maximum": 1000000000000
               },
+              "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+              "pd_horizon_months": {"type": "integer", "minimum": 1, "maximum": 1200},
               "term_months": {
                 "type": "integer",
                 "minimum": 1,
@@ -2228,6 +2230,11 @@
       "output_schema": {
         "type": "object",
         "properties": {
+          "formula_version": {"type": "string", "const": "profit.v2"},
+          "warnings": {"type": "array", "items": {"type": "string"}},
+          "pd_horizon_adjusted": {"type": "boolean"},
+          "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+          "pd_horizon_months": {"type": ["integer", "null"], "minimum": 1, "maximum": 1200},
           "results": {
             "type": "array",
             "items": {
@@ -13505,6 +13512,8 @@
               "funding_rate_col": {"type": "string", "minLength": 1},
               "funding_rate_value": {"type": "number", "minimum": 0, "maximum": 1},
               "term_months_col": {"type": "string", "minLength": 1},
+              "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+              "pd_horizon_months": {"type": "integer", "minimum": 1, "maximum": 1200},
               "term_months_value": {"type": "number", "exclusiveMinimum": 0},
               "operating_cost_per_loan_col": {"type": "string", "minLength": 1},
               "operating_cost_per_loan_value": {"type": "number", "minimum": 0}
@@ -14210,6 +14219,8 @@
                 "type": "number",
                 "minimum": 0
               },
+              "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+              "pd_horizon_months": {"type": "integer", "minimum": 1, "maximum": 1200},
               "term_months": {
                 "type": "integer",
                 "minimum": 1
@@ -14246,6 +14257,8 @@
               "funding_rate_col": {"type": "string", "minLength": 1},
               "funding_rate_value": {"type": "number", "minimum": 0, "maximum": 1},
               "term_months_col": {"type": "string", "minLength": 1},
+              "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+              "pd_horizon_months": {"type": "integer", "minimum": 1, "maximum": 1200},
               "term_months_value": {"type": "number", "exclusiveMinimum": 0},
               "operating_cost_per_loan_col": {"type": "string", "minLength": 1},
               "operating_cost_per_loan_value": {"type": "number", "minimum": 0}
@@ -16775,6 +16788,8 @@
             "minimum": 0,
             "maximum": 1
           },
+          "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+          "pd_horizon_months": {"type": "integer", "minimum": 1, "maximum": 1200},
           "term_months": {
             "type": "integer",
             "minimum": 1,
@@ -16820,6 +16835,9 @@
       "output_schema": {
         "type": "object",
         "properties": {
+          "formula_version": {"type": "string", "const": "profit.v2"},
+          "warnings": {"type": "array", "items": {"type": "string"}},
+          "pd_horizon_adjusted": {"type": "boolean"},
           "matrix": {
             "type": "array",
             "items": {

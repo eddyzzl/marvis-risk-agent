@@ -36,7 +36,7 @@ from marvis.packs.strategy.evaluator import (
     evaluate_strategy_frame,
 )
 from marvis.packs.strategy.pool import compile_strategy_pool, validate_strategy_pool
-from marvis.packs.strategy.profit import ProfitParams
+from marvis.packs.strategy.profit import ProfitParams, validate_profit_convention
 from marvis.packs.strategy.sample_design_execution import (
     StrategyRiskDevelopmentRef,
 )
@@ -1951,7 +1951,7 @@ def _projection(
     *,
     population_role: str,
 ) -> dict[str, Any]:
-    return {
+    projection = {
         "strategy_id": result.strategy_id,
         "strategy_type": result.strategy_type,
         "population_role": population_role,
@@ -1965,6 +1965,9 @@ def _projection(
         ],
         "warnings": list(result.warnings),
     }
+    if "profit_convention" in result.normalized_input:
+        projection["profit_convention"] = dict(result.normalized_input["profit_convention"])
+    return projection
 
 
 def _economics_field(
@@ -2057,6 +2060,11 @@ def _economics_arguments(
                 resolved["term_months"],
                 "economics term_months",
             ),
+            default_timing_fraction=resolved.get("default_timing_fraction", 0.5),
+            pd_horizon_months=(
+                _positive_int(resolved["pd_horizon_months"], "economics pd_horizon_months")
+                if "pd_horizon_months" in resolved else None
+            ),
         )
         return {
             "economics_inputs": None,
@@ -2078,6 +2086,10 @@ def _economics_binding(
     strategy_type: str,
 ) -> dict[str, Any]:
     required = _ECONOMIC_COMPONENTS[strategy_type]
+    optional = (
+        {"default_timing_fraction", "pd_horizon_months"}
+        if strategy_type in {"approval", "reject", "pricing"} else set()
+    )
     if strategy_type == "segmentation":
         if value not in (None, {}):
             raise StrategyError(
@@ -2095,7 +2107,7 @@ def _economics_binding(
             "bindings": {},
         }
     obj = _json_object(value, "ImpactCube economics bindings")
-    unsupported = sorted(set(obj) - required)
+    unsupported = sorted(set(obj) - required - optional)
     if unsupported:
         raise StrategyError(
             "unsupported ImpactCube economics inputs: "
@@ -2105,6 +2117,13 @@ def _economics_binding(
         key: _economic_component(obj[key], key)
         for key in sorted(obj)
     }
+    for field in optional & set(bindings):
+        if bindings[field]["kind"] != "scalar":
+            raise StrategyError(f"ImpactCube economics {field} must be scalar")
+        if field == "pd_horizon_months":
+            bindings[field]["value"] = _positive_int(
+                bindings[field]["value"], "economics pd_horizon_months"
+            )
     missing = sorted(required - set(bindings))
     if missing:
         return {
@@ -3814,7 +3833,14 @@ def _validate_projection(
     expected_role: str,
 ) -> dict[str, Any]:
     obj = _json_object(value, name)
-    _exact_fields(obj, _PROJECTION_FIELDS, name)
+    optional = {"profit_convention"} & set(obj)
+    _exact_fields(obj, _PROJECTION_FIELDS | optional, name)
+    if optional:
+        convention = _json_object(obj["profit_convention"], f"{name}.profit_convention")
+        try:
+            validate_profit_convention(convention)
+        except ValueError as exc:
+            raise StrategyError(f"{name}.{exc}") from exc
     _text(obj["strategy_id"], f"{name}.strategy_id")
     if obj["strategy_type"] != expected_type:
         raise StrategyError(f"{name} strategy_type changed")

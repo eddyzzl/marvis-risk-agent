@@ -1197,7 +1197,8 @@ def _resolve_economics_inputs(
             f"V2 {strategy_type} monitoring plan requires economics_bindings"
         )
     actual = set(bindings)
-    if actual != expected:
+    optional = {"default_timing_fraction", "pd_horizon_months"} if strategy_type == "pricing" else set()
+    if not expected <= actual or actual - expected - optional:
         missing = sorted(expected - actual)
         unexpected = sorted(actual - expected)
         detail = []
@@ -1211,11 +1212,15 @@ def _resolve_economics_inputs(
         )
 
     resolved: dict = {}
-    for name in sorted(expected):
+    for name in sorted(actual):
         binding = bindings[name]
         if binding["kind"] == "scalar":
-            resolved[name] = float(binding["value"])
+            resolved[name] = binding["value"] if name in optional else float(binding["value"])
+            if name == "pd_horizon_months" and float(binding["value"]).is_integer():
+                resolved[name] = int(binding["value"])
             continue
+        if name in optional:
+            raise StrategyError(f"economics {name} must be scalar")
         column = str(binding["column"])
         if column not in frame.columns:
             raise StrategyError(f"missing economics column: {column}")
@@ -1225,6 +1230,13 @@ def _resolve_economics_inputs(
                 f"economics column must identify exactly one column: {column}"
             )
         resolved[name] = values
+    if strategy_type == "pricing":
+        convention = plan.expectation_baseline.get("profit_convention") or {}
+        # An existing plan retains its adopted formula; loading it never rewrites
+        # its immutable baseline or changes the comparison's economics.
+        resolved.setdefault("default_timing_fraction", convention.get("default_timing_fraction", 1.0))
+        if convention.get("pd_horizon_months") is not None:
+            resolved.setdefault("pd_horizon_months", convention["pd_horizon_months"])
     return resolved
 
 

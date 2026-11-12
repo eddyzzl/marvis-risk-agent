@@ -841,6 +841,20 @@ def test_economics_use_only_bound_deterministic_inputs_without_row_details(
     assert '"by_row"' not in canonical
 
 
+@pytest.mark.parametrize("strategy_type", ["approval", "reject", "pricing"])
+def test_profit_formula_and_horizon_are_bound_in_impact_cube(strategy_type):
+    bindings = _economics(strategy_type)
+    bindings["default_timing_fraction"] = {"kind": "scalar", "value": 0.25}
+    bindings["pd_horizon_months"] = {"kind": "scalar", "value": 6}
+    cube = _build(strategy_type, economics_bindings=bindings)
+    projection = _overall(cube, population_role="approval")["new"]["value"]
+    assert projection["profit_convention"] == {
+        "formula_version": "profit.v2", "default_timing_fraction": 0.25,
+        "pd_horizon_months": 6, "pd_horizon_adjusted": True, "warnings": [],
+    }
+    assert validate_strategy_impact_cube(cube) == cube
+
+
 @pytest.mark.parametrize("strategy_type", ["approval", "reject"])
 def test_decision_economics_bind_current_profit_as_new_baseline(
     strategy_type: str,

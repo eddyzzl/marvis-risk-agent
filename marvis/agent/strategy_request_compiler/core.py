@@ -112,6 +112,7 @@ _PROFIT_FIELDS = {
     "operating_cost_per_loan",
     "term_months",
 }
+_PROFIT_TIMING_FIELDS = {"default_timing_fraction", "pd_horizon_months"}
 
 _LIMIT_ECONOMICS_NAMES = ("pd", "lgd", "utilization")
 
@@ -256,6 +257,8 @@ STRATEGY_REQUEST_JSON_SCHEMA = {
                         "minimum": 0,
                     },
                     "term_months": {"type": "integer", "minimum": 1},
+                    "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+                    "pd_horizon_months": {"type": "integer", "minimum": 1, "maximum": 1200},
                 },
                 "required": sorted(_PROFIT_FIELDS),
                 "additionalProperties": False,
@@ -290,6 +293,8 @@ STRATEGY_REQUEST_JSON_SCHEMA = {
                         "maximum": 1,
                     },
                     "term_months_col": {"type": "string", "minLength": 1},
+                    "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+                    "pd_horizon_months": {"type": "integer", "minimum": 1, "maximum": 1200},
                     "term_months_value": {
                         "type": "number",
                         "exclusiveMinimum": 0,
@@ -1264,7 +1269,7 @@ def _optional_profit(
     if any(not isinstance(key, str) for key in profit):
         raise _contracts._DraftValidationError("利润参数字段名必须是文本。")
     missing = sorted(_PROFIT_FIELDS - set(profit))
-    unexpected = sorted(set(profit) - _PROFIT_FIELDS)
+    unexpected = sorted(set(profit) - _PROFIT_FIELDS - _PROFIT_TIMING_FIELDS)
     if missing:
         raise _contracts._DraftValidationError(
             "利润测算参数不完整，缺少：" + _join_control_labels(missing) + "。",
@@ -1307,7 +1312,20 @@ def _optional_profit(
         "lgd": lgd,
         "operating_cost_per_loan": operating_cost,
         "term_months": term_months,
+        **_optional_profit_timing(profit),
     }
+
+
+def _optional_profit_timing(inputs: Mapping[str, Any]) -> dict:
+    from marvis.packs.strategy.profit import validate_profit_timing
+
+    try:
+        validate_profit_timing(
+            inputs.get("default_timing_fraction", 0.5), inputs.get("pd_horizon_months")
+        )
+    except ValueError as exc:
+        raise _contracts._DraftValidationError(str(exc)) from exc
+    return {key: inputs[key] for key in _PROFIT_TIMING_FIELDS if key in inputs}
 
 def _validate_economics_field_ownership(
     payload: Mapping[str, Any], *, strategy_type: str
@@ -1383,6 +1401,8 @@ def _optional_economics_inputs(
         _LIMIT_ECONOMICS_NAMES if strategy_type == "limit" else _PRICING_ECONOMICS_NAMES
     )
     allowed_fields = {key for name in names for key in (f"{name}_col", f"{name}_value")}
+    if strategy_type == "pricing":
+        allowed_fields |= _PROFIT_TIMING_FIELDS
     unexpected = sorted(set(raw_inputs) - allowed_fields)
     if unexpected:
         raise _contracts._DraftValidationError(
@@ -1391,7 +1411,9 @@ def _optional_economics_inputs(
             + "。"
         )
 
-    normalized: dict[str, Any] = {}
+    normalized: dict[str, Any] = (
+        _optional_profit_timing(raw_inputs) if strategy_type == "pricing" else {}
+    )
     missing: list[str] = []
     for name in names:
         column_key = f"{name}_col"

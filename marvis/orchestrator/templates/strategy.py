@@ -3826,6 +3826,8 @@ _LIMIT_PRICING_INPUTS = {
     "lgd": "{slot:lgd}",
     "funding_rate": "{slot:funding_rate}",
     "term_months": "{slot:term_months}",
+    "default_timing_fraction": "{slot:default_timing_fraction}",
+    "pd_horizon_months": "{slot:pd_horizon_months}",
     "cost_per_loan": "{slot:cost_per_loan}",
     "el_ead_max": "{slot:el_ead_max}",
     "strategy_id": "{slot:strategy_id}",
@@ -3859,6 +3861,8 @@ STRATEGY_LIMIT_PRICING_ANALYSIS = WorkflowTemplate(
         SlotSpec("rate_grid", True, "user", "Candidate annual rates"),
         SlotSpec("funding_rate", True, "user", "Annual funding rate"),
         SlotSpec("term_months", True, "user", "Term in months"),
+        SlotSpec("default_timing_fraction", False, "user", "Fraction of contractual interest earned before default; default 0.5"),
+        SlotSpec("pd_horizon_months", False, "user", "PD observation horizon in months"),
         SlotSpec("cost_per_loan", True, "user", "Operating cost per loan"),
         SlotSpec("band_edges", False, "user", "Optional explicit score band edges"),
         SlotSpec(

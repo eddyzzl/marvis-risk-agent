@@ -276,11 +276,11 @@ def test_approval_profit_uses_the_already_evaluated_approved_population() -> Non
     )
 
     assert result.metrics["approve_count"] == 1
-    assert result.economics["revenue"] == 120.0
+    assert result.economics["revenue"] == 114.0
     assert result.economics["expected_loss"] == 50.0
     assert result.economics["funding_cost"] == 30.0
     assert result.economics["operating_cost"] == 10.0
-    assert result.economics["expected_profit"] == 30.0
+    assert result.economics["expected_profit"] == 24.0
     assert result.economics["profit_note"] is None
     assert result.normalized_input["approval_profit_input"] == {
         "ead_col": "ead",
@@ -291,6 +291,8 @@ def test_approval_profit_uses_the_already_evaluated_approved_population() -> Non
             "lgd": 0.5,
             "operating_cost_per_loan": 10,
             "term_months": 12,
+            "default_timing_fraction": 0.5,
+            "pd_horizon_months": None,
         },
     }
 
@@ -610,11 +612,11 @@ def test_pricing_backtest_computes_risk_tiers_repricing_and_profit_chain() -> No
     assert [row["assigned_rate"] for row in result.breakdown] == [0.12, 0.18]
     assert result.economics["total_ead"] == 3000.0
     assert result.economics["ead_weighted_rate"] == pytest.approx(0.16)
-    assert result.economics["revenue"] == 300.0
+    assert result.economics["revenue"] == 289.5
     assert result.economics["expected_loss"] == 90.0
-    assert result.economics["profit"] == 110.0
-    assert result.economics["baseline_profit"] == 70.0
-    assert result.economics["profit_delta_vs_baseline"] == 40.0
+    assert result.economics["profit"] == 99.5
+    assert result.economics["baseline_profit"] == 61.0
+    assert result.economics["profit_delta_vs_baseline"] == 38.5
     assert result.transitions == (
         {"direction": "repriced_up", "count": 2, "rate": 1.0},
         {"direction": "repriced_down", "count": 0, "rate": 0.0},

@@ -204,7 +204,9 @@ from marvis.packs.strategy.pricing import (
     PricingParams,
     limit_pricing_matrix,
 )
-from marvis.packs.strategy.profit import ProfitParams, profit_calc
+from marvis.packs.strategy.profit import (
+    ProfitParams, profit_calc, profit_convention, profit_formula_label, validate_profit_timing,
+)
 from marvis.packs.strategy.roll_rate import roll_rate_matrix
 from marvis.packs.strategy.rules import (
     DEFAULT_MINE_SEED,
@@ -256,9 +258,9 @@ _TASK_ARTIFACT_PROVENANCE_SCHEMA_VERSION = "task-artifact-provenance.v1"
 # schema. Any material calculation or rendered-output change must bump the
 # corresponding value so a new immutable artifact identity is produced.
 _TASK_ANALYSIS_PRODUCER_VERSIONS = {
-    "profit": "strategy.profit_calc.v1",
+    "profit": "strategy.profit_calc.v2",
     "roll_rate": "strategy.roll_rate_matrix.v1",
-    "limit_pricing": "strategy.limit_pricing_matrix.v2",
+    "limit_pricing": "strategy.limit_pricing_matrix.v3",
 }
 _STRATEGY_ARTIFACT_PROVENANCE_SCHEMA_VERSION = "strategy-artifact-provenance.v1"
 _STRATEGY_ADOPTION_ARTIFACT_PRODUCER_VERSIONS = {
@@ -543,6 +545,14 @@ def tool_profit_calc(inputs: dict, ctx) -> dict:
         segment_col=segment_col,
         ead_col=str(inputs["ead_col"]),
     )
+    convention = profit_convention(
+        default_timing_fraction=params.default_timing_fraction,
+        pd_horizon_months=params.pd_horizon_months, term_months=params.term_months,
+    )
+    warnings.extend(
+        {"code": "pd_horizon_assumed", "level": "amber", "message": warning}
+        for warning in convention["warnings"]
+    )
     assumptions = {
         "dataset_id": dataset_id,
         "segment_col": segment_col,
@@ -550,9 +560,10 @@ def tool_profit_calc(inputs: dict, ctx) -> dict:
         "pd_col": str(inputs["pd_col"]),
         "params": _jsonable(params),
         "formula": (
-            "net_profit = EAD*annual_rate*term/12 - EAD*PD*LGD "
+            "net_profit = EAD*annual_rate*term/12*((1-PD)+PD*default_timing_fraction) - EAD*PD*LGD "
             "- EAD*funding_rate*term/12 - operating_cost_per_loan"
         ),
+        "profit_convention": convention,
     }
     from marvis.packs.strategy.economic_assumptions import assess_profit_assumptions
     from marvis.repositories.tasks import TaskRepository
@@ -587,6 +598,7 @@ def tool_profit_calc(inputs: dict, ctx) -> dict:
     )
     return {
         "results": result_rows,
+        **convention,
         "assumptions": assumptions,
         "source_evidence": source_evidence,
         "quality_warnings": warnings,
@@ -2337,6 +2349,8 @@ def tool_limit_pricing_matrix(inputs: dict, ctx) -> dict:
         "term_months": params.term_months,
         "cost_per_loan": params.cost_per_loan,
         "el_ead_max": params.el_ead_max,
+        "default_timing_fraction": params.default_timing_fraction,
+        "pd_horizon_months": params.pd_horizon_months,
         "risk_source": "pd_col" if pd_col else "target_col",
         "population_scope": sample_binding.reference.partition,
         "sample_design_ref": sample_binding.to_ref_dict(),
@@ -2348,6 +2362,9 @@ def tool_limit_pricing_matrix(inputs: dict, ctx) -> dict:
 
     payload = {
         "matrix": [_jsonable(cell) for cell in result.matrix],
+        "formula_version": result.formula_version,
+        "warnings": list(result.warnings),
+        "pd_horizon_adjusted": result.pd_horizon_adjusted,
         "recommended": [dict(item) for item in result.recommended],
         "band_edges": [float(edge) for edge in result.band_edges],
         "assumptions": assumptions,
@@ -2396,6 +2413,7 @@ def _limit_pricing_csv(result: LimitPricingResult) -> str:
     rows = []
     for cell in result.matrix:
         row = _jsonable(cell)
+        row["formula_version"] = result.formula_version
         row["recommended"] = (
             cell.band,
             float(cell.limit),
@@ -2461,6 +2479,9 @@ def _validated_pricing_inputs(
     el_ead_max = _bounded_finite_number(
         inputs.get("el_ead_max", 0.20), "el_ead_max", 0.0, 1.0
     )
+    validate_profit_timing(
+        inputs.get("default_timing_fraction", 0.5), inputs.get("pd_horizon_months")
+    )
     return (
         limit_grid,
         rate_grid,
@@ -2470,6 +2491,8 @@ def _validated_pricing_inputs(
             term_months=term_months,
             cost_per_loan=cost_per_loan,
             el_ead_max=el_ead_max,
+            default_timing_fraction=inputs.get("default_timing_fraction", 0.5),
+            pd_horizon_months=inputs.get("pd_horizon_months"),
         ),
         band_edges,
         n_bands,
@@ -2711,6 +2734,8 @@ def _limit_pricing_markdown(
         f"- 数据哈希：`{source_evidence['dataset_content_hash']}`",
         f"- 矩阵单元：{len(result.matrix)}",
         f"- 推荐档位：{len(result.recommended)}",
+        f"- 利润口径：{profit_formula_label(result.formula_version)}",
+        *[f"- {warning}" for warning in result.warnings],
         "",
         "## 假设",
         "",
@@ -3159,6 +3184,8 @@ def _strategy_adoption_evidence(
             ),
             "warnings": list(backtest.warnings),
         }
+        if "profit_convention" in backtest.normalized_input:
+            evidence["profit_convention"] = dict(backtest.normalized_input["profit_convention"])
         if sample_binding is not None:
             evidence["sample_design_ref"] = sample_binding.to_ref_dict()
         runtime_bindings: tuple[
@@ -3507,6 +3534,8 @@ def _build_adoption_monitoring_plan(
         "breakdown": [dict(row) for row in evidence["breakdown"]],
         "transitions": [dict(row) for row in evidence["transitions"]],
     }
+    if "profit_convention" in evidence:
+        baseline["profit_convention"] = dict(evidence["profit_convention"])
     if "sample_design_ref" in evidence:
         baseline["sample_design_ref"] = dict(evidence["sample_design_ref"])
     if "runtime_requirements" in evidence:
@@ -6545,6 +6574,8 @@ def _profit_params(payload: dict) -> ProfitParams:
         lgd=float(payload["lgd"]),
         operating_cost_per_loan=float(payload["operating_cost_per_loan"]),
         term_months=int(payload["term_months"]),
+        default_timing_fraction=payload.get("default_timing_fraction", 0.5),
+        pd_horizon_months=payload.get("pd_horizon_months"),
     )
 
 
@@ -6725,6 +6756,7 @@ def _profit_markdown(
         f"- 数据集：`{source_evidence['dataset_id']}`",
         f"- 数据哈希：`{source_evidence['dataset_content_hash']}`",
         f"- 分群数：{len(result_rows)}",
+        f"- 利润口径：{profit_formula_label((assumptions.get('profit_convention') or {}).get('formula_version'))}",
         "",
         "## 假设与公式",
         "",
@@ -6900,12 +6932,14 @@ def _typed_economics_inputs(
         )
     )
     allowed = {key for name in required for key in (f"{name}_col", f"{name}_value")}
+    optional = {"default_timing_fraction", "pd_horizon_months"} if strategy_type == "pricing" else set()
+    allowed |= optional
     unsupported = sorted(set(values) - allowed)
     if unsupported:
         raise StrategyError(
             f"unsupported {strategy_type} economics_inputs: " + ", ".join(unsupported)
         )
-    normalized: dict = {}
+    normalized: dict = {key: values[key] for key in optional if key in values}
     missing: list[str] = []
     for name in required:
         column_key = f"{name}_col"

@@ -300,6 +300,7 @@
       "output_schema": {
         "type": "object",
         "properties": {
+          "profit_convention": {"type": ["object", "null"]},
           "segments": {
             "type": "array",
             "items": {

@@ -3,8 +3,7 @@
 按 segment_col 分组统计计数/占比/审批率/坏率/均分/净利润，并给出集中度
 (top1/top5/HHI) 与红旗 (high_concentration / sparse_segment 归并「其他」)。
 
-利润列复用 strategy 包 profit 内核的同款公式，但这里本地实现（不跨包 import）——
-公式简单，两包各自测试锁同一手算值，注释互指 (strategy/profit.py profit_calc)。
+利润列复用 strategy 包的确定性利润内核，避免分析与策略的口径漂移。
 """
 
 from __future__ import annotations
@@ -15,6 +14,7 @@ import math
 import pandas as pd
 
 from marvis.packs.analysis.errors import AnalysisError
+from marvis.packs.strategy.profit import ProfitParams, profit_calc, profit_convention
 
 #: top_k 之外的小细分归并到该标签。
 OTHER_SEGMENT = "其他"
@@ -52,17 +52,7 @@ class SegmentProfileResult:
     concentration_basis: str = "count"
     ead_concentration: Concentration | None = None
     ead_concentration_basis: str | None = None
-
-
-@dataclass(frozen=True)
-class ProfitParams:
-    """本地利润参数（与 strategy.profit.ProfitParams 同款字段/公式）。"""
-
-    annual_rate: float
-    funding_rate: float
-    lgd: float
-    operating_cost_per_loan: float
-    term_months: int
+    profit_convention: dict | None = None
 
 
 def segment_profile(
@@ -176,6 +166,13 @@ def segment_profile(
         ead_concentration=ead_concentration,
         ead_concentration_basis=ead_concentration_basis,
         red_flags=red_flags,
+        profit_convention=(
+            profit_convention(
+                default_timing_fraction=profit_params.default_timing_fraction,
+                pd_horizon_months=profit_params.pd_horizon_months,
+                term_months=profit_params.term_months,
+            ) if profit_params is not None else None
+        ),
     )
 
 
@@ -222,20 +219,12 @@ def _segment_row(
 
 
 def _net_profit(group: pd.DataFrame, params: ProfitParams, *, ead_col: str, pd_col: str) -> float:
-    """本地净利润公式，逐字对应 strategy/profit.py::_profit_result。
-
-    net = revenue - expected_loss - funding_cost - operating_cost，其中
-    revenue = sum(ead * annual_rate * term/12), expected_loss = sum(ead * pd * lgd),
-    funding_cost = sum(ead * funding_rate * term/12), operating_cost = n * op_cost。
-    """
-    ead = pd.to_numeric(group[ead_col], errors="coerce").fillna(0.0).astype(float)
-    pd_values = pd.to_numeric(group[pd_col], errors="coerce").fillna(0.0).astype(float)
-    term_factor = float(params.term_months) / 12.0
-    revenue = float((ead * float(params.annual_rate) * term_factor).sum())
-    expected_loss = float((ead * pd_values * float(params.lgd)).sum())
-    funding_cost = float((ead * float(params.funding_rate) * term_factor).sum())
-    operating_cost = float(len(group) * float(params.operating_cost_per_loan))
-    return revenue - expected_loss - funding_cost - operating_cost
+    normalized = group.copy()
+    for column in (ead_col, pd_col):
+        normalized[column] = pd.to_numeric(group[column], errors="coerce").fillna(0.0).astype(float)
+    return profit_calc(
+        normalized, segment_col=None, ead_col=ead_col, pd_col=pd_col, params=params,
+    )[0].net_profit
 
 
 def concentration_thresholds(segment_count: int) -> tuple[float, float]:

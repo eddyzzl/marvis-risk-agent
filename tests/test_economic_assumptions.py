@@ -44,12 +44,12 @@ def test_hand_calculated_profit_and_sensitivity_reversal():
         frame(), contract(), scenarios={"high_cost": {"operating_cost_per_loan": 50.0}}
     )
     values = result["economics"]
-    assert values["revenue"] == 180.0
+    assert values["revenue"] == 176.4
     assert values["expected_loss"] == 60.0
     assert values["funding_cost"] == 45.0
     assert values["operating_cost"] == 20.0
-    assert values["profit"] == 55.0
-    assert result["sensitivity"][0]["economics"]["profit"] == -25.0
+    assert values["profit"] == pytest.approx(51.4)
+    assert result["sensitivity"][0]["economics"]["profit"] == pytest.approx(-28.6)
     assert result["sensitivity"][0]["profit_sign_reversed"] is True
     assert result["effect_stage"] == "estimated"
     assert result["causal_gain_verified"] is False
@@ -62,7 +62,7 @@ def test_currency_scale_normalizes_both_exposure_and_cost():
         smaller,
         contract(exposure_unit="currency_thousands", operating_cost_per_loan=0.01),
     )
-    assert result["economics"]["profit"] == pytest.approx(55.0)
+    assert result["economics"]["profit"] == pytest.approx(51.4)
     assert result["currency"] == "CNY"
     assert result["output_unit"] == "currency_units"
 
@@ -94,7 +94,7 @@ def test_offered_limit_uses_conversion_utilization_and_per_loan_cost_consistentl
             behavior_response_ref="unverified-paper",
         ),
     )
-    assert result["economics"]["profit"] == pytest.approx(20.0)
+    assert result["economics"]["profit"] == pytest.approx(18.56)
     assert result["behavior_response_status"] == "not_validated"
     assert result["interpretation"] == "fixed_condition_scenario"
 

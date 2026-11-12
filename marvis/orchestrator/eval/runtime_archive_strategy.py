@@ -94,7 +94,10 @@ def revalidate_strategy_archive(archive: Path, *, expected_manifest_sha256: str,
             frame, masks, request = authenticated_membership(session, inputs["sample_design_ref"], frame)
         bad = _bad_target(inputs, output, request)
         values = typed_impact_reference(frame.to_dict("records"), spec, inputs["target_col"], baseline=baseline,
-                                       economics=native_economics_bindings(inputs.get("economics_inputs"), spec["strategy_type"], frame.columns), bad_value=bad)
+                                       economics=native_economics_bindings(
+                                           inputs.get("economics_inputs"), spec["strategy_type"], frame.columns,
+                                           profit_convention=output.get("normalized_input", {}).get("profit_convention"),
+                                       ), bad_value=bad)
         numbers(output, values)
         decisions = decisions_reference(frame.to_dict("records"), spec)
         session.mark("independent_dsl_impact", rows=len(decisions), profile=spec["strategy_type"])

@@ -129,6 +129,8 @@ class StrategyProfitInputRequest(BaseModel):
     conversion_rate: StrictRatio | None = None
     utilization_rate: StrictRatio | None = None
     behavior_response_ref: StrictNonEmptyStr | None = None
+    default_timing_fraction: StrictRatio = 0.5
+    pd_horizon_months: StrictInt | None = Field(default=None, ge=1, le=1200)
 
 
 class StrategyTaskInputRequest(BaseModel):
@@ -1521,6 +1523,8 @@ ManualImpactCubeEconomicsComponent = Literal[
     "operating_cost_per_loan",
     "term_months",
     "utilization",
+    "default_timing_fraction",
+    "pd_horizon_months",
 ]
 ManualImpactCubeEconomicsBinding = (
     ManualImpactCubeColumnBinding | ManualImpactCubeScalarBinding
@@ -1615,6 +1619,8 @@ class ManualStrategyImpactCubeInputs(BaseModel):
             allowed = _MANUAL_IMPACT_CUBE_ECONOMICS_COMPONENTS[
                 self.strategy_type
             ]
+            if self.strategy_type in {"approval", "reject", "pricing"}:
+                allowed = allowed | {"default_timing_fraction", "pd_horizon_months"}
             unsupported = sorted(set(self.economics_inputs) - allowed)
             if unsupported:
                 raise ValueError(

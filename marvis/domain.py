@@ -81,11 +81,13 @@ class StrategyProfitInput:
     conversion_rate: float | None = None
     utilization_rate: float | None = None
     behavior_response_ref: str | None = None
+    default_timing_fraction: float = 0.5
+    pd_horizon_months: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "ead_col", _required_contract_string("ead_col", self.ead_col))
         object.__setattr__(self, "pd_col", _required_contract_string("pd_col", self.pd_col))
-        for field_name in ("annual_rate", "funding_rate", "lgd"):
+        for field_name in ("annual_rate", "funding_rate", "lgd", "default_timing_fraction"):
             object.__setattr__(
                 self,
                 field_name,
@@ -106,6 +108,12 @@ class StrategyProfitInput:
             or self.term_months < 1
         ):
             raise ValueError("term_months must be an integer greater than or equal to 1")
+        if self.pd_horizon_months is not None and (
+            isinstance(self.pd_horizon_months, bool)
+            or not isinstance(self.pd_horizon_months, int)
+            or not 1 <= self.pd_horizon_months <= 1200
+        ):
+            raise ValueError("pd_horizon_months must be an integer between 1 and 1200")
         if self.currency is not None:
             object.__setattr__(self, "currency", _required_contract_string("currency", self.currency))
         if self.exposure_unit not in {"currency_units", "currency_thousands", "currency_millions"}:

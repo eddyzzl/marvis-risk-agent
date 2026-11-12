@@ -54,7 +54,7 @@ def _economics(records, decisions, contract, product):
         },
         dtype=float,
     )
-    measured = pricing_metrics(
+    calculated = pricing_metrics(
         pd.Series(contract.annual_rate, index=frame.index, dtype=float),
         pd.Series(float("nan"), index=frame.index, dtype=float),
         ead=frame["ead"],
@@ -63,7 +63,8 @@ def _economics(records, decisions, contract, product):
         funding_rate=contract.funding_rate,
         term_months=contract.term_months,
         operating_cost_per_loan=contract.operating_cost_per_loan,
-    )["economics"]
+    )
+    measured = calculated["economics"]
     by_row = measured.pop("by_row")
     for (record, decision), row in zip(approved, by_row, strict=True):
         decision["economic_projection"] = {
@@ -78,6 +79,7 @@ def _economics(records, decisions, contract, product):
         "value": {**measured, "ead": math.fsum(frame["ead"])},
         "currency": contract.currency,
         "assumptions": contract.model_dump(),
+        "profit_convention": calculated["profit_convention"],
         "causal_gain_verified": False,
         "pd_calibration_status": "package_calibrated"
         if product == "calibrated_pd"
