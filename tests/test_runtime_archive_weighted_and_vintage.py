@@ -20,7 +20,7 @@ def _sha(path):
 
 @pytest.fixture(scope="module")
 def weighted_archive(tmp_path_factory):
-    import test_runtime_domain_archives as dom
+    from tests.support import runtime_archive_builders as dom
 
     root = tmp_path_factory.mktemp("weighted-modeling-custody")
     paths = write_synthetic_suite(root / "suite", normal_modeling_only=True)
