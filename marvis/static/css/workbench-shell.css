@@ -2720,12 +2720,6 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .nav-action {
   min-width: 0;
 }
 
-/* UI-12: when the delete button shows on hover, the status dot moves left to
-   keep a gap instead of touching the button's hover circle. */
-.app-shell:not(.sidebar-collapsed) .task-row-shell:is(:hover, :focus-within) .task-row {
-  padding-right: 18px;
-}
-
 /* UI-13: the main column is positioned and painted over the sidebar's right
    shadow and hairline, so the glass sidebar looked cut off on its right side
    in light mode. Lift the sidebar above it. */

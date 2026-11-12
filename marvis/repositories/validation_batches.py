@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -87,6 +87,19 @@ class ValidationBatchRepository:
 
         with connect(self.db_path) as conn:
             conn.execute("BEGIN IMMEDIATE")
+            # Reserve the display name under the same writer lock as creation.
+            # Existing batches keep their names; concurrent creates get distinct tails.
+            base_name = parent_payload.model_name
+            prefix = base_name + " · "
+            names = {str(row["model_name"]) for row in conn.execute(
+                "SELECT model_name FROM tasks WHERE task_type=? AND (model_name=? OR substr(model_name,1,?)=?)",
+                (TASK_TYPE_VALIDATION_BATCH, base_name, len(prefix), prefix),
+            )}
+            if names:
+                ordinals = [int(name[len(prefix):]) for name in names
+                            if name.startswith(prefix) and name[len(prefix):].isdigit()]
+                ordinal = max([1, *ordinals]) + 1
+                parent_payload = replace(parent_payload, model_name=f"{base_name} · {ordinal}")
             parent = self.task_repo.create_task_on_connection(conn, parent_payload)
             if parent_source_relative_path is not None:
                 self.task_repo.record_task_filesystem_provision_on_connection(

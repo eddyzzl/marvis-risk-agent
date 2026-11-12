@@ -3,7 +3,6 @@
 }
 
 .task-row {
-  --task-card-action-space: 24px;
   display: grid;
   width: 100%;
   gap: 0;
@@ -29,11 +28,19 @@
 
 .task-row-top {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-columns: minmax(0, 1fr) 24px;
   align-items: center;
   gap: 8px;
-  padding-right: var(--task-card-action-space);
 }
+
+.task-row-status {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 24px;
+}
+
+.task-row-shell:is(:hover, :focus-within) .task-row-status { visibility: hidden; }
 
 /* D6 (batch 4): the row carries a status dot instead of a word pill — blue
    pulse while running, amber while waiting on the user, red on failure, none
@@ -75,7 +82,7 @@
 }
 
 .task-row-name {
-  display: block;
+  display: flex;
   min-width: 0;
   flex: 1 1 auto;
   overflow: hidden;
@@ -83,9 +90,17 @@
   font-size: 14px;
   font-weight: 500;
   line-height: 1.25;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.task-row-name-head {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.task-row-name-tail { flex: 0 0 auto; }
 
 .delete-task-button { opacity: 0; }
 .task-row-shell:hover .delete-task-button, .task-row-shell:focus-within .delete-task-button { opacity: 1; }
@@ -225,8 +240,8 @@
   right: 8px;
   transform: translateY(-50%);
   display: inline-flex;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   align-items: center;
   justify-content: center;
   border: 1px solid transparent;

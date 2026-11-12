@@ -1768,11 +1768,12 @@ function handleSettingsMenuChange(event) {
 function taskDisplayName(task) {
   if (!task) return "";
   if (isValidationBatchTask(task)) {
-    if (Number.isInteger(Number(task.item_count)) && Number(task.item_count) > 0) {
-      return formatValidationBatchTaskName(task.created_at, task.item_count);
-    }
     const stored = String(task.model_name || "").trim();
-    if (/^\d{4}-\d{2}-\d{2} 模型验证批次/.test(stored)) return stored;
+    const generated = stored.match(/^\d{4}-\d{2}-\d{2} 模型验证批次(?: \(\d+个模型\))?( · [1-9]\d*)?$/);
+    if (Number.isInteger(Number(task.item_count)) && Number(task.item_count) > 0) {
+      return formatValidationBatchTaskName(task.created_at, task.item_count) + (generated?.[1] || "");
+    }
+    if (generated) return stored;
     return formatValidationBatchTaskName(task.created_at, task.item_count);
   }
   const name = String(task.model_name || "").trim();
@@ -1792,7 +1793,7 @@ function displayModelVersion(value) {
 function stampValidationBatchItemCount(itemCount) {
   const count = Number(itemCount);
   if (!selectedTaskIsValidationBatch() || !Number.isInteger(count) || count < 1) return;
-  const nextName = formatValidationBatchTaskName(taskSession.task.created_at, count);
+  const nextName = taskDisplayName({ ...taskSession.task, item_count: count });
   const currentName = String(taskSession.task.model_name || "").trim();
   if (Number(taskSession.task?.item_count) === count && currentName === nextName) return;
   taskSession.refreshTask({ ...taskSession.task, item_count: count, model_name: nextName });
@@ -4511,13 +4512,15 @@ function taskRowAriaLabel(task) {
 function taskRowInnerHtml(task) {
   const dot = taskStatusDot(task);
   const displayName = taskDisplayName(task);
+  const characters = Array.from(displayName);
+  const tail = characters.length > 6 ? characters.splice(-6).join("") : "";
   return [
     '<span class="task-row-top">',
     '<span class="task-row-title">',
     taskKindIconHtml(task),
-    `<strong class="task-row-name" translate="no">${escapeHtml(displayName)}</strong>`,
+    `<strong class="task-row-name" translate="no"><span class="task-row-name-head">${escapeHtml(characters.join(""))}</span><span class="task-row-name-tail">${escapeHtml(tail)}</span></strong>`,
     "</span>",
-    dot && dot !== "none" ? `<span class="task-status-dot ${escapeHtml(dot)}" aria-hidden="true"></span>` : "",
+    `<span class="task-row-status" aria-hidden="true">${dot && dot !== "none" ? `<span class="task-status-dot ${escapeHtml(dot)}"></span>` : ""}</span>`,
     "</span>",
   ].join("");
 }
@@ -4838,6 +4841,16 @@ function renderTaskList(tasks = applyTaskFilters(taskCache), { force = false } =
   }
 
   reconcileTaskListGroups(list, taskListGroupPlan(tasks));
+  const selectedId = taskSession.taskId || "";
+  if (list.dataset.visibleTaskId !== selectedId) {
+    const selected = list.querySelector('.task-row[aria-current="true"]');
+    if (selected) {
+      selected.scrollIntoView?.({ block: "nearest" });
+      list.dataset.visibleTaskId = selectedId;
+    } else {
+      delete list.dataset.visibleTaskId;
+    }
+  }
 }
 
 function reportDataWorkspaceError(error) {

@@ -105,6 +105,21 @@ assert.equal(agentMessageMetaLabel({metadata:{phase:'用户阶段',step_title:'�
              'function renderAgentAcceptanceModePreference(', 'function agentMessageMetaLabel(', 'function agentMessagePlanStep(')
 
 
+def test_batch_count_refresh_preserves_duplicate_sequence_and_shared_task_name():
+    run_node(r'''
+import {formatValidationBatchTaskName,isValidationBatchTask} from './marvis/static/js/validation-batch.js';
+const selectedTaskIsValidationBatch=()=>true;
+const renderCurrentTask=()=>{},renderTaskList=()=>{};
+taskSession.selectTask({id:'batch',task_type:'validation_batch',created_at:'2026-11-04',
+  model_name:'2026-11-04 模型验证批次 (1个模型) · 2',item_count:1});
+let taskCache=[taskSession.task];
+stampValidationBatchItemCount(3);
+assert.equal(taskSession.task.model_name,'2026-11-04 模型验证批次 (3个模型) · 2');
+assert.equal(taskCache[0].model_name,taskSession.task.model_name);
+assert.equal(taskDisplayName(taskCache[0]),taskSession.task.model_name);
+''', 'function taskDisplayName(', 'function displayModelVersion(', 'function stampValidationBatchItemCount(')
+
+
 def test_pet_reaction_expiry_cannot_reset_a_newer_task_reaction():
     run_node(r'''
 const PET_REACTION_DURATION_MS=6500,petReactionMoods=new Set(['success','failed','complete','review']);

@@ -876,20 +876,6 @@ def test_agent_batch_uses_compact_switcher_instead_of_old_overview():
     assert "renderValidationBatchOverview" in batch_js
     assert 'id="validationBatchSwitcher"' in _read_static("index.html")
     assert "stampValidationBatchItemCount" in app_js
-    stamp_fn = app_js.split("function stampValidationBatchItemCount", 1)[1].split(
-        "function reportTitleForTask",
-        1,
-    )[0]
-    assert "const nextName = formatValidationBatchTaskName" in stamp_fn
-    assert "currentName === nextName" in stamp_fn
-    assert "model_name: nextName" in stamp_fn
-    row_html = app_js.split("function taskRowInnerHtml", 1)[1].split(
-        "function createTaskRowShell",
-        1,
-    )[0]
-    assert "const displayName = taskDisplayName(task)" in row_html
-    assert "${escapeHtml(displayName)}" in row_html
-    assert "escapeHtml(task.model_name)" not in row_html
     row_signature = app_js.split("function taskRowContentSignature", 1)[1].split(
         "function taskRowInnerHtml",
         1,

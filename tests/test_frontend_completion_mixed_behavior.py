@@ -151,7 +151,8 @@ def test_batch_and_single_validation_share_icon_and_rows_preserve_raw_name():
 const defaultTaskType='validation';const taskStatusDot=()=> 'wait',taskDisplayName=task=>task.model_name;
 assert.equal(taskKindIconHtml('validation_batch'),taskKindIconHtml('validation'));
 const row=taskRowInnerHtml({task_type:'validation_batch',model_name:'<用户原始名称>'});
-assert.match(row,/class="task-row-name" translate="no">&lt;用户原始名称&gt;/);
+const name=row.match(/<strong[^>]*translate="no"[^>]*>(.*?)<\/strong>/)[1].replace(/<[^>]*>/g,'');
+assert.equal(name,'&lt;用户原始名称&gt;');
 assert.doesNotMatch(row,/task-row-meta|task-row-date/);assert.match(row,/data-kind="validation"/);
 ''', 'function taskKindIconKind(', 'function taskKindIconHtml(', 'function taskRowInnerHtml(', declarations=glyphs)
 

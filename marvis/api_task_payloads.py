@@ -294,6 +294,9 @@ def _apply_validation_batch_display_fields(
         count,
         _parse_iso_datetime(task.created_at),
     )
+    stored_name = str(task.model_name or "")
+    if re.fullmatch(re.escape(payload["model_name"]) + r" · [1-9]\d*", stored_name):
+        payload["model_name"] = stored_name
     return payload
 
 
