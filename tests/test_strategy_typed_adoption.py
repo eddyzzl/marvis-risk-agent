@@ -307,6 +307,9 @@ def test_adopt_strategy_emits_typed_evidence_and_deliverables_for_all_types(
     assert evidence["economics_input_evidence"] == backtest["normalized_input"][
         "economics_input_evidence"
     ]
+    if strategy_type == "pricing":
+        assert evidence["profit_convention"] == backtest["normalized_input"]["profit_convention"]
+        assert evidence["profit_convention"]["formula_version"] == "profit.v2"
 
     manifest = load_manifest(
         Path(__file__).parents[1] / "marvis" / "packs" / "strategy",

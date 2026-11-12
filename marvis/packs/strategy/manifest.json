@@ -15509,6 +15509,18 @@
               "economics_input_evidence": {
                 "type": "object"
               },
+              "profit_convention": {
+                "type": "object",
+                "properties": {
+                  "formula_version": {"const": "profit.v2"},
+                  "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
+                  "pd_horizon_months": {"type": ["integer", "null"], "minimum": 1, "maximum": 1200},
+                  "pd_horizon_adjusted": {"type": "boolean"},
+                  "warnings": {"type": "array", "items": {"type": "string"}}
+                },
+                "required": ["formula_version", "default_timing_fraction", "pd_horizon_months", "pd_horizon_adjusted", "warnings"],
+                "additionalProperties": false
+              },
               "warnings": {
                 "type": "array",
                 "items": {
