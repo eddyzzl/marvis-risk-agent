@@ -23,7 +23,7 @@ from marvis.repositories.plans import PlanRepository
 from marvis.repositories.validation_batches import ValidationBatchRepository
 from marvis.repositories.validation_contracts import ValidationContractRepository
 from marvis.safe_paths import safe_filename_component
-from marvis.validation_completion import legacy_validation_delivery_complete
+from marvis.validation_completion import legacy_validation_delivery_complete, validation_batch_delivery_complete
 
 _UNSET = object()
 _TASK_REPORT_LABELS = {
@@ -156,13 +156,29 @@ def task_payload(
     ):
         payload["status"] = TaskStatus.SUCCEEDED
         payload["status_message"] = "pipeline succeeded"
-    return _apply_validation_batch_display_fields(
+    payload = _apply_validation_batch_display_fields(
         payload,
         task,
         batch_item_count=batch_item_count,
         batch_summary=batch_summary,
         repo=repo,
     )
+    if task.task_type == TASK_TYPE_VALIDATION_BATCH:
+        complete = validation_batch_delivery_complete(
+            repo, task, tasks_dir, active_job_kind=resolved_active_job_kind,
+            workflow_status=resolved_workflow_status,
+        )
+        payload["delivery_complete"] = complete
+        if complete:
+            payload["status"] = TaskStatus.SUCCEEDED
+            payload["status_message"] = "批次模型验证已完成"
+        if isinstance(payload.get("batch_summary"), dict):
+            payload["batch_summary"] = {
+                **payload["batch_summary"], "delivery_complete": complete,
+                "items": [{**item, **({"delivery_complete": True} if complete else {})}
+                          for item in payload["batch_summary"].get("items", [])],
+            }
+    return payload
 
 
 def list_task_payloads(

@@ -133,6 +133,7 @@ function normalizeBatchItem(rawItem, parentTaskId, fallbackOrdinal) {
     pmmlStatus: firstText(item.pmml_status, item.pmmlStatus).toLowerCase(),
     stressRisk: firstText(item.stress_risk, item.stressRisk).toLowerCase(),
     reportComplete: booleanValue(item.report_complete ?? item.reportComplete),
+    deliveryComplete: item.delivery_complete ?? item.deliveryComplete,
     outcome,
     errorCode: firstText(item.error_code, item.errorCode),
     errorMessage: firstText(
@@ -311,6 +312,7 @@ export function normalizeValidationBatchPayload(rawPayload = {}, fallbackParentT
   return {
     parentTaskId,
     status: firstText(batchSource.status, batchSource.state, "created").toLowerCase(),
+    deliveryComplete: batchSource.delivery_complete ?? batchSource.deliveryComplete,
     errorMessage: firstText(
       batchSource.error_message,
       batchSource.errorMessage,

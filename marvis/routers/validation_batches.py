@@ -48,6 +48,7 @@ from marvis.validation_batch_runner import (
     run_validation_batch_job,
 )
 from marvis.validation_batch_ingress import MATERIAL_UPLOAD_MAX_FILES
+from marvis.validation_completion import validation_batch_child_delivery_complete
 from marvis.agent.validation_app_service import (
     confirm_all_batch_report_drafts,
     latest_pending_agent_report_draft,
@@ -642,17 +643,16 @@ def _batch_payload(request: Request, parent_task_id: str) -> dict:
         if _current_batch_summary_path(request, batch) is not None
         else ""
     )
+    parent_payload = task_payload(task_repo, parent, request.app.state.settings.tasks_dir)
+    batch_payload["delivery_complete"] = parent_payload.get("delivery_complete", False)
     return {
         "batch": batch_payload,
         "items": [
-            _batch_item_payload(request, parent_task_id, item, contract_repo, task_repo)
+            _batch_item_payload(request, parent_task_id, item, contract_repo, task_repo,
+                                allow_legacy_batch_generation=batch.status == "completed")
             for item in repo.list_items(parent_task_id)
         ],
-        "parent_task": task_payload(
-            task_repo,
-            parent,
-            request.app.state.settings.tasks_dir,
-        ),
+        "parent_task": parent_payload,
     }
 
 
@@ -662,12 +662,18 @@ def _batch_item_payload(
     item,
     contract_repo: ValidationContractRepository,
     task_repo: TaskRepository,
+    *,
+    allow_legacy_batch_generation: bool = False,
 ) -> dict:
     tasks_dir = request.app.state.settings.tasks_dir
     child_messages = task_repo.list_agent_messages(item.child_task_id)
     repair_records = batch_child_repair_records(child_messages)
     return {
         **asdict(item),
+        "delivery_complete": validation_batch_child_delivery_complete(
+            task_repo, task_repo.get_task(item.child_task_id), tasks_dir,
+            allow_legacy_batch_generation=allow_legacy_batch_generation,
+        ),
         # B-line extension (2026-10-23 spec §5.4): each child's repair record.
         "repair_records": repair_records[-5:],
         "repair_count": len(repair_records),

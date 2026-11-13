@@ -233,9 +233,11 @@ export function resolveBatchItemStatus(item, { batchStatus = "" } = {}) {
     case "pending_confirmation":
     case "pending": return "awaiting_confirm";
     case "running": return "running";
-    case "review_required": return "needs_review";
+    case "review_required": return (item?.delivery_complete ?? item?.deliveryComplete
+      ?? item?.report_complete ?? item?.reportComplete) === true ? "done" : "needs_review";
     case "succeeded":
-    case "completed": return "done";
+    case "completed": return (item?.delivery_complete ?? item?.deliveryComplete) === false
+      ? "needs_review" : "done";
     case "queued": return "queued";
     case "created":
     case "batch_created": return lower(batchStatus) === "running" ? "queued" : "not_started";
@@ -277,8 +279,10 @@ export function resolveBatchStatus(batch) {
   const failed = keys.filter((key) => key === "failed").length;
   if (failed) return failed === total ? "failed" : "partial_failure";
   if (own === "awaiting_confirm" || keys.includes("awaiting_confirm")) return "awaiting_confirm";
-  if (own === "needs_review" || keys.includes("needs_review")) return "needs_review";
+  const delivered = batch?.delivery_complete ?? batch?.deliveryComplete;
+  if ((own === "needs_review" && delivered !== true) || keys.includes("needs_review")) return "needs_review";
   if (own === "running" || keys.includes("running")) return "running";
+  if (own === "done" && delivered === false) return "needs_review";
   if (own === "done") return "done";
   if (keys.length && keys.length === total && keys.every((key) => key === "done" || key === "skipped")) return "done";
   return own;
