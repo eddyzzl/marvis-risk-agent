@@ -212,16 +212,16 @@ def test_connector_event_journey_requires_plan_and_real_worker_before_observatio
     workflow(journey, "risk_context.replay_events", 9)
     assert any(item["stage"] == "human_extension_agent_plan_start" and item["status_code"] == 202 for item in journey.events)
     submit(app, journey, "read_risk_event_evidence", request_id="placeholder", grant_id="event-grant", bindings=[binding("request_id", 9, "request_id")])
-    monkeypatch.setattr("marvis.risk_context.event_repository.evaluate_event_snapshot", lambda *a, **k: pytest.fail("producer algorithm used as proof"))
-    evidence, private = observed(app, journey)
-    value = private["extension_values"]["events"][0]
-    assert value["features"]["amount"]["value"] == 2**53 + 8
-    assert value["features"]["transactions"]["value"] == 2
-    assert evidence["steps"][0]["binding_verified"]
-    assert all(event["status_code"] < 400 for event in journey.events)
-    with pytest.raises(ValueError, match="governed_native_producer"):
-        observe_extensions(app.state.settings.workspace, journey.task_id, journey.extension_outputs, execution={"steps": []}, bound_outputs={})
-    monkeypatch.undo()
+    with monkeypatch.context() as observer_patch:
+        observer_patch.setattr("marvis.risk_context.event_repository.evaluate_event_snapshot", lambda *a, **k: pytest.fail("producer algorithm used as proof"))
+        evidence, private = observed(app, journey)
+        value = private["extension_values"]["events"][0]
+        assert value["features"]["amount"]["value"] == 2**53 + 8
+        assert value["features"]["transactions"]["value"] == 2
+        assert evidence["steps"][0]["binding_verified"]
+        assert all(event["status_code"] < 400 for event in journey.events)
+        with pytest.raises(ValueError, match="governed_native_producer"):
+            observe_extensions(app.state.settings.workspace, journey.task_id, journey.extension_outputs, execution={"steps": []}, bound_outputs={})
     materials = [{"path": kind + ".parquet", "sha256": digest((tmp_path / (kind + ".parquet")).read_bytes()), "role": "unknown", "source_kind": "synthetic"} for kind in ("events", "coverage")]
     frozen = RuntimeCase.model_validate({**journey.case.model_dump(), "materials": materials, "actions": [action.model_dump() for action in journey.declared_test_actions]})
     identity = digest(frozen.model_dump())

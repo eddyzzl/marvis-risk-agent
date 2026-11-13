@@ -78,7 +78,13 @@ def test_binding_reads_are_pure_and_both_monitor_paths_execute(scenario):
         }, task_id=s.task.id)
         assert result.ok, result.error
         assert result.output["row_count"] == s.dataset.row_count
-        assert len(result.output["checks"]) == 4
+        checks = {check["id"]: check for check in result.output["checks"]}
+        assert len(result.output["checks"]) == len(checks) == 5
+        assert set(checks) == {
+            "score_psi", "feature_csi_max", "missing_rate_delta_max", "ks_drop", "auc_drop",
+        }
+        assert checks["missing_rate_delta_max"]["value"] == 0.
+        assert checks["missing_rate_delta_max"]["level"] == "green"
         assert result.output["label_mode"] == "declared_label_column"
         assert result.output["label_maturity_assurance"] == "unknown"
         assert result.output["business_acceptance"] == "not_established"

@@ -364,5 +364,7 @@ def test_status_summaries_feed_every_batch_row_in_the_task_list(tmp_path: Path):
 
     task_repo = TaskRepository(db_path)
     payloads = list_task_payloads(task_repo, task_repo.list_tasks(include_batch_children=False))
-    assert payloads[0]["batch_summary"] == summaries[batch.parent_task_id]
+    assert payloads[0]["batch_summary"] == {
+        **summaries[batch.parent_task_id], "delivery_complete": False,
+    }
     assert payloads[0]["item_count"] == 2

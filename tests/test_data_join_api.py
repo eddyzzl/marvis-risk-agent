@@ -1744,21 +1744,21 @@ def test_data_join_driver_turn_job_finishes_on_exception(
     def boom(runtime, repo, task, **kwargs):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(vas, "dispatch_plan_driver_turn", boom)
+    with monkeypatch.context() as failure_patch:
+        failure_patch.setattr(vas, "dispatch_plan_driver_turn", boom)
 
-    # A fresh client sharing the same tmp_path-backed app/db, configured not to
-    # re-raise the server exception, so the 500 can be asserted on the response
-    # instead of propagating through TestClient.
-    error_client = TestClient(create_app(tmp_path), raise_server_exceptions=False)
-    resp = error_client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": "确认"})
-    assert resp.status_code == 500
+        # A fresh client sharing the same tmp_path-backed app/db, configured not to
+        # re-raise the server exception, so the 500 can be asserted on the response
+        # instead of propagating through TestClient.
+        error_client = TestClient(create_app(tmp_path), raise_server_exceptions=False)
+        resp = error_client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": "确认"})
+        assert resp.status_code == 500
 
     repo = TaskRepository(tmp_path / "marvis.sqlite")
     assert repo.get_active_job_kind(task_id) is None
 
-    # The task is not stuck: a fresh confirm (now unpatched) can still claim
-    # the job and complete the turn.
-    monkeypatch.undo()
+    # Restore only the failed dispatch, retaining shared fixtures such as the
+    # TestClient host allowlist. A fresh confirm must claim the job and finish.
     resumed = client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": "确认"})
     assert resumed.status_code == 202, resumed.text
 

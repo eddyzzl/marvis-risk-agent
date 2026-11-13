@@ -26,7 +26,9 @@ def test_development_baseline_repeated_and_constant_feature_edges_replay_native_
     baseline = development_baseline(frame, np.linspace(.1, .9, 100), ["repeated", "constant"],
         source=SimpleNamespace(id="ds-native", content_hash="a" * 64), membership={"sha256": "b" * 64})
     assert baseline["feature_distributions"]["repeated"]["quantile_edges"] == pytest.approx([0., .2, 1.])
-    assert baseline["feature_distributions"]["repeated"]["bin_proportions"] == [.8, .2]
+    # PSI v2 retains a final missing bucket even when every row is finite.
+    assert baseline["feature_distributions"]["repeated"]["bin_proportions"] == [.8, .2, 0.]
+    assert baseline["feature_distributions"]["repeated"]["missing_rate"] == 0.
     assert baseline["feature_distributions"]["constant"]["quantile_edges"] == [-np.inf, np.inf]
     spec = {"label": "CSI", "metric": "feature_csi_max", "direction": "max", "warn": .1, "fail": .25}
     checks, features = _monitor_run_feature_csi_checks(frame, ("repeated", "constant"), baseline, spec)
