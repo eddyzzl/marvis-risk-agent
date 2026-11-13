@@ -9,6 +9,10 @@ transaction and one rollback-capable filesystem unit of work.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    file_identity as _file_identity,
+)
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 import hashlib
@@ -1691,14 +1695,6 @@ def _read_authenticated_parquet_snapshot(
             ),
         }
         raise StrategyDeliveryToolError(messages[exc.reason]) from exc
-
-
-def _file_identity(value: os.stat_result) -> tuple[int, int, int]:
-    return (
-        int(value.st_dev),
-        int(value.st_ino),
-        int(stat.S_IFMT(value.st_mode)),
-    )
 
 
 def _delivery_contents(

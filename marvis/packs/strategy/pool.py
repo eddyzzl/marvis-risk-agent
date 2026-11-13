@@ -9,6 +9,10 @@ snapshot under an optimistic revision/hash compare-and-swap.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    optional_value as _shared_optional_value,
+)
+
 from collections.abc import Mapping, Sequence
 import hashlib
 import hmac
@@ -1011,9 +1015,7 @@ def _text(value: object, name: str) -> str:
 
 
 def _optional_text(value: object, name: str) -> str | None:
-    if value is None:
-        return None
-    return _text(value, name)
+    return _shared_optional_value(value, name, validator=_text)
 
 
 def _integer(value: object, name: str, minimum: int) -> int:

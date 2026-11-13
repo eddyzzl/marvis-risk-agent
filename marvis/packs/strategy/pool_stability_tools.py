@@ -8,6 +8,10 @@ measurement audit are published as one fail-closed unit of work.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    stripped_string as _text,
+)
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 import hashlib
@@ -2003,16 +2007,6 @@ def _exact_fields(
         if extra:
             details.append("unsupported fields " + ", ".join(extra))
         raise StrategyError(f"{name} has " + "; ".join(details))
-
-
-def _text(value: object, name: str) -> str:
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or "\x00" in value
-    ):
-        raise StrategyError(f"{name} must be a non-empty string")
-    return value.strip()
 
 
 def _safe_id(value: object, name: str) -> str:

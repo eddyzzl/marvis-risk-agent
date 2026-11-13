@@ -10,6 +10,17 @@ lineage while holding its own writer lock.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    require_file_content_hash as _shared_require_file_content_hash,
+)
+
+from marvis.packs.strategy._shared import (
+    canonical_text as _required_text,
+    hash_from_text as _shared_hash_from_text,
+    safe_artifact_component as _shared_safe_artifact_component,
+    timestamped_file_identity as _stat_identity,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hmac
@@ -18,7 +29,6 @@ from pathlib import Path
 import re
 import stat
 from typing import Any
-import unicodedata
 from urllib.parse import quote
 
 from marvis.packs.strategy._shared_serialization import (
@@ -1406,28 +1416,11 @@ def _validate_inputs(inputs: object) -> dict[str, Any]:
 
 
 def _safe_component(value: object, name: str) -> str:
-    normalized = _required_text(value, name)
-    if Path(normalized).name != normalized or normalized in {".", ".."}:
-        raise StrategyError(f"{name} is unsafe for artifact storage")
-    return normalized
-
-
-def _required_text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value:
-        raise StrategyError(f"{name} must be a non-empty string")
-    if "\x00" in value:
-        raise StrategyError(f"{name} must not contain NUL")
-    normalized = unicodedata.normalize("NFC", value)
-    if value != normalized or value != value.strip():
-        raise StrategyError(f"{name} must be canonical text")
-    return value
+    return _shared_safe_artifact_component(value, name, validator=_required_text)
 
 
 def _required_sha256(value: object, name: str) -> str:
-    normalized = _required_text(value, name)
-    if _HASH_RE.fullmatch(normalized) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256")
-    return normalized
+    return _shared_hash_from_text(value, name, validator=_required_text, pattern=_HASH_RE, suffix="")
 
 
 def _required_asset_id(value: object, name: str) -> str:
@@ -1465,22 +1458,7 @@ def _matches_sha256(value: object, expected: str) -> bool:
 
 
 def _require_file_content_hash(path: Path, expected: str, message: str) -> None:
-    try:
-        actual = sha256_file(path)
-    except OSError as exc:
-        raise StrategyError(message) from exc
-    if not hmac.compare_digest(actual, expected):
-        raise StrategyError(message)
-
-
-def _stat_identity(value) -> tuple[int, int, int, int, int]:
-    return (
-        int(value.st_dev),
-        int(value.st_ino),
-        int(value.st_size),
-        int(value.st_mtime_ns),
-        int(value.st_ctime_ns),
-    )
+    return _shared_require_file_content_hash(path, expected, message, hash_file=sha256_file)
 
 
 __all__ = [

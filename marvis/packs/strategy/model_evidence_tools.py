@@ -9,6 +9,10 @@ monthly, comparison, validation, or OOT evidence.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    non_negative_int as _non_negative_int,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
@@ -2492,12 +2496,6 @@ def _matches_hash(value: object, expected: str) -> bool:
         and _SHA256_RE.fullmatch(value) is not None
         and hmac.compare_digest(value, expected)
     )
-
-
-def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
-    return value
 
 
 __all__ = [

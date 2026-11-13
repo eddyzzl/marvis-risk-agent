@@ -9,6 +9,11 @@ the kernel-owned asset.  It does not select cells or admit/adopt/deploy rules.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    non_negative_int as _non_negative_int,
+    stripped_text as _text,
+)
+
 from collections.abc import Callable, Mapping, Sequence
 import hashlib
 import hmac
@@ -1119,21 +1124,9 @@ def _sequence(value: object, *, allow_empty: bool = False) -> bool:
     )
 
 
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be non-empty text")
-    return value.strip()
-
-
 def _sha256_text(value: object, name: str) -> str:
     if not isinstance(value, str) or _SHA256_RE.fullmatch(value) is None:
         raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
-
-
-def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
     return value
 
 

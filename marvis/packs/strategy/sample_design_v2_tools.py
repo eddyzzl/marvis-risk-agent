@@ -9,6 +9,15 @@ new ``risk/development`` mask row for row.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
+    matches_hash as _shared_matches_hash,
+    missing_boolean_scalar as _is_missing,
+    non_negative_int as _non_negative_int,
+    optional_value as _shared_optional_value,
+    stripped_text as _text,
+)
+
 import calendar
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -3022,14 +3031,6 @@ def _scalar_equal_mask(series: pd.Series, value: object) -> np.ndarray:
     return np.asarray(result, dtype=np.bool_)
 
 
-def _is_missing(value: object) -> bool:
-    try:
-        missing = pd.isna(value)
-    except (TypeError, ValueError):
-        return False
-    return isinstance(missing, (bool, np.bool_)) and bool(missing)
-
-
 def _json_scalar(value: object) -> str | bool | int | float:
     if isinstance(value, np.generic):
         value = value.item()
@@ -3065,24 +3066,16 @@ def _exact_fields(value: Mapping[str, Any], expected: frozenset[str], name: str)
         raise StrategyError(f"{name} fields are invalid ({'; '.join(details)})")
 
 
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be non-empty text")
-    return value.strip()
-
-
 def _optional_text(value: object, name: str) -> str | None:
-    return None if value is None else _text(value, name)
+    return _shared_optional_value(value, name, validator=_text)
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE)
 
 
 def _matches_hash(value: object, expected: str) -> bool:
-    return isinstance(value, str) and _HASH_RE.fullmatch(value) is not None and hmac.compare_digest(value, expected)
+    return _shared_matches_hash(value, expected, pattern=_HASH_RE)
 
 
 def _enum(value: object, allowed: set[str], name: str) -> str:
@@ -3090,12 +3083,6 @@ def _enum(value: object, allowed: set[str], name: str) -> str:
     if normalized not in allowed:
         raise StrategyError(f"{name} must be one of: " + ", ".join(sorted(allowed)))
     return normalized
-
-
-def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
-    return value
 
 
 def _positive_int(value: object, name: str) -> int:

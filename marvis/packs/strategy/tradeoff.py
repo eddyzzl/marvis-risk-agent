@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    assert_columns as _assert_columns,
+)
+
 import numpy as np
 import pandas as pd
 
@@ -165,12 +169,6 @@ def _bad_rate(target: pd.Series) -> float:
     if target.empty:
         return 0.0
     return float((target == 1).mean())
-
-
-def _assert_columns(df: pd.DataFrame, columns: list[str]) -> None:
-    missing = [column for column in columns if column not in df.columns]
-    if missing:
-        raise StrategyError(f"missing columns: {', '.join(missing)}")
 
 
 def _ratio(numerator: float, denominator: float) -> float:

@@ -9,6 +9,12 @@ or deployment state.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
+    non_negative_int as _shared_non_negative_int,
+    raw_file_identity as _stat_identity,
+)
+
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 import hashlib
@@ -2674,9 +2680,7 @@ def _optional_column(value: object, field: str) -> str | None:
 
 
 def _required_hash(value: object, field: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{field} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, field, pattern=_HASH_RE)
 
 
 def _positive_int(value: object, field: str) -> int:
@@ -2686,9 +2690,7 @@ def _positive_int(value: object, field: str) -> int:
 
 
 def _non_negative_int(value: object, field: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyError(f"{field} must be a non-negative integer")
-    return value
+    return _shared_non_negative_int(value, field)
 
 
 def _text_list(value: object, field: str) -> list[str]:
@@ -2736,10 +2738,6 @@ def _strict_json_object(value: object, field: str) -> dict[str, Any]:
     if not isinstance(parsed, dict) or _canonical_json(parsed) != value:
         raise StrategyError(f"{field} must be canonical JSON object text")
     return parsed
-
-
-def _stat_identity(value) -> tuple[int, int, int, int]:
-    return (value.st_dev, value.st_ino, value.st_mode, value.st_size)
 
 
 __all__ = [

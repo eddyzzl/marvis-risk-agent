@@ -9,6 +9,11 @@ or reinterpret sample statistics.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    missing_boolean_scalar as _is_missing_scalar,
+    optional_value as _shared_optional_value,
+)
+
 from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
@@ -2204,22 +2209,12 @@ def _scalar_identity(value: str | bool | int | float) -> str:
     return _canonical_json([kind, value])
 
 
-def _is_missing_scalar(value: object) -> bool:
-    try:
-        missing = pd.isna(value)
-    except (TypeError, ValueError):
-        return False
-    return isinstance(missing, (bool, np.bool_)) and bool(missing)
-
-
 def _column(value: object, name: str) -> str:
     return _text(value, name)
 
 
 def _optional_column(value: object, name: str) -> str | None:
-    if value is None:
-        return None
-    return _column(value, name)
+    return _shared_optional_value(value, name, validator=_column)
 
 
 def _text(value: object, name: str) -> str:
@@ -2234,9 +2229,7 @@ def _text(value: object, name: str) -> str:
 
 
 def _optional_text(value: object, name: str) -> str | None:
-    if value is None:
-        return None
-    return _text(value, name)
+    return _shared_optional_value(value, name, validator=_text)
 
 
 def _producer_version(value: object) -> str:

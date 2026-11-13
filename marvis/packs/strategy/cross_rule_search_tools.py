@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
+    object_with_string_keys as _object,
+    stripped_text as _text,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
@@ -2180,14 +2186,6 @@ def _expected_candidate_path(
     )
 
 
-def _object(value: object, name: str) -> dict[str, Any]:
-    if not isinstance(value, Mapping) or any(
-        not isinstance(key, str) for key in value
-    ):
-        raise StrategyError(f"{name} must be an object")
-    return dict(value)
-
-
 def _array(value: object, name: str) -> list[Any]:
     if (
         not isinstance(value, Sequence)
@@ -2206,16 +2204,8 @@ def _sequence(value: object) -> bool:
     )
 
 
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be non-empty text")
-    return value.strip()
-
-
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE)
 
 
 def _candidate_id(value: object, name: str) -> str:

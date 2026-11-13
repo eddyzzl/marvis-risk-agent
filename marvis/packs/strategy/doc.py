@@ -1,4 +1,8 @@
 from __future__ import annotations
+
+from marvis.packs.strategy._shared import (
+    format_general_number as _g,
+)
 from marvis.packs.strategy.profit import profit_formula_label
 
 
@@ -155,15 +159,6 @@ def _effective_red_flags(
             }
         )
     return flags
-
-
-def _g(value) -> str:
-    if value is None:
-        return ""
-    try:
-        return f"{float(value):g}"
-    except (TypeError, ValueError):
-        return str(value)
 
 
 def _pct(value) -> str:

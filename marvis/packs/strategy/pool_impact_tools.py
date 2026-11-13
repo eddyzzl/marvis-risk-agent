@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
+    non_negative_int as _non_negative_int,
+    positive_from_non_negative as _shared_positive_from_non_negative,
+    stripped_string as _text,
+)
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 import hashlib
@@ -2569,29 +2576,12 @@ def _tool_output(
     }
 
 
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be a non-empty string")
-    return value.strip()
-
-
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE)
 
 
 def _positive_int(value: object, name: str) -> int:
-    normalized = _non_negative_int(value, name)
-    if normalized < 1:
-        raise StrategyError(f"{name} must be at least 1")
-    return normalized
-
-
-def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
-    return value
+    return _shared_positive_from_non_negative(value, name, validator=_non_negative_int)
 
 
 def _json_object(value: object, name: str) -> dict[str, Any]:

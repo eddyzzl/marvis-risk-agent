@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    binary_path_sort_key as _path_sort_key,
+)
+
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
@@ -782,10 +786,6 @@ def _frontier_assignment(
             "interactive-tree continuation frontier does not cover every row"
         )
     return [str(value) for value in assignment]
-
-
-def _path_sort_key(value: Sequence[str]) -> tuple[int, ...]:
-    return tuple(0 if item == "left" else 1 for item in value)
 
 
 def _semantic_node(value: Mapping[str, Any]) -> dict[str, Any]:

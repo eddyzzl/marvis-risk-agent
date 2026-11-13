@@ -9,6 +9,11 @@ cutoff in that full asset.  Neither Tool mutates Strategy Pool.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
+    raw_file_identity as _stat_identity,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hmac
@@ -2196,9 +2201,7 @@ def _canonical_text(value: object, name: str) -> str:
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE)
 
 
 def _canonical_json(value: object) -> str:
@@ -2208,10 +2211,6 @@ def _canonical_json(value: object) -> str:
         raise StrategyError(
             "scorecard artifact data must be finite JSON"
         ) from exc
-
-
-def _stat_identity(value) -> tuple[int, int, int, int]:
-    return (value.st_dev, value.st_ino, value.st_mode, value.st_size)
 
 
 __all__ = [

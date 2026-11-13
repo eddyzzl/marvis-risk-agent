@@ -9,6 +9,16 @@ segment-by-month, and the new strategy's typed action buckets.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    canonical_object_from_value as _shared_canonical_object_from_value,
+    lowercase_sha256 as _shared_lowercase_sha256,
+    missing_scalar as _is_missing_scalar,
+    non_negative_integral as _nonnegative_int,
+    optional_value as _shared_optional_value,
+    positive_integral as _positive_int,
+    stripped_string as _text,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -5257,17 +5267,6 @@ def _json_scalar(value: object, name: str) -> str | int | float | bool:
     raise StrategyError(f"{name} must be a JSON scalar")
 
 
-def _is_missing_scalar(value: object) -> bool:
-    try:
-        missing = pd.isna(value)
-    except (TypeError, ValueError):
-        return False
-    try:
-        return bool(missing)
-    except (TypeError, ValueError):
-        return False
-
-
 def _json_value(value: object, name: str) -> Any:
     try:
         encoded = json.dumps(
@@ -5283,12 +5282,7 @@ def _json_value(value: object, name: str) -> Any:
 
 
 def _json_object(value: object, name: str) -> dict[str, Any]:
-    normalized = _json_value(value, name)
-    if not isinstance(normalized, dict):
-        raise StrategyError(f"{name} must be an object")
-    if normalized != value:
-        raise StrategyError(f"{name} contains non-canonical JSON values")
-    return normalized
+    return _shared_canonical_object_from_value(value, name, validator=_json_value)
 
 
 def _list(value: object, name: str) -> list[Any]:
@@ -5323,34 +5317,12 @@ def _canonical_json(value: object) -> str:
         raise StrategyError("ImpactCube value must be canonical JSON") from exc
 
 
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be a non-empty string")
-    return value.strip()
-
-
 def _optional_text(value: object, name: str) -> str | None:
-    if value is None:
-        return None
-    return _text(value, name)
+    return _shared_optional_value(value, name, validator=_text)
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
-
-
-def _positive_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 1:
-        raise StrategyError(f"{name} must be a positive integer")
-    return int(value)
-
-
-def _nonnegative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
-    return int(value)
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE)
 
 
 def _finite_number(value: object, name: str) -> float | int:

@@ -2,6 +2,12 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    file_identity as _file_identity,
+    positive_int as _positive_int,
+    stripped_text as _text,
+)
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 import hashlib
@@ -1665,14 +1671,6 @@ def _read_authenticated_parquet_snapshot(
         raise StrategyError(messages[exc.reason]) from exc
 
 
-def _file_identity(value: os.stat_result) -> tuple[int, int, int]:
-    return (
-        int(value.st_dev),
-        int(value.st_ino),
-        int(stat.S_IFMT(value.st_mode)),
-    )
-
-
 def _require_exact_fields(
     value: Mapping[str, Any],
     expected: frozenset[str],
@@ -1698,23 +1696,11 @@ def _canonical_json(value: object) -> str:
         raise StrategyError("candidate stability value is not canonical JSON") from exc
 
 
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be non-empty text")
-    return value.strip()
-
-
 def _hash(value: object, name: str) -> str:
     normalized = _text(value, name)
     if _HASH_RE.fullmatch(normalized) is None:
         raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
     return normalized
-
-
-def _positive_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise StrategyError(f"{name} must be a positive integer")
-    return value
 
 
 def _safe_id(value: object, name: str) -> str:

@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    assert_columns_value_error as _assert_columns,
+)
+
 from dataclasses import dataclass
 from collections.abc import Mapping
 import math
@@ -204,12 +208,6 @@ def _profit_result(
         warnings=tuple(convention["warnings"]),
         pd_horizon_adjusted=convention["pd_horizon_adjusted"],
     )
-
-
-def _assert_columns(df: pd.DataFrame, columns: list[str]) -> None:
-    missing = [column for column in columns if column not in df.columns]
-    if missing:
-        raise ValueError(f"missing columns: {', '.join(missing)}")
 
 
 def _validate_profit_params(params: ProfitParams) -> None:

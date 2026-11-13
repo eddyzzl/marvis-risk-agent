@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    positive_int as _positive_int,
+    stripped_string as _text,
+)
+
 from collections.abc import Mapping
 import json
 import re
@@ -97,21 +102,9 @@ def _exact_fields(
     raise StrategyError(f"{name} has invalid fields ({'; '.join(details)})")
 
 
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be a non-empty string")
-    return value.strip()
-
-
 def _hash(value: object, name: str) -> str:
     if not isinstance(value, str) or HASH_RE.fullmatch(value) is None:
         raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
-
-
-def _positive_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise StrategyError(f"{name} must be a positive integer")
     return value
 
 

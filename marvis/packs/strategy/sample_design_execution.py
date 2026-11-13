@@ -9,6 +9,15 @@ consumer frame.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    hash_from_text as _shared_hash_from_text,
+    missing_boolean_scalar as _is_missing,
+    non_empty_text as _text,
+    non_negative_int as _non_negative_int,
+    object_with_string_keys as _object,
+    optional_value as _shared_optional_value,
+)
+
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 import hmac
@@ -907,14 +916,6 @@ def _require_binding(binding: object) -> None:
         )
 
 
-def _object(value: object, name: str) -> dict[str, Any]:
-    if not isinstance(value, Mapping) or any(
-        not isinstance(key, str) for key in value
-    ):
-        raise StrategyError(f"{name} must be an object")
-    return dict(value)
-
-
 def _canonical_json(value: object) -> str:
     try:
         return _dump_canonical_json(value)
@@ -924,37 +925,12 @@ def _canonical_json(value: object) -> str:
         ) from exc
 
 
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value or "\x00" in value:
-        raise StrategyError(f"{name} must be non-empty text")
-    return value
-
-
 def _optional_text(value: object, name: str) -> str | None:
-    if value is None:
-        return None
-    return _text(value, name)
+    return _shared_optional_value(value, name, validator=_text)
 
 
 def _hash(value: object, name: str) -> str:
-    text = _text(value, name)
-    if not _HASH_RE.fullmatch(text):
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return text
-
-
-def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
-    return value
-
-
-def _is_missing(value: object) -> bool:
-    try:
-        missing = pd.isna(value)
-    except (TypeError, ValueError):
-        return False
-    return isinstance(missing, (bool, np.bool_)) and bool(missing)
+    return _shared_hash_from_text(value, name, validator=_text, pattern=_HASH_RE)
 
 
 __all__ = [

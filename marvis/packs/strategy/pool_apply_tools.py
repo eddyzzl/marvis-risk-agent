@@ -8,6 +8,10 @@ and atomically registers a non-active derived Parquet plus immutable evidence.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    object_with_string_keys as _object,
+)
+
 from collections.abc import Mapping, Sequence
 import hashlib
 import hmac
@@ -1650,14 +1654,6 @@ def _exact_fields(
         if unsupported:
             details.append("unsupported fields: " + ", ".join(unsupported))
         raise StrategyError(f"{name} has " + "; ".join(details))
-
-
-def _object(value: object, name: str) -> dict[str, Any]:
-    if not isinstance(value, Mapping) or any(
-        not isinstance(key, str) for key in value
-    ):
-        raise StrategyError(f"{name} must be an object")
-    return dict(value)
 
 
 def _required_text(value: object, name: str) -> str:

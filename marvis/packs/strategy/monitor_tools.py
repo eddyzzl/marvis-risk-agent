@@ -26,6 +26,10 @@ typed ``StrategyNotAdoptedError``. Local adoption is not production deployment.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    optional_str as _optional_str,
+)
+
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 import hashlib
@@ -2505,12 +2509,6 @@ def _require_locally_adopted(record, *, strategy_id: str) -> None:
             status=status,
             asset_status=asset_status,
         )
-
-
-def _optional_str(value) -> str | None:
-    if value in (None, ""):
-        return None
-    return str(value)
 
 
 def _optional_float(value) -> float | None:

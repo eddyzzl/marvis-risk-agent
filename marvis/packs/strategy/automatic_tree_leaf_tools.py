@@ -9,15 +9,24 @@ seam.  It never chooses a business action or admits a candidate to a Pool.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    finite_json_object as _shared_finite_json_object,
+)
+
+from marvis.packs.strategy._shared import (
+    canonical_text as _required_text,
+    hash_from_text as _shared_hash_from_text,
+    safe_artifact_component as _shared_safe_artifact_component,
+    timestamped_file_identity as _stat_identity,
+)
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 import hmac
-import json
 from pathlib import Path
 import re
 import stat
 from typing import Any
-import unicodedata
 from urllib.parse import quote
 
 from marvis.packs.strategy._shared_serialization import (
@@ -1207,47 +1216,15 @@ def _required_asset_id(value: object) -> str:
 
 
 def _safe_component(value: object, name: str) -> str:
-    normalized = _required_text(value, name)
-    if Path(normalized).name != normalized or normalized in {".", ".."}:
-        raise StrategyError(f"{name} is unsafe for artifact storage")
-    return normalized
-
-
-def _required_text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value:
-        raise StrategyError(f"{name} must be a non-empty string")
-    if "\x00" in value:
-        raise StrategyError(f"{name} must not contain NUL")
-    normalized = unicodedata.normalize("NFC", value)
-    if value != normalized or value != value.strip():
-        raise StrategyError(f"{name} must be canonical text")
-    return value
+    return _shared_safe_artifact_component(value, name, validator=_required_text)
 
 
 def _required_sha256(value: object, name: str) -> str:
-    normalized = _required_text(value, name)
-    if _HASH_RE.fullmatch(normalized) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256")
-    return normalized
+    return _shared_hash_from_text(value, name, validator=_required_text, pattern=_HASH_RE, suffix="")
 
 
 def _canonical_json_object(value: object, name: str) -> dict[str, Any]:
-    if not isinstance(value, Mapping) or any(not isinstance(key, str) for key in value):
-        raise StrategyError(f"{name} must be a JSON object")
-    try:
-        return json.loads(_canonical_json(value))
-    except (TypeError, ValueError, json.JSONDecodeError) as exc:
-        raise StrategyError(f"{name} must contain finite JSON") from exc
-
-
-def _stat_identity(value) -> tuple[int, int, int, int, int]:
-    return (
-        int(value.st_dev),
-        int(value.st_ino),
-        int(value.st_size),
-        int(value.st_mtime_ns),
-        int(value.st_ctime_ns),
-    )
+    return _shared_finite_json_object(value, name, encoder=_canonical_json)
 
 
 __all__ = [

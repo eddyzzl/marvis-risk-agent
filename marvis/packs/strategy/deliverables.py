@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    format_general_number as _g,
+)
+
 import csv
 import io
 
@@ -52,15 +56,6 @@ def decision_table_csv(rules: list[dict], bands: list[dict]) -> str:
     for row in build_decision_table_rows(rules, bands):
         writer.writerow(row)
     return buffer.getvalue()
-
-
-def _g(value) -> str:
-    if value is None:
-        return ""
-    try:
-        return f"{float(value):g}"
-    except (TypeError, ValueError):
-        return str(value)
 
 
 def _pct(value) -> str:

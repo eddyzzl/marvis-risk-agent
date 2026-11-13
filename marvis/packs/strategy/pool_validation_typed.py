@@ -7,6 +7,10 @@ remain numeric/segment evidence instead of being coerced into approval actions.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    missing_scalar as _is_missing_scalar,
+)
+
 from collections.abc import Mapping
 from datetime import date, datetime
 import hmac
@@ -737,17 +741,6 @@ def _json_scalar_or_null(value: object, *, name: str) -> Any:
     if isinstance(value, datetime | date | pd.Timestamp):
         return pd.Timestamp(value).isoformat()
     raise StrategyError(f"{name} must be a JSON scalar or null")
-
-
-def _is_missing_scalar(value: object) -> bool:
-    try:
-        missing = pd.isna(value)
-    except (TypeError, ValueError):
-        return False
-    try:
-        return bool(missing)
-    except (TypeError, ValueError):
-        return False
 
 
 def _canonical_json_value(value: object) -> str:

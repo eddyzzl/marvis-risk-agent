@@ -8,6 +8,11 @@ optional workspace activation as one SQLite/file unit of work.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
+    non_negative_int as _shared_non_negative_int,
+)
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 import hmac
@@ -1137,9 +1142,7 @@ def _required_text(value: object, field: str) -> str:
 
 
 def _required_hash(value: object, field: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{field} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, field, pattern=_HASH_RE)
 
 
 def _required_asset_id(value: object) -> str:
@@ -1150,9 +1153,7 @@ def _required_asset_id(value: object) -> str:
 
 
 def _non_negative_int(value: object, field: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyError(f"{field} must be a non-negative integer")
-    return value
+    return _shared_non_negative_int(value, field)
 
 
 def _output_column(value: object, field: str) -> str:

@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    assert_columns as _assert_columns,
+)
+
 from dataclasses import dataclass
 from collections.abc import Mapping
 
@@ -235,12 +239,6 @@ def _decision_masks(
     raise StrategyError(
         f"approval mask is not defined for strategy type {strategy.strategy_type}"
     )
-
-
-def _assert_columns(df: pd.DataFrame, columns: list[str]) -> None:
-    missing = [column for column in columns if column not in df.columns]
-    if missing:
-        raise StrategyError(f"missing columns: {', '.join(missing)}")
 
 
 def _ratio(numerator: float, denominator: float) -> float:

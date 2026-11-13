@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    binary_path_sort_key as _path_sort_key,
+)
+
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 import hmac
@@ -1714,10 +1718,6 @@ def _require_frontier_cover_from_tree(tree: Mapping[str, Any]) -> None:
         raise InteractiveTreeRevisionV2Error(
             "v2 frontier traversal is not canonical"
         )
-
-
-def _path_sort_key(value: Sequence[str]) -> tuple[int, ...]:
-    return tuple(0 if item == "left" else 1 for item in value)
 
 
 def _require_metric_conservation(tree: Mapping[str, Any]) -> None:

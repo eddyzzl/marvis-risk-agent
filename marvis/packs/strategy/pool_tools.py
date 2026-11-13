@@ -9,6 +9,10 @@ read-only design projection: it never evaluates a dataset or creates a
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    non_negative_int as _non_negative_int,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
@@ -5104,12 +5108,6 @@ def _optional_text(value: object, name: str) -> str | None:
 def _required_hash(value: object, name: str) -> str:
     if not isinstance(value, str) or _SHA256_RE.fullmatch(value) is None:
         raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
-
-
-def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
     return value
 
 

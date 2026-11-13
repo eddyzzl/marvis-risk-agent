@@ -2,6 +2,17 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    canonical_object_from_value as _shared_canonical_object_from_value,
+    exact_fields_with_details as _exact_fields,
+    file_identity as _file_identity,
+    lowercase_sha256 as _shared_lowercase_sha256,
+    non_negative_integral as _nonnegative_int,
+    optional_value as _shared_optional_value,
+    positive_integral as _positive_int,  # noqa: F401 - preserve the existing helper import surface
+    stripped_string as _text,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
@@ -1212,14 +1223,6 @@ def _read_authenticated_parquet_snapshot(
             ),
         }
         raise StrategyError(messages[exc.reason]) from exc
-
-
-def _file_identity(value: os.stat_result) -> tuple[int, int, int]:
-    return (
-        int(value.st_dev),
-        int(value.st_ino),
-        int(stat.S_IFMT(value.st_mode)),
-    )
 
 
 def _expression_fields(value: object) -> set[str]:
@@ -2586,12 +2589,7 @@ def _require_dataset_path(path: Path, *, root: Path) -> None:
 
 
 def _json_object(value: object, name: str) -> dict[str, Any]:
-    normalized = _json_value(value, name)
-    if not isinstance(normalized, dict):
-        raise StrategyError(f"{name} must be an object")
-    if normalized != value:
-        raise StrategyError(f"{name} contains non-canonical JSON values")
-    return normalized
+    return _shared_canonical_object_from_value(value, name, validator=_json_value)
 
 
 def _object_without_duplicate_keys(
@@ -2621,24 +2619,6 @@ def _json_value(value: object, name: str) -> Any:
         raise StrategyError(f"{name} must be canonical JSON") from exc
 
 
-def _exact_fields(
-    value: Mapping[str, Any],
-    expected: frozenset[str],
-    name: str,
-) -> None:
-    if set(value) != expected:
-        unexpected = sorted(set(value) - expected)
-        missing = sorted(expected - set(value))
-        details: list[str] = []
-        if unexpected:
-            details.append("unsupported fields: " + ", ".join(unexpected))
-        if missing:
-            details.append("missing fields: " + ", ".join(missing))
-        raise StrategyError(
-            f"{name} has invalid fields ({'; '.join(details)})"
-        )
-
-
 def _list(value: object, name: str) -> list[Any]:
     normalized = _json_value(value, name)
     if not isinstance(normalized, list):
@@ -2646,34 +2626,12 @@ def _list(value: object, name: str) -> list[Any]:
     return normalized
 
 
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be a non-empty string")
-    return value.strip()
-
-
 def _optional_text(value: object, name: str) -> str | None:
-    if value is None:
-        return None
-    return _text(value, name)
+    return _shared_optional_value(value, name, validator=_text)
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
-
-
-def _positive_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 1:
-        raise StrategyError(f"{name} must be a positive integer")
-    return int(value)
-
-
-def _nonnegative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
-    return int(value)
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE)
 
 
 def _binary_int(value: object, name: str) -> int:

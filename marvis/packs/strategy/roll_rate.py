@@ -20,6 +20,10 @@ default; both accept an optional balance-weighted transition ratio.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    assert_columns_value_error as _assert_columns,
+)
+
 import math
 
 import pandas as pd
@@ -262,12 +266,6 @@ def _balance_weighted_matrix(
         for from_state in states
     )
     return matrix, base
-
-
-def _assert_columns(df: pd.DataFrame, columns: list[str]) -> None:
-    missing = [column for column in columns if column not in df.columns]
-    if missing:
-        raise ValueError(f"missing columns: {', '.join(missing)}")
 
 
 def _assert_known_statuses(

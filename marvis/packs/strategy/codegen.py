@@ -12,9 +12,12 @@ booleans, decimals, or arbitrary objects.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    numeric_literal as _numeric_literal,
+)
+
 import json
 from collections.abc import Mapping, Sequence
-from numbers import Real
 from string import Template
 from typing import Any
 
@@ -977,10 +980,6 @@ def _expression_fields(expression: Mapping[str, Any]) -> tuple[str, ...]:
     if op == "not":
         return _expression_fields(expression["arg"])
     raise AutomaticTreeCodegenError(f"unsupported expression op: {op}")
-
-
-def _numeric_literal(value: object) -> bool:
-    return isinstance(value, Real) and not isinstance(value, bool)
 
 
 def _number_or_bool(value: object) -> bool:

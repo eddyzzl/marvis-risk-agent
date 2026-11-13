@@ -10,6 +10,12 @@ filesystem/database unit of work.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    finite_canonical_object as _shared_finite_canonical_object,
+    lowercase_sha256 as _shared_lowercase_sha256,
+    stripped_text as _shared_stripped_text,
+)
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -2265,20 +2271,11 @@ def _exact_object(
 
 
 def _canonical_object(value: object, name: str) -> dict[str, Any]:
-    try:
-        raw = _canonical_json(value)
-        normalized = json.loads(raw)
-    except (TypeError, ValueError, RecursionError, MemoryError) as exc:
-        raise StrategyError(f"{name} must be finite canonical JSON") from exc
-    if not isinstance(normalized, dict):
-        raise StrategyError(f"{name} must be an object")
-    return normalized
+    return _shared_finite_canonical_object(value, name, encoder=_canonical_json)
 
 
 def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be non-empty text")
-    return value.strip()
+    return _shared_stripped_text(value, name)
 
 
 def _enum(value: object, allowed: frozenset[str], name: str) -> str:
@@ -2291,9 +2288,7 @@ def _enum(value: object, allowed: frozenset[str], name: str) -> str:
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE)
 
 
 def _optional_hash(value: object, name: str) -> str | None:

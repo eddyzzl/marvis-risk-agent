@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    exact_fields as _require_exact_fields,
+    hash_from_text as _shared_hash_from_text,
+    safe_path_component as _shared_safe_path_component,
+    stripped_text_allow_nul as _required_text,
+)
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 import hashlib
@@ -933,33 +940,12 @@ def _canonical_json(value: object) -> str:
         ) from exc
 
 
-def _required_text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise StrategyError(f"{name} must be non-empty text")
-    return value.strip()
-
-
 def _required_hash(value: object, name: str) -> str:
-    normalized = _required_text(value, name)
-    if _SHA256_RE.fullmatch(normalized) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return normalized
+    return _shared_hash_from_text(value, name, validator=_required_text, pattern=_SHA256_RE)
 
 
 def _safe_component(value: object, name: str) -> str:
-    normalized = _required_text(value, name)
-    if normalized in {".", ".."} or Path(normalized).name != normalized:
-        raise StrategyError(f"{name} must be a safe path component")
-    return normalized
-
-
-def _require_exact_fields(
-    value: Mapping[str, Any],
-    expected: frozenset[str],
-    name: str,
-) -> None:
-    if set(value) != expected:
-        raise StrategyError(f"{name} fields are invalid")
+    return _shared_safe_path_component(value, name, validator=_required_text)
 
 
 __all__ = [

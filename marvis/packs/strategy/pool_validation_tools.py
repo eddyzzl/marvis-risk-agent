@@ -2,6 +2,13 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
+    positive_int as _positive_int,
+    reject_json_constant as _reject_json_constant,
+    stripped_string as _text,
+)
+
 from collections.abc import Mapping
 from dataclasses import dataclass
 import hashlib
@@ -2609,26 +2616,8 @@ def _require_dataset_path(path: Path, *, root: Path) -> None:
         ) from exc
 
 
-def _reject_json_constant(value: str) -> Any:
-    raise StrategyError(f"JSON contains non-finite constant: {value}")
-
-
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be a non-empty string")
-    return value.strip()
-
-
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
-
-
-def _positive_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise StrategyError(f"{name} must be a positive integer")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE)
 
 
 __all__ = [

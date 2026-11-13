@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    optional_str as _optional_str,
+)
+
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, is_dataclass, replace
 import hashlib
@@ -7047,12 +7051,6 @@ def _jsonable(value):
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     return value
-
-
-def _optional_str(value) -> str | None:
-    if value in (None, ""):
-        return None
-    return str(value)
 
 
 def _optional_float(value) -> float | None:

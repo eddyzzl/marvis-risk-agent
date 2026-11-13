@@ -9,6 +9,13 @@ weight, or amount vectors cross the Tool boundary.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    exact_fields as _exact_fields,
+    non_empty_text as _text,
+    optional_value as _shared_optional_value,
+    positive_int as _positive_int,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
@@ -2412,25 +2419,8 @@ def _text_array(value: object, name: str) -> list[str]:
     return rows
 
 
-def _exact_fields(
-    value: Mapping[str, Any],
-    expected: frozenset[str],
-    name: str,
-) -> None:
-    if set(value) != expected:
-        raise StrategyError(f"{name} fields are invalid")
-
-
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value or "\x00" in value:
-        raise StrategyError(f"{name} must be non-empty text")
-    return value
-
-
 def _optional_text(value: object, name: str) -> str | None:
-    if value is None:
-        return None
-    return _text(value, name)
+    return _shared_optional_value(value, name, validator=_text)
 
 
 def _hash(value: object, name: str) -> str:
@@ -2466,12 +2456,6 @@ def _safe_component(value: object, name: str) -> str:
     if _SAFE_COMPONENT_RE.fullmatch(text) is None or text in {".", ".."}:
         raise StrategyError(f"{name} is unsafe")
     return text
-
-
-def _positive_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise StrategyError(f"{name} must be a positive integer")
-    return value
 
 
 def _nonnegative_int(value: object, name: str) -> int:

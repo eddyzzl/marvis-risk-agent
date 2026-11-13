@@ -8,6 +8,10 @@ content-addressed asset.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    require_file_content_hash as _shared_require_file_content_hash,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hmac
@@ -1033,12 +1037,7 @@ def _matches_sha256(value: object, expected: str) -> bool:
 
 
 def _require_file_content_hash(path: Path, expected: str, message: str) -> None:
-    try:
-        actual = sha256_file(path)
-    except OSError as exc:
-        raise StrategyError(message) from exc
-    if not hmac.compare_digest(actual, expected):
-        raise StrategyError(message)
+    return _shared_require_file_content_hash(path, expected, message, hash_file=sha256_file)
 
 
 __all__ = [

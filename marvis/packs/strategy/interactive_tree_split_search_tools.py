@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    split_search_text as _text,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
@@ -902,14 +906,6 @@ def _hash(value: object, name: str) -> str:
     if re.fullmatch(r"[0-9a-f]{64}", normalized) is None:
         raise StrategyError(f"{name} is invalid")
     return normalized
-
-
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise StrategyError(
-            f"interactive-tree split search {name} is invalid"
-        )
-    return value.strip()
 
 
 def _sha256(value: object) -> str:

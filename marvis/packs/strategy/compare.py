@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    assert_columns as _assert_columns,
+)
+
 from dataclasses import dataclass
 
 import pandas as pd
@@ -145,12 +149,6 @@ def _delta_word(value: float) -> str:
     if value < 0:
         return "下降"
     return "持平"
-
-
-def _assert_columns(df: pd.DataFrame, columns: list[str]) -> None:
-    missing = [column for column in columns if column not in df.columns]
-    if missing:
-        raise StrategyError(f"missing columns: {', '.join(missing)}")
 
 
 __all__ = ["CompareCell", "CompareResult", "compare_strategies"]

@@ -2,6 +2,15 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    exact_fields as _require_exact_fields,
+    lowercase_sha256 as _shared_lowercase_sha256,
+    matches_hash as _shared_matches_hash,
+    non_negative_int as _non_negative_int,
+    positive_from_non_negative as _shared_positive_from_non_negative,
+    stripped_string as _text,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -1448,31 +1457,12 @@ def _preflight_json_value(value: object, *, name: str) -> None:
             )
 
 
-def _require_exact_fields(
-    value: Mapping[str, Any], expected: frozenset[str], name: str
-) -> None:
-    if set(value) != expected:
-        raise StrategyError(f"{name} fields are invalid")
-
-
-def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be a non-empty string")
-    return value.strip()
-
-
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE)
 
 
 def _matches_hash(value: object, expected: str) -> bool:
-    return (
-        isinstance(value, str)
-        and _HASH_RE.fullmatch(value) is not None
-        and hmac.compare_digest(value, expected)
-    )
+    return _shared_matches_hash(value, expected, pattern=_HASH_RE)
 
 
 def _enum(value: object, name: str, allowed: set[str]) -> str:
@@ -1483,10 +1473,7 @@ def _enum(value: object, name: str, allowed: set[str]) -> str:
 
 
 def _positive_int(value: object, name: str) -> int:
-    normalized = _non_negative_int(value, name)
-    if normalized < 1:
-        raise StrategyError(f"{name} must be at least 1")
-    return normalized
+    return _shared_positive_from_non_negative(value, name, validator=_non_negative_int)
 
 
 def _binary_value(value: object, name: str) -> int:
@@ -1498,12 +1485,6 @@ def _binary_value(value: object, name: str) -> int:
     ):
         raise StrategyError(f"{name} must be integer 0 or 1")
     return int(value)
-
-
-def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
-    return value
 
 
 def _iso_date(value: object, name: str) -> str:

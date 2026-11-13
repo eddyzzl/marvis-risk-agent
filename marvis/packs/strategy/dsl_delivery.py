@@ -8,6 +8,10 @@ delivery.  The generated module contains no MARVIS import and exposes stable
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    numeric_literal as _numeric_literal,
+)
+
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
 import json
@@ -905,10 +909,6 @@ def _auto_numeric_fields(expression: Mapping[str, Any]) -> set[str]:
     if op in {"is_null", "is_not_null"}:
         return set()
     raise StrategyDeliveryError(f"unsupported Strategy DSL expression op: {op}")
-
-
-def _numeric_literal(value: object) -> bool:
-    return isinstance(value, Real) and not isinstance(value, bool)
 
 
 def _is_missing(value: Any) -> bool:

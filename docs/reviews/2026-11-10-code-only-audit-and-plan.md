@@ -823,6 +823,10 @@ S4（统一 `_canonical_json` / `_sha256`）是这一组里唯一会影响数据
 
 上述 S4 原始审计、差分与 A/B 日志已复制归档到 `.omc/eval-artifacts/current-plan/s3s4-20261113/` 并保存 SHA256 清单；5 个前置加权评分卡失败经独立 P1 补修全部转绿，见 P1-3。不能把定向补修结果改写为当时 76 文件全绿。
 
+**S3/S4 剩余共享 helper 复核完成（2026-11-13）**：在 57 个模块中将 44 组、141 个 helper 收敛到 `_shared.py`，保留不同文本/缺失值/整数类型、领域异常和调用方编码器。141 份冻结旧源与 `8e9fe971` AST 一致，57 个模块的非 helper AST 和参数名未变；最终 helper/序列化差分 13,874 项通过，19 文件真实消费者回归 468 项通过（837.99 秒），受影响 Ruff/diff 通过。包含新共享模块后，生产代码净减 128 行。
+
+原“49 组 / 783 行”没有保存逐项清单；本轮独立重建 66 组，相同 AST 中排除 17 个两行函数后得到 49 组，但无法证明这就是原选择规则，重算冗余行数为 736。重建的 49 组中，39 组本轮共享、3 组已由 S4 共享、3 组已委托严格 JSON 解析；1 组 runtime 适配、1 组产物地址规则和 2 组业务计算保留。完整候选和保留理由、差分及消费者日志、60 个自有文件 SHA256 见 `.omc/eval-artifacts/current-plan/s3-final-20261113/`。本项按当前逐项复核范围闭合；M1 的非同构函数与 S6 仍单独待做，不把旧估算当成实测结果。
+
 **S5 复核完成，保留包装（2026-11-13）**：67 个 manifest 工具中找到 46 个短包装候选；41 个注入 strategy runtime，另 5 个承担参数规范化、modeling runtime 或延迟导入。全部目标需要 `(inputs, ctx, runtime)`，当前 subprocess worker 只传 `(inputs, ctx)`。46/46 转发检查验证 runtime/context/output identity；直接替换的 46 项全部失败（43 项缺 runtime，3 项 lazy target 没有导出）。真实 ToolRunner 原诊断入口成功且保持 evidence-only，临时 manifest 改指 `run_diagnose_time_leakage` 后缺 runtime 失败。原“低风险删除 0.4K”前提撤回，保留全部包装，不为减行修改 runner 或 manifest。审计/真实 worker/转发验证及哈希清单：`.omc/eval-artifacts/current-plan/s5-20261113/`。
 
 #### ⬜ M1-M7、H1-H2
@@ -861,7 +865,7 @@ S4（统一 `_canonical_json` / `_sha256`）是这一组里唯一会影响数据
 | ⬜ P4-5 | 贷后 | 早期预警（行为评分 + 规则）、调额（提额/降额策略与影响测算）、催收评分卡（滚动率/回款率模型）。三者都是"换标签和样本定义后的建模 + 策略" | 建模、策略、`collection/` |
 | ⬜ P4-6 | 闭环决策经济学引擎 | 第 4 节的四步；第 1 步替换 P1-1 的最小修法 | `packs/strategy/profit.py`、`pricing.py`、`typed_backtest.py` |
 | ⬜ P4-7 | 打分服务 | 先批量：给定数据集和已登记模型，输出分数和原因码，带一致性校验；再实时：本地 HTTP 服务加载 PMML | `packs/modeling/scoring.py`、`institution_adapters/` |
-| ⬜ P4-8 | 拨备和资本 | 是否在范围内由项目负责人决定 | `packs/analysis/loss.py` |
+| — P4-8 | 拨备和资本 | 2026-11-13 项目负责人明确决定两者均不纳入本次范围；不计作已实现能力 | `packs/analysis/loss.py` |
 
 ### 界面与体验改进点（2026-11-12 补充，U1-U17）
 

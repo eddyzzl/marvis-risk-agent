@@ -9,6 +9,10 @@ statistics.  It owns no database, DataFrame filtering, Tool, or Agent runtime.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    optional_value as _shared_optional_value,
+)
+
 from collections.abc import Mapping, Sequence
 from datetime import date
 import hmac
@@ -3289,9 +3293,7 @@ def _text(value: object, name: str) -> str:
 
 
 def _optional_text(value: object, name: str) -> str | None:
-    if value is None:
-        return None
-    return _text(value, name)
+    return _shared_optional_value(value, name, validator=_text)
 
 
 def _producer_version(value: object) -> str:

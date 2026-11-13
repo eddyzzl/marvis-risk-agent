@@ -1,0 +1,756 @@
+{
+  "baseline": "8e9fe971a7d99299199d2386d880a6ac183e91e9",
+  "sources": {
+    "52e5912ea948": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise StrategyError(f\"{name} must be a lowercase SHA-256 hash\")\n    return value",
+    "a5f98efba7c9": "def _optional_text(value: object, name: str) -> str | None:\n    if value is None:\n        return None\n    return _text(value, name)",
+    "a89988455632": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise StrategyError(f\"{name} must be a non-negative integer\")\n    return value",
+    "39e0325881fb": "def _text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip() or \"\\x00\" in value:\n        raise StrategyError(f\"{name} must be a non-empty string\")\n    return value.strip()",
+    "5e4876284873": "def _exact_fields(\n    value: Mapping[str, Any],\n    expected: frozenset[str],\n    name: str,\n) -> None:\n    if set(value) != expected:\n        unexpected = sorted(set(value) - expected)\n        missing = sorted(expected - set(value))\n        details: list[str] = []\n        if unexpected:\n            details.append(\"unsupported fields: \" + \", \".join(unexpected))\n        if missing:\n            details.append(\"missing fields: \" + \", \".join(missing))\n        raise StrategyError(f\"{name} has invalid fields ({'; '.join(details)})\")",
+    "a306c68184d8": "def _optional_str(value) -> str | None:\n    if value in (None, \"\"):\n        return None\n    return str(value)",
+    "79af0eeca087": "def _required_text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value:\n        raise StrategyError(f\"{name} must be a non-empty string\")\n    if \"\\x00\" in value:\n        raise StrategyError(f\"{name} must not contain NUL\")\n    normalized = unicodedata.normalize(\"NFC\", value)\n    if value != normalized or value != value.strip():\n        raise StrategyError(f\"{name} must be canonical text\")\n    return value",
+    "10620135ee0e": "def _file_identity(value: os.stat_result) -> tuple[int, int, int]:\n    return (\n        int(value.st_dev),\n        int(value.st_ino),\n        int(stat.S_IFMT(value.st_mode)),\n    )",
+    "fa398b3c10ff": "def _object(value: object, name: str) -> dict[str, Any]:\n    if not isinstance(value, Mapping) or any(\n        not isinstance(key, str) for key in value\n    ):\n        raise StrategyError(f\"{name} must be an object\")\n    return dict(value)",
+    "cc4ca185f91a": "def _stat_identity(value) -> tuple[int, int, int, int, int]:\n    return (\n        int(value.st_dev),\n        int(value.st_ino),\n        int(value.st_size),\n        int(value.st_mtime_ns),\n        int(value.st_ctime_ns),\n    )",
+    "41a77ca9ff7a": "def _assert_columns(df: pd.DataFrame, columns: list[str]) -> None:\n    missing = [column for column in columns if column not in df.columns]\n    if missing:\n        raise StrategyError(f\"missing columns: {', '.join(missing)}\")",
+    "392b2932d5c5": "def _positive_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 1:\n        raise StrategyError(f\"{name} must be a positive integer\")\n    return value",
+    "cc8759f11881": "def _text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip() or \"\\x00\" in value:\n        raise StrategyError(f\"{name} must be non-empty text\")\n    return value.strip()",
+    "f2f4388cc931": "def _require_exact_fields(\n    value: Mapping[str, Any], expected: frozenset[str], name: str\n) -> None:\n    if set(value) != expected:\n        raise StrategyError(f\"{name} fields are invalid\")",
+    "6d14cd5532e6": "def _is_missing_scalar(value: object) -> bool:\n    try:\n        missing = pd.isna(value)\n    except (TypeError, ValueError):\n        return False\n    try:\n        return bool(missing)\n    except (TypeError, ValueError):\n        return False",
+    "3d590b7ec206": "def _positive_int(value: object, name: str) -> int:\n    normalized = _non_negative_int(value, name)\n    if normalized < 1:\n        raise StrategyError(f\"{name} must be at least 1\")\n    return normalized",
+    "50779e919fc1": "def _safe_component(value: object, name: str) -> str:\n    normalized = _required_text(value, name)\n    if Path(normalized).name != normalized or normalized in {\".\", \"..\"}:\n        raise StrategyError(f\"{name} is unsafe for artifact storage\")\n    return normalized",
+    "ecae1c7f5c71": "def _exact_fields(\n    value: Mapping[str, Any],\n    expected: frozenset[str],\n    name: str,\n) -> None:\n    if set(value) != expected:\n        raise StrategyError(f\"{name} fields are invalid\")",
+    "84ff74933cd1": "def _g(value) -> str:\n    if value is None:\n        return \"\"\n    try:\n        return f\"{float(value):g}\"\n    except (TypeError, ValueError):\n        return str(value)",
+    "a0de59533dc1": "def _json_object(value: object, name: str) -> dict[str, Any]:\n    normalized = _json_value(value, name)\n    if not isinstance(normalized, dict):\n        raise StrategyError(f\"{name} must be an object\")\n    if normalized != value:\n        raise StrategyError(f\"{name} contains non-canonical JSON values\")\n    return normalized",
+    "c4bf2db4f339": "def _is_missing(value: object) -> bool:\n    try:\n        missing = pd.isna(value)\n    except (TypeError, ValueError):\n        return False\n    return isinstance(missing, (bool, np.bool_)) and bool(missing)",
+    "9a59eef4b8f1": "def _is_missing_scalar(value: object) -> bool:\n    try:\n        missing = pd.isna(value)\n    except (TypeError, ValueError):\n        return False\n    return isinstance(missing, (bool, np.bool_)) and bool(missing)",
+    "2f7dd1bbaa87": "def _text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value or \"\\x00\" in value:\n        raise StrategyError(f\"{name} must be non-empty text\")\n    return value",
+    "e07080fe6e98": "def _hash(value: object, name: str) -> str:\n    text = _text(value, name)\n    if not _HASH_RE.fullmatch(text):\n        raise StrategyError(f\"{name} must be a lowercase SHA-256 hash\")\n    return text",
+    "ae7f13b5797f": "def _required_hash(value: object, name: str) -> str:\n    normalized = _required_text(value, name)\n    if _SHA256_RE.fullmatch(normalized) is None:\n        raise StrategyError(f\"{name} must be a lowercase SHA-256 hash\")\n    return normalized",
+    "c8f177f67ee1": "def _required_sha256(value: object, name: str) -> str:\n    normalized = _required_text(value, name)\n    if _HASH_RE.fullmatch(normalized) is None:\n        raise StrategyError(f\"{name} must be a lowercase SHA-256\")\n    return normalized",
+    "707aef55aa8b": "def _safe_component(value: object, name: str) -> str:\n    normalized = _required_text(value, name)\n    if normalized in {\".\", \"..\"} or Path(normalized).name != normalized:\n        raise StrategyError(f\"{name} must be a safe path component\")\n    return normalized",
+    "f73a2b4fd8f5": "def _text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise StrategyError(\n            f\"interactive-tree split search {name} is invalid\"\n        )\n    return value.strip()",
+    "bd97dfd481f0": "def _assert_columns(df: pd.DataFrame, columns: list[str]) -> None:\n    missing = [column for column in columns if column not in df.columns]\n    if missing:\n        raise ValueError(f\"missing columns: {', '.join(missing)}\")",
+    "a6025c04c802": "def _matches_hash(value: object, expected: str) -> bool:\n    return isinstance(value, str) and _HASH_RE.fullmatch(value) is not None and hmac.compare_digest(value, expected)",
+    "0c65886e7091": "def _non_negative_int(value: object, field: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise StrategyError(f\"{field} must be a non-negative integer\")\n    return value",
+    "d51a04f986dc": "def _nonnegative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:\n        raise StrategyError(f\"{name} must be a non-negative integer\")\n    return int(value)",
+    "45a712991f2c": "def _optional_column(value: object, name: str) -> str | None:\n    if value is None:\n        return None\n    return _column(value, name)",
+    "1d2d3095e763": "def _optional_text(value: object, name: str) -> str | None:\n    return None if value is None else _text(value, name)",
+    "e265de7ffcad": "def _positive_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 1:\n        raise StrategyError(f\"{name} must be a positive integer\")\n    return int(value)",
+    "ba9956aba60b": "def _required_hash(value: object, field: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise StrategyError(f\"{field} must be a lowercase SHA-256 hash\")\n    return value",
+    "1b74417e8990": "def _required_text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise StrategyError(f\"{name} must be non-empty text\")\n    return value.strip()",
+    "aa35c8ad87e4": "def _numeric_literal(value: object) -> bool:\n    return isinstance(value, Real) and not isinstance(value, bool)",
+    "b337c95a2933": "def _path_sort_key(value: Sequence[str]) -> tuple[int, ...]:\n    return tuple(0 if item == \"left\" else 1 for item in value)",
+    "c220953e6336": "def _reject_json_constant(value: str) -> Any:\n    raise StrategyError(f\"JSON contains non-finite constant: {value}\")",
+    "b07daadafb3a": "def _stat_identity(value) -> tuple[int, int, int, int]:\n    return (value.st_dev, value.st_ino, value.st_mode, value.st_size)",
+    "559fa703fd7d": "def _canonical_object(value: object, name: str) -> dict[str, Any]:\n    try:\n        raw = _canonical_json(value)\n        normalized = json.loads(raw)\n    except (TypeError, ValueError, RecursionError, MemoryError) as exc:\n        raise StrategyError(f\"{name} must be finite canonical JSON\") from exc\n    if not isinstance(normalized, dict):\n        raise StrategyError(f\"{name} must be an object\")\n    return normalized",
+    "31b824692fee": "def _canonical_json_object(value: object, name: str) -> dict[str, Any]:\n    if not isinstance(value, Mapping) or any(\n        not isinstance(key, str) for key in value\n    ):\n        raise StrategyError(f\"{name} must be a JSON object\")\n    try:\n        return json.loads(_canonical_json(value))\n    except (TypeError, ValueError, json.JSONDecodeError) as exc:\n        raise StrategyError(f\"{name} must contain finite JSON\") from exc",
+    "09f3ce9520a5": "def _require_file_content_hash(path: Path, expected: str, message: str) -> None:\n    try:\n        actual = sha256_file(path)\n    except OSError as exc:\n        raise StrategyError(message) from exc\n    if not hmac.compare_digest(actual, expected):\n        raise StrategyError(message)"
+  },
+  "references": [
+    {
+      "module": "cross_rule_search_tools",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "impact_cube",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "impact_cube_binding",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "impact_cube_tools",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "pool_impact",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "pool_impact_tools",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "pool_validation",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "pool_validation_tools",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "sample_design_tools",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "sample_design_v2_tools",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "scorecard_candidate_tools",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "candidate_asset",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "cross_rule_candidate",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "impact_cube",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "impact_cube_tools",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "pool",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "pool_validation",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "sample_design",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "sample_design_binding",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "sample_design_execution",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "sample_design_v2",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "voting_candidate_search_tools",
+      "name": "_optional_text",
+      "source": "a5f98efba7c9"
+    },
+    {
+      "module": "cross_matrix_candidate_tools",
+      "name": "_non_negative_int",
+      "source": "a89988455632"
+    },
+    {
+      "module": "model_evidence_tools",
+      "name": "_non_negative_int",
+      "source": "a89988455632"
+    },
+    {
+      "module": "pool_impact",
+      "name": "_non_negative_int",
+      "source": "a89988455632"
+    },
+    {
+      "module": "pool_impact_tools",
+      "name": "_non_negative_int",
+      "source": "a89988455632"
+    },
+    {
+      "module": "pool_tools",
+      "name": "_non_negative_int",
+      "source": "a89988455632"
+    },
+    {
+      "module": "pool_validation",
+      "name": "_non_negative_int",
+      "source": "a89988455632"
+    },
+    {
+      "module": "sample_design_binding",
+      "name": "_non_negative_int",
+      "source": "a89988455632"
+    },
+    {
+      "module": "sample_design_execution",
+      "name": "_non_negative_int",
+      "source": "a89988455632"
+    },
+    {
+      "module": "sample_design_tools",
+      "name": "_non_negative_int",
+      "source": "a89988455632"
+    },
+    {
+      "module": "sample_design_v2_tools",
+      "name": "_non_negative_int",
+      "source": "a89988455632"
+    },
+    {
+      "module": "impact_cube",
+      "name": "_text",
+      "source": "39e0325881fb"
+    },
+    {
+      "module": "impact_cube_tools",
+      "name": "_text",
+      "source": "39e0325881fb"
+    },
+    {
+      "module": "pool_evidence_verifier",
+      "name": "_text",
+      "source": "39e0325881fb"
+    },
+    {
+      "module": "pool_impact",
+      "name": "_text",
+      "source": "39e0325881fb"
+    },
+    {
+      "module": "pool_impact_tools",
+      "name": "_text",
+      "source": "39e0325881fb"
+    },
+    {
+      "module": "pool_stability_tools",
+      "name": "_text",
+      "source": "39e0325881fb"
+    },
+    {
+      "module": "pool_validation",
+      "name": "_text",
+      "source": "39e0325881fb"
+    },
+    {
+      "module": "pool_validation_tools",
+      "name": "_text",
+      "source": "39e0325881fb"
+    },
+    {
+      "module": "sample_design_tools",
+      "name": "_text",
+      "source": "39e0325881fb"
+    },
+    {
+      "module": "impact_cube_tools",
+      "name": "_exact_fields",
+      "source": "5e4876284873"
+    },
+    {
+      "module": "pool_validation",
+      "name": "_exact_fields",
+      "source": "5e4876284873"
+    },
+    {
+      "module": "monitor_tools",
+      "name": "_optional_str",
+      "source": "a306c68184d8"
+    },
+    {
+      "module": "tools",
+      "name": "_optional_str",
+      "source": "a306c68184d8"
+    },
+    {
+      "module": "automatic_tree_leaf_tools",
+      "name": "_required_text",
+      "source": "79af0eeca087"
+    },
+    {
+      "module": "cross_matrix_cell_selection_tools",
+      "name": "_required_text",
+      "source": "79af0eeca087"
+    },
+    {
+      "module": "interactive_tree_tools",
+      "name": "_required_text",
+      "source": "79af0eeca087"
+    },
+    {
+      "module": "candidate_stability_tools",
+      "name": "_file_identity",
+      "source": "10620135ee0e"
+    },
+    {
+      "module": "dsl_delivery_tools",
+      "name": "_file_identity",
+      "source": "10620135ee0e"
+    },
+    {
+      "module": "impact_cube_tools",
+      "name": "_file_identity",
+      "source": "10620135ee0e"
+    },
+    {
+      "module": "cross_rule_search_tools",
+      "name": "_object",
+      "source": "fa398b3c10ff"
+    },
+    {
+      "module": "materialized_runtime_requirements",
+      "name": "_object",
+      "source": "fa398b3c10ff"
+    },
+    {
+      "module": "pool_apply_tools",
+      "name": "_object",
+      "source": "fa398b3c10ff"
+    },
+    {
+      "module": "sample_design_execution",
+      "name": "_object",
+      "source": "fa398b3c10ff"
+    },
+    {
+      "module": "automatic_tree_leaf_tools",
+      "name": "_stat_identity",
+      "source": "cc4ca185f91a"
+    },
+    {
+      "module": "cross_matrix_cell_selection_tools",
+      "name": "_stat_identity",
+      "source": "cc4ca185f91a"
+    },
+    {
+      "module": "interactive_tree_tools",
+      "name": "_stat_identity",
+      "source": "cc4ca185f91a"
+    },
+    {
+      "module": "backtest",
+      "name": "_assert_columns",
+      "source": "41a77ca9ff7a"
+    },
+    {
+      "module": "bands",
+      "name": "_assert_columns",
+      "source": "41a77ca9ff7a"
+    },
+    {
+      "module": "compare",
+      "name": "_assert_columns",
+      "source": "41a77ca9ff7a"
+    },
+    {
+      "module": "pricing",
+      "name": "_assert_columns",
+      "source": "41a77ca9ff7a"
+    },
+    {
+      "module": "tradeoff",
+      "name": "_assert_columns",
+      "source": "41a77ca9ff7a"
+    },
+    {
+      "module": "candidate_stability_tools",
+      "name": "_positive_int",
+      "source": "392b2932d5c5"
+    },
+    {
+      "module": "materialized_runtime_requirements",
+      "name": "_positive_int",
+      "source": "392b2932d5c5"
+    },
+    {
+      "module": "pool_evidence_verifier",
+      "name": "_positive_int",
+      "source": "392b2932d5c5"
+    },
+    {
+      "module": "pool_validation_tools",
+      "name": "_positive_int",
+      "source": "392b2932d5c5"
+    },
+    {
+      "module": "voting_candidate_search_tools",
+      "name": "_positive_int",
+      "source": "392b2932d5c5"
+    },
+    {
+      "module": "candidate_stability_tools",
+      "name": "_text",
+      "source": "cc8759f11881"
+    },
+    {
+      "module": "cross_matrix_candidate_tools",
+      "name": "_text",
+      "source": "cc8759f11881"
+    },
+    {
+      "module": "cross_rule_search_tools",
+      "name": "_text",
+      "source": "cc8759f11881"
+    },
+    {
+      "module": "sample_design_v2_tools",
+      "name": "_text",
+      "source": "cc8759f11881"
+    },
+    {
+      "module": "interactive_tree_frontier_group_tools",
+      "name": "_require_exact_fields",
+      "source": "f2f4388cc931"
+    },
+    {
+      "module": "interactive_tree_frontier_tools",
+      "name": "_require_exact_fields",
+      "source": "f2f4388cc931"
+    },
+    {
+      "module": "sample_design_tools",
+      "name": "_require_exact_fields",
+      "source": "f2f4388cc931"
+    },
+    {
+      "module": "impact_cube",
+      "name": "_is_missing_scalar",
+      "source": "6d14cd5532e6"
+    },
+    {
+      "module": "pool_validation_typed",
+      "name": "_is_missing_scalar",
+      "source": "6d14cd5532e6"
+    },
+    {
+      "module": "pool_impact_tools",
+      "name": "_positive_int",
+      "source": "3d590b7ec206"
+    },
+    {
+      "module": "pool_validation",
+      "name": "_positive_int",
+      "source": "3d590b7ec206"
+    },
+    {
+      "module": "sample_design_tools",
+      "name": "_positive_int",
+      "source": "3d590b7ec206"
+    },
+    {
+      "module": "automatic_tree_leaf_tools",
+      "name": "_safe_component",
+      "source": "50779e919fc1"
+    },
+    {
+      "module": "cross_matrix_cell_selection_tools",
+      "name": "_safe_component",
+      "source": "50779e919fc1"
+    },
+    {
+      "module": "interactive_tree_tools",
+      "name": "_safe_component",
+      "source": "50779e919fc1"
+    },
+    {
+      "module": "materialized_runtime_requirements",
+      "name": "_exact_fields",
+      "source": "ecae1c7f5c71"
+    },
+    {
+      "module": "voting_candidate_search_tools",
+      "name": "_exact_fields",
+      "source": "ecae1c7f5c71"
+    },
+    {
+      "module": "deliverables",
+      "name": "_g",
+      "source": "84ff74933cd1"
+    },
+    {
+      "module": "doc",
+      "name": "_g",
+      "source": "84ff74933cd1"
+    },
+    {
+      "module": "impact_cube",
+      "name": "_json_object",
+      "source": "a0de59533dc1"
+    },
+    {
+      "module": "impact_cube_tools",
+      "name": "_json_object",
+      "source": "a0de59533dc1"
+    },
+    {
+      "module": "sample_design_execution",
+      "name": "_is_missing",
+      "source": "c4bf2db4f339"
+    },
+    {
+      "module": "sample_design_v2_tools",
+      "name": "_is_missing",
+      "source": "c4bf2db4f339"
+    },
+    {
+      "module": "sample_design",
+      "name": "_is_missing_scalar",
+      "source": "9a59eef4b8f1"
+    },
+    {
+      "module": "sample_design_binding",
+      "name": "_is_missing_scalar",
+      "source": "9a59eef4b8f1"
+    },
+    {
+      "module": "sample_design_binding",
+      "name": "_text",
+      "source": "2f7dd1bbaa87"
+    },
+    {
+      "module": "sample_design_execution",
+      "name": "_text",
+      "source": "2f7dd1bbaa87"
+    },
+    {
+      "module": "voting_candidate_search_tools",
+      "name": "_text",
+      "source": "2f7dd1bbaa87"
+    },
+    {
+      "module": "sample_design_binding",
+      "name": "_hash",
+      "source": "e07080fe6e98"
+    },
+    {
+      "module": "sample_design_execution",
+      "name": "_hash",
+      "source": "e07080fe6e98"
+    },
+    {
+      "module": "interactive_tree_frontier_group_tools",
+      "name": "_required_hash",
+      "source": "ae7f13b5797f"
+    },
+    {
+      "module": "interactive_tree_frontier_tools",
+      "name": "_required_hash",
+      "source": "ae7f13b5797f"
+    },
+    {
+      "module": "automatic_tree_leaf_tools",
+      "name": "_required_sha256",
+      "source": "c8f177f67ee1"
+    },
+    {
+      "module": "cross_matrix_cell_selection_tools",
+      "name": "_required_sha256",
+      "source": "c8f177f67ee1"
+    },
+    {
+      "module": "interactive_tree_frontier_group_tools",
+      "name": "_safe_component",
+      "source": "707aef55aa8b"
+    },
+    {
+      "module": "interactive_tree_frontier_tools",
+      "name": "_safe_component",
+      "source": "707aef55aa8b"
+    },
+    {
+      "module": "interactive_tree_split_search",
+      "name": "_text",
+      "source": "f73a2b4fd8f5"
+    },
+    {
+      "module": "interactive_tree_split_search_tools",
+      "name": "_text",
+      "source": "f73a2b4fd8f5"
+    },
+    {
+      "module": "profit",
+      "name": "_assert_columns",
+      "source": "bd97dfd481f0"
+    },
+    {
+      "module": "roll_rate",
+      "name": "_assert_columns",
+      "source": "bd97dfd481f0"
+    },
+    {
+      "module": "sample_design_tools",
+      "name": "_matches_hash",
+      "source": "a6025c04c802"
+    },
+    {
+      "module": "sample_design_v2_tools",
+      "name": "_matches_hash",
+      "source": "a6025c04c802"
+    },
+    {
+      "module": "automatic_tree_apply_tools",
+      "name": "_non_negative_int",
+      "source": "0c65886e7091"
+    },
+    {
+      "module": "voting_candidate_tools",
+      "name": "_non_negative_int",
+      "source": "0c65886e7091"
+    },
+    {
+      "module": "impact_cube",
+      "name": "_nonnegative_int",
+      "source": "d51a04f986dc"
+    },
+    {
+      "module": "impact_cube_tools",
+      "name": "_nonnegative_int",
+      "source": "d51a04f986dc"
+    },
+    {
+      "module": "pool_impact",
+      "name": "_optional_column",
+      "source": "45a712991f2c"
+    },
+    {
+      "module": "sample_design",
+      "name": "_optional_column",
+      "source": "45a712991f2c"
+    },
+    {
+      "module": "project_context",
+      "name": "_optional_text",
+      "source": "1d2d3095e763"
+    },
+    {
+      "module": "report_bundle",
+      "name": "_optional_text",
+      "source": "1d2d3095e763"
+    },
+    {
+      "module": "sample_design_v2_tools",
+      "name": "_optional_text",
+      "source": "1d2d3095e763"
+    },
+    {
+      "module": "impact_cube",
+      "name": "_positive_int",
+      "source": "e265de7ffcad"
+    },
+    {
+      "module": "impact_cube_tools",
+      "name": "_positive_int",
+      "source": "e265de7ffcad"
+    },
+    {
+      "module": "automatic_tree_apply_tools",
+      "name": "_required_hash",
+      "source": "ba9956aba60b"
+    },
+    {
+      "module": "voting_candidate_tools",
+      "name": "_required_hash",
+      "source": "ba9956aba60b"
+    },
+    {
+      "module": "interactive_tree_frontier_group_tools",
+      "name": "_required_text",
+      "source": "1b74417e8990"
+    },
+    {
+      "module": "interactive_tree_frontier_tools",
+      "name": "_required_text",
+      "source": "1b74417e8990"
+    },
+    {
+      "module": "codegen",
+      "name": "_numeric_literal",
+      "source": "aa35c8ad87e4"
+    },
+    {
+      "module": "dsl_delivery",
+      "name": "_numeric_literal",
+      "source": "aa35c8ad87e4"
+    },
+    {
+      "module": "interactive_tree_continuation",
+      "name": "_path_sort_key",
+      "source": "b337c95a2933"
+    },
+    {
+      "module": "interactive_tree_revision_v2",
+      "name": "_path_sort_key",
+      "source": "b337c95a2933"
+    },
+    {
+      "module": "impact_cube_binding",
+      "name": "_reject_json_constant",
+      "source": "c220953e6336"
+    },
+    {
+      "module": "pool_validation_tools",
+      "name": "_reject_json_constant",
+      "source": "c220953e6336"
+    },
+    {
+      "module": "scorecard_candidate_tools",
+      "name": "_stat_identity",
+      "source": "b07daadafb3a"
+    },
+    {
+      "module": "voting_candidate_tools",
+      "name": "_stat_identity",
+      "source": "b07daadafb3a"
+    },
+    {
+      "module": "report_bundle_tools",
+      "name": "_hash",
+      "source": "52e5912ea948"
+    },
+    {
+      "module": "report_bundle_tools",
+      "name": "_text",
+      "source": "cc8759f11881"
+    },
+    {
+      "module": "impact_cube_binding",
+      "name": "_canonical_object",
+      "source": "559fa703fd7d"
+    },
+    {
+      "module": "report_bundle_tools",
+      "name": "_canonical_object",
+      "source": "559fa703fd7d"
+    },
+    {
+      "module": "automatic_tree_leaf_tools",
+      "name": "_canonical_json_object",
+      "source": "31b824692fee"
+    },
+    {
+      "module": "interactive_tree_tools",
+      "name": "_canonical_json_object",
+      "source": "31b824692fee"
+    },
+    {
+      "module": "candidate_asset_tools",
+      "name": "_require_file_content_hash",
+      "source": "09f3ce9520a5"
+    },
+    {
+      "module": "cross_matrix_cell_selection_tools",
+      "name": "_require_file_content_hash",
+      "source": "09f3ce9520a5"
+    }
+  ]
+}

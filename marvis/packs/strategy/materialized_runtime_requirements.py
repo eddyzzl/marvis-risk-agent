@@ -8,6 +8,12 @@ memory; callers keep the governed source dataset unchanged.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    exact_fields as _exact_fields,
+    object_with_string_keys as _object,
+    positive_int as _positive_int,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
@@ -633,23 +639,6 @@ def _validate_binding(value: object) -> None:
     pool_requirement_bindings_provenance(value.resolved)
 
 
-def _object(value: object, name: str) -> dict[str, Any]:
-    if not isinstance(value, Mapping) or any(
-        not isinstance(key, str) for key in value
-    ):
-        raise StrategyError(f"{name} must be an object")
-    return dict(value)
-
-
-def _exact_fields(
-    value: Mapping[str, Any],
-    expected: frozenset[str],
-    name: str,
-) -> None:
-    if set(value) != expected:
-        raise StrategyError(f"{name} fields are invalid")
-
-
 def _text(value: object, name: str) -> str:
     if not isinstance(value, str) or not value or value != value.strip():
         raise StrategyError(f"{name} must be non-empty canonical text")
@@ -663,12 +652,6 @@ def _hash(value: object, name: str) -> str:
         or any(character not in "0123456789abcdef" for character in value)
     ):
         raise StrategyError(f"{name} must be a lowercase SHA-256")
-    return value
-
-
-def _positive_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise StrategyError(f"{name} must be a positive integer")
     return value
 
 
