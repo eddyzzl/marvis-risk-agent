@@ -144,7 +144,7 @@ export function agentMessagesHtml(messages = [], labelStage, deps = {}) {
   const latestGateMessageId = deps.latestGateMessageId || "";
   const latestPendingReportDraftMessageId = deps.latestPendingReportDraftMessageId || "";
   const latestReportDraftMessageId = deps.latestReportDraftMessageId || "";
-  let previousAssistantLabel = "";
+  let previousAssistantLabel = deps.previousAssistantLabel || "";
   return messages.map((message) => {
     const resolvedLabelStage = labelStage === undefined ? message?.stage : labelStage;
     const label = message?.role === "user" ? "" : stageLabel(resolvedLabelStage);

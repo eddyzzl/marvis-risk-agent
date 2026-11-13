@@ -123,6 +123,9 @@ const workbenchChrome={setThreadFilterAvailable(){}};
 const requestAnimationFrame=()=>{},syncAgentComposerClearance=()=>{};
 const renderDriverManualAnalysis=()=>{},renderWorkflowStepper=()=>{rails++;};
 let rails=0,lastDriverManualAnalysisSignature=null,lastAgentRenderSignature=null,lastAgentStructuralSignature=null;
+let lastAgentTimelineMessages=[];const agentTypingState=new Map();
+const appendAgentTimelineDom=()=>false,agentTimelineDependencies=()=>({});
+const changedAgentMessageContents=messages=>messages;
 let stepStatus='failed';const rendered=[];
 const planRailController={resetFetchThrottle(){},planId:()=> 'plan-1'};
 const agentTimelineVisibleStages=()=>[],agentReportMessagesForDisplay=messages=>messages;
@@ -225,12 +228,15 @@ const message={id:'memory-message',role:'assistant',content:'参考历史口径'
   id:'mem-1',memory_type:'field_profile',source_task_id:'source-task',confidence:0.86,use_reason:'核对口径',
 }]}};
 taskSession.selectTask({id:'task-1',task_type:'modeling',run_mode:'agent'});
-const before=agentStructuralSignature([message]);
+taskSession.replaceMessages(taskRequests.capture(),[message]);
+const before=agentStructuralSignature(taskSession.messages);
 const html=agentMessageHtml(message);
 message.metadata.memory_references[0].confidence=0.91;
-const changed=agentStructuralSignature([message]);
+taskSession.replaceMessages(taskRequests.capture(),[message]);
+const changed=agentStructuralSignature(taskSession.messages);
 message.content='仅改变正文';
-const contentOnly=agentStructuralSignature([message]);
+taskSession.replaceMessages(taskRequests.capture(),[message]);
+const contentOnly=agentStructuralSignature(taskSession.messages);
 process.stdout.write(JSON.stringify({html,before,changed,contentOnly}));
 ''')
     assert result['before'] != result['changed']

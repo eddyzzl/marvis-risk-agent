@@ -195,3 +195,57 @@ export function renderAgentTimeline(messages = [], deps = {}) {
     if (element) scrollContent.appendChild(element);
   }
 }
+
+// Only the common tail-append case is incremental. Moving a live stage, a
+// frozen snapshot, an old gate or an earlier message remains a full render.
+export function appendAgentTimeline(messages = [], previous = [], deps = {}) {
+  if (!previous.length || messages.length <= previous.length) return false;
+  if (!previous.every((message, index) => message === messages[index])) return false;
+  const root = deps.root || defaultDocument();
+  const getElementById = deps.getElementById || elementGetter(root);
+  const scrollContent = deps.scrollContent || getElementById("resultScrollContent");
+  if (!scrollContent) return false;
+  const snapshotsByTrigger = deps.snapshotsByTrigger || agentFrozenSnapshotsByTriggerId({
+    selectedTaskId: deps.selectedTaskId,
+    taskFrozenSectionSnapshots: deps.taskFrozenSectionSnapshots,
+    agentMessages: deps.agentMessages,
+  });
+  const layout = list => agentTimelineItems(list, deps.visibleStages || [], { snapshotsByTrigger });
+  const before = layout(previous), after = layout(messages);
+  const tailIndex = before.findLastIndex(item => item.type === "messages");
+  if (before.length !== after.length || tailIndex < 0) return false;
+  for (let index = 0; index < before.length; index += 1) {
+    const old = before[index], next = after[index];
+    if (old.type !== next.type) return false;
+    if (old.type === "stage" && old.sectionId !== next.sectionId) return false;
+    if (old.type === "frozen" && old.snapshot !== next.snapshot) return false;
+    if (old.type === "messages" && (
+      (index !== tailIndex && old.messages.length !== next.messages.length)
+      || !old.messages.every((message, position) => message === next.messages[position])
+    )) return false;
+  }
+  // Live sections may sit after the last message bucket. Extending that
+  // bucket also preserves those sections; nothing has to be moved.
+  const tail = before[tailIndex].messages;
+  const last = tail.at(-1);
+  if (!last?.id) return false;
+  const article = scrollContent.querySelector(
+    `article[data-agent-message-id="${cssEscapeAttr(String(last.id), deps.cssApi)}"]`,
+  );
+  const container = article?.parentElement;
+  if (!container || container.lastElementChild !== article) return false;
+  const additions = messages.slice(previous.length);
+  const ids = messages.map(message => String(message?.id || ""));
+  if (ids.some(id => !id) || new Set(ids).size !== ids.length) return false;
+  // Rerun triggers must pass through the existing snapshot capture/render path.
+  if (additions.some(message => ["rerun_stage", "regenerate_report_draft"].includes(message?.metadata?.intent))) return false;
+  container.insertAdjacentHTML("beforeend", agentMessagesHtml(additions, undefined, {
+    agentStageLabel: deps.agentStageLabel,
+    agentMessageHtml: deps.agentMessageHtml,
+    previousAssistantLabel: last.role === "user" ? "" : deps.agentStageLabel?.(last.stage),
+    latestGateMessageId: deps.latestGateMessageId ?? lastGateMessageId(messages),
+    latestPendingReportDraftMessageId: deps.latestPendingReportDraftMessageId ?? latestPendingReportDraftMessageId(messages),
+    latestReportDraftMessageId: deps.latestReportDraftMessageId ?? latestReportDraftMessageId(messages),
+  }));
+  return true;
+}

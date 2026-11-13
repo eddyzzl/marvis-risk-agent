@@ -45,8 +45,12 @@ assert.equal(calls.at(-1),'clear');
 def test_gate_signature_preserves_question_gate_and_revokes_acknowledged_gate():
     app_node('''
 import { lastGateMessageId } from './marvis/static/js/agent-conversation-mount.js';
-import { latestPendingReportDraftMessageId } from './marvis/static/js/report-draft-table.js';
-const taskSession={messages:[]};
+import { latestPendingReportDraftMessageId, latestReportDraftMessageId } from './marvis/static/js/report-draft-table.js';
+const taskSession={messages:[],messageRevision:()=>({})};
+const settledConversationActionIds=()=>new Set(), lastAssistantMessageIdController=()=>'';
+const driverGateMessageInteractionState=()=>({actionable:true});
+const agentMessageHasStructuredContent=()=>false,taskUsesPlanRail=()=>false;
+const isStrategyClarificationMessageController=()=>false;
 const agentStageLabel=()=>'', agentMessageIsStreaming=()=>false, agentMessageIsThinking=()=>false;
 const hasWorkflowErrorDiagnostic=()=>false, driverGateMessageIsActionable=()=>true;
 ''', '''

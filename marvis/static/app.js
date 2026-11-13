@@ -38,6 +38,7 @@ import {
   agentTimelineStageDefinitions,
 } from "./js/agent-conversation-view.js";
 import {
+  appendAgentTimeline as appendAgentTimelineDom,
   lastGateMessageId,
   removeAgentTimelineBuckets as removeAgentTimelineBucketsDom,
   renderAgentTimeline as renderAgentTimelineDom,
@@ -77,6 +78,7 @@ import {
   collectReportDraftValues,
   hasReportDraftValues,
   latestPendingReportDraftMessageId,
+  latestReportDraftMessageId,
   reportDraftCardHtml,
   reportDraftFeedbackHtml,
   reportDraftPreviewHtml,
@@ -320,6 +322,7 @@ let agentAcceptanceMode = agentComposerPreferences.acceptance_mode || "normal";
 let agentBatchAutoRunGeneration = 0;
 let agentBatchAutoRunPromise = null;
 let lastAgentRenderSignature = null;
+let lastAgentTimelineMessages = [];
 let lastAgentStructuralSignature = null;
 // Manual-mode driver tasks now host every interactive control (gate confirm,
 // retry entry, download, analysis cards) in the middle #agentMessages region.
@@ -6491,6 +6494,9 @@ function renderAgentConversation() {
   // mode is a genuine LLM conversation; keeping manual mode conversation-free is what
   // proves the agent-mode dialogue isn't pre-written.
   if (showConversation && !isAgent && taskUsesPlanRail(taskSession.task)) {
+    lastAgentTimelineMessages = [];
+    lastAgentRenderSignature = null;
+    lastAgentStructuralSignature = null;
     renderDriverManualAnalysis(taskSession.messages);
     planRailController.resetFetchThrottle(taskSession.taskId, { invalidate: false });
     renderWorkflowStepper({ force: true });
@@ -6505,14 +6511,15 @@ function renderAgentConversation() {
     taskSession.replaceMessages(taskRequests.capture(), []);
     lastAgentRenderSignature = null;
     lastAgentStructuralSignature = null;
+    lastAgentTimelineMessages = [];
     resetAgentTypingState();
     clearAgentStageMessages();
     restoreResultScrollDefaultOrder();
     return;
   }
-  // Polling re-renders the whole app every second. Only rebuild the transcript
-  // DOM when the messages actually changed, so the entry animation does not
-  // re-fire each tick and in-progress draft edits are never wiped.
+  // Resource refreshes and typing ticks share this renderer. Keep receipt
+  // revisions separate from display state so unchanged history and edits
+  // retain their DOM carrier.
   const visibleStages = agentTimelineVisibleStages();
   const reportMessages = agentReportMessagesForDisplay(taskSession.messages);
   const displayedMessages = hideSupersededTuningThinking(
@@ -6520,50 +6527,53 @@ function renderAgentConversation() {
       ? filterRecoveredWorkflowFailures(reportMessages, driverManualMessageStepStatus)
       : reportMessages,
   );
-  const driverPlanSignature = taskUsesPlanRail(taskSession.task)
-    ? {
-      currentPlanId: planRailController.planId(taskSession.taskId),
-      stepStatuses: taskSession.messages.map((message) => [
-        String(message?.id || ""),
-        String(driverManualMessageStepStatus(message)),
-        driverGateMessageInteractionState(message),
-      ]),
-    }
-    : null;
-  // The report-ready message's 产物卡 follows the task's readiness, which can
-  // change after the message arrived; a change rebuilds the timeline.
   const reportArtifactsReady = typeof completedReportReadyForDownloads === "function"
     && completedReportReadyForDownloads({ action: "report" });
-  // A gate's actionable state (task busy -> idle, step status) changes its
-  // widget markup, which the content-only fast path never touches: a join key
-  // picker drawn while the diagnosis job was finishing stayed read-only until
-  // a reload (eval S6 regression).
-  const gateStateSignature = driverPlanSignature
-    ? JSON.stringify(driverPlanSignature.stepStatuses.map(([id, status, state]) => [id, status, Boolean(state?.actionable)]))
-    : "";
-  const structuralSignature = `${agentStructuralSignature(displayedMessages, visibleStages)}|report:${reportArtifactsReady ? 1 : 0}|gates:${gateStateSignature}`;
-  const signature = JSON.stringify({
-    messages: taskSession.messages,
-    visibleStages,
-    driverPlanSignature,
-    reportArtifactsReady,
-  });
+  const currentPlanId = taskUsesPlanRail(taskSession.task)
+    ? planRailController.planId(taskSession.taskId) : "";
+  const contextSignature = JSON.stringify([
+    taskSession.taskId, taskSession.modelId, currentPlanId, reportArtifactsReady,
+  ]);
+  const structuralSignature = `${agentStructuralSignature(displayedMessages, visibleStages)}|${contextSignature}`;
+  const typingSignature = [...agentTypingState].map(([id, state]) => [id, state.visible.length]);
+  const signature = JSON.stringify([taskSession.messagesRevision, structuralSignature, typingSignature]);
   if (signature === lastAgentRenderSignature) return;
   if (
     lastAgentStructuralSignature !== null
     && structuralSignature === lastAgentStructuralSignature
-    && updateAgentMessageContentsInPlace(displayedMessages)
+    && updateAgentMessageContentsInPlace(changedAgentMessageContents(displayedMessages))
   ) {
     // Fast path: structural layout unchanged (typewriter tick / streaming
     // delta). We only patched the content of the affected messages, so the
     // metric-section bars and other animated descendants are not moved or
     // re-rendered, which avoids the flicker observed during agent streaming.
     lastAgentRenderSignature = signature;
+    lastAgentTimelineMessages = displayedMessages;
     requestAgentConversationScrollToLatest();
     return;
   }
+  // A tail append may change contextual widgets on an older message (latest
+  // gate/draft, settled form, repair report). Compare the old prefix using the
+  // NEW context before allowing a DOM-preserving append.
+  const prefix = displayedMessages.slice(0, lastAgentTimelineMessages.length);
+  const unchangedPrefix = lastAgentStructuralSignature !== null
+    && `${agentStructuralSignature(prefix, visibleStages, displayedMessages)}|${contextSignature}` === lastAgentStructuralSignature;
+  const appended = unchangedPrefix && appendAgentTimelineDom(
+    displayedMessages, lastAgentTimelineMessages, agentTimelineDependencies(),
+  );
   lastAgentRenderSignature = signature;
   lastAgentStructuralSignature = structuralSignature;
+  if (appended) {
+    lastAgentTimelineMessages = displayedMessages;
+    syncLiveAgentFaces($("resultScrollContent"), liveAgentFace);
+    attachCalibrationInteractions($("agentMessages"));
+    requestAgentConversationScrollToLatest();
+    if (taskUsesPlanRail(taskSession.task)) {
+      planRailController.resetFetchThrottle(taskSession.taskId, { invalidate: false });
+      renderWorkflowStepper({ force: true });
+    }
+    return;
+  }
   // Snapshot the live preview HTML for any new rerun trigger BEFORE the
   // upcoming new run overwrites #metricPreview / #scanSummary / etc. This
   // keeps every previous run's chart visible at its chronological position.
@@ -6571,6 +6581,7 @@ function renderAgentConversation() {
   clearAgentStageMessages();
   parkReportDraftCard();
   renderAgentTimeline(displayedMessages);
+  lastAgentTimelineMessages = displayedMessages;
   placeReportDraftCard();
   syncLiveAgentFaces($("resultScrollContent"), liveAgentFace);
   attachCalibrationInteractions($("agentMessages"));
@@ -6585,104 +6596,53 @@ function renderAgentConversation() {
   }
 }
 
-function agentStructuralSignature(messages = [], visibleStages = []) {
-  // Anything that changes message COUNT, ORDER, stage assignment, role,
-  // streaming/thinking state, or label visibility forces a full timeline
-  // rebuild. Pure content edits (typewriter tick) leave this signature
-  // unchanged and take the fast path.
-  // UX-2: a gate widget's interactive/read-only state (only the latest gate
-  // is interactive) must also be part of this signature — otherwise a driver
-  // turn that resolves the pending gate and opens a new one would leave the
-  // OLD gate's widget stuck rendered as interactive (and the new one stuck
-  // read-only) under the fast path, which only patches .agent-message-content
-  // text and never touches widget markup.
-  const latestGateId = lastGateMessageId(messages);
-  const latestPendingDraftId = latestPendingReportDraftMessageId(messages);
+function agentStructuralSignature(messages = [], visibleStages = [], contextMessages = messages) {
+  const latestGateId = lastGateMessageId(contextMessages);
+  const latestPendingDraftId = latestPendingReportDraftMessageId(contextMessages);
+  const latestDraftId = latestReportDraftMessageId(contextMessages);
+  const settledActions = settledConversationActionIds(taskSession.messages);
+  const lastAssistantId = lastAssistantMessageIdController(contextMessages);
   let previousAssistantLabel = "";
   const skeleton = messages.map((message) => {
     const role = message?.role === "user" ? "user" : "assistant";
     const label = role === "user" ? "" : agentStageLabel(message?.stage);
     const hideMeta = Boolean(label && label === previousAssistantLabel);
-    previousAssistantLabel = label || previousAssistantLabel;
+    previousAssistantLabel = label || "";
     const metadata = message?.metadata || {};
-    const hasWorkflowPresentation = role === "assistant" && (
-      hasWorkflowErrorDiagnostic(metadata)
-      || (Array.isArray(metadata.ingest_notices) && metadata.ingest_notices.length > 0)
-      || Boolean(metadata.repair_report)
-      || Boolean(metadata.repair_undo)
-    );
+    const revision = taskSession.messageRevision(message);
+    const gate = (metadata.kind === "gate" || metadata.join_c1)
+      ? driverGateMessageInteractionState(message) : null;
     return {
-      id: message?.id || "",
-      role,
-      stage: message?.stage || "",
-      label,
-      hideMeta,
-      streaming: agentMessageIsStreaming(message),
+      id: message?.id || "", role, stage: message?.stage || "", label, hideMeta,
+      // All metadata (including memory citations, snapshots and widget data)
+      // participates, but its complete value is compared only on receipt.
+      presentation: revision?.presentation,
+      structuredContent: agentMessageHasStructuredContent(message) ? revision?.content : "",
       thinking: agentMessageIsThinking(message),
-      // Optimistic placeholders and chat metadata flags can change the bucket
-      // structure (e.g. report confirmation), so include them.
       flags: {
-        optimistic: Boolean(metadata.optimistic),
-        awaiting_confirmation: Boolean(metadata.awaiting_confirmation),
-        awaiting_next_stage: metadata.awaiting_next_stage || "",
-        intent: metadata.intent || "",
-        tool_call_name: metadata.tool_call?.name || "",
-        // D-6/D-8: a proposal/form card flips to settled when a later
-        // message answers it, so the settled state is structural.
-        conversation_action: metadata.conversation_action
-          ? `${metadata.conversation_action.kind}:${settledConversationActionIds(taskSession.messages).has(String(message?.id || ""))}`
-          : "",
-        // Live tuning messages commonly keep one stable message id while only
-        // metadata.progress changes. The in-place fast path patches prose only,
-        // so progress must participate in the structural key to rebuild the
-        // reusable card/rail readout on every real progress advance.
-        tool_progress: metadata.kind === "tool_progress"
-          ? {
-            status: metadata.status || "",
-            streaming: Boolean(metadata.streaming),
-            progress: metadata.progress || metadata,
-          }
-          : null,
-        // Structured recovery/error cards must be rebuilt as a unit. The
-        // streaming fast path only patches .agent-message-content with plain
-        // Markdown, so include their content + metadata in the structural key
-        // to prevent it from replacing a card with the legacy text body.
-        workflow_presentation: hasWorkflowPresentation
-          ? {
-            content: message?.content || "",
-            error_diagnostic: metadata.error_diagnostic || null,
-            ingest_notices: metadata.ingest_notices || [],
-            repair_report: metadata.repair_report || null,
-            repair_undo: metadata.repair_undo || null,
-          }
-          : null,
         is_latest_gate: Boolean(latestGateId) && String(message?.id || "") === latestGateId,
-        gate_actionable: (metadata.kind === "gate" || metadata.join_c1)
-          ? driverGateMessageIsActionable(message)
-          : false,
+        gate_actionable: Boolean(gate?.actionable),
+        gate_status: gate?.stepStatus || "",
+        gate_claim: gate?.pendingClaim || "",
+        step_status: taskUsesPlanRail(taskSession.task) ? driverManualMessageStepStatus(message) : "",
+        conversation_action: metadata.conversation_action
+          ? settledActions.has(String(message?.id || "")) : "",
         report_draft: message?.stage === "word_conclusion_draft"
-          ? {
-            keys: hasReportDraftValues(metadata.draft_values)
-              ? Object.keys(metadata.draft_values).sort().join(",")
-              : "",
-            editable: Boolean(latestPendingDraftId)
-              && String(message?.id || "") === latestPendingDraftId,
-            revision: metadata.report_revision ?? "",
-          }
-          : null,
-        memory_references: Array.isArray(metadata.memory_references)
-          ? metadata.memory_references.map((reference) => [
-            reference.id || "",
-            reference.memory_type || "",
-            reference.source_task_id || "",
-            reference.confidence ?? "",
-            reference.use_reason || "",
-          ])
-          : [],
+          ? [String(message?.id || "") === latestDraftId, String(message?.id || "") === latestPendingDraftId] : "",
+        // These cards depend on later timeline events as well as their own
+        // metadata, so a new event keeps the existing full-render behavior.
+        repair_report: metadata.repair_report ? contextMessages.at(-1)?.id || "" : "",
+        clarification: isStrategyClarificationMessageController(message)
+          ? String(message?.id || "") === lastAssistantId : "",
       },
     };
   });
   return JSON.stringify({ skeleton, visibleStages });
+}
+
+function changedAgentMessageContents(messages) {
+  const previous = new Map(lastAgentTimelineMessages.map(message => [message.id, message]));
+  return messages.filter(message => previous.get(message.id) !== message || agentTypingState.has(message.id));
 }
 
 function updateAgentMessageContentsInPlace(messages = []) {
@@ -6920,8 +6880,8 @@ function agentTimelineVisibleStages() {
     .map(({ stage }) => stage);
 }
 
-function renderAgentTimeline(messages = []) {
-  renderAgentTimelineDom(messages, {
+function agentTimelineDependencies() {
+  return {
     getElementById: $,
     visibleStages: agentTimelineVisibleStages(),
     selectedTaskId: taskSession.taskId,
@@ -6938,7 +6898,12 @@ function renderAgentTimeline(messages = []) {
       labelStage,
       { ...options, conversationOnly: true },
     ),
-  });
+  };
+}
+
+
+function renderAgentTimeline(messages = []) {
+  renderAgentTimelineDom(messages, agentTimelineDependencies());
 }
 
 function stripChatInstructions(content) {
@@ -7069,7 +7034,7 @@ function renderDriverManualAnalysis(messages) {
     ];
   });
   const signature = JSON.stringify({
-    messages: messages || [],
+    messagesRevision: taskSession.messagesRevision,
     currentPlanId,
     planStepStatuses,
   });

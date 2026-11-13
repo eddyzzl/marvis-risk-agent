@@ -455,12 +455,15 @@ export function renderScoreBandCard(chart) {
 
 // Shared hover readout for the calibration curve, mirroring attachRocInteractions'
 // crosshair pattern but simplified to a single-series x-axis (predicted PD).
+const calibrationInteractionNodes = new WeakSet();
+
 export function attachCalibrationInteractions(rootEl) {
   if (!rootEl) return;
   rootEl.querySelectorAll(".calibration-card").forEach((card) => {
     const svg = card.querySelector(".calibration-svg");
     const readout = card.querySelector("[data-cal-readout]");
-    if (!svg) return;
+    if (!svg || calibrationInteractionNodes.has(svg)) return;
+    calibrationInteractionNodes.add(svg);
     const xs = JSON.parse(svg.getAttribute("data-cal-x") || "[]");
     const ys = JSON.parse(svg.getAttribute("data-cal-y") || "[]");
     const px = Number(svg.getAttribute("data-roc-plot-x"));

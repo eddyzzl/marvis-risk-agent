@@ -154,7 +154,7 @@ assert.equal(session.activities.action("a"),null);
 
 def test_retry_timer_and_old_error_cannot_enter_another_visit():
     run_node(PLAN_HARNESS + '''
-const pending=controller.retryFetch("a");const first=calls.at(-1);
+const pending=controller.retryFetch("a");await tick();const first=calls.at(-1);
 first.resolve({plans:[{...plan(1),status:"running",failure_envelope:null}]});await pending;
 assert.equal(timers.length,1);
 session.selectTask({id:"b"});session.selectTask({id:"a"});

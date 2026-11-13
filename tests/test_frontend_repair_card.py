@@ -135,7 +135,8 @@ def test_streaming_fast_path_never_flattens_structured_cards() -> None:
     )
     source = (ROOT / "marvis/static/app.js").read_text(encoding="utf-8")
     assert "hasStructuredContent: agentMessageHasStructuredContent" in source
-    assert "repair_report: metadata.repair_report || null" in source
+    # Structured card content changes are covered by receipt revisions and the
+    # rendered F2 regression; the streaming patcher above must leave cards intact.
 
 
 def test_recovery_quick_reply_carries_the_consequence_as_a_tooltip() -> None:

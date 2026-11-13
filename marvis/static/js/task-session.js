@@ -1,3 +1,4 @@
+import { createAgentMessageRevisions } from "./agent-message-revisions.js";
 import { createTaskActivityOwner } from "./task-activity.js";
 import { createTaskRequestScope } from "./task-request-scope.js";
 
@@ -10,6 +11,7 @@ export function createTaskSession() {
   let task = null;
   let modelId = "";
   let model = null;
+  const messageRevisions = createAgentMessageRevisions();
   let messages = Object.freeze([]);
   let planIdentity = null;
   let plan = null;
@@ -35,7 +37,7 @@ export function createTaskSession() {
     if (taskId !== id) {
       modelId = "";
       model = null;
-      messages = Object.freeze([]);
+      messages = messageRevisions.clear();
       planIdentity = null;
       plan = null;
     }
@@ -55,7 +57,7 @@ export function createTaskSession() {
     if (modelId !== id) {
       modelId = id;
       model = null;
-      messages = Object.freeze([]);
+      messages = messageRevisions.clear();
       planIdentity = null;
       plan = null;
     }
@@ -70,7 +72,7 @@ export function createTaskSession() {
 
   function replaceMessages(view, value, id = workbenchId()) {
     if (!requests.current(view) || id !== workbenchId() || !Array.isArray(value)) return false;
-    messages = copy(value);
+    messages = messageRevisions.receive(value, copy);
     return true;
   }
 
@@ -120,6 +122,8 @@ export function createTaskSession() {
     get modelId() { return modelId; },
     get model() { return model; },
     get messages() { return messages; },
+    get messagesRevision() { return messageRevisions.revision; },
+    messageRevision: messageRevisions.forMessage,
     get planIdentity() { return planIdentity; },
     get plan() { return plan; },
   });
