@@ -616,7 +616,9 @@
 
 **验证**：信任门、Agent/API 251 项通过；Pipeline/执行环境/CLI 88 项通过（1 项 PMML runtime 未运行）；前端/模式/schema/原生网络边界 94 项通过，语言专项 40 项通过。末次可见性与异常处理后专项 11 项通过。实际本地临时工作区验证手动及 Agent 面板、未勾选禁用、人工确认审计、Notebook 改动失效，以及中英文往返；Ruff、JS 语法和 diff 检查通过。证据保存在 `.omc/eval-artifacts/p2-notebook-trust-*` 与 `output/playwright/p2-notebook-*.png`。
 
-**边界**：人工信任是知情确认，不是文件系统隔离；现有 macOS 网络边界保持。新增 macOS CI 和 Linux/Windows 隔离后端未做，本条不标整体完成。
+**追加复核（2026-11-13）**：当前 `.github/workflows/ci.yml` 已有 `macos_native_isolation` 阻断任务，覆盖 Notebook、原生子进程、网络与 API 反调边界，并上传诊断；此前“macOS CI 未做”的记录已过时。本机按该任务的同一测试选择执行，73 项通过、44 项不在选择范围、零跳过，用时 91.36 秒。证据见 `.omc/eval-artifacts/current-plan/layering-20261113/marvis-native-isolation-20261113.*`。远端 CI 尚未执行验证，不将本机通过写成远端通过。
+
+**边界**：人工信任是知情确认，不是文件系统隔离；现有 macOS 网络边界保持。必做代码与 macOS CI 配置均已存在，远端执行待验；Linux 隔离在原计划中为另立设计的可选项，Windows 隔离后端没有实现。
 
 #### ✅ P2-4 资源上限（2026-11-12）
 
@@ -830,11 +832,15 @@ S4（统一 `_canonical_json` / `_sha256`）是这一组里唯一会影响数据
 - **M5（意图判定收敛）必须等 P0-1b 有基线之后做**，每合并一套机制就重跑基线，三个比率不能变差。
 - **H1（投影层复验塌缩）先写设计**：画出每个产物从生成到被消费经过了哪些校验、哪一步是真正的信任边界（建议定为"从磁盘或数据库加载时"），再决定删哪些。没有这张图不要动。
 
-#### ⬜ 分层修复
+#### ✅ 分层修复（2026-11-13，本地代码与回归完成）
 
 - `marvis/llm_client.py:16` 导入 `agent.json_reply`：把 `json_reply.py` 移到 `marvis/` 顶层（如 `marvis/llm_json.py`），`agent/json_reply.py` 留一个再导出，之后逐步改引用。
 - `marvis/packs/strategy/asset_stability_report_service.py:12` 导入 `agent.turn_handlers.strategy_candidates` 的私有函数：把那个函数下沉到 `packs/strategy`，agent 侧反过来导入它。
 - 加一个导入方向测试防止回退：`packs/` 不得导入 `agent/`、`routers/`；`llm_client` 不得导入 `agent/`。可以用 AST 扫描实现，几十行。
+
+**实施与验证（2026-11-13）**：JSON 解析下沉到 `marvis/llm_json.py`，旧模块保留显式再导出，14 个生产调用方改用底层模块。策略报告的结构化控制、认证证据选择和绑定下沉到 `packs/strategy`；自然语言 Pool 选择留在 Agent，异常类型通过别名保持一致。进一步去除提示词对 Agent 目录的传递依赖，43 个工作流标识共享单一声明，28 份提示词文本哈希完全不变。18 个证据选择函数 AST 不变，runtime 装配和 binder 参数适配单独记录；未减少认证检查。
+
+新增导入方向测试覆盖静态/相对/字面动态导入，并在新进程拦截 Agent/HTTP 层，验证报告 Plugin 与 LLM transport 可以独立导入。报告与编译回归 161 项通过，LLM/JSON/提示词/依赖方向 95 项通过；补充绑定回归最初 8 项因旧 monkeypatch 位置失效而失败，保留断言并同步真实注入位置后，相关 18 项全部通过，另 14 项工作流规格已在该次检查通过。受影响 Ruff 与 diff 检查通过。原始失败、后续通过、AST 对照与源码哈希归档于 `.omc/eval-artifacts/current-plan/layering-20261113/`；这些是定向本地证据，最终全量与远端 CI 仍单独验收。
 
 #### ⬜ 前端和国际化
 

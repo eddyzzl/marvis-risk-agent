@@ -11,7 +11,7 @@ from typing import Any
 import uuid
 from marvis.runtime_observations import measured
 
-from marvis.agent.json_reply import load_json_object
+from marvis.llm_json import load_json_object
 from marvis.llm_client import DEFAULT_CONTEXT_WINDOW, estimate_tokens
 from marvis.llm_prompts import EXPLORE_SYS as _EXPLORE_SYS_SPEC
 from marvis.llm_prompts import PLAN_SYS as _PLAN_SYS_SPEC

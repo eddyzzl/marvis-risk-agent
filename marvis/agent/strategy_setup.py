@@ -9,6 +9,8 @@ pricing or portfolio requests can never fall through to an approval plan.
 
 from __future__ import annotations
 
+from marvis.packs.strategy.request_errors import StrategySetupError as StrategySetupError
+
 from dataclasses import dataclass
 import math
 from pathlib import Path
@@ -371,8 +373,6 @@ def _valid_contract_number(
     return maximum is None or number <= maximum
 
 
-class StrategySetupError(ValueError):
-    """Raised when a strategy task cannot infer a scored binary sample."""
 
 
 @dataclass(frozen=True)

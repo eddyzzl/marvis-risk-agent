@@ -145,9 +145,9 @@ def test_scorecard_build_binds_only_latest_score_and_sample_refs(
         return _score_binding("scorecard")
 
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.load_model_score_evidence_artifacts', load_score)
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.load_model_score_evidence_artifacts', load_score)
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.load_model_score_evidence_artifacts', load_score)
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.build_training_evidence_ref', lambda _training: {'sample_design_ref': dict(SAMPLE_REF)})
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.build_training_evidence_ref', lambda _training: {'sample_design_ref': dict(SAMPLE_REF)})
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.build_training_evidence_ref', lambda _training: {'sample_design_ref': dict(SAMPLE_REF)})
     slots = _bind_scorecard_band_evidence(_runtime(), _task())
 
     assert load_calls == [
@@ -213,9 +213,9 @@ def test_scorecard_build_skips_authenticated_newer_non_scorecard_evidence(
         )
 
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.load_model_score_evidence_artifacts', load_score)
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.load_model_score_evidence_artifacts', load_score)
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.load_model_score_evidence_artifacts', load_score)
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.build_training_evidence_ref', lambda _training: {'sample_design_ref': dict(SAMPLE_REF)})
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.build_training_evidence_ref', lambda _training: {'sample_design_ref': dict(SAMPLE_REF)})
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.build_training_evidence_ref', lambda _training: {'sample_design_ref': dict(SAMPLE_REF)})
 
     slots = _bind_scorecard_band_evidence(
         _runtime(),
@@ -252,7 +252,7 @@ def test_scorecard_build_does_not_fallback_when_newest_score_is_damaged(
         raise ModelingError("damaged newest score evidence")
 
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.load_model_score_evidence_artifacts', damaged)
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.load_model_score_evidence_artifacts', damaged)
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.load_model_score_evidence_artifacts', damaged)
 
     with pytest.raises(
         StrategySetupError,

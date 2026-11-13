@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import uuid
 
 from marvis.drafts.contracts import LearningNote
-from marvis.agent.json_reply import load_json_object
+from marvis.llm_json import load_json_object
 from marvis.drafts.errors import DraftError
 from marvis.llm_outbound import OutboundContextError, application_schema
 from marvis.llm_outbound_learning import public_learning_prompt

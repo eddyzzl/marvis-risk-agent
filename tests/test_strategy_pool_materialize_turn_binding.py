@@ -64,7 +64,7 @@ def test_turn_deeply_authenticates_and_freezes_all_six_tool_inputs(
         return _binding()
 
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.load_current_strategy_candidate_pool_artifact', _load)
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.load_current_strategy_candidate_pool_artifact', _load)
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.load_current_strategy_candidate_pool_artifact', _load)
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence._strategy_v2_read_runtime', lambda runtime: SimpleNamespace(kind='real-local-read-runtime'))
 
     slots = _strategy_pool_materialize_plan_slots(
@@ -107,7 +107,7 @@ def test_turn_rejects_empty_or_incomplete_authenticated_binding(
     binding,
 ) -> None:
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.load_current_strategy_candidate_pool_artifact', lambda runtime, **kwargs: binding)
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.load_current_strategy_candidate_pool_artifact', lambda runtime, **kwargs: binding)
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.load_current_strategy_candidate_pool_artifact', lambda runtime, **kwargs: binding)
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence._strategy_v2_read_runtime', lambda runtime: SimpleNamespace())
 
     with pytest.raises(StrategySetupError, match="完整认证|非空"):
@@ -126,7 +126,7 @@ def test_turn_converts_deep_binding_failure_to_setup_error(
         raise StrategyError("artifact lineage changed")
 
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.load_current_strategy_candidate_pool_artifact', _fail)
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.load_current_strategy_candidate_pool_artifact', _fail)
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.load_current_strategy_candidate_pool_artifact', _fail)
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence._strategy_v2_read_runtime', lambda runtime: SimpleNamespace())
 
     with pytest.raises(StrategySetupError, match="完整认证"):

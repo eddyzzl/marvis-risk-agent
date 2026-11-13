@@ -19,7 +19,7 @@ import re
 from typing import Any
 
 from marvis.agent.gates import DEFAULT_GATE_ACTIONS, extract_gate_envelope
-from marvis.agent.json_reply import load_json_object, rejects_positive_decision
+from marvis.llm_json import load_json_object, rejects_positive_decision
 from marvis.llm_prompts import GATE_SYSTEM_TEMPLATE as _GATE_SYSTEM_TEMPLATE_SPEC
 
 AUTO_SAFE_ADJUST_CONTROLS = frozenset({

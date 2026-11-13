@@ -6,7 +6,7 @@ import uuid
 
 from jsonschema import Draft202012Validator
 
-from marvis.agent.json_reply import load_json_object
+from marvis.llm_json import load_json_object
 from marvis.drafts.contracts import DraftTool, LearningNote
 from marvis.drafts.errors import AuthoringError
 from marvis.draft_language import (

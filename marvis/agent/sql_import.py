@@ -8,7 +8,7 @@ import time
 import uuid
 from filelock import FileLock, Timeout
 
-from marvis.agent.json_reply import load_json_object
+from marvis.llm_json import load_json_object
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.sql_ingest import _execute_query, read_only_connect
 from marvis.data.sql_ingest import SqlQueryTimeoutError

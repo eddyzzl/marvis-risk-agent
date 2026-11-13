@@ -12,7 +12,7 @@ import math
 import re
 from typing import Any
 
-from marvis.agent.json_reply import load_json_object
+from marvis.llm_json import load_json_object
 from marvis.agent.presenters.display_labels import recipe_label, scrub_internal_ids
 from marvis.domain import (
     TASK_TYPE_DATA_JOIN,

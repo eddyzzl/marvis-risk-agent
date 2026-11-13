@@ -8,7 +8,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from marvis.agent.json_reply import load_json_object
+from marvis.llm_json import load_json_object
 from marvis.agent.strategy_control_labels import (
     ECONOMICS_LABELS as _ECONOMICS_LABELS,
     STRATEGY_TYPE_LABELS as _TYPE_LABELS,

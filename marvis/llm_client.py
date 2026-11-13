@@ -18,7 +18,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
 
-from marvis.agent.json_reply import strip_thinking
+from marvis.llm_json import strip_thinking
 
 logger = logging.getLogger(__name__)
 

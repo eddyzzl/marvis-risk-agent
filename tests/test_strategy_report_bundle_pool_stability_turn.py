@@ -70,7 +70,7 @@ def test_report_turn_freezes_exact_matching_pool_stability_ref(
         observed["pool_stability"] = kwargs["pool_stability"]
         return original_preflight(**kwargs)
 
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.build_strategy_report_bundle_source_inputs', capture_preflight)
+    monkeypatch.setattr('marvis.packs.strategy.report_source_binding.build_strategy_report_bundle_source_inputs', capture_preflight)
 
     slots = _strategy_report_bundle_v2_plan_slots(
         _runtime(fixture),
@@ -238,7 +238,7 @@ def test_report_turn_pool_stability_selection_window_exhaustion_fails_closed(
         "list_recent_for_task_kind_with_count",
         bounded_recent,
     )
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.load_strategy_pool_stability_artifact', authenticate)
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.load_strategy_pool_stability_artifact', authenticate)
 
     with pytest.raises(_StrategyV2EvidenceSetupError) as raised:
         _strategy_report_bundle_v2_plan_slots(
@@ -266,7 +266,7 @@ def test_report_turn_legacy_pool_impact_never_selects_pool_stability(
             "legacy PoolImpact report must not select PoolStability"
         )
 
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence._strategy_report_latest_pool_stability_binding', reject_selection)
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection._strategy_report_latest_pool_stability_binding', reject_selection)
 
     slots = _strategy_report_bundle_v2_plan_slots(
         _runtime(fixture),

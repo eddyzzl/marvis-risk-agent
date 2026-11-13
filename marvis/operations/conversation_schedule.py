@@ -92,7 +92,7 @@ def default_form(options, task_id, *, now):
 
 def _llm_fill(client, instruction, options, *, today):
     """Return the model's enum-bounded field values, or ``{}`` on any failure."""
-    from marvis.agent.json_reply import load_json_object
+    from marvis.llm_json import load_json_object
     from marvis.llm_client import LLMClientError
     from marvis.llm_outbound import OutboundContextError, application_schema
     from marvis.llm_outbound_operations import schedule_form_prompt

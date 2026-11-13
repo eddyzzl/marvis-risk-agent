@@ -10,7 +10,7 @@ from dataclasses import dataclass, field as dataclass_field
 import json
 from typing import Mapping, Sequence
 
-from marvis.agent.json_reply import extract_sole_json_object
+from marvis.llm_json import extract_sole_json_object
 from marvis.agent.semantic_diagnostics import (
     decision_fields,
     diagnostic,

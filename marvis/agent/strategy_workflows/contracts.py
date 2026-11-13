@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from marvis.packs.strategy.request_errors import StrategyWorkflowValidationError as StrategyWorkflowValidationError
+
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
@@ -7,19 +9,6 @@ from types import MappingProxyType
 from typing import Any
 
 
-class StrategyWorkflowValidationError(ValueError):
-    """Typed, user-correctable failure at the strategy workflow boundary."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        code: str = "invalid_strategy_request",
-        fields: Sequence[str] = (),
-    ) -> None:
-        super().__init__(message)
-        self.code = code
-        self.fields = tuple(dict.fromkeys(str(field) for field in fields))
 
 
 class StrategyWorkflowResolutionMode(StrEnum):

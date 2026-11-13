@@ -1,17 +1,9 @@
 """Prepare exact report sources around explicitly selected asset evidence."""
 
 import hashlib
-from types import SimpleNamespace
 
-from marvis.agent.strategy_request_compiler.contracts import (
-    StandardWorkflowRequestDraft,
-)
-from marvis.agent.strategy_workflows._foundation_delivery import (
-    validate_report_bundle_v2_inputs,
-)
-from marvis.agent.turn_handlers.strategy_candidates import (
-    _strategy_report_bundle_v2_plan_slots,
-)
+from marvis.packs.strategy.report_controls import validate_report_bundle_v2_inputs
+from marvis.packs.strategy.report_source_binding import bind_strategy_report_sources
 from marvis.packs.strategy.asset_stability import canonical
 from marvis.packs.strategy.asset_stability_report import (
     add_asset_stability_report_evidence,
@@ -47,12 +39,7 @@ def prepare_asset_stability_report(inputs, *, task, runtime):
         )
     for ref in refs:
         load_asset_stability_artifact(runtime, task_id=task.id, ref=ref)
-    draft = StandardWorkflowRequestDraft(
-        workflow="strategy_report_bundle_v2", workflow_inputs=controls
-    )
-    proposal = _strategy_report_bundle_v2_plan_slots(
-        SimpleNamespace(settings=runtime.settings), task, draft, source_message=None
-    )
+    proposal = bind_strategy_report_sources(runtime, task, controls)
     proposal["asset_stability_refs"] = refs
     proposal = _validate_inputs(proposal)
     sources = _load_sources(runtime, task_id=task.id, request=proposal)

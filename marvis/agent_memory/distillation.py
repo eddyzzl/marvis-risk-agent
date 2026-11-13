@@ -293,7 +293,7 @@ class DistillationEngine:
             self.last_summary_status = "deterministic_governed_facts"
             return _template_summary(category, structured)
         if self._llm_factory is not None:
-            from marvis.agent.json_reply import load_json_object
+            from marvis.llm_json import load_json_object
             from marvis.llm_outbound import OutboundContextError, application_schema
 
             try:

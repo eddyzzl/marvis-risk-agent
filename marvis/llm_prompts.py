@@ -21,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 import hashlib
 
-from marvis.agent.strategy_workflows import FRESH_STANDARD_STRATEGY_WORKFLOWS
+from marvis.strategy_workflow_ids import FRESH_STANDARD_STRATEGY_WORKFLOWS
 
 
 @dataclass(frozen=True)

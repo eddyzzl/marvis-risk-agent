@@ -73,7 +73,12 @@ def test_exports_keep_their_real_module_identity_and_globals():
     for name in turn_handlers.__all__:
         value = getattr(turn_handlers, name)
         if inspect.isfunction(value) or inspect.isclass(value):
-            assert value.__module__.startswith(PACKAGE + "."), name
+            # Deterministic report selection lives below the Agent. Legacy
+            # exports keep the actual function/class, never copied globals.
+            assert value.__module__.startswith(PACKAGE + ".") or value.__module__ in {
+                "marvis.packs.strategy.report_source_selection",
+                "marvis.packs.strategy.request_errors",
+            }, name
             owner = importlib.import_module(value.__module__)
             assert getattr(owner, name) is value
             if inspect.isfunction(value):

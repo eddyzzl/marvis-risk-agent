@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+from marvis.packs.strategy.report_source_contracts import (
+    _STRATEGY_REPORT_CROSS_SEARCH_REPLAY_LIMIT as _STRATEGY_REPORT_CROSS_SEARCH_REPLAY_LIMIT,
+    _STRATEGY_REPORT_EVIDENCE_REPLAY_LIMIT as _STRATEGY_REPORT_EVIDENCE_REPLAY_LIMIT,
+    _STRATEGY_REPORT_POOL_STABILITY_REPLAY_LIMIT as _STRATEGY_REPORT_POOL_STABILITY_REPLAY_LIMIT,
+    _STRATEGY_REPORT_VOTING_SEARCH_REPLAY_LIMIT as _STRATEGY_REPORT_VOTING_SEARCH_REPLAY_LIMIT,
+    _STRATEGY_V2_ARTIFACT_ERRORS as _STRATEGY_V2_ARTIFACT_ERRORS,
+    _StrategyV2EvidenceSetupError as _StrategyV2EvidenceSetupError,
+)
+
 from marvis.agent.strategy_setup import StrategySetupError
-from marvis.artifacts.transactional import ArtifactTransactionError
-from marvis.repositories.task_artifacts import TaskArtifactConflictError
-from marvis.repositories.task_artifacts import TaskArtifactDataError
-from marvis.repositories.task_artifacts import TaskArtifactNotFoundError
 import re
-import sqlite3
 
 
 _STRATEGY_SAMPLE_BOUND_TOOLS = frozenset(
@@ -218,21 +222,8 @@ class _StrategySampleDesignPolicyMismatchError(StrategySetupError):
     """A valid newest sample exists, but the probed null-label policy differs."""
 
 
-class _StrategyV2EvidenceSetupError(StrategySetupError):
-    """Typed preflight failure for platform-owned V2 evidence discovery."""
-
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
-        self.code = code
 
 
-_STRATEGY_V2_ARTIFACT_ERRORS = (
-    ArtifactTransactionError,
-    TaskArtifactConflictError,
-    TaskArtifactDataError,
-    TaskArtifactNotFoundError,
-    sqlite3.Error,
-)
 
 _STRATEGY_MODEL_EVIDENCE_V2_REQUEST_RE = re.compile(
     r"(?:Strategy\s+Model\s*Evidence(?:\s+V2)?|"
@@ -304,11 +295,3 @@ _STRATEGY_REPORT_POOL_HISTORY_RE = re.compile(
     r"last\s+time|archived|already\s+generated)(?![A-Za-z0-9_])",
     re.IGNORECASE,
 )
-
-_STRATEGY_REPORT_EVIDENCE_REPLAY_LIMIT = 64
-
-_STRATEGY_REPORT_VOTING_SEARCH_REPLAY_LIMIT = _STRATEGY_REPORT_EVIDENCE_REPLAY_LIMIT
-
-_STRATEGY_REPORT_CROSS_SEARCH_REPLAY_LIMIT = _STRATEGY_REPORT_EVIDENCE_REPLAY_LIMIT
-
-_STRATEGY_REPORT_POOL_STABILITY_REPLAY_LIMIT = _STRATEGY_REPORT_EVIDENCE_REPLAY_LIMIT

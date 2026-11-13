@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 
 from marvis.agent.adjust_specs import normalize_adjust_params
-from marvis.agent.json_reply import load_json_object, rejects_positive_decision
+from marvis.llm_json import load_json_object, rejects_positive_decision
 from marvis.llm_prompts import GATE_INSTRUCTION_ROUTER_SYS as _GATE_INSTRUCTION_ROUTER_SYS_SPEC
 from marvis.modeling_split_schema import split_configuration_schema
 from marvis.llm_outbound import application_schema

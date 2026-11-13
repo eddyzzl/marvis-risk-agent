@@ -13,7 +13,7 @@ from dataclasses import dataclass
 
 from marvis.agent.setup_context import dataset_file_name
 from marvis.agent.data_setup import reconcile_source_data_tables
-from marvis.agent.json_reply import load_json_object
+from marvis.llm_json import load_json_object
 from marvis.data.data_dictionary import load_business_names, resolve_data_dictionary_id
 from marvis.agent.join_setup import propose_roles
 from marvis.agent.sample_setup import detect_setup

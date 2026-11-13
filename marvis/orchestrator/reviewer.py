@@ -7,7 +7,7 @@ import operator
 import re
 from typing import Any
 
-from marvis.agent.json_reply import load_json_object, rejects_positive_decision
+from marvis.llm_json import load_json_object, rejects_positive_decision
 from marvis.llm_prompts import CRITIC_SYS as _CRITIC_SYS_SPEC
 from marvis.llm_settings import LLMSettingsError
 from marvis.orchestrator.contracts import (

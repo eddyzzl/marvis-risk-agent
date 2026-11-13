@@ -179,9 +179,9 @@ def test_impact_cube_turn_allows_pool_with_resolvable_score_requirement(
         },
     )
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.load_current_strategy_candidate_pool_artifact', lambda *args, **kwargs: controlled)
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.load_current_strategy_candidate_pool_artifact', lambda *args, **kwargs: controlled)
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.load_current_strategy_candidate_pool_artifact', lambda *args, **kwargs: controlled)
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.resolve_pool_requirements', lambda *args, **kwargs: SimpleNamespace(requirements=tuple(controlled.compiled_design['requirements'])))
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.resolve_pool_requirements', lambda *args, **kwargs: SimpleNamespace(requirements=tuple(controlled.compiled_design['requirements'])))
+    monkeypatch.setattr('marvis.packs.strategy.report_source_selection.resolve_pool_requirements', lambda *args, **kwargs: SimpleNamespace(requirements=tuple(controlled.compiled_design['requirements'])))
     draft = StandardWorkflowRequestDraft(
         workflow="strategy_impact_cube",
         workflow_inputs={"strategy_type": "approval"},
