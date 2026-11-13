@@ -108,6 +108,7 @@ import {
   updateWorkspaceGreeting as updateWorkspaceGreetingView,
 } from "./js/task-workspace-view.js";
 import { createTaskSearchController } from "./js/task-search.js";
+import { createTaskHistoryController } from "./js/task-history.js";
 import { actionStatusPresentation, resolveTaskStatus } from "./js/task-status.js";
 import { defaultTaskType, taskTypeDefinitions, taskTypeDisplayOrder } from "./js/task-types.js";
 import { createThemeController } from "./js/theme.js";
@@ -119,7 +120,6 @@ import {
   normalizeValidationBatchPayload,
   parseTaskDeepLink,
   preferredStartupTaskId,
-  syncTaskDeepLink,
   usesAgentValidationWorkbench,
 } from "./js/validation-batch.js";
 import { renderTierSettings, selectedTierStorageKey } from "./js/v2/capability.js";
@@ -286,6 +286,15 @@ const taskSession = createTaskSession();
 const taskRequests = taskSession.requests;
 let taskCache = [];
 const initialTaskDeepLink = parseTaskDeepLink(window.location.search);
+const taskHistory = createTaskHistoryController({
+  windowLike: window,
+  navigate: async ({ taskId, itemId }, { isCurrent }) => {
+    if (!taskId) return openTaskTypeWelcome({ historyMode: "replace", isCurrent });
+    const task = findTaskInCache(taskId);
+    if (!task) return false;
+    return requestTaskSelection(task, { historyMode: "replace", itemId, isCurrent });
+  },
+});
 const taskActivities = taskSession.activities;
 let createTaskInFlight = false;
 const progressPolls = createProgressPollRegistry();
@@ -439,6 +448,7 @@ const validationBatchPanelController = createValidationBatchPanelController({
   getElementById: $,
   getSelectedTask: () => taskSession.task,
   deepLink: initialTaskDeepLink,
+  getDeepLink: () => parseTaskDeepLink(window.location.search),
   confirmStart: ({ status, itemCount }) => {
     const continuingAfterContractReview = status === "awaiting_confirmation";
     const continuingPartialBatch = status === "partial_failure";
@@ -1039,17 +1049,27 @@ function pickWelcomeTaskType(event) {
   homeComposer.pickTaskType(event);
 }
 
-function openTaskTypeWelcome() {
-  const taskDialog = $("taskDialog");
-  if (taskDialog?.open) closeTaskDialog();
-  if (taskSession.taskId || taskSession.task) {
-    deselectCurrentTask();
-    return;
+async function openTaskTypeWelcome({ historyMode = "push", isCurrent = () => true } = {}) {
+  let applied = false;
+  try {
+    await dataWorkspacePanel.requestNavigation(() => {
+      if (!isCurrent()) return;
+      const taskDialog = $("taskDialog");
+      if (taskDialog?.open) closeTaskDialog();
+      if (taskSession.taskId || taskSession.task) {
+        deselectCurrentTask({ historyMode });
+      } else {
+        rememberSelectedTaskId(null, { historyMode });
+        setActionStatus("");
+        renderCurrentTask({ force: true });
+        renderTaskList();
+      }
+      applied = true;
+    });
+  } catch (error) {
+    reportDataWorkspaceError(error);
   }
-  rememberSelectedTaskId(null);
-  setActionStatus("");
-  renderCurrentTask({ force: true });
-  renderTaskList();
+  return applied;
 }
 
 function closeTaskDialog() {
@@ -3196,20 +3216,20 @@ async function saveLLMEngineEdit() {
   }
 }
 
-function rememberSelectedTaskId(taskId) {
+function rememberSelectedTaskId(taskId, { historyMode = "replace", itemId: requestedItemId } = {}) {
   rememberStoredSelectedTaskId(selectedTaskStorageKey, taskId);
   if (!taskId) {
-    syncTaskDeepLink(window.history, window.location, { taskId: "", itemId: "" });
+    taskHistory.sync({ taskId: "", itemId: "" }, { mode: historyMode });
     return;
   }
   const currentLink = parseTaskDeepLink(window.location.search);
-  const itemId = (
+  const itemId = requestedItemId !== undefined ? requestedItemId : (
     (taskId === taskSession.taskId && taskSession.modelId)
     || (currentLink.taskId === taskId ? currentLink.itemId : "")
     || (taskId === initialTaskDeepLink.taskId ? initialTaskDeepLink.itemId : "")
     || ""
   );
-  syncTaskDeepLink(window.history, window.location, { taskId, itemId });
+  taskHistory.sync({ taskId, itemId }, { mode: historyMode });
 }
 
 function storedSelectedTaskId() {
@@ -4907,30 +4927,34 @@ function taskUsesDataWorkspace(task) {
   ].includes(task?.task_type);
 }
 
-async function requestTaskSelection(task) {
+async function requestTaskSelection(task, { historyMode = "push", itemId, isCurrent = () => true } = {}) {
   if (!task?.id) return false;
-  if (!taskUsesDataWorkspace(task)) {
-    dataWorkspacePanel.clear();
-    selectTask(task);
+  if (taskSession.taskId === task.id && taskSession.task) {
+    if (!isCurrent()) return false;
+    selectTask(task, { historyMode, itemId });
     return true;
   }
+  let applied = false;
   try {
-    return await dataWorkspacePanel.requestNavigation(async () => {
-      selectTask(task);
-      await dataWorkspacePanel.selectTask(task.id);
+    await dataWorkspacePanel.requestNavigation(async () => {
+      if (!isCurrent()) return;
+      selectTask(task, { historyMode, itemId });
+      applied = true;
+      if (taskUsesDataWorkspace(task)) await dataWorkspacePanel.selectTask(task.id);
+      else dataWorkspacePanel.clear();
     });
   } catch (error) {
     reportDataWorkspaceError(error);
-    return false;
   }
+  return applied;
 }
 
-function selectTask(task) {
+function selectTask(task, { historyMode = "replace", itemId } = {}) {
   rememberResultScrollPosition();
   if (taskSession.taskId === task.id && taskSession.task) {
     taskSession.refreshTask(task);
-    rememberSelectedTaskId(task.id);
-    void validationBatchPanelController.selectTask(task);
+    rememberSelectedTaskId(task.id, { historyMode, itemId });
+    void validationBatchPanelController.selectTask(task, { itemId });
     renderCurrentTask();
     renderTaskList();
     strategyCandidateLabController.renderAvailability();
@@ -4950,7 +4974,7 @@ function selectTask(task) {
     invalidateAgentBatchAutoRun();
   }
   setSelectedTask(task);
-  rememberSelectedTaskId(task.id);
+  rememberSelectedTaskId(task.id, { historyMode, itemId });
   applyAgentTaskComposerPreferences(task.id);
   beginTaskContentLoad(task.id);
   prepareResultScrollRestoreForTask(task.id);
@@ -4958,7 +4982,7 @@ function selectTask(task) {
   renderMetricPreview({});
   renderStoredStateSummaries();
   const selection = taskRequests.capture({ includeModel: false });
-  const validationBatchLoadPromise = validationBatchPanelController.selectTask(task);
+  const validationBatchLoadPromise = validationBatchPanelController.selectTask(task, { itemId });
   const candidateLabLoadPromise = strategyCandidateLabController.selectTask(task);
   void strategyHistoryMappingPanel.selectTask(task);
   if (typeof dataHistoryMappingPanel !== "undefined") void dataHistoryMappingPanel.selectTask(task);
@@ -4988,12 +5012,12 @@ function selectTask(task) {
   }, { renderAfter: false });
 }
 
-function deselectCurrentTask() {
+function deselectCurrentTask({ historyMode = "replace" } = {}) {
   invalidateAgentBatchAutoRun();
   rememberResultScrollPosition();
   clearTaskContentLoad();
   setSelectedTask(null);
-  rememberSelectedTaskId(null);
+  rememberSelectedTaskId(null, { historyMode });
   validationBatchPanelController.clear();
   dataWorkspacePanel.clear();
   taskSession.panels.notebook.steps = [];
@@ -10631,6 +10655,7 @@ loadBranding();
 loadExecutionEnvironmentSettings({ silent: true });
 loadLLMSettings({ silent: true });
 loadResultScrollPositions();
+taskHistory.start();
 taskSession.selectTask(null, preferredStartupTaskId(
   initialTaskDeepLink,
   storedSelectedTaskId(),

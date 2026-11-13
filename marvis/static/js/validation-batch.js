@@ -678,6 +678,7 @@ export function createValidationBatchPanelController({
   getElementById,
   getSelectedTask,
   deepLink = {},
+  getDeepLink = () => deepLink,
   confirmStart = async () => false,
   openContract = async () => {},
   refreshParentTask = async () => true,
@@ -770,7 +771,8 @@ export function createValidationBatchPanelController({
   }
 
   function requestedItemId() {
-    return activeTaskId && activeTaskId === initialTaskId ? initialItemId : "";
+    const requested = getDeepLink();
+    return activeTaskId && activeTaskId === textValue(requested?.taskId) ? textValue(requested?.itemId) : "";
   }
 
   function setVisible(visible) {
@@ -907,7 +909,7 @@ export function createValidationBatchPanelController({
     }, interval);
   }
 
-  async function selectTask(task, { force = false } = {}) {
+  async function selectTask(task, { force = false, itemId } = {}) {
     if (!isValidationBatchTask(task)) {
       clear();
       return null;
@@ -917,8 +919,14 @@ export function createValidationBatchPanelController({
       clear();
       return null;
     }
+    // Back/forward can request an item from any batch, not only the batch
+    // present when the page first loaded. Normal polls leave the choice alone.
+    if (itemId !== undefined) selectedChildTaskId = textValue(itemId);
     setVisible(true);
     if (!force && activeTaskId === taskId && currentPayload) {
+      if (itemId !== undefined) {
+        selectedChildTaskId = resolveProjectedChildTaskId(currentPayload, selectedChildTaskId);
+      }
       renderCurrent();
       scheduleCurrentPoll();
       notifyProjectedChild({ force: false });
@@ -927,7 +935,7 @@ export function createValidationBatchPanelController({
     if (activeTaskId && activeTaskId !== taskId) {
       confirmedContractTaskIds.clear();
       detailLoadErrorMessage = "";
-      selectedChildTaskId = taskId === initialTaskId ? initialItemId : "";
+      selectedChildTaskId = itemId !== undefined ? textValue(itemId) : taskId === initialTaskId ? initialItemId : "";
       lastNotifiedItemCount = undefined;
     }
     const previousPayload = activeTaskId === taskId ? currentPayload : null;
