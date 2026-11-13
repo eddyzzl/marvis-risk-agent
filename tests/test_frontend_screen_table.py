@@ -1,11 +1,8 @@
-"""Static checks for the §4 interactive feature-screening selection table (FEAT-1).
+"""Behavior and visual contracts for feature screening and related workflow gates.
 
-The table is a thin consumer of the backend ``metadata.screen`` contract: it renders
-the screened features with metric columns + checkboxes (pre-checked = the screen's
-proposed set) and, on confirm, posts ``{content:"确认", selection:[...]}`` so the
-backend overrides the screen step's selected set. These assertions pin the wiring so
-a frontend rewrite can't silently drop it. (Kept in its own file, away from the
-brand-treatment tests, to stay decoupled from unrelated frontend churn.)
+Imported production modules consume structured backend metadata. Rendered output,
+interactions and submitted payloads are checked alongside retained CSS/HTML
+contracts; actual application event wiring lives in screen_gate_browser tests.
 """
 
 from __future__ import annotations
@@ -31,140 +28,17 @@ def _run_node(script: str) -> str:
     result = subprocess.run(
         ["node", "--input-type=module", "-e", textwrap.dedent(script)],
         cwd=_STATIC.parent.parent,
-        check=True,
+        check=False,
         capture_output=True,
         text=True,
+        timeout=30,
     )
+    assert result.returncode == 0, result.stderr or result.stdout
     return result.stdout
 
 
-def _app_slice(start: str, end: str) -> str:
-    app_js = _read("app.js")
-    start_index = app_js.index(start)
-    end_index = app_js.index(end, start_index)
-    return app_js[start_index:end_index]
-
-
-def test_screen_table_renderer_and_manual_branch_are_wired():
-    app_js = _read("app.js")
-    module_js = _read("js/v2/screen_gate_controller.js")
-    manual_module_js = _read("js/v2/driver_manual_analysis.js")
-    # the interactive renderer exists and is dispatched for screen gate messages
-    assert 'renderScreenGateTable' in app_js
-    assert "function agentMessageScreenTableHtml(message, options = {})" in app_js
-    assert "return renderScreenGateTable(message, options);" in app_js
-    assert "if (meta.screen)" in manual_module_js
-    assert "renderScreenTable(message, { interactive })" in manual_module_js
-    assert "latestInteractiveScreenMessageIdController(messages)" in app_js
-    assert "export function latestInteractiveScreenMessageId(messages = [])" in manual_module_js
-    # it reads the structured screen payload the backend attaches
-    assert "export function renderScreenGateTable(message, options = {})" in module_js
-    assert "message?.metadata?.screen" in module_js
-    # checkbox per feature, pre-checked from the proposed selected set
-    assert 'class="screen-pick"' in module_js
-    assert "screen.selected" in module_js
-
-
-def test_screen_confirm_posts_edited_selection():
-    app_js = _read("app.js")
-    module_js = _read("js/v2/screen_gate_controller.js")
-    assert "function submitScreenSelection(button)" in app_js
-    assert "submitScreenSelectionController(button, screenGateControllerContext())" in app_js
-    assert "export async function submitScreenSelection(button, rawContext = {})" in module_js
-    assert "data-screen-confirm" in module_js
-    # collects checked, non-disabled features and posts them as `selection`
-    # with the rendered gate token so stale tabs cannot confirm a newer gate.
-    assert ".screen-pick:checked" in module_js
-    assert '"确认"' in module_js
-    assert "selection" in module_js
-    assert "expected_step_id" in module_js
-    # UX-4: a leakage/suspected pick requires a written override reason, folded
-    # into the confirm content (no backend schema change) before submission.
-    assert "screen-leakage-reason-input" in module_js
-    assert "泄漏/疑似列覆盖理由" in module_js
-    # a delegated document click handler drives it (mirrors the C1 form pattern)
-    assert "handleScreenConfirmClick" in app_js
-    # UX-1/REL-1: submission now shows immediate busy feedback and keeps the
-    # agent-message stream + plan rail live while the driver turn (job-wrapped)
-    # runs, instead of freezing until the request resolves.
-    assert '"正在执行下一步…", "busy"' in module_js
-    assert "pollAgentMessagesUntilSettled" in module_js
-    assert "resetFetchThrottle" in module_js
-    assert "renderWorkflowStepper" in module_js
-
-
-def test_screen_threshold_adjust_posts_structured_params():
-    app_js = _read("app.js")
-    module_js = _read("js/v2/screen_gate_controller.js")
-    assert 'class="screen-threshold-input"' in module_js
-    assert "data-screen-threshold=\"leakage_ks\"" in module_js
-    assert "data-screen-threshold=\"max_missing_rate\"" in module_js
-    assert "function submitScreenThresholdAdjust(button)" in app_js
-    assert "submitScreenThresholdAdjustController(button, screenGateControllerContext())" in app_js
-    assert "export async function submitScreenThresholdAdjust(button, rawContext = {})" in module_js
-    assert "adjust_params" in module_js
-    assert "handleScreenAdjustClick" in app_js
-    assert 'class="screen-num"' in module_js
-    assert "阈值不能为空" in module_js
-    # UX-1/REL-1: adjust submission shares the same busy-feedback contract as
-    # the confirm path (immediate busy pill + streamed poll + plan rail ticks).
-    assert '"正在执行下一步…", "busy"' in module_js
-    assert "pollAgentMessagesUntilSettled" in module_js
-    assert "resetFetchThrottle" in module_js
-    assert "renderWorkflowStepper" in module_js
-
-
-def test_snapshot_bound_gate_contexts_can_reload_the_latest_agent_gate():
-    screen_context = _app_slice(
-        "function screenGateControllerContext()",
-        "\n}\nfunction handleScreenSearchInput",
-    )
-    driver_context = _app_slice(
-        "function driverConfirmControllerContext()",
-        "\n}\nif (typeof document",
-    )
-    acceptance_context = _app_slice(
-        "function agentAcceptanceControllerContext()",
-        "\n}\n\nfunction modelingSetupControllerContext",
-    )
-
-    assert "refreshAgentMessages: typeof refreshDriverGateState" in screen_context
-    assert "refreshAgentMessages: typeof refreshDriverGateState" in driver_context
-    assert "refreshAgentMessages: typeof refreshDriverGateState" in acceptance_context
-
-
-def test_modeling_setup_weight_picker_renderer_and_branch_are_wired():
-    app_js = _read("app.js")
-    module_js = _read("js/v2/modeling_setup_panel.js")
-    manual_module_js = _read("js/v2/driver_manual_analysis.js")
+def test_modeling_setup_panel_style_contract():
     css = _read_css()
-    assert "submitModelingWeightAdjustController" in app_js
-    assert "handleModelingWeightAdjustClickController" in app_js
-    assert "function agentMessageModelingSetupHtml(message, options = {})" in app_js
-    assert "return renderModelingSetupPanel(message, options);" in app_js
-    assert "modelingSetupControllerContext()" in app_js
-    assert "if (meta.modeling_setup)" in manual_module_js
-    assert "renderModelingSetup(message, { interactive })" in manual_module_js
-    assert "export function renderModelingSetupPanel(message, options = {})" in module_js
-    assert "export async function submitModelingWeightAdjust(button, context = {})" in module_js
-    assert "export function handleModelingWeightAdjustClick(event, context = {})" in module_js
-    assert 'class="modeling-weight-pick"' in module_js
-    assert "data-modeling-gate-step-id" in module_js
-    assert "function submitModelingWeightAdjust(button)" in app_js
-    assert "collectModelingSetupAdjustParams" in module_js
-    assert "params.sample_weight_col" in module_js
-    assert "modeling-target-select" in module_js
-    assert "modeling-recipe-pick" in module_js
-    assert "modeling-n-trials-input" in module_js
-    assert "modeling-override-reason-input" in module_js
-    assert "sample_weight_diagnostics" in module_js
-    assert "override_guidance" in module_js
-    assert "modeling-guidance-list" in module_js
-    assert "modeling-weight-diagnostic" in module_js
-    assert "modeling-spec-grid" in module_js
-    assert "modeling-algorithm-grid" in module_js
-    assert "modeling-split-summary" in module_js
-    assert "handleModelingWeightAdjustClick" in app_js
     assert ".modeling-setup-panel" in css
     assert ".modeling-spec-grid" in css
     assert ".modeling-algorithm-grid" in css
@@ -555,27 +429,8 @@ def test_workflow_data_widget_is_reusable_and_interactive():
     assert output == "ok"
 
 
-def test_model_delivery_panel_renderer_and_branch_are_wired():
-    app_js = _read("app.js")
-    module_js = _read("js/v2/model_delivery_panel.js")
-    manual_module_js = _read("js/v2/driver_manual_analysis.js")
+def test_model_delivery_panel_style_contract():
     css = _read_css()
-    assert 'import { renderModelDeliveryPanel } from "./js/v2/model_delivery_panel.js";' in app_js
-    assert "function agentMessageModelDeliveryHtml(message, options = {})" in app_js
-    assert "return renderModelDeliveryPanel(message, options);" in app_js
-    assert "if (meta.model_delivery)" in manual_module_js
-    assert "renderModelDelivery(message)" in manual_module_js
-    assert "export function renderModelDeliveryPanel(message, options = {})" in module_js
-    assert "model-delivery-readiness-grid" in module_js
-    assert "candidateTable(delivery.candidates, {" in module_js
-    assert "actionTable(delivery.actions)" in module_js
-    assert "reportSummary(delivery.report)" in module_js
-    assert "businessSignalSummary(delivery.business_signals)" in module_js
-    assert "policySignalSummary(delivery.policy_signals)" in module_js
-    assert "policyDecisionSummary(delivery.policy_decision)" in module_js
-    assert "business_signals" in module_js
-    assert "policy_signals" in module_js
-    assert "policy_decision" in module_js
     assert ".model-delivery-panel" in css
     assert ".model-delivery-readiness-grid" in css
     assert ".model-delivery-business-grid" in css
@@ -1830,38 +1685,8 @@ def test_screen_threshold_conflict_refreshes_latest_gate_without_reenabling_stal
     assert output == "ok"
 
 
-def test_screen_table_gains_search_sort_chips_bulk_pagination_wiring():
-    app_js = _read("app.js")
-    module_js = _read("js/v2/screen_gate_controller.js")
+def test_screen_table_interaction_style_contract():
     css = _read_css()
-    # UX-4: search box, sortable headers, category chips, bulk ops, pagination.
-    assert "screen-search-input" in module_js
-    assert "data-screen-search" in module_js
-    assert "data-screen-sort" in module_js
-    assert "data-screen-chip" in module_js
-    assert "data-screen-bulk" in module_js
-    assert "data-screen-page-prev" in module_js
-    assert "data-screen-page-next" in module_js
-    assert "screen-selected-count" in module_js
-    assert "export function handleScreenSearchInput(event, context = {})" in module_js
-    assert "export function handleScreenSortClick(event, context = {})" in module_js
-    assert "export function handleScreenChipClick(event, context = {})" in module_js
-    assert "export function handleScreenPageClick(event, context = {})" in module_js
-    assert "export function handleScreenBulkClick(event, context = {})" in module_js
-    assert "export function handleScreenPickChange(event, context = {})" in module_js
-    assert "export function handleScreenMetricFilterInput(event, context = {})" in module_js
-    assert "export function handleScreenAgentRecommendClick(event, context = {})" in module_js
-    # wired into the app shell via delegated document listeners
-    assert 'document.addEventListener("click", handleScreenSortClick)' in app_js
-    assert 'document.addEventListener("click", handleScreenChipClick)' in app_js
-    assert 'document.addEventListener("click", handleScreenPageClick)' in app_js
-    assert 'document.addEventListener("click", handleScreenBulkClick)' in app_js
-    assert 'document.addEventListener("input", handleScreenSearchInput)' in app_js
-    assert 'document.addEventListener("input", handleScreenMetricFilterInput)' in app_js
-    assert 'document.addEventListener("change", handleScreenPickChange)' in app_js
-    assert 'document.addEventListener("click", handleScreenAgentRecommendClick)' in app_js
-    assert "getAgentMessages: () => taskSession.messages" in app_js
-    # CSS for the new toolbar/summary/bulk/pagination affordances
     assert ".screen-toolbar" in css
     assert ".screen-chip" in css
     assert ".screen-summary" in css
@@ -2678,90 +2503,9 @@ def test_screen_table_visual_hierarchy_css_tokens_only():
     assert "#" not in screen_css
 
 
-def test_dedup_picker_renderer_and_branch_are_wired():
-    app_js = _read("app.js")
-    module_js = _read("js/v2/join_gate_controller.js")
-    manual_module_js = _read("js/v2/driver_manual_analysis.js")
-    assert "function agentMessageDedupPickerHtml(message, options = {})" in app_js
-    assert "return renderDedupPicker(message, options);" in app_js
-    assert "if (meta.dedup)" in manual_module_js
-    # UX-2: both modes mount the picker through the shared driverGateBodyHtml,
-    # so the render branch decision lives in driver_manual_analysis.js, not a
-    # per-mode copy.
-    assert "if (meta.dedup) return" in manual_module_js
-    assert "export function renderDedupPicker(message, options = {})" in module_js
-    assert "message?.metadata?.dedup" in module_js
-    # a first/last strategy <select> per conflicting feature
-    assert 'class="dedup-strategy"' in module_js
-    assert "data-dedup-feature" in module_js
-    # UX-2: an earlier (non-latest) dedup gate renders read-only so a stale tab
-    # cannot re-submit strategies against an already-advanced step.
-    assert 'data-dedup-readonly="true"' in module_js
-    assert "form.dataset.dedupReadonly" in module_js
-
-
-def test_dedup_picker_posts_strategies():
-    app_js = _read("app.js")
-    module_js = _read("js/v2/join_gate_controller.js")
-    assert "function submitDedupStrategies(button)" in app_js
-    assert "submitDedupStrategiesController(button, joinGateControllerContext())" in app_js
-    assert "export async function submitDedupStrategies(button, rawContext = {})" in module_js
-    assert "data-dedup-confirm" in module_js
-    assert "dedup_strategies" in module_js
-    assert "data-dedup-gate-step-id" in module_js
-    assert "expected_step_id: expectedStepId" in module_js
-    assert "handleDedupConfirmClick" in app_js
+def test_dedup_picker_style_contract():
     css = _read_css()
     assert ".dedup-picker" in css and ".dedup-feature-card" in css
-    # UX-1/REL-1: dedup submission shares the same busy-feedback contract
-    # (immediate busy pill + streamed poll + plan rail ticks) as the other
-    # v2 gate controllers, since it also reruns the driver turn.
-    assert '"正在执行下一步…", "busy"' in module_js
-    assert "pollAgentMessagesUntilSettled" in module_js
-    assert "resetFetchThrottle" in module_js
-    assert "renderWorkflowStepper" in module_js
-    # UX-6: "排除该特征表" is wired the same way (controller export + app.js
-    # wrapper + document click listener) as the strategy-confirm button.
-    assert "function submitDedupExclude(button)" in app_js
-    assert "submitDedupExcludeController(button, joinGateControllerContext())" in app_js
-    assert "export async function submitDedupExclude(button, rawContext = {})" in module_js
-    assert "data-dedup-exclude" in module_js
-    assert "handleDedupExcludeClick" in app_js
-
-
-def test_join_c1_form_renderer_and_submit_are_wired():
-    app_js = _read("app.js")
-    module_js = _read("js/v2/join_gate_controller.js")
-    manual_module_js = _read("js/v2/driver_manual_analysis.js")
-    assert "function agentMessageC1FormHtml(message, options = {})" in app_js
-    assert "return renderJoinC1Form(message, options);" in app_js
-    assert "if (meta.join_c1)" in manual_module_js
-    # UX-2: both modes mount the form through the shared driverGateBodyHtml.
-    assert "if (meta.join_c1) return" in manual_module_js
-    assert "export function renderJoinC1Form(message, options = {})" in module_js
-    assert 'class="c1-role"' in module_js
-    assert "data-c1-dataset" in module_js
-    assert "function submitC1Assignment(button)" in app_js
-    assert "submitC1AssignmentController(button, joinGateControllerContext())" in app_js
-    assert "export async function submitC1Assignment(button, rawContext = {})" in module_js
-    assert '"[C1]"' in module_js
-    assert "anchor_id" in module_js
-    assert "feature_ids" in module_js
-    assert "target_col" in module_js
-    assert "handleC1ConfirmClick" in app_js
-    assert "handleC1RoleChange" in app_js
-    assert 'document.addEventListener("change", handleC1RoleChange)' in app_js
-    # UX-1/REL-1: C1 submission shares the same busy-feedback contract
-    # (immediate busy pill + streamed poll + plan rail ticks) as the other
-    # v2 gate controllers, since it also reruns the driver turn (execute_join).
-    assert '"正在执行下一步…", "busy"' in module_js
-    assert "pollAgentMessagesUntilSettled" in module_js
-    assert "resetFetchThrottle" in module_js
-    assert "renderWorkflowStepper" in module_js
-    # UX-2: an earlier (non-latest) C1 form renders read-only so a stale tab
-    # cannot re-submit role assignments against an already-advanced step.
-    assert 'data-c1-readonly="true"' in module_js
-    assert "form.dataset.c1Readonly" in module_js
 
 
 def test_join_gate_controller_posts_c1_and_dedup_payloads():
@@ -3025,6 +2769,7 @@ def test_join_gate_controller_posts_c1_and_dedup_payloads():
         assert.equal(excludeCall[0], "/api/tasks/task-1/agent/messages");
         assert.equal(excludeCall[1].content.includes("feat"), true);
         assert.equal(excludeCall[1].dedup_strategies, undefined);
+        assert.deepEqual(excludeCall[1].adjust_params, {{ exclude_join_feature_id: "feat" }});
         assert.equal(excludeCall[1].expected_step_id, "gate-dedup");
 
         // UX-2: a read-only (stale) dedup picker must refuse the exclude submit too.
@@ -3242,7 +2987,9 @@ def test_driver_gate_confirm_controller_renders_and_posts_confirm():
         // success path leaves the button disabled (no re-enable on success)
         assert.equal(button.disabled, true);
         assert.equal(calls[0][0], "/api/tasks/task-1/agent/messages");
-        assert.deepEqual(calls[0][1], {{
+        const {{ client_message_id: confirmId, ...confirmPayload }} = calls[0][1];
+        assert.match(confirmId, /^[A-Za-z0-9-]+$/);
+        assert.deepEqual(confirmPayload, {{
           content: "确认",
           ui_action: "confirm_gate",
           expected_plan_id: "plan-1",
@@ -3270,7 +3017,10 @@ def test_driver_gate_confirm_controller_renders_and_posts_confirm():
           }})[name] ?? null,
         }};
         await submitDriverConfirm(startButton, context);
-        assert.deepEqual(calls[1][1], {{
+        const {{ client_message_id: startId, ...startPayload }} = calls[1][1];
+        assert.match(startId, /^[A-Za-z0-9-]+$/);
+        assert.notEqual(startId, confirmId);
+        assert.deepEqual(startPayload, {{
           content: "确认",
           ui_action: "start_plan",
           expected_plan_id: "plan-1",
@@ -3317,7 +3067,10 @@ def test_driver_gate_confirm_controller_renders_and_posts_confirm():
         const busyIndexAfterEvent = statuses.findIndex((entry, index) => index > preventedIndex && entry[1] === "busy");
         assert.equal(busyIndexAfterEvent > preventedIndex, true);
         assert.equal(calls.length, 3);
-        assert.deepEqual(calls[2][1], {{
+        const {{ client_message_id: eventId, ...eventPayload }} = calls[2][1];
+        assert.match(eventId, /^[A-Za-z0-9-]+$/);
+        assert.notEqual(eventId, startId);
+        assert.deepEqual(eventPayload, {{
           content: "确认",
           ui_action: "start_plan",
           expected_plan_id: "plan-1",
@@ -3439,7 +3192,9 @@ def test_driver_gate_confirm_posts_bound_model_candidate_selection():
           renderAgentConversation: () => {{}},
           setDriverExecutionBusy: () => {{}},
         }});
-        assert.deepEqual(calls[0], [
+        const {{ client_message_id: messageId, ...payload }} = calls[0][1];
+        assert.match(messageId, /^[A-Za-z0-9-]+$/);
+        assert.deepEqual([calls[0][0], payload], [
           "/api/tasks/task-1/agent/messages",
           {{
             content: "确认",
@@ -3466,18 +3221,9 @@ def test_driver_gate_confirm_posts_bound_model_candidate_selection():
     assert output == "ok"
 
 
-def test_capability_tier_picker_is_wired():
-    """TIER-IA (spec §5.1): the create dialog exposes a per-task capability-tier
-    selector (the previously-missing entry point), collected into payload."""
+def test_capability_tier_picker_markup_contract():
+    """Keep the entry document's tier selector and supported choices packaged."""
     index_html = _read("index.html")
-    app_js = _read("app.js")
-    create_dialog_js = _read("js/create-task-dialog.js")
-    task_types_js = _read("js/task-types.js")
     assert 'id="createTaskTier"' in index_html
     for tier in ("conservative", "balanced", "autonomous"):
         assert f'value="{tier}"' in index_html
-    assert "createTaskTierField" in create_dialog_js
-    assert "tierField" in task_types_js  # gated to driver task types
-    assert "syncCreateTaskTierDefault" in app_js
-    assert "getSelectedTier" in create_dialog_js
-    assert "payload.capability_tier" in create_dialog_js
