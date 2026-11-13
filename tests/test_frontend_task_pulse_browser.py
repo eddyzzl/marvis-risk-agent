@@ -191,8 +191,8 @@ def pulse_page(request):
                         state["held"].append((route, copy.deepcopy(payload)))
                     else:
                         route.fulfill(json=payload)
-                elif path == "/api/production-governance/me":
-                    route.fulfill(json={"id": "fixture-maker", "role": "maker"})
+                elif path == "/api/production-governance/session":
+                    route.fulfill(json={"principal": {"id": "fixture-maker", "role": "maker"}, "can_auto_bind": False})
                 elif path == "/api/operations/inbox":
                     route.fulfill(json={"notifications": []})
                 elif path == "/api/tasks":

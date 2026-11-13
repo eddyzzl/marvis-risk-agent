@@ -111,6 +111,9 @@ class _SmokeHandler(SimpleHTTPRequestHandler):
             # the real endpoint's denial instead of granting a synthetic role.
             self._send_json({"detail": "production principal is not registered"}, status=403)
             return
+        if path == "/api/production-governance/session":
+            self._send_json({"principal": None, "can_auto_bind": False})
+            return
         task_id = _task_api_id(path, "/api/tasks/", "/agent/messages")
         if task_id is not None:
             self._send_json({"messages": self._messages_by_task.get(task_id, []), "incremental": False})

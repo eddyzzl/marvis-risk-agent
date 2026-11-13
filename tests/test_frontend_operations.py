@@ -82,8 +82,8 @@ const read=inboxHtml([{...receipt,read_at:"now",read_by:"maker"}]);
 assert.match(read,/已读/);assert.doesNotMatch(read,/data-ops-action="ack"/);
 const missing=evidenceHtml({coverage_assurance:"publisher_declared",label_mode:"not_applicable",label_maturity_seconds:null});
 assert.match(missing,/未独立认证/);assert.match(missing,/无监控工具输出/);assert.doesNotMatch(missing,/0 风险/);
-assert.match(runtimeHtml({runtime:{alive:false}},null),/后台未运行/);
-assert.match(runtimeHtml({runtime:{alive:true,last_error_code:"failed"}},null),/后台运行异常/);
+assert.match(runtimeHtml({runtime:{alive:false}},{role:"maker",display_name:"测试"}),/后台未运行/);
+assert.match(runtimeHtml({runtime:{alive:true,last_error_code:"failed"}},{role:"maker",display_name:"测试"}),/后台运行异常/);
 const output=evidenceHtml({tool_output:{row_count:0,overall_level:"not_available",checks:[{label:"AUC",value:null,level:"not_available",message:"labels missing"},{label:"PSI",value:0,level:"green"}]}});
 assert.match(output,/0 行/);assert.match(output,/无可用值/);assert.match(output,/AUC/);assert.match(output,/>0<\/td>/);
 ''')
@@ -110,9 +110,9 @@ const events=new Map();
 const root={open:false,showModal(){this.open=true},querySelector(selector){if(!elements.has(selector))elements.set(selector,element());return elements.get(selector)},querySelectorAll(){return []},addEventListener(name,fn){events.set(name,fn)}};
 const openButton={querySelector(){return root.querySelector("badge")},addEventListener(){}};
 const calls=[],timers=[];
-const controller=createOperationsController({root,openButton,apiClient:(url,options)=>new Promise((resolve,reject)=>calls.push({url,options,resolve,reject})),setIntervalFn:fn=>timers.push(fn),clearIntervalFn(){}});
+const controller=createOperationsController({root,openButton,adminToken:()=>"fixture-admin",preferredName:()=>"最近负责人",apiClient:(url,options)=>new Promise((resolve,reject)=>calls.push({url,options,resolve,reject})),setIntervalFn:fn=>timers.push(fn),clearIntervalFn(){}});
 const resolveView=()=>{
- for(const call of calls.filter(c=>!c.settled && !c.url.endsWith("/me"))){
+ for(const call of calls.filter(c=>!c.settled && !c.url.endsWith("/session"))){
   call.settled=true;
   call.resolve(call.url.includes("capabilities")?{runtime:{alive:true},monitoring_refs:[]}:call.url.includes("inbox")?{notifications:[]}:{schedules:[]});
  }
@@ -120,15 +120,64 @@ const resolveView=()=>{
 '''
 
 
+def test_first_notification_open_binds_only_after_session_status_allows_it():
+    run_node(CONTROLLER_HARNESS + r'''
+controller.bind();calls.at(-1).resolve({principal:null,can_auto_bind:true});await tick();
+assert.equal(calls.length,1,"opening the page must not bind a role");
+const opened=controller.open();calls.at(-1).resolve({principal:null,can_auto_bind:true});await tick();
+const binding=calls.at(-1);assert.match(binding.url,/principals\/bootstrap$/);
+assert.deepEqual(JSON.parse(binding.options.body),{display_name:'最近负责人'});
+assert.equal(binding.options.headers['X-Marvis-Governance-Admin'],'fixture-admin');
+binding.settled=true;binding.resolve({id:'first',role:'maker',display_name:'最近负责人'});
+await tick();resolveView();await opened;
+assert.match(root.querySelector('[data-ops-body]').innerHTML,/暂无已投递通知/);
+assert.doesNotMatch(root.querySelector('[data-ops-body]').innerHTML,/data-ops-form="claim"/);
+assert.equal(root.querySelector('[data-ops-action="new"]').hidden,false);
+''')
+
+
+def test_initialized_workspace_keeps_manual_binding_and_hides_unknown_runtime():
+    run_node(CONTROLLER_HARNESS + r'''
+const opened=controller.open();calls.at(-1).resolve({principal:null,can_auto_bind:false});await opened;
+assert.equal(calls.length,1);assert.match(root.querySelector('[data-ops-body]').innerHTML,/data-ops-form="claim"/);
+assert.equal(root.querySelector('[data-ops-runtime]').innerHTML,'');
+assert.equal(root.querySelector('[data-ops-runtime]').hidden,true);
+assert.equal(root.querySelector('[data-ops-action="new"]').hidden,true);
+assert.equal(root.querySelector('[data-ops-action="identity"]').hidden,false);
+''')
+
+
+def test_lost_first_use_race_falls_back_to_manual_binding_without_retrying():
+    run_node(CONTROLLER_HARNESS + r'''
+const opened=controller.open();calls.at(-1).resolve({principal:null,can_auto_bind:true});await tick();
+calls.at(-1).reject(Object.assign(new Error('workspace_identity_already_initialized'),{status:409}));
+await opened;assert.equal(calls.length,2);
+assert.match(root.querySelector('[data-ops-body]').innerHTML,/data-ops-form="claim"/);
+assert.equal(root.querySelector('[data-ops-error]').textContent,'');
+''')
+
+
+def test_late_automatic_binding_cannot_replace_a_newer_opened_identity():
+    run_node(CONTROLLER_HARNESS + r'''
+const first=controller.open();calls.at(-1).resolve({principal:null,can_auto_bind:true});await tick();
+const stale=calls.at(-1);stale.settled=true;
+root.open=false;const fresh=controller.open();calls.at(-1).resolve({principal:{role:'checker',display_name:'独立复核'},can_auto_bind:false});
+await tick();resolveView();await fresh;const count=calls.length;
+stale.resolve({role:'maker',display_name:'旧自动身份'});await first;
+assert.equal(calls.length,count);assert.match(root.querySelector('[data-ops-runtime]').innerHTML,/独立复核/);
+assert.equal(root.querySelector('[data-ops-action="new"]').hidden,true);
+''')
+
+
 def test_closed_view_identity_response_cannot_change_reopened_role():
     run_node(CONTROLLER_HARNESS + r'''
 const first=controller.open(), stale=calls.at(-1);
 root.open=false;
 const second=controller.open(), fresh=calls.at(-1);
-fresh.resolve({role:"checker",display_name:"current checker"});await tick();resolveView();await second;
+fresh.resolve({principal:{role:"checker",display_name:"current checker"},can_auto_bind:false});await tick();resolveView();await second;
 assert.equal(root.querySelector('[data-ops-action="new"]').hidden,true);
 const count=calls.length;
-stale.resolve({role:"maker",display_name:"old maker"});await tick();
+stale.resolve({principal:{role:"maker",display_name:"old maker"},can_auto_bind:false});await tick();
 assert.equal(calls.length,count,"closed view must not start fresh reads after late identity response");
 await first;
 assert.match(root.querySelector("[data-ops-runtime]").innerHTML,/current checker/);
@@ -139,10 +188,10 @@ assert.equal(root.querySelector('[data-ops-action="new"]').hidden,true);
 def test_bootstrap_identity_does_not_replace_newer_opened_session():
     run_node(CONTROLLER_HARNESS + r'''
 controller.bind();const bootstrap=calls.at(-1);
-const opened=controller.open();calls.at(-1).resolve({role:"checker",display_name:"current checker"});
+const opened=controller.open();calls.at(-1).resolve({principal:{role:"checker",display_name:"current checker"},can_auto_bind:false});
 await tick();resolveView();await opened;
 const count=calls.length;
-bootstrap.resolve({role:"admin",display_name:"old admin"});await tick();
+bootstrap.resolve({principal:{role:"admin",display_name:"old admin"},can_auto_bind:false});await tick();
 assert.equal(calls.length,count,"obsolete bootstrap identity must not poll as the old role");
 const poll=timers[0]();await tick();resolveView();await tick();resolveView();await poll;
 assert.equal(root.querySelector('[data-ops-action="new"]').hidden,true);
@@ -151,13 +200,13 @@ assert.match(root.querySelector("[data-ops-runtime]").innerHTML,/current checker
 
 
 POLL_HARNESS = r'''
-controller.bind();calls.at(-1).resolve({role:"maker",display_name:"original maker"});
+controller.bind();calls.at(-1).resolve({principal:{role:"maker",display_name:"original maker"},can_auto_bind:false});
 await tick();resolveView();await tick();
-const opened=controller.open();calls.at(-1).resolve({role:"maker",display_name:"original maker"});
+const opened=controller.open();calls.at(-1).resolve({principal:{role:"maker",display_name:"original maker"},can_auto_bind:false});
 await tick();resolveView();await opened;
 const reopen=async()=>{
  root.open=false;events.get("close")();
- const next=controller.open();calls.at(-1).resolve({role:"checker",display_name:"current checker"});
+ const next=controller.open();calls.at(-1).resolve({principal:{role:"checker",display_name:"current checker"},can_auto_bind:false});
  await tick();resolveView();await next;
 };
 '''
@@ -182,7 +231,7 @@ def test_late_poll_capabilities_cannot_overwrite_reopened_runtime_state():
 const oldPoll=timers[0]();resolveView();await tick();
 const stale=calls.at(-1);assert.match(stale.url,/capabilities$/);stale.settled=true;
 root.open=false;events.get("close")();
-const fresh=controller.open();calls.at(-1).resolve({role:"checker",display_name:"current checker"});await tick();
+const fresh=controller.open();calls.at(-1).resolve({principal:{role:"checker",display_name:"current checker"},can_auto_bind:false});await tick();
 const latestCaps=calls.at(-3);assert.match(latestCaps.url,/capabilities$/);
 latestCaps.settled=true;latestCaps.resolve({runtime:{alive:false},monitoring_refs:[]});resolveView();await fresh;
 stale.resolve({runtime:{alive:true},monitoring_refs:[]});await oldPoll;
@@ -193,7 +242,7 @@ assert.match(root.querySelector("[data-ops-runtime]").innerHTML,/current checker
 
 def test_closed_dialog_can_refresh_unread_badge_without_reopening():
     run_node(CONTROLLER_HARNESS + r'''
-controller.bind();calls.at(-1).resolve({role:"maker",display_name:"maker"});await tick();
+controller.bind();calls.at(-1).resolve({principal:{role:"maker",display_name:"maker"},can_auto_bind:false});await tick();
 calls.at(-1).resolve({notifications:[{notification_id:"one",read_at:null}]});await tick();
 assert.equal(root.open,false);assert.equal(root.querySelector("badge").textContent,"1");
 assert.equal(root.querySelector("badge").hidden,false);

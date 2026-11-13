@@ -53,6 +53,32 @@ class ProductionGovernanceRepository:
         display_name: str,
         role: str,
     ) -> dict[str, Any]:
+        return self._claim_principal(
+            local_principal_id=local_principal_id,
+            display_name=display_name,
+            role=role,
+            automatic=False,
+        )
+
+    def bootstrap_principal(
+        self, *, local_principal_id: str, display_name: str
+    ) -> dict[str, Any]:
+        """Bind only the first trusted-local session, always as a maker."""
+        return self._claim_principal(
+            local_principal_id=local_principal_id,
+            display_name=display_name,
+            role="maker",
+            automatic=True,
+        )
+
+    def _claim_principal(
+        self,
+        *,
+        local_principal_id: str,
+        display_name: str,
+        role: str,
+        automatic: bool,
+    ) -> dict[str, Any]:
         principal_id = _required_text(local_principal_id, "local_principal_id")
         display = _required_text(display_name, "display_name")
         normalized_role = str(role).strip().lower()
@@ -71,6 +97,15 @@ class ProductionGovernanceRepository:
                 "SELECT * FROM production_principals WHERE local_principal_id = ?",
                 (principal_id,),
             ).fetchone()
+            if automatic:
+                if existing is not None and str(existing["status"]) == "active":
+                    return _principal_from_row(existing)
+                if identity_mode(conn) != "trusted_local":
+                    raise GovernanceForbidden("automatic_identity_requires_local_workspace")
+                # Count all historical bindings: revocation must never reopen
+                # the one-time bootstrap path. The write lock also fences races.
+                if conn.execute("SELECT 1 FROM production_principals LIMIT 1").fetchone():
+                    raise GovernanceConflict("workspace_identity_already_initialized")
             if existing is not None:
                 if (
                     str(existing["display_name"]) != display
@@ -93,11 +128,15 @@ class ProductionGovernanceRepository:
                 conn,
                 event_type="principal.claimed",
                 actor_principal_id=principal_id,
-                actor_role="workspace_admin",
+                actor_role="workspace_bootstrap" if automatic else "workspace_admin",
                 target_type="principal",
                 target_id=principal_id,
                 environment=None,
-                payload={"display_name": display, "role": normalized_role},
+                payload={
+                    "display_name": display,
+                    "role": normalized_role,
+                    **({"source": "first_use_auto"} if automatic else {}),
+                },
                 at=now,
             )
             row = conn.execute(
@@ -105,6 +144,25 @@ class ProductionGovernanceRepository:
                 (principal_id,),
             ).fetchone()
         return _principal_from_row(row)
+
+    def session_status(self, local_principal_id: str) -> dict[str, Any]:
+        """Report unbound sessions normally; reading never grants a role."""
+        with connect(self.db_path) as conn:
+            row = conn.execute(
+                "SELECT * FROM production_principals WHERE local_principal_id = ?",
+                (str(local_principal_id),),
+            ).fetchone()
+            initialized = conn.execute(
+                "SELECT 1 FROM production_principals LIMIT 1"
+            ).fetchone() is not None
+            return {
+                "principal": (
+                    _principal_from_row(row)
+                    if row is not None and str(row["status"]) == "active"
+                    else None
+                ),
+                "can_auto_bind": not initialized and identity_mode(conn) == "trusted_local",
+            }
 
     def get_principal(self, local_principal_id: str) -> dict[str, Any]:
         with connect(self.db_path) as conn:

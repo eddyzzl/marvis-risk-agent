@@ -9,8 +9,9 @@ export function levelBadge(level) {
   return `<span class="ops-badge ${["green", "amber", "red"].includes(level) ? level : "neutral"}">${esc(levelText[level] || "待评估")}</span>`;
 }
 export function runtimeHtml(capabilities, principal) {
+  if (!principal) return "";
   const r = capabilities?.runtime;
-  return `<span>${esc(principal?.display_name || "")} · ${esc({maker:"配置人员", checker:"复核人员", admin:"管理员"}[principal?.role] || "")}</span>
+  return `<span><span translate="no">${esc(principal.display_name || "")}</span> · <span>${esc({maker:"配置人员", checker:"复核人员", admin:"管理员"}[principal.role] || "")}</span></span>
     <span class="ops-runtime ${r?.alive && !r.stopping && !r.last_error_code ? "" : "ops-error"}">${!r ? "后台状态未知" : r.stopping ? "后台正在停止" : r.alive ? r.last_error_code ? "后台运行异常" : "后台运行中" : "后台未运行"}</span>
     <span>最近巡检 ${stamp(r?.last_finished_at)}</span>${r?.last_error_code ? `<span>${esc(r.last_error_code)} · 请检查服务日志并重新启动服务</span>` : ""}`;
 }

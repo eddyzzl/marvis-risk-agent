@@ -2,6 +2,10 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "切换身份": "Switch identity",
+  "返回监控配置": "Back to monitoring settings",
+  "此会话的身份与历史操作绑定。请在另一个浏览器会话中绑定其他身份；复核和管理权限不会随当前身份切换。": "This session's identity is linked to its past actions. Bind a different identity in another browser session; reviewer and administrator permissions remain separate.",
+  "通知身份读取失败，请打开后重试": "Could not load your notification identity. Open notifications to retry.",
   "上传任务材料": "Upload task materials",
   "选择材料文件": "Choose material files",
   "最低 OOT KS": "Minimum OOT KS",

@@ -2,6 +2,7 @@ import { projectedStrategyItems } from "./v2/strategy_candidate_lab_contracts.js
 import { api } from "./api.js";
 import { operationsFormHtml, operationsPayload, selectOptions } from "./operations-form.js";
 import { runtimeHtml, inboxHtml, schedulesHtml, scheduleHtml, periodHtml, evidenceHtml } from "./operations-view.js";
+import { escapeHtml } from "./ui-utils.js";
 
 const path = value => encodeURIComponent(value);
 const errorText = error => Number(error?.status) === 409 ? `配置版本或证据已变化，操作未被接受。请返回并刷新后重试。${error.message || ""}` : error?.message || "读取失败，请重试";
@@ -11,6 +12,7 @@ const errorText = error => Number(error?.status) === 409 ? `配置版本或证�
 export function createOperationsController({ root, openButton, apiClient = api,
   adminToken = () => document.body?.dataset?.marvisPluginAdminToken || "",
   documentObj = globalThis.document,
+  preferredName = () => { try { return globalThis.localStorage?.getItem("marvis_last_validator") || ""; } catch { return ""; } },
   setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
   let epoch = 0, sourceEpoch = 0, detailEpoch = 0, inboxEpoch = 0, timer = null;
   let principal = null, capabilities = null, notifications = [], schedules = [];
@@ -32,7 +34,10 @@ export function createOperationsController({ root, openButton, apiClient = api,
   }
   function toolbar() {
     q("[data-ops-runtime]").innerHTML = runtimeHtml(capabilities, principal);
+    q("[data-ops-runtime]").hidden = !principal;
     q('[data-ops-action="new"]').hidden = !writable();
+    const identityButton = q('[data-ops-action="identity"]');
+    if (identityButton) identityButton.hidden = tab !== "schedules";
     root.querySelectorAll("[data-ops-tab]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.opsTab === tab)));
   }
   async function inbox({ render = false, valid = () => true } = {}) {
@@ -73,22 +78,41 @@ export function createOperationsController({ root, openButton, apiClient = api,
     } catch (error) { if (current(ticket) && version === detailEpoch) { message(errorText(error)); q("[data-ops-period]").textContent = "周期读取失败，请重试。"; } }
   }
   function claimHtml() {
-    return `<form data-ops-form="claim" class="ops-claim"><h3>绑定当前会话身份</h3><p class="ops-note">监控配置、阅读回执会记录当前会话身份。请选择工作区授权的角色。</p>
-      <label>姓名<input name="display_name" maxlength="120" required autocomplete="name"></label>
-      <label>角色<select name="role"><option value="maker">配置人员（配置、查看和已读）</option><option value="checker">复核人员（查看和已读）</option><option value="admin">管理员</option></select></label>
+    if (principal) return `<section class="ops-claim"><h3>切换身份</h3><p><span translate="no">${escapeHtml(principal.display_name)}</span> · <span>${{maker:"配置人员",checker:"复核人员",admin:"管理员"}[principal.role] || ""}</span></p><p class="ops-note">此会话的身份与历史操作绑定。请在另一个浏览器会话中绑定其他身份；复核和管理权限不会随当前身份切换。</p><button type="button" class="secondary" data-ops-action="cancel-form">返回监控配置</button></section>`;
+    const name = String(preferredName() || "").trim().slice(0, 120);
+    return `<form data-ops-form="claim" class="ops-claim"><h3>绑定当前会话身份</h3>
+      <label>姓名<input name="display_name" value="${escapeHtml(name)}" maxlength="120" required autocomplete="name"></label>
+      <fieldset class="ops-role-options"><legend>角色</legend><label class="secondary"><input type="radio" name="role" value="maker" checked>配置人员</label><label class="secondary"><input type="radio" name="role" value="checker">复核人员</label><label class="secondary"><input type="radio" name="role" value="admin">管理员</label></fieldset>
       <button class="primary" type="submit">绑定当前会话</button></form>`;
   }
   async function load() {
     const ticket = ++epoch;
     formState = null; selected = null; period = null; message(""); content('<p class="ops-empty">正在读取监控…</p>');
     try {
-      const identity = await apiClient("/api/production-governance/me");
+      const session = await apiClient("/api/production-governance/session");
       if (!current(ticket)) return;
-      principal = identity;
+      principal = session.principal;
+      if (!principal && session.can_auto_bind && adminToken()) {
+        const display_name = String(preferredName() || "").trim().slice(0, 120) || "本机用户";
+        try {
+          const identity = await post("/api/production-governance/principals/bootstrap", {display_name}, {"X-Marvis-Governance-Admin":adminToken()});
+          if (!current(ticket)) return;
+          principal = identity;
+        } catch (error) {
+          if (!current(ticket)) return;
+          if (error.status !== 409) throw error;
+          // Another browser may have claimed the first identity after our read.
+          // Do not turn a lost bootstrap race into a second automatic binding.
+        }
+      }
+      if (!principal) {
+        tab = "schedules"; capabilities = null; toolbar(); content(claimHtml());
+        return;
+      }
     } catch (error) {
       if (!current(ticket)) return;
       principal = null; capabilities = null; toolbar();
-      if (error.status === 403) content(claimHtml());
+      if (error.status === 403) { tab = "schedules"; toolbar(); content(claimHtml()); }
       else { content('<p class="ops-empty">身份读取失败</p>'); message(errorText(error)); }
       return;
     }
@@ -103,7 +127,7 @@ export function createOperationsController({ root, openButton, apiClient = api,
     } catch (error) { if (current(ticket)) { message(errorText(error)); content('<p class="ops-empty">监控读取失败，请刷新重试。</p>'); } }
   }
   function values(form) {
-    return Object.fromEntries(Array.from(form.querySelectorAll("[name]")).map(input => [input.name, input.type === "checkbox" ? input.checked : input.value]));
+    return Object.fromEntries(Array.from(form.querySelectorAll("[name]")).filter(input => input.type !== "radio" || input.checked).map(input => [input.name, input.type === "checkbox" ? input.checked : input.value]));
   }
   function labels(form) {
     const required = form.elements.label_mode.value === "required";
@@ -213,6 +237,7 @@ export function createOperationsController({ root, openButton, apiClient = api,
     if (button.dataset.opsTab) { tab = button.dataset.opsTab; await load(); return; }
     try {
       if (action === "refresh" || action === "cancel-form") { await load(); return; }
+      if (action === "identity") { ++epoch; formState = null; tab = "schedules"; message(""); toolbar(); content(claimHtml()); return; }
       if (action === "new") { await edit(); return; }
       if (action === "schedule") { await showSchedule(button.dataset.id); return; }
       if (action === "notification") { const n = notifications.find(n => n.notification_id === button.dataset.id); if (n) await showSchedule(n.schedule_id, n.period_key); return; }
@@ -275,10 +300,10 @@ export function createOperationsController({ root, openButton, apiClient = api,
     });
     // Existing sessions receive unread badges without having to open the modal.
     const bootstrapTicket = epoch;
-    apiClient("/api/production-governance/me").then(p => {
+    apiClient("/api/production-governance/session").then(session => {
       if (bootstrapTicket !== epoch) return;
-      principal = p; return poll();
-    }).catch(() => {});
+      principal = session.principal; return poll();
+    }).catch(() => { if (bootstrapTicket === epoch) openButton.title = "通知身份读取失败，请打开后重试"; });
     documentObj?.addEventListener("visibilitychange", visibilityChanged);
     if (!documentObj?.hidden) timer = setIntervalFn(poll, 15000);
   }

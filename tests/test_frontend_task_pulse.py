@@ -130,7 +130,7 @@ const documentObj={hidden:false,addEventListener:(_,fn)=>listeners.add(fn),remov
 const root={open:false,addEventListener(){}},openButton={addEventListener(){},querySelector:()=>({})};
 const controller=createOperationsController({root,openButton,documentObj,
  setIntervalFn:fn=>{intervals.set(++next,fn);return next;},clearIntervalFn:id=>intervals.delete(id),
- apiClient:async url=>{requests.push(url);return url.endsWith('/me')?{id:'maker',role:'maker'}:{notifications:[]};}});
+ apiClient:async url=>{requests.push(url);return url.endsWith('/session')?{principal:{id:'maker',role:'maker'},can_auto_bind:false}:{notifications:[]};}});
 controller.bind();await new Promise(setImmediate);
 assert.equal(intervals.size,1);assert.equal(requests.length,2);
 const oldPoll=[...intervals.values()][0];

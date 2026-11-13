@@ -76,6 +76,11 @@ def test_no_local_cookie_fallback_and_server_roles(institution):
     assert alice.post('/api/institution/subjects',json={
         'issuer':'synthetic-reference-idp','subject':'spoof','display_name':'Spoof','role':'admin'}).status_code==403
     admin = _login(institution,'admin')
+    for client in (alice, admin):
+        bootstrap = client.post('/api/production-governance/principals/bootstrap',json={
+            'display_name':'Spoof'},headers={'x-marvis-governance-admin':app.state.plugin_admin_token})
+        assert bootstrap.status_code == 403
+        assert bootstrap.json()['detail']['code'] == 'identity_role_claim_forbidden'
     assert admin.post('/api/production-governance/principals/claim',json={
         'display_name':'Spoof','role':'admin'},headers={'x-marvis-governance-admin':app.state.plugin_admin_token}).status_code==403
     body=_assertion(institution,'alice')

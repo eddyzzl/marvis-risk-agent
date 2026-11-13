@@ -69,7 +69,7 @@ async def prepare_request(request, db_path):
                 elif path.startswith('/api/institution/') or path=='/api/instance-sync' or path.startswith('/api/instance-sync/'):
                     scoped = True
                 elif path.startswith('/api/production-governance/'):
-                    require(not path.endswith('/principals/claim'),'identity_role_claim_forbidden')
+                    require(not path.endswith(('/principals/claim', '/principals/bootstrap')),'identity_role_claim_forbidden')
                     require(actor['role'] in {'maker','checker','admin'} and actor['actor_kind']=='human','identity_governance_role_required')
                     # Native governance repositories guard exact strategy,
                     # promotion and deployment references and filter lists.

@@ -217,6 +217,30 @@ def test_server_owned_session_identity_and_roles_cannot_be_spoofed_in_body(tmp_p
     assert current.json() == maker
 
 
+def test_automatic_monitoring_identity_cannot_review_a_promotion(tmp_path):
+    app = _create_governed_app(tmp_path)
+    client = TestClient(app)
+    identity = client.post(
+        "/api/production-governance/principals/bootstrap",
+        headers={GOVERNANCE_ADMIN_HEADER: app.state.plugin_admin_token},
+        json={"display_name": "本机用户"},
+    )
+    assert identity.status_code == 200
+    assert identity.json()["role"] == "maker"
+    _seed_strategy(app, "strategy-automatic-maker")
+    created = client.post(
+        "/api/production-governance/promotion-requests",
+        json=_promotion_payload("strategy-automatic-maker"),
+    )
+    assert created.status_code == 201, created.text
+    response = client.post(
+        f"/api/production-governance/promotion-requests/{created.json()['id']}/approvals",
+        json={"decision": "approve", "reason": "不能由制单身份复核"},
+    )
+    assert response.status_code == 403, response.text
+    assert "maker cannot review" in response.json()["detail"]
+
+
 def test_maker_checker_admin_approval_is_ordered_one_shot_and_not_spoofable(tmp_path):
     app = _create_governed_app(tmp_path)
     maker_client = TestClient(app)

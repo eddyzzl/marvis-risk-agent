@@ -33,6 +33,17 @@ class ClaimPrincipalRequest(BaseModel):
     role: Literal["maker", "checker", "admin"]
 
 
+class BootstrapPrincipalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    display_name: str = Field(default="本机用户", min_length=1, max_length=120)
+
+    @field_validator("display_name")
+    @classmethod
+    def trim_display_name(cls, value: str) -> str:
+        return value.strip() or "本机用户"
+
+
 class CreatePromotionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
@@ -121,6 +132,27 @@ def get_current_principal(request: Request) -> dict:
         return _repo(request).get_principal(_local_principal_id(request))
     except GovernanceNotFound as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
+
+
+@router.get("/session")
+def get_session_status(request: Request) -> dict:
+    return _repo(request).session_status(_local_principal_id(request))
+
+
+@router.post("/principals/bootstrap")
+def bootstrap_principal(payload: BootstrapPrincipalRequest, request: Request) -> dict:
+    _require_workspace_admin(request)
+    try:
+        return _repo(request).bootstrap_principal(
+            local_principal_id=_local_principal_id(request),
+            display_name=payload.display_name,
+        )
+    except GovernanceConflict as exc:
+        raise HTTPException(status_code=409, detail={"code": str(exc)}) from exc
+    except GovernanceForbidden as exc:
+        raise HTTPException(status_code=403, detail={"code": str(exc)}) from exc
+    except GovernanceNotFound as exc:
+        raise HTTPException(status_code=401, detail={"code": "session_identity_required"}) from exc
 
 
 def _current_principal(request: Request) -> dict:
