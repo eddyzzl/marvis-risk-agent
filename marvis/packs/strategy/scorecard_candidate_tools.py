@@ -304,6 +304,7 @@ def run_build_scorecard_band_asset(inputs: object, ctx, runtime) -> dict[str, An
             points_direction=metadata["points_direction"],
             scorecard_scale=_scorecard_scale(metadata),
             scorecard_table=metadata["scorecard_table"],
+            woe_weighting=_scorecard_woe_weighting(metadata),
             raw_pd=score.vector.scores,
             risk_development_mask=mask,
             labels=labels,
@@ -1033,6 +1034,13 @@ def _load_and_rebuild_band_sources(
         points_direction=metadata["points_direction"],
         scorecard_scale=_scorecard_scale(metadata),
         scorecard_table=metadata["scorecard_table"],
+        # Old integer tables can predate the count-convention field. Rebuild
+        # those original bytes; fractional tables cannot pass without it.
+        woe_weighting=(
+            _scorecard_woe_weighting(metadata)
+            if "woe_weighting" in asset["score_contract"]
+            else None
+        ),
         raw_pd=score.vector.scores,
         risk_development_mask=mask,
         labels=labels,
@@ -1273,6 +1281,20 @@ def _scorecard_scale(metadata: Mapping[str, Any]) -> dict[str, Any]:
             "scorecard scale is incomplete: " + ", ".join(missing)
         )
     return {field: params[field] for field in required}
+
+
+def _scorecard_woe_weighting(metadata: Mapping[str, Any]) -> dict[str, Any] | None:
+    # The full params object is authenticated by the TrainingEvidence hash and
+    # rechecked at publication. Never infer weighted counts from a weight name.
+    params = metadata.get("params")
+    if not isinstance(params, Mapping):
+        raise StrategyError("scorecard scoring params are unavailable")
+    if "woe_weighting" not in params:
+        return None
+    weighting = params["woe_weighting"]
+    if not isinstance(weighting, Mapping):
+        raise StrategyError("scorecard woe_weighting must identify a count convention")
+    return {field: weighting.get(field) for field in ("version", "count_unit")}
 
 
 def _banding_request(

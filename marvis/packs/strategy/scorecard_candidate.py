@@ -30,6 +30,7 @@ from marvis.packs.strategy._shared_serialization import (
     sha256_text as _sha256,
 )
 from marvis.feature.metrics import feature_auc, feature_ks
+from marvis.feature.weights import WOE_WEIGHTING_VERSION
 from marvis.packs.modeling.errors import ModelingError
 from marvis.packs.modeling.scoring import scorecard_points_from_raw_pd
 from marvis.packs.strategy.candidate_fragment import (
@@ -328,6 +329,7 @@ def build_scorecard_band_asset(
     risk_development_mask: Sequence[bool] | np.ndarray,
     labels: Sequence[float] | np.ndarray,
     score_bins: Sequence[Mapping[str, Any]],
+    woe_weighting: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build all measured score bands and every internal cutoff.
 
@@ -350,7 +352,10 @@ def build_scorecard_band_asset(
         points_direction=points_direction,
     )
     scale = _scorecard_scale(scorecard_scale)
-    table = _scorecard_table(scorecard_table, scale=scale)
+    weighting = None if woe_weighting is None else _woe_weighting(woe_weighting)
+    table = _scorecard_table(
+        scorecard_table, scale=scale, weighted=weighting is not None
+    )
     probabilities = _probability_vector(raw_pd)
     development = _boolean_vector(
         risk_development_mask,
@@ -463,6 +468,7 @@ def build_scorecard_band_asset(
             "scale": scale,
             "scorecard_table": table,
             "scorecard_table_hash": _sha256(_canonical_json(table)),
+            **({"woe_weighting": weighting} if weighting is not None else {}),
         },
         "score_vector": {
             "row_count": int(len(probabilities)),
@@ -1152,14 +1158,22 @@ def _directions(
 
 def _score_contract(value: object) -> dict[str, Any]:
     obj = _object(value, "score_contract")
-    _exact_fields(obj, _SCORE_CONTRACT_FIELDS, "score_contract")
+    weighting = (
+        _woe_weighting(obj["woe_weighting"]) if "woe_weighting" in obj else None
+    )
+    expected_fields = _SCORE_CONTRACT_FIELDS | (
+        {"woe_weighting"} if weighting is not None else set()
+    )
+    _exact_fields(obj, expected_fields, "score_contract")
     _directions(
         score_product=obj["score_product"],
         score_direction=obj["score_direction"],
         points_direction=obj["points_direction"],
     )
     scale = _scorecard_scale(obj["scale"])
-    table = _scorecard_table(obj["scorecard_table"], scale=scale)
+    table = _scorecard_table(
+        obj["scorecard_table"], scale=scale, weighted=weighting is not None
+    )
     table_hash = _hash(
         obj["scorecard_table_hash"], "score_contract.scorecard_table_hash"
     )
@@ -1175,7 +1189,22 @@ def _score_contract(value: object) -> dict[str, Any]:
         "scale": scale,
         "scorecard_table": table,
         "scorecard_table_hash": table_hash,
+        **({"woe_weighting": weighting} if weighting is not None else {}),
     }
+
+
+def _woe_weighting(value: object) -> dict[str, str]:
+    obj = _object(value, "score_contract.woe_weighting")
+    _exact_fields(obj, {"version", "count_unit"}, "score_contract.woe_weighting")
+    if (
+        obj["version"] != WOE_WEIGHTING_VERSION
+        or obj["count_unit"] != "sample_weight_sum"
+    ):
+        raise ScorecardCandidateError(
+            "score_contract.woe_weighting must identify the supported "
+            "frequency-weighted WOE convention"
+        )
+    return {"version": WOE_WEIGHTING_VERSION, "count_unit": "sample_weight_sum"}
 
 
 def _scorecard_scale(value: object) -> dict[str, float | int]:
@@ -1208,7 +1237,7 @@ def _scorecard_scale(value: object) -> dict[str, float | int]:
 
 
 def _scorecard_table(
-    value: object, *, scale: Mapping[str, Any]
+    value: object, *, scale: Mapping[str, Any], weighted: bool = False
 ) -> list[dict[str, Any]]:
     raw = _sequence(value, "scorecard_table")
     if not raw or len(raw) > MAX_SCORECARD_TABLE_ROWS:
@@ -1216,7 +1245,7 @@ def _scorecard_table(
             "scorecard_table row count is outside the budget"
         )
     result = [
-        _scorecard_row(item, ordinal=index, scale=scale)
+        _scorecard_row(item, ordinal=index, scale=scale, weighted=weighted)
         for index, item in enumerate(raw)
     ]
     if result[0]["feature"] != "__base__":
@@ -1247,6 +1276,7 @@ def _scorecard_row(
     *,
     ordinal: int,
     scale: Mapping[str, Any],
+    weighted: bool = False,
 ) -> dict[str, Any]:
     obj = _object(value, f"scorecard_table[{ordinal}]")
     base = obj.get("feature") == "__base__"
@@ -1315,14 +1345,24 @@ def _scorecard_row(
         raise ScorecardCandidateError(
             "scorecard feature row cannot use the base feature"
         )
+    validate_count = _frequency_mass if weighted else _non_negative_int
     for field in ("count", "bad_count", "good_count"):
-        normalized[field] = _non_negative_int(
+        normalized[field] = validate_count(
             normalized[field], f"scorecard_table[{ordinal}].{field}"
         )
-    if (
-        normalized["bad_count"] + normalized["good_count"]
-        != normalized["count"]
+    total_mass = normalized["bad_count"] + normalized["good_count"]
+    count = normalized["count"]
+    conserved = total_mass == count
+    if weighted and not conserved and any(
+        isinstance(normalized[field], float)
+        for field in ("count", "bad_count", "good_count")
     ):
+        # The producer computes good = count - bad. Permit only rounding from
+        # reconstructing that sum, without relaxing actual integer row counts.
+        conserved = math.isclose(
+            total_mass, count, rel_tol=0.0, abs_tol=2 * math.ulp(count)
+        )
+    if not conserved:
         raise ScorecardCandidateError(
             f"scorecard_table[{ordinal}] count is not conserved"
         )
@@ -2008,6 +2048,17 @@ def _non_negative_int(value: object, name: str) -> int:
     if normalized < 0:
         raise ScorecardCandidateError(f"{name} must be non-negative")
     return normalized
+
+
+def _frequency_mass(value: object, name: str) -> int | float:
+    try:
+        normalized = _finite_number(value, name)
+    except OverflowError as exc:
+        raise ScorecardCandidateError(f"{name} must be a finite number") from exc
+    if normalized < 0:
+        raise ScorecardCandidateError(f"{name} must be non-negative")
+    # Integer inputs retain their JSON representation and existing hashes.
+    return int(value) if isinstance(value, Integral) else normalized
 
 
 def _positive_int(value: object, name: str) -> int:

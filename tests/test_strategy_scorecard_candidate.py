@@ -193,6 +193,98 @@ def _build(**overrides: object) -> dict:
     return build_scorecard_band_asset(**inputs)
 
 
+_WEIGHTED_WOE = {
+    "version": "marvis.woe.frequency_weighted.v1",
+    "count_unit": "sample_weight_sum",
+}
+
+
+def _weighted_scorecard_table() -> list[dict[str, object]]:
+    table = _scorecard_table()
+    table[1].update(
+        count=0.3, bad_count=0.1, good_count=0.2, bad_rate=0.1 / 0.3
+    )
+    table[2].update(count=5.2, bad_count=0.0, good_count=5.2, bad_rate=0.0)
+    return table
+
+
+def test_weighted_woe_masses_round_trip_without_changing_sample_row_counts():
+    asset = _build(
+        scorecard_table=_weighted_scorecard_table(), woe_weighting=_WEIGHTED_WOE
+    )
+    assert asset["score_contract"]["woe_weighting"] == _WEIGHTED_WOE
+    assert asset["score_contract"]["scorecard_table"] == _weighted_scorecard_table()
+    assert validate_scorecard_band_asset(asset) == asset
+    assert json.loads(canonical_scorecard_band_asset_json(asset)) == asset
+    assert type(asset["score_vector"]["row_count"]) is int
+    assert asset["score_vector"]["row_count"] == 6
+    assert all(type(band["count"]) is int for band in asset["bands"])
+    asset["score_vector"]["row_count"] = 6.1
+    with pytest.raises(ScorecardCandidateError, match="row_count.*integer"):
+        validate_scorecard_band_asset(asset)
+
+
+def test_legacy_integer_scorecard_keeps_persisted_bytes_and_hashes():
+    asset = _build()
+    assert "woe_weighting" not in asset["score_contract"]
+    assert type(asset["score_contract"]["scorecard_table"][1]["count"]) is int
+    assert asset["score_contract"]["scorecard_table_hash"] == (
+        "91845ec82674df497840844130af3498c6c778d181b7f4f5340146c21d02932c"
+    )
+    assert hashlib.sha256(canonical_scorecard_band_asset_json(asset).encode()).hexdigest() == (
+        "714f0bbabc7fcf0fb655ac2aaad855c309ca81bae55395c8ab9304e1df9e89b3"
+    )
+
+
+def test_fractional_scorecard_masses_require_explicit_weighted_woe_convention():
+    with pytest.raises(ScorecardCandidateError, match="count.*integer"):
+        _build(scorecard_table=_weighted_scorecard_table())
+
+
+def test_fractional_scorecard_cannot_drop_its_persisted_count_convention():
+    asset = _build(
+        scorecard_table=_weighted_scorecard_table(), woe_weighting=_WEIGHTED_WOE
+    )
+    del asset["score_contract"]["woe_weighting"]
+    with pytest.raises(ScorecardCandidateError, match="count.*integer"):
+        validate_scorecard_band_asset(asset)
+
+
+@pytest.mark.parametrize(
+    "convention",
+    [
+        {},
+        {**_WEIGHTED_WOE, "version": "unknown"},
+        {**_WEIGHTED_WOE, "count_unit": "row_count"},
+        {**_WEIGHTED_WOE, "extra": True},
+    ],
+)
+def test_fractional_scorecard_rejects_unknown_count_convention(convention):
+    with pytest.raises(ScorecardCandidateError, match="woe_weighting"):
+        _build(scorecard_table=_weighted_scorecard_table(), woe_weighting=convention)
+
+
+@pytest.mark.parametrize("field", ["count", "bad_count", "good_count"])
+@pytest.mark.parametrize("invalid", [True, "0.1", -0.1, float("nan"), float("inf")])
+def test_weighted_scorecard_rejects_invalid_frequency_mass(field, invalid):
+    table = _weighted_scorecard_table()
+    table[1][field] = invalid
+    with pytest.raises(ScorecardCandidateError, match=f"scorecard_table.*{field}"):
+        _build(scorecard_table=table, woe_weighting=_WEIGHTED_WOE)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [({"good_count": 0.21}, "count is not conserved"),
+     ({"bad_rate": 0.5}, "bad_rate is inconsistent")],
+)
+def test_weighted_scorecard_rejects_inconsistent_masses_and_rates(change, message):
+    table = _weighted_scorecard_table()
+    table[1].update(change)
+    with pytest.raises(ScorecardCandidateError, match=message):
+        _build(scorecard_table=table, woe_weighting=_WEIGHTED_WOE)
+
+
 def test_build_scorecard_band_asset_recomputes_bins_cutoffs_and_metrics() -> None:
     asset = _build()
 

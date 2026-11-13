@@ -76,6 +76,7 @@ def _fixture(
     internal_split_collision: bool = False,
     bad_weight_split: str | None = None,
     bad_weight_value: object = None,
+    sample_weight_value: float | None = None,
     single_class_oot: str | None = None,
     single_class_required_split: str | None = None,
     preprocessing_fit: str | None = None,
@@ -124,7 +125,10 @@ def _fixture(
                     "legacy_score": 100.0 + ordinal * 3,
                     "x1": float(index + ordinal / 10),
                     "x2": float((index * 7 + ordinal) % 13),
-                    "weight": 1.0 + (index % 2) * 0.1,
+                    "weight": (
+                        1.0 + (index % 2) * 0.1
+                        if sample_weight_value is None else sample_weight_value
+                    ),
                     "loan_amount": 1000.0 + ordinal * 10,
                     "overdue_amount": 50.0 if bad else 0.0,
                     "bad": bad,

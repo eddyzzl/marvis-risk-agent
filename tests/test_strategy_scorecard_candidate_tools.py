@@ -30,8 +30,8 @@ from tests.test_modeling_training_evidence_tool import (
 )
 
 
-def _real_scorecard(tmp_path: Path) -> dict:
-    fx = _fixture(tmp_path)
+def _real_scorecard(tmp_path: Path, *, sample_weight_value: float | None = None) -> dict:
+    fx = _fixture(tmp_path, sample_weight_value=sample_weight_value)
     fx["inputs"]["recipe"] = "scorecard"
     fx["inputs"]["params"].update(
         {
@@ -110,6 +110,10 @@ def test_native_scorecard_build_and_cutoff_selection_are_governed(
         expected_asset_id=band["asset_id"],
         expected_asset_hash=band["asset_hash"],
     )
+    assert band["scorecard_band_asset"]["score_contract"]["woe_weighting"] == {
+        "version": "marvis.woe.frequency_weighted.v1",
+        "count_unit": "sample_weight_sum",
+    }
     assert loaded.sample_design.bundle["sample_design"]["compatibility"] == {
         "source_mode": "native_active_dataset",
         "development_partition": "risk/development",
@@ -166,6 +170,46 @@ def test_public_build_rejects_non_increasing_manual_raw_pd_edges() -> None:
             SimpleNamespace(task_id="task-scorecard"),
             SimpleNamespace(),
         )
+
+
+def test_legacy_integer_scorecard_rebuild_does_not_add_new_count_metadata(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real = _real_scorecard(tmp_path, sample_weight_value=1.0)
+    current_builder = scorecard_tools.build_scorecard_band_asset
+
+    def old_builder_without_count_metadata(**kwargs):
+        kwargs.pop("woe_weighting", None)
+        return current_builder(**kwargs)
+
+    # Reproduce the old strategy producer on authenticated unit-weight data:
+    # model metadata already had WOE provenance, but the asset did not yet.
+    with monkeypatch.context() as old_producer:
+        old_producer.setattr(
+            scorecard_tools, "build_scorecard_band_asset", old_builder_without_count_metadata
+        )
+        output = run_build_scorecard_band_asset(
+            _build_inputs(real), real["fx"]["ctx"], real["runtime"]
+        )
+    assert "woe_weighting" not in output["scorecard_band_asset"]["score_contract"]
+    artifact = output["artifacts"][0]
+    record = real["runtime"].task_artifacts.get_for_task(
+        real["fx"]["task"].id, artifact["artifact_id"]
+    )
+    before = Path(record["path"]).read_bytes()
+    loaded = load_scorecard_band_asset_artifact(
+        real["runtime"],
+        task_id=real["fx"]["task"].id,
+        artifact_id=artifact["artifact_id"],
+        expected_artifact_content_hash=artifact["content_hash"],
+        expected_asset_id=output["asset_id"],
+        expected_asset_hash=output["asset_hash"],
+    )
+    assert loaded.canonical_bytes == before
+    assert "woe_weighting" not in loaded.asset["score_contract"]
+    assert loaded.score_evidence.training.evidence["model_artifact"][
+        "scoring_metadata"
+    ]["params"]["woe_weighting"]["version"] == "marvis.woe.frequency_weighted.v1"
 
 
 @pytest.mark.slow
@@ -254,6 +298,15 @@ def test_real_scorecard_build_load_and_pointer_selection_are_governed(
         build_inputs,
         real["fx"]["ctx"],
         runtime,
+    )
+    contract = output["scorecard_band_asset"]["score_contract"]
+    assert contract["woe_weighting"] == {
+        "version": "marvis.woe.frequency_weighted.v1",
+        "count_unit": "sample_weight_sum",
+    }
+    assert any(
+        row["count"] is not None and not float(row["count"]).is_integer()
+        for row in contract["scorecard_table"]
     )
 
     assert output["not_admitted"] is True
