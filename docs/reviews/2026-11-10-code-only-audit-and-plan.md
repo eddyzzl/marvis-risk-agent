@@ -13,7 +13,7 @@
 
 **状态更新（2026-11-12）**：U4、U7、U13、F12 已由用户定下做法，U5、U11 已在真实工作区复查。第 7 节新增两节前端内容："界面与体验改进点（U1-U17）"和"前端工程改进点（F1-F12）"。这两节不是纯读代码得出的，用浏览器看了真实任务的界面并做了实测，方法和限制写在各节开头。都还没有动手。
 
-**开发状态更新（2026-11-13）**：以上两段保留各自时间点的事实；最新实施与验收以第 7 节逐项记录为准。开发仍在本地 `codex/audit-plan-development`，未合并 main、未推送发布。P0 两档托管模型基线、去重与预算已完成；P1 确定性修复和用户要求的合成利润材料已交付，真实利润材料验收仍保留。U3/U4/U5、F5/F12 与 S1/S2、S4 序列化切片已有本地证据；T0/T1、强隔离、其余 P3/前端项目及有前置条件的 P4 尚未整体闭合。
+**开发状态更新（2026-11-13）**：以上两段保留各自时间点的事实；最新实施与验收以第 7 节逐项记录为准。开发仍在本地 `codex/audit-plan-development`，未合并 main、未推送发布。P0 两档托管模型基线、去重与预算已完成；P1 确定性修复和用户要求的合成利润材料已交付，真实利润材料验收仍保留。U3/U4/U5、F1/F5/F12 与 S1/S2、S4 序列化切片已有本地证据；S5 复核后保留必要包装；T0/T1、强隔离、其余 P3/前端项目及有前置条件的 P4 尚未整体闭合。
 
 ---
 
@@ -173,7 +173,7 @@
 | S2 | 删除已核实的死函数 | 0.55K | `interactive_tree_revision.py:445`、`candidate_stability_tools.py:1676`、`interactive_tree_revision_v2.py:1610`、`validation_batch_runner.py:495`、`validation_app_service.py:1285/1393/1413`、`agent/validation_stages.py:1038`、`pool_impact_tools.py:1684`、`scorecard_candidate.py:547/656`、`strategy_adoption.py:75` |
 | S3 | 49 组 AST 相同的函数并入共享模块 | 0.78K | 新建 `marvis/packs/strategy/_shared.py` 或扩充 `input_validation.py` |
 | S4 | `_canonical_json` / `_sha256` / `_object_without_duplicate_keys` 统一为一个带 `error=` 参数的实现 | 1.0K | 逐个副本核对 `ensure_ascii` / `allow_nan` / `sort_keys`，保证哈希输出不变 |
-| S5 | manifest 入口直接指向 `run_*`，删掉 46 个薄包装 | 0.4K | `packs/strategy/tools.py:35-233` 及对应 `tool_*` |
+| S5 | 复核后保留 46 个 runtime 注入包装；原直接改 manifest 方案不成立 | 0 | 2026-11-13：真实 worker 固定双参调用，目标 `run_*` 必须三参；见实施记录 |
 | S6 | 删 63 个无引用 CSS 选择器、108 个失配 i18n key、3 个无引用脚本 | 小 | `v2-governance.css`、`dialogs-governance.css`、`js/i18n-en.js`、`scripts/acceptance_screenshots.py` 等 |
 
 不要删：`orchestrator/eval/acceptance.py`（`scripts/check_audit_closure.py` 在用）、`institution_adapters/reference_endpoint.py`（独立 CLI）、`legacy_strategy_to_spec`（`tools.py` 里 8 处调用）、再导出垫片模块（如 `packs/modeling/recipes/xgb_multiclass.py`）。
@@ -673,7 +673,7 @@ grep -rnE -A1 'except (Exception|BaseException)' --include='*.py' marvis/agent m
 
 **顺序很重要**：T0 → T1 → S1-S6 → M1-M4 → 分层修复 → M5-M7 → H1/H2。减法清单本身在第 5.2 节，这里只写做法。
 
-#### ⬜ T0 测试提速（2026-11-11 实测；最先做，后面每一项都要反复跑测试）
+#### 🟨 T0 测试提速（2026-11-11 实测；最先做，后面每一项都要反复跑测试）
 
 **为什么**：改一处要等一个多小时才知道有没有弄坏别的，后面所有项都会被拖慢。慢的原因是少数重测试和跑法，不是测试数量。
 
@@ -737,6 +737,10 @@ xargs /opt/miniconda3/envs/py_313/bin/python -m pytest -q -p no:cacheprovider -m
 
 **实施记录（2026-11-12）**：T0-1 的 `--jobs N`、按文件耗时配平、选择器/affected 兼容、失败退出与分组日志已实现。并行回归测试先失败后通过；实跑 `--jobs 2` 的两组共 30 项通过，包含故意失败的行为测试也验证整体返回非零。对隔离快照 `42f5df6b` 实跑 `--fast --jobs 8`：17,050 passed、8 skipped、2 setup errors，八组各 28:05–29:40。两错误均来自 weighted archive 对搬迁辅助模块的遗漏 alias 导入，修复后对应文件 4 项全过。耗时已实际满足 40 分钟目标；本次完整快照仍有错误，不能记为全绿，也不能代表随后开发改动的最终全量验收。日志与汇总保存在本机 `.omc/eval-artifacts/current-plan/t0-fast8-42f5df6b/`；测试专用 detached worktree 已移除。
 
+**完整快速检查补测（2026-11-13，冻结 `0a5d5850`）**：`scripts/check --fast --jobs 8` 保留 heavy，收集 20,298 项 / 1,006 文件，全部恰好分配一次，没有遗漏、重复或跨组拆文件。总墙钟 **27 分 29 秒**，八组 pytest 耗时 **1397.61–1601.61 秒（约 23 分 18 秒–26 分 42 秒）**；Ruff/JS/diff 前置门通过。原始结果为 **20,255 passed / 16 failed / 19 setup errors / 8 skipped**，整体退出 1：满足 40 分钟耗时目标，但不能标成完整全绿。此快照不包含随后 T1/F1 的提交。
+
+已对这些失败逐项诊断并做定向回归：PSI v2 缺失桶、监控缺失率项、U5 交付投影、profit.v2 违约时点导致少收利息的旧预期；测试 `monkeypatch.undo()` 撤掉 Host fixture、模块级 TestClient 早于函数级 allowlist 的配置问题；CLI/Notebook 信任前置条件、前端 async 导航/消息提交 helper/阶段摘要的测试夹具，以及单轮预算转发遗漏的 LLM 出站清单。保留产品 Host/Notebook 信任、预算与确定性公式，利润期待用独立手算更新。修复提交 `d9a11c0b`、`c74037bf`；Candidate Lab 消息幂等字段旧断言已由 T1 `5bdb2c15` 覆盖。原 16+19 项逐节点的定向通过映射及日志见 `.omc/eval-artifacts/current-plan/t0-fast8-0a5d5850/`；定向修复不改写冻结全量的失败结果，也不等于修复后完整全量验收。远端 CI 仍未运行，T0 整体保留未闭合。
+
 T0-2 已改为按文件配平；同一文件的全部参数化测试固定属于同一片，marker 筛选不改变归属。完整覆盖与唯一归属、并行检查及既有 affected/bandit 回归共 78 项通过；后补的空组防漏回归所在并行测试文件 15 项通过。远端 CI 尚未运行，片间耗时差和合计机器时间保留待验收。
 
 T0-3 已完成：三个 fixture 在共享 plugin 注册，重型构建延迟加载，消费者测试函数和装饰器未变。改动前 `--setup-plan` 与真实运行都复现重复 SETUP；改后四个文件 `62 passed in 355.42s`，`core_originals` 及 normal/refit 的五个参数组合各 SETUP 一次。共享只在同一个 pytest 进程内成立；跨进程不共享带绝对路径的工作区产物。日志和统计保存在本机 `.omc/eval-artifacts/t0-shared-fixtures/`。
@@ -762,7 +766,7 @@ T0-5 首 10 个慢文件实测：509 项前后均通过，测试源码字节、�
 
 支持回归 62 项、真实 Plugin loader/manifest 53 项及语法/Ruff/diff 检查通过。机器汇总、逐文件日志和源码一致性证据在 `.omc/eval-artifacts/t0-heavy-fixtures/`。这些是本机单轮文件计时；远端 CI 配平与最终完整源码全量验收仍待完成。
 
-#### ⬜ T1 测试解耦（在 T0 之后先做，否则后面每次重构都会碰坏一批测试）
+#### 🟨 T1 测试解耦（在 T0 之后先做，否则后面每次重构都会碰坏一批测试）
 
 **T1 不提速**：源码字符串断言都落在不到 0.1 秒那一档，整档只占总时间的 1.2%。做它的理由是这些断言锁死了实现细节，一重构就红，而且红了也不代表功能坏了。
 
@@ -792,9 +796,11 @@ T0-5 首 10 个慢文件实测：509 项前后均通过，测试源码字节、�
 
 **统计修正（2026-11-13）**：复查发现旧扫描器没有追踪 `_css_rule` 中 `rules.append(css[...])` 等容器写入传播。补齐同一追踪规则并重算基线后，已识别基线为 JS 451 / CSS 1,503 / HTML 782，共 2,736；当前为 JS 86 / CSS 1,479 / HTML 710，共 2,275，减少 461（16.85%）。219 条本批 JS 删除和测试/变异结果不受影响；后续必须沿用修正后的同规则基线，不能混用分母或把有价值的视觉/打包合同当成无效代理删除。T1 的 80% 整体验收仍未完成。机器明细见 `.omc/eval-artifacts/t1-js-audit/remaining_container_aware_{working,baseline,newly_detected}.json`。
 
-**下一批入口**：剩余 86 条 JS 已分类为 54 条行为代理、27 条实现锁定、5 条应保留的 Candidate Lab 单向依赖约束。先处理确认无行为价值的实现锁定，再补轮询旧响应不覆盖新 revision、刷新保留节点/焦点/滚动与首页输入传递的真实 app 消费测试。CSS/HTML 中目前只确认 13 条纯实现锁定，不能批量删除其余视觉/结构合同。只读分类及建议见 `.omc/eval-artifacts/t1-js-audit/remaining-readonly-review.md`。
+第五批（2026-11-13，`5bdb2c15`）移除 27 条 JS 实现锁定、13 条已确认的 CSS/HTML 纯实现锁定，以及 8 条首页输入源码代理；5 条 Candidate Lab 单向依赖约束保留。新增 5 项真实 Chromium 首页消费者，覆盖 OOT 0.35、负责人显式覆盖/记忆/模板传递、monthly PSI 最终创建请求、同名材料与不支持请求提示。两组合共 104 项通过，12/12 隔离变异检出（包括最终创建弹窗丢失负责人），Ruff/diff 通过。测试净增 48 行；不宣称提速或行数下降。修正后的同规则全量仍为 JS 51 / CSS 1,468 / HTML 708，共 2,227，较 2,736 基线减少 509（18.60%），80% 目标继续未完成。证据：`.omc/eval-artifacts/t1-js-audit/lock_home_handoff.json`、`lock_home_final_container_aware.json`。
 
-#### ⬜ S1-S6 低风险删除
+**下一批入口**：剩余 JS 以 46 条行为代理和 5 条单向依赖约束为主；继续补刷新保留节点/焦点/滚动与旧响应不覆盖新 revision 的真实 app 消费测试，再删除被其替代的代理。其余 CSS/HTML 视觉/结构合同尚未逐项分类，不能批量删除凑目标。
+
+#### 🟨 S1-S6 低风险删除
 
 **S1 已按复核范围完成（2026-11-12）**：只移除未接入的 `decision_twin/counterfactual.py`（857 行）及其自包含 10 项测试（389 行），能力表同步移除该未接入核心描述。现有 Champion/Challenger/反事实 comparison/replay 路径未删除，133 项现存 Decision Twin 回归及 Ruff/diff 通过。
 
@@ -814,6 +820,8 @@ S4（统一 `_canonical_json` / `_sha256`）是这一组里唯一会影响数据
 **S4 及重叠的 S3 序列化 helper 切片（2026-11-13）**：69 个策略模块共用有限 JSON、文本/字节哈希和重复键检查；三种哈希入参及调用方领域校验、异常翻译保持分开。137 份冻结旧函数与 `865d6638` 原源一致，132 个 helper 改为共用实现，所有非 helper AST 未变；69 处 JSON 的四项参数全部相同。2,878 项差分验证字节、返回类型、异常类型/文本/cause 和关键字兼容，包含中文、浮点、嵌套、NaN/Inf、递归及代理码点。76 文件产物回归为 1,638 通过、5 失败；5 个失败均为加权评分卡 `count=5.2` 被旧整数合同拒绝，隔离加载重构前全部模块后同样复现，作为 P1 集成缺口单独修复。Ruff/diff 通过。该提交只证明本序列化切片兼容，不代表 S3 全部 49 组、S1-S6 或最终全量验收完成。审计和 A/B 证据在 `/tmp/marvis-s3s4-delivery.md`、`/tmp/marvis-s3s4-audit.json` 与 `/tmp/marvis-s3s4-baseline-rerun.log`。
 
 上述 S4 原始审计、差分与 A/B 日志已复制归档到 `.omc/eval-artifacts/current-plan/s3s4-20261113/` 并保存 SHA256 清单；5 个前置加权评分卡失败经独立 P1 补修全部转绿，见 P1-3。不能把定向补修结果改写为当时 76 文件全绿。
+
+**S5 复核完成，保留包装（2026-11-13）**：67 个 manifest 工具中找到 46 个短包装候选；41 个注入 strategy runtime，另 5 个承担参数规范化、modeling runtime 或延迟导入。全部目标需要 `(inputs, ctx, runtime)`，当前 subprocess worker 只传 `(inputs, ctx)`。46/46 转发检查验证 runtime/context/output identity；直接替换的 46 项全部失败（43 项缺 runtime，3 项 lazy target 没有导出）。真实 ToolRunner 原诊断入口成功且保持 evidence-only，临时 manifest 改指 `run_diagnose_time_leakage` 后缺 runtime 失败。原“低风险删除 0.4K”前提撤回，保留全部包装，不为减行修改 runner 或 manifest。审计/真实 worker/转发验证及哈希清单：`.omc/eval-artifacts/current-plan/s5-20261113/`。
 
 #### ⬜ M1-M7、H1-H2
 
@@ -1136,7 +1144,7 @@ S4（统一 `_canonical_json` / `_sha256`）是这一组里唯一会影响数据
 | F11 | 字号 86% 写死像素值，没有走已有的字号令牌 | 已核实 | 随手 |
 | F12 | 10 个输入控件没有可读标签；主题不默认跟随系统（已定：默认跟随） | 实测 | 随手 |
 
-#### ⬜ F1 运行中的轮询
+#### ✅ F1 运行中的轮询（2026-11-13，本地实现与验收）
 
 **为什么** [实测]：打开那个排队中的批次后放着不动，54 秒内发了 245 个请求（每秒 4.5 个）。每轮 7 个接口各发一次，35 轮返回的内容完全一样：
 
@@ -1168,9 +1176,25 @@ S4（统一 `_canonical_json` / `_sha256`）是这一组里唯一会影响数据
 - 页面切到后台 60 秒：0 个请求；切回来 1 秒内补发。
 - 运行中的任务每一步的状态、步骤栏、对话的刷新时机和现在一致（用现有的 Playwright 冒烟和 `test_agent_poll_backoff_frontend.py` 回归）。
 
+**实施与验收（2026-11-13，`7411ee3d`）**：新增 `GET /api/tasks/{id}/pulse`，返回父任务/选中模型与九类资源的 opaque 版本；完整接口只在版本变化时读取，多个轮询入口共用一次摘要读取。消息表没有可靠的更新时间，故原“只读已有列”方案修正为正式 **49 迁移**安装写侧 revision/触发器，GET 本身不写入、不读取消息或报告全文。覆盖同长度正文/metadata 改写、plan 恢复的 gate、repair 状态、子模型合同/计划/交付、文件同大小保留 mtime 的替换，以及任务共享/撤销/到期；批次读取全部 child id，现有 API/DB 硬上限为 10。机构与 Blind OOT 检查保留；403/404 重新读取受权限过滤的列表。
+
+页面隐藏后暂停任务、Agent 和全局 inbox 轮询；恢复时立即补读，短暂隐藏同样适用。终态下最后一次完整资源读取失败仍会重试，不提前确认版本或停止。安静时从 1 秒退避至 **1.5 秒**，未采用原提议的 3–5 秒：没有推送时，后者与“状态变化 2 秒内显示”直接冲突。
+
+| 验证 | 实测结果 |
+|---|---|
+| 运行批次静置 60.005 秒（含已注册 maker 的全局通知） | **44 次 API 请求**：40 pulse + 4 inbox |
+| 原生 Chromium 标签页切到后台 60.009 秒 | **0 次 API 请求**，实际 `document.hidden=true` |
+| 切回原生标签页 | **14.53 ms** 补 pulse |
+| 子模型待确认且无 active job，短隐藏约 129 ms | 0 次请求，恢复 **14.56 ms** 补 pulse |
+| 同长度消息改写与模型状态变化 | **1.288 秒**内显示；跨模型/任务的迟到响应不串台 |
+
+后端 pulse/依赖差分 **25 项**通过，schema/历史升级/U5 交付定向 **32 项**通过；先前仓储 **161 项**通过、5 项 evidence 消费者通过。前端组合 **359 项**通过，随后权限分支及相关轮询 **26 项**通过（含 3 个新增分支）；六个行为故障注入全部被检出，另一个仅删除重复过期保护的变异未改变行为，单独保留记录。Chromium 两项主流程及两项原生切页用例通过，页面无脚本错误，最终短流程重新核对消息/切换；5 个实际加载 JS 响应的 SHA256 与提交一致。使用真实 app、1440×1000 桌面与合成 API/身份夹具，后端另以真实临时 HTTP/SQLite/文件测试验证；不把这些等同于生产或真实业务任务验收。Browser skill 不可用，使用现有 Playwright；原生切页使用自有临时 Chromium profile，关闭 Playwright 默认 focus emulation 后观察真实可见性，未覆盖 `document.hidden` 或合成事件。自有浏览器已关闭。
+
+本地 TestClient 的 1 MB 消息用例与 10 child 批次各 100 次，响应均 **453 B**，P95 分别 **20.04 / 21.01 ms**；这不是生产吞吐估计。Ruff、全部受影响 JS 语法和 diff 检查通过。证据及源码/产物哈希清单：`.omc/eval-artifacts/current-plan/f1-20261113/manifest.json`；未升级真实工作区 DB、重启用户服务或发布。
+
 #### ⬜ F2 对话渲染
 
-**为什么** [已核实]：`renderAgentConversation`（`app.js:6394`）每次被调用都执行 `JSON.stringify({ messages: taskSession.messages, … })`（`app.js:6491`）来判断要不要重画，也就是把整段对话历史（含每条消息的全部 metadata）序列化一遍。它在每轮轮询、每次打字机动画（12 毫秒一次）之后都会被调到。旁边的 `agentMessagePollSignature`（`app.js:8517`）已经有一个只取长度和末尾 96 个字符的轻量指纹，注释里写着"不要每次轮询都序列化全部历史"，但渲染这边没用。
+**为什么** [已核实]：`renderAgentConversation`（`app.js:6394`）每次被调用都执行 `JSON.stringify({ messages: taskSession.messages, … })`（`app.js:6491`）来判断要不要重画，也就是把整段对话历史（含每条消息的全部 metadata）序列化一遍。审计时它在每轮轮询及每次打字机动画（12 毫秒一次）之后都会被调到；F1 已把轮询重绘收窄到资源变化，打字机渲染仍待优化。审计时旁边的 `agentMessagePollSignature` 只取长度和末尾 96 个字符；2026-11-13 的 F1 已用服务端修订号替换并删除该轮询指纹。渲染层的整段序列化仍待本项处理，不能再复用已经删除且会漏掉同长度中段改写的旧指纹。
 
 结构有变化时（来了新消息、某个确认门状态变了）走 `clearAgentStageMessages()` + `renderAgentTimeline()`，整条时间线重建。只有纯文字增量才走原地更新的快路径。
 
@@ -1178,7 +1202,7 @@ S4（统一 `_canonical_json` / `_sha256`）是这一组里唯一会影响数据
 
 **改哪里、怎么改**：
 
-1. 渲染签名改成按消息的轻量指纹（id、角色、阶段、内容长度和尾部、`streaming`、`progress_updated_at`、确认门可操作状态），不再序列化全文。
+1. 接收消息时更新并缓存可靠的内容/metadata 修订标识，渲染时组合修订标识、打字机位置和确认门可操作状态；不在每次渲染时序列化全文，也不能只靠内容长度和尾部判断变化。覆盖同长度中段修订、记忆引用和确认门 metadata 单独更新。
 2. 时间线改成按消息 id 做增量：新消息只追加节点，变化的消息只替换自己的节点，没变的不动。先只做"尾部追加"这一种最常见的情况，其余情况仍走整体重建。
 3. 冻结的历史运行快照（`freezeAgentSectionSnapshotsForReruns`）保持现状，不在这一项里动。
 
