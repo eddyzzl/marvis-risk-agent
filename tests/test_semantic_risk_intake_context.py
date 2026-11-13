@@ -49,6 +49,67 @@ def test_risk_intake_context_projects_only_known_business_choices():
     }
 
 
+@pytest.mark.parametrize("phase", ["request_materials", "await_materials"])
+@pytest.mark.parametrize(("instruction", "withholds_action", "expected_kind"), [
+    ("算了不看账龄了，改成算利润", False, "profitability"),
+    ("先别改成利润", True, "standard_vintage"),
+    ("暂时不要算利润", True, "standard_vintage"),
+])
+def test_agent_risk_analysis_switch_respects_new_request_authorization(
+    tmp_path, monkeypatch, phase, instruction, withholds_action, expected_kind,
+):
+
+    class Client:
+        def __init__(self):
+            self.requests = []
+
+        def complete(self, **kwargs):
+            assert kwargs["caller"] in {"semantic_intent_router", "semantic_intent_reviewer"}
+            request = json.loads(kwargs["user_prompt"])
+            self.requests.append(request)
+            if request["instruction"] == instruction:
+                assert request["current_context"]["risk_setup_phase"] == phase
+                assert request["current_context"]["analysis_kind"] == "standard_vintage"
+                return _intent_reply(instruction, intent="risk_profitability",
+                                     requests_change=True, withholds_action=withholds_action)
+            intent = ("risk_standard_vintage"
+                      if request["current_context"]["risk_setup_phase"] == "ask_goal"
+                      else "current_workflow")
+            return _intent_reply(request["instruction"], intent=intent)
+
+    llm = Client()
+    _install_semantic_client(monkeypatch, llm)
+    source = tmp_path / "workspace" / "materials"
+    source.mkdir(parents=True)
+    with TestClient(create_app(tmp_path / "workspace")) as client:
+        created = client.post("/api/tasks", json={
+            "model_name": "risk-switch", "validator": "qa", "source_dir": str(source),
+            "task_type": "vintage", "run_mode": "agent",
+        })
+        assert created.status_code == 200, created.text
+        task_id = created.json()["id"]
+        url = f"/api/tasks/{task_id}/agent"
+        assert client.post(url + "/start", json={}).status_code == 202
+        selected = client.post(url + "/messages", json={"content": "做标准 Vintage 账龄分析"})
+        assert selected.status_code == 202, selected.text
+        if phase == "await_materials":
+            waiting = client.post(url + "/messages", json={"content": "请检查材料是否齐全"})
+            assert waiting.status_code == 202, waiting.text
+        switched = client.post(url + "/messages", json={"content": instruction})
+        assert switched.status_code == 202, switched.text
+        last = [message for message in switched.json()["messages"] if message["role"] == "assistant"][-1]
+        if withholds_action:
+            assert last["metadata"]["semantic_diagnostics"]["failure_code"] == "semantic_intent_unsafe_decision"
+        states = [message["metadata"]["risk_analysis_intake"] for message in switched.json()["messages"]
+                  if message["role"] == "assistant" and "risk_analysis_intake" in (message.get("metadata") or {})]
+        assert states[-1]["analysis_kind"] == expected_kind
+        if not withholds_action:
+            assert states[-1]["phase"] == "request_materials"
+        assert client.get(f"/api/tasks/{task_id}/plans").json()["plans"] == []
+        assert len(llm.requests[-2:]) == 2
+        assert all(request["instruction"] == instruction for request in llm.requests[-2:])
+
+
 @pytest.mark.parametrize(
     "blocked_flag",
     ["withholds_action", "requests_change", "is_question", "is_conditional"],

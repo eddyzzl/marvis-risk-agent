@@ -249,6 +249,13 @@ _TOP_LEVEL_INTENT_FLAG_CONTRACT = (
     "当 current_context 明确给出可用的首次 strategy_sample_binding 时，按其中唯一候选"
     "绑定空 DataWorkspace 是该受限意图本身，requests_change 为 false；改已有绑定或"
     "附加超出该绑定意图的口径才为 true。信息不足、冲突或不属于允许意图时选择 none。"
+    "概念解释、经验阈值、方法建议、影响咨询、字段定义等知识问题，若没有要求对当前"
+    "样本计算一个具体结果，选择 none，不能因为提到数据或指标就选择 adhoc_query。"
+    "current_workflow 只承接已经展示的具体待办；纯致谢、收到或无法满足其他意图前提的"
+    "请求不能降级为 current_workflow。合表必须区分阶段：join_exploration_phase 为 role_discovery 时，"
+    "用户要求平台读取结构、识别主表/特征表、查找主键或开始拼接探索，应选 dataset_join；"
+    "这不是用户在回答角色确认。只有 role_target_confirmation 阶段，用户自己提供或确认具体角色、"
+    "目标字段才属于 current_workflow。仅有一张可用表时要求合表应选 none。"
     "所有标志必须按整句真实语义填写；后续参数校验和审批由平台执行，分类不授权绕过它们。"
     "严格只返回 schema 指定的 JSON 对象。"
 )
@@ -256,7 +263,7 @@ _TOP_LEVEL_INTENT_FLAG_CONTRACT = (
 
 TOP_LEVEL_INTENT_ROUTER_SYS = PromptSpec(
     name="TOP_LEVEL_INTENT_ROUTER_SYS",
-    version=3,
+    version=6,
     text=(
         "你是 MARVIS Agent 模式的顶层意图分类器。你的唯一职责是理解用户整句话，"
         "从请求中给出的 allowed_intents 里选择一个意图；不要执行工作流、计算指标、"
@@ -271,7 +278,7 @@ TOP_LEVEL_INTENT_ROUTER_SYS = PromptSpec(
 
 TOP_LEVEL_INTENT_REVIEW_SYS = PromptSpec(
     name="TOP_LEVEL_INTENT_REVIEW_SYS",
-    version=3,
+    version=6,
     text=(
         "你是 MARVIS Agent 模式的第二遍独立顶层意图复核器。你不会收到第一遍分类结果"
         "或理由，必须只根据用户原话、task_type、current_context 和 allowed_intents 独立"
@@ -281,6 +288,23 @@ TOP_LEVEL_INTENT_REVIEW_SYS = PromptSpec(
         "请求、问题、条件、修改、拒绝或暂缓。\n"
         + _TOP_LEVEL_INTENT_FLAG_CONTRACT
     ),
+)
+
+_RISK_INTAKE_SWITCH_CONTRACT = (
+    "本次处于风险分析等待材料阶段。用户明确改选不同于 analysis_kind 的另一种允许的风险分析，"
+    "就是选择该风险意图本身。requests_change 仍按替换已选分析如实填写；撤回旧分析不等于"
+    "拒绝新分析请求，withholds_action 应针对新请求判断。evidence_quote 必须引用原文中"
+    "明确提出新分析的部分，不能只引用‘算了’或取消旧分析的部分；疑问、条件或暂缓新请求"
+    "仍须如实标记。"
+)
+
+RISK_INTAKE_INTENT_ROUTER_SYS = PromptSpec(
+    name="RISK_INTAKE_INTENT_ROUTER_SYS", version=2,
+    text=TOP_LEVEL_INTENT_ROUTER_SYS.text + _RISK_INTAKE_SWITCH_CONTRACT,
+)
+RISK_INTAKE_INTENT_REVIEW_SYS = PromptSpec(
+    name="RISK_INTAKE_INTENT_REVIEW_SYS", version=2,
+    text=TOP_LEVEL_INTENT_REVIEW_SYS.text + _RISK_INTAKE_SWITCH_CONTRACT,
 )
 
 TOP_LEVEL_INTENT_REPAIR_SYS = PromptSpec(
@@ -1025,6 +1049,8 @@ ALL_PROMPTS: tuple[PromptSpec, ...] = (
     GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS,
     TOP_LEVEL_INTENT_ROUTER_SYS,
     TOP_LEVEL_INTENT_REVIEW_SYS,
+    RISK_INTAKE_INTENT_ROUTER_SYS,
+    RISK_INTAKE_INTENT_REVIEW_SYS,
     TOP_LEVEL_INTENT_REPAIR_SYS,
     WORKFLOW_INSIGHT_SYS,
     AGENT_SYSTEM_PROMPT,
@@ -1070,6 +1096,8 @@ __all__ = [
     "GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS",
     "TOP_LEVEL_INTENT_ROUTER_SYS",
     "TOP_LEVEL_INTENT_REVIEW_SYS",
+    "RISK_INTAKE_INTENT_ROUTER_SYS",
+    "RISK_INTAKE_INTENT_REVIEW_SYS",
     "TOP_LEVEL_INTENT_REPAIR_SYS",
     "WORKFLOW_INSIGHT_SYS",
     "AGENT_SYSTEM_PROMPT",

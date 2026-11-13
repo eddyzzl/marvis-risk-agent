@@ -78,6 +78,71 @@ def test_two_independent_semantic_passes_route_profitability_without_magic_words
     assert all(call["max_tokens"] == 2048 for call in client.calls)
 
 
+@pytest.mark.parametrize("phase", ["request_materials", "await_materials"])
+@pytest.mark.parametrize(("current", "intent", "instruction", "quote"), [
+    ("standard_vintage", INTENT_RISK_PROFITABILITY, "算了不看账龄了，改成算利润", "改成算利润"),
+    ("standard_vintage", INTENT_RISK_VTG_TERMINAL, "换一下，直接做终值不良吧", "直接做终值不良"),
+    ("profitability", INTENT_RISK_STANDARD_VINTAGE, "收益先不算了，改看标准账龄", "改看标准账龄"),
+])
+def test_materials_phase_can_switch_to_another_risk_analysis(phase, current, intent, instruction, quote):
+    reply = _reply(intent=intent, quote=quote, requests_change=True)
+    client = FakeClient([reply, reply])
+    result = route_semantic_intent(
+        client, task_type="vintage", instruction=instruction,
+        context={"risk_setup_phase": phase, "analysis_kind": current},
+        allowed_intents=(intent, INTENT_CURRENT_WORKFLOW, INTENT_NONE),
+    )
+    assert result.accepted
+    assert result.intent == intent
+    assert result.route_evidence_quote == result.review_evidence_quote == quote
+    assert result.requests_change and not result.withholds_action
+    assert len(client.calls) == 2
+
+
+@pytest.mark.parametrize(("phase", "current", "overrides"), [
+    ("ask_goal", "standard_vintage", {}),
+    ("ready", "standard_vintage", {}),
+    ("await_materials", "profitability", {}),
+    ("await_materials", None, {}),
+    ("await_materials", "standard_vintage", {"is_conditional": True}),
+    ("await_materials", "standard_vintage", {"is_question": True}),
+    ("await_materials", "standard_vintage", {"confidence": "medium"}),
+])
+@pytest.mark.parametrize("flagged_pass", [0, 1])
+def test_risk_analysis_switch_does_not_override_other_safety_boundaries(phase, current, overrides, flagged_pass):
+    instruction = "算了不看账龄了，改成算利润"
+    replies = [_reply(intent=INTENT_RISK_PROFITABILITY, quote="改成算利润") for _ in range(2)]
+    replies[flagged_pass] = _reply(
+        intent=INTENT_RISK_PROFITABILITY, quote="改成算利润",
+        requests_change=True, **overrides,
+    )
+    context = {"risk_setup_phase": phase}
+    if current is not None:
+        context["analysis_kind"] = current
+    result = route_semantic_intent(
+        FakeClient(replies), task_type="vintage", instruction=instruction, context=context,
+        allowed_intents=(INTENT_RISK_PROFITABILITY, INTENT_CURRENT_WORKFLOW, INTENT_NONE),
+    )
+    assert not result.accepted
+    assert result.failure_code == "semantic_intent_unsafe_decision"
+
+
+@pytest.mark.parametrize("instruction", ["先别改成利润", "暂时不要算利润", "账龄先放着，利润以后再算"])
+@pytest.mark.parametrize("withheld_pass", [0, 1])
+def test_risk_analysis_switch_never_overrides_withheld_new_request(instruction, withheld_pass):
+    replies = [_reply(intent=INTENT_RISK_PROFITABILITY, quote=instruction,
+                      requests_change=True) for _ in range(2)]
+    replies[withheld_pass] = _reply(intent=INTENT_RISK_PROFITABILITY, quote=instruction,
+                                  requests_change=True, withholds_action=True)
+    result = route_semantic_intent(
+        FakeClient(replies), task_type="vintage", instruction=instruction,
+        context={"risk_setup_phase": "await_materials", "analysis_kind": "standard_vintage"},
+        allowed_intents=(INTENT_RISK_PROFITABILITY, INTENT_CURRENT_WORKFLOW, INTENT_NONE),
+    )
+    assert not result.accepted
+    assert result.failure_code == "semantic_intent_unsafe_decision"
+
+
 def test_strategy_binding_change_flag_still_fails_closed():
     instruction = (
         "读取 strategy_sample_v2.csv 作为当前策略样本，坏样本字段用 bad_flag。"
@@ -684,3 +749,24 @@ def test_wrapper_stripping_refuses_ambiguous_or_broken_replies(raw_builder):
     assert result.accepted is False
     assert result.failure_code == "semantic_intent_router_non_json"
     assert len(client.calls) == 1
+
+
+@pytest.mark.parametrize(("task_type", "context", "prefix"), [
+    ("vintage", {"risk_setup_phase": "request_materials", "analysis_kind": "standard_vintage"}, "RISK_INTAKE"),
+    ("vintage", {"risk_setup_phase": "await_materials", "analysis_kind": "standard_vintage"}, "RISK_INTAKE"),
+    ("vintage", {"risk_setup_phase": "ask_goal"}, "TOP_LEVEL"),
+    ("modeling", {}, "TOP_LEVEL"),
+])
+def test_risk_switch_prompt_is_selected_only_for_valid_material_intake(task_type, context, prefix):
+    from marvis import llm_prompts
+    reply = _reply(intent=INTENT_NONE, quote="先等一下", withholds_action=True)
+    client = FakeClient([reply, reply])
+    result = route_semantic_intent(client, task_type=task_type, context=context,
+        instruction="先等一下", allowed_intents=(INTENT_CURRENT_WORKFLOW, INTENT_NONE))
+    assert not result.accepted
+    assert len(client.calls) == 2
+    for call, role in zip(client.calls, ("ROUTER", "REVIEW"), strict=True):
+        spec = getattr(llm_prompts, f"{prefix}_INTENT_{role}_SYS")
+        assert (call["system_prompt"], call["prompt_name"], call["prompt_version"]) == (
+            spec.text, spec.name, spec.version,
+        )

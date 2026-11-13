@@ -19,6 +19,8 @@ from marvis.agent.semantic_diagnostics import (
     sanitize_diagnostics,
 )
 from marvis.llm_prompts import (
+    RISK_INTAKE_INTENT_REVIEW_SYS,
+    RISK_INTAKE_INTENT_ROUTER_SYS,
     TOP_LEVEL_INTENT_REPAIR_SYS,
     TOP_LEVEL_INTENT_REVIEW_SYS,
     TOP_LEVEL_INTENT_ROUTER_SYS,
@@ -124,6 +126,11 @@ _FIELDS = (
 _QUESTION_SAFE_INTENTS = frozenset(
     {INTENT_ADHOC_QUERY, INTENT_DATASET_ANALYSIS, INTENT_SQL_QUERY, INTENT_MONITORING_SCHEDULE}
 )
+_RISK_ANALYSIS_KINDS = {
+    INTENT_RISK_PROFITABILITY: "profitability",
+    INTENT_RISK_VTG_TERMINAL: "vtg_terminal",
+    INTENT_RISK_STANDARD_VINTAGE: "standard_vintage",
+}
 # DeepSeek V4 can consume completion budget as hidden reasoning even when the
 # saved profile disables visible thinking.  Production evidence includes a
 # length-finished empty reviewer response after all 1024 tokens were consumed
@@ -238,9 +245,14 @@ def route_semantic_intent(
     from marvis.llm_outbound import application_schema
 
     schema = application_schema("semantic_intent", allowed_intents=allowed)
+    risk_intake = (
+        task_type == "vintage"
+        and context.get("risk_setup_phase") in {"request_materials", "await_materials"}
+        and context.get("analysis_kind") in _RISK_ANALYSIS_KINDS.values()
+    )
     first_attempt = _invoke_and_parse(
         client,
-        system_prompt=TOP_LEVEL_INTENT_ROUTER_SYS,
+        system_prompt=RISK_INTAKE_INTENT_ROUTER_SYS if risk_intake else TOP_LEVEL_INTENT_ROUTER_SYS,
         user_prompt=prompt,
         schema=schema,
         caller="semantic_intent_router",
@@ -259,7 +271,7 @@ def route_semantic_intent(
         )
     second_attempt = _invoke_and_parse(
         client,
-        system_prompt=TOP_LEVEL_INTENT_REVIEW_SYS,
+        system_prompt=RISK_INTAKE_INTENT_REVIEW_SYS if risk_intake else TOP_LEVEL_INTENT_REVIEW_SYS,
         user_prompt=prompt,
         schema=schema,
         caller="semantic_intent_reviewer",
@@ -288,7 +300,8 @@ def route_semantic_intent(
                 passes=[first_attempt.diagnostics, second_attempt.diagnostics],
             ),
         )
-    if not (_pass_is_safe(first) and _pass_is_safe(second)):
+    if not (_pass_is_safe(first, context=context, risk_intake=risk_intake)
+            and _pass_is_safe(second, context=context, risk_intake=risk_intake)):
         return _failed_decision(
             "当前表达仍有疑问、条件、修改或保留，未执行任何动作。",
             failure_code="semantic_intent_unsafe_decision",
@@ -694,9 +707,23 @@ def _normalizable_bool(value: object) -> bool | None:
     return None
 
 
-def _pass_is_safe(result: _PassResult) -> bool:
+def _pass_is_safe(result: _PassResult, *, context: Mapping[str, object], risk_intake: bool = False) -> bool:
     if result.confidence != "high" or result.intent == INTENT_NONE:
         return False
+    next_kind = _RISK_ANALYSIS_KINDS.get(result.intent)
+    current_kind = context.get("analysis_kind")
+    if (
+        risk_intake
+        and context.get("risk_setup_phase") in {"request_materials", "await_materials"}
+        and current_kind in _RISK_ANALYSIS_KINDS.values()
+        and next_kind is not None
+        and next_kind != current_kind
+    ):
+        # Changing the selected analysis during intake is an allowed request.
+        # Only requests_change is exempted: the existing flags cannot prove
+        # whether a withdrawal concerns the old choice or the new request.
+        # Either independent pass withholding the new action must still stop it.
+        return not result.is_question and not result.is_conditional and not result.withholds_action
     if result.intent == INTENT_ADHOC_REJECT:
         return (
             result.withholds_action
