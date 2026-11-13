@@ -173,7 +173,7 @@
   border: 0;
   background: transparent;
   box-shadow: none;
-  color: var(--accent);
+  color: var(--artifact-action-text);
   font-size: 13px;
   font-weight: 500;
 }

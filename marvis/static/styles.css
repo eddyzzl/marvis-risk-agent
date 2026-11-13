@@ -136,6 +136,7 @@
   --button-outline-text-hover: var(--brand-primary-hover);
   --button-outline-bg-hover: color-mix(in srgb, var(--brand-primary) 7%, transparent);
   --download-word-bg: #2b579a;
+  --artifact-action-text: #0056b3;
   --download-word-bg-hover: #244a85;
   --download-word-border: var(--download-word-bg);
   --download-word-border-hover: var(--download-word-bg-hover);
@@ -279,6 +280,7 @@ body[data-theme="dark"] {
   --button-secondary-shadow-hover: none;
   --button-disabled-bg: #2b2c31;
   --button-primary-bg: #525258;
+  --artifact-action-text: #7ab8ff;
   --button-primary-bg-hover: #5d5d64;
   --button-primary-bg-active: #47474d;
   --button-primary-border: #525258;
