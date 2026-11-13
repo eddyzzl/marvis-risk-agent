@@ -17,6 +17,10 @@ from urllib.parse import quote
 
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.authenticated_snapshot import (
     AuthenticatedSnapshotError,
@@ -1392,14 +1396,12 @@ def _candidate_stability_from_bytes(raw: bytes) -> dict[str, Any]:
 def _object_without_duplicate_keys(
     pairs: list[tuple[str, Any]],
 ) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategyError(
-                f"candidate stability artifact JSON has duplicate key: {key}"
-            )
-        result[key] = value
-    return result
+    return _json_object_without_duplicate_keys(
+        pairs,
+        error=lambda key: StrategyError(
+            f"candidate stability artifact JSON has duplicate key: {key}"
+        ),
+    )
 
 
 def _reject_json_constant(value: str):
@@ -1671,8 +1673,6 @@ def _file_identity(value: os.stat_result) -> tuple[int, int, int]:
     )
 
 
-
-
 def _require_exact_fields(
     value: Mapping[str, Any],
     expected: frozenset[str],
@@ -1693,13 +1693,7 @@ def _require_exact_fields(
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, RecursionError) as exc:
         raise StrategyError("candidate stability value is not canonical JSON") from exc
 

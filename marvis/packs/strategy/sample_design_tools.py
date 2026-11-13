@@ -17,6 +17,9 @@ from urllib.parse import quote
 
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.artifacts.transactional import ArtifactTransactionError
 from marvis.data.errors import (
@@ -1443,16 +1446,6 @@ def _preflight_json_value(value: object, *, name: str) -> None:
             raise StrategyError(
                 f"{name} contains unsupported JSON value {type(current).__name__}"
             )
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
 
 
 def _require_exact_fields(

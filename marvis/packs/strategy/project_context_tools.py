@@ -22,6 +22,9 @@ import stat
 from typing import Any
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.db_schema import connect
 from marvis.files import sha256_file
@@ -4183,13 +4186,7 @@ def _dedupe_refs(refs: Sequence[Mapping[str, str]]) -> list[dict[str, str]]:
 
 def _canonical_json(value: Any) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise StrategyError("project context evidence must be canonical JSON") from exc
 

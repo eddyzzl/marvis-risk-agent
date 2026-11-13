@@ -12,7 +12,6 @@ from collections.abc import Mapping
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
-import json
 import math
 from numbers import Real
 from typing import Any
@@ -20,6 +19,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    canonical_json as _dump_canonical_json,
+)
 from marvis.feature.weighted_rule_tree import (
     _direction_diagnostic,
     _metrics_bundle,
@@ -698,21 +701,5 @@ def _finite_number(value: object, name: str) -> float:
 
 def _sha256(value: object) -> str:
     return hashlib.sha256(
-        json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
+        _dump_canonical_json(value).encode("utf-8")
     ).hexdigest()
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )

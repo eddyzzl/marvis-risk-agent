@@ -21,6 +21,9 @@ from types import SimpleNamespace
 from typing import Any
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+)
 from marvis.data.backend import DataBackend
 from marvis.data.registry import DatasetRegistry
 from marvis.repositories.modeling import ModelingRepository
@@ -5688,12 +5691,12 @@ def _json_object(raw: bytes, name: str) -> dict[str, Any]:
 def _object_without_duplicate_keys(
     pairs: list[tuple[str, Any]],
 ) -> dict[str, Any]:
-    value: dict[str, Any] = {}
-    for key, item in pairs:
-        if key in value:
-            raise CandidateLabProjectionError("artifact JSON has duplicate keys")
-        value[key] = item
-    return value
+    return _json_object_without_duplicate_keys(
+        pairs,
+        error=lambda key: CandidateLabProjectionError(
+            "artifact JSON has duplicate keys"
+        ),
+    )
 
 
 def _bounded_list(value: object, limit: int) -> tuple[list[Any], bool]:

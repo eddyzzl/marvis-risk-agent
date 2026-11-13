@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-import hashlib
 import hmac
 import json
 from pathlib import Path
@@ -21,6 +20,10 @@ from typing import Any
 import unicodedata
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    sha256_bytes as _sha256_bytes,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.governed_json import (
     strict_json_object_from_bytes,
@@ -1235,22 +1238,6 @@ def _canonical_json_object(value: object, name: str) -> dict[str, Any]:
         return json.loads(_canonical_json(value))
     except (TypeError, ValueError, json.JSONDecodeError) as exc:
         raise StrategyError(f"{name} must contain finite JSON") from exc
-
-
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
-def _sha256_bytes(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
 
 
 def _stat_identity(value) -> tuple[int, int, int, int, int]:

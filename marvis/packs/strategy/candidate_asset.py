@@ -9,9 +9,7 @@ DSL expression fragment.  It does not choose an approval/reject action.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-import hashlib
 import hmac
-import json
 import math
 import re
 from typing import Any
@@ -19,6 +17,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    sha256_text as _sha256,
+)
 from marvis.feature.amount_metrics import amount_metrics as _amount_metrics
 from marvis.feature.iv import _smoothed_woe_iv
 from marvis.feature.metrics import feature_auc, feature_ks
@@ -1749,21 +1751,11 @@ def _stable_id(prefix: str, value: Mapping[str, Any]) -> str:
 
 def _canonical_json(value: Any) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            allow_nan=False,
-            sort_keys=True,
-            separators=(",", ":"),
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise CandidateAssetError(
             "candidate asset must be finite canonical JSON"
         ) from exc
-
-
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _hash(value: object, name: str) -> str:

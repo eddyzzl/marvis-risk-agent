@@ -9,13 +9,17 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date, datetime
-import hashlib
 import hmac
 import json
 import math
 import re
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+    sha256_text_or_bytes as _sha256,
+)
 from marvis.packs.strategy.errors import StrategyError
 
 
@@ -1823,13 +1827,7 @@ def _preflight_json_tree(value: object, *, name: str) -> None:
 def _canonical_json(value: object) -> str:
     _preflight_json_tree(value, name="canonical JSON")
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise StrategyProjectContextError("value is not finite canonical JSON") from exc
 
@@ -1870,19 +1868,12 @@ def strategy_project_context_structured_request_sha256(
 
 
 def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategyProjectContextError(
-                f"strategy project-context JSON has duplicate key: {key}"
-            )
-        result[key] = value
-    return result
-
-
-def _sha256(value: str | bytes) -> str:
-    raw = value.encode("utf-8") if isinstance(value, str) else value
-    return hashlib.sha256(raw).hexdigest()
+    return _json_object_without_duplicate_keys(
+        pairs,
+        error=lambda key: StrategyProjectContextError(
+            f"strategy project-context JSON has duplicate key: {key}"
+        ),
+    )
 
 
 __all__ = [

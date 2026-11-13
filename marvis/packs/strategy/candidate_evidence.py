@@ -9,13 +9,17 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-import hashlib
 import hmac
 import json
 import math
 import re
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+    sha256_text as _hash_utf8_text,
+)
 from marvis.packs.strategy.errors import StrategyError
 
 
@@ -420,25 +424,17 @@ def _normalize_json_value(value: object, *, field_name: str) -> Any:
 
 
 def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise CandidateEvidenceError(
-                f"candidate evidence JSON has duplicate key: {key}"
-            )
-        result[key] = value
-    return result
+    return _json_object_without_duplicate_keys(
+        pairs,
+        error=lambda key: CandidateEvidenceError(
+            f"candidate evidence JSON has duplicate key: {key}"
+        ),
+    )
 
 
 def _canonical_json(value: object, *, field_name: str = "candidate evidence") -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise CandidateEvidenceError(
             f"{field_name} is not finite canonical JSON: {exc}"
@@ -450,7 +446,7 @@ def _candidate_id(normalized_base: Mapping[str, Any]) -> str:
 
 
 def _sha256(raw: str) -> str:
-    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+    return _hash_utf8_text(raw)
 
 
 def _sha256_text(value: object, field_name: str) -> str:

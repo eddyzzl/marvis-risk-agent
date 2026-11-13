@@ -20,6 +20,10 @@ import re
 import stat
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    sha256_bytes as _sha256,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.artifacts.transactional import ArtifactTransactionError
 from marvis.output.strategy_candidate_report import (
@@ -2494,20 +2498,6 @@ def _non_negative_int(value: object, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
         raise StrategyError(f"{name} must be a non-negative integer")
     return value
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
-def _sha256(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
 
 
 __all__ = [

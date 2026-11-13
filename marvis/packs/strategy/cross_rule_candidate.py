@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-import hashlib
 import hmac
 import json
 import re
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    sha256_text_or_bytes as _sha256,
+)
 from marvis.packs.strategy.cross_rule_search import (
     validate_cross_rule_search_result,
 )
@@ -542,20 +545,9 @@ def _stable_id(prefix: str, value: object) -> str:
     return f"{prefix}-{_sha256(_canonical_json(value))[:32]}"
 
 
-def _sha256(value: str | bytes) -> str:
-    raw = value.encode("utf-8") if isinstance(value, str) else value
-    return hashlib.sha256(raw).hexdigest()
-
-
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, RecursionError) as exc:
         raise CrossRuleCandidateError(
             "Cross rule candidate is not canonical JSON"

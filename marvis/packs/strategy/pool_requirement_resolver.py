@@ -9,9 +9,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-import hashlib
 import hmac
-import json
 import re
 from types import SimpleNamespace
 from typing import Any
@@ -19,6 +17,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    sha256_text as _sha256,
+)
 from marvis.repositories.modeling import ModelingRepository
 from marvis.packs.modeling.errors import ModelingError
 from marvis.packs.modeling.evidence import RAW_SCORE_PRODUCT
@@ -772,19 +774,9 @@ def _exact_fields(
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, RecursionError) as exc:
         raise StrategyError("Pool requirements must be canonical JSON") from exc
-
-
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 __all__ = [

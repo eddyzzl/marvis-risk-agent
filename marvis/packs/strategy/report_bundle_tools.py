@@ -25,6 +25,9 @@ from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.artifacts.transactional import ArtifactTransactionError
 from marvis.output.strategy_report_bundle import render_strategy_report_bundle
@@ -2270,16 +2273,6 @@ def _canonical_object(value: object, name: str) -> dict[str, Any]:
     if not isinstance(normalized, dict):
         raise StrategyError(f"{name} must be an object")
     return normalized
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
 
 
 def _text(value: object, name: str) -> str:

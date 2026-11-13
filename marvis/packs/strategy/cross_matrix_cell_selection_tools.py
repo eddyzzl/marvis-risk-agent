@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-import hashlib
 import hmac
 import json
 from pathlib import Path
@@ -22,6 +21,10 @@ from typing import Any
 import unicodedata
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    sha256_bytes as _sha256_bytes,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.errors import DatasetContentDriftError
 from marvis.files import sha256_file
@@ -1451,22 +1454,6 @@ def _canonical_json_object(value: object, name: str) -> dict[str, Any]:
     if not isinstance(normalized, dict):
         raise StrategyError(f"{name} must be a JSON object")
     return normalized
-
-
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
-def _sha256_bytes(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
 
 
 def _matches_sha256(value: object, expected: str) -> bool:

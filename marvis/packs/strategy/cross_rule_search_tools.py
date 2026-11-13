@@ -17,6 +17,9 @@ from urllib.parse import quote
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 import marvis.packs.strategy.candidate_asset_tools as candidate_asset_tools
 from marvis.packs.strategy.candidate_fragment import (
@@ -2309,16 +2312,6 @@ def _optional_finite(
         name,
         minimum=minimum,
         maximum=maximum,
-    )
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
     )
 
 

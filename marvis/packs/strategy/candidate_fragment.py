@@ -15,7 +15,6 @@ allowlist and replay the concrete artifact, evidence, and dataset lineage.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-import hashlib
 import hmac
 import json
 import math
@@ -23,6 +22,10 @@ from numbers import Integral, Real
 import re
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    sha256_text as _sha256,
+)
 from marvis.packs.strategy.candidate_asset import validate_candidate_asset
 from marvis.packs.strategy.candidate_evidence import validate_candidate_evidence
 from marvis.packs.strategy.dsl import canonicalize_expression
@@ -803,18 +806,8 @@ def _stable_id(prefix: str, value: Mapping[str, Any]) -> str:
     return f"{prefix}-{_sha256(_canonical_json(value))[:32]}"
 
 
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise CandidateFragmentError("candidate fragment must be canonical JSON") from exc

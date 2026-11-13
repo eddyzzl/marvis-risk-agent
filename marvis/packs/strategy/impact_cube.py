@@ -13,7 +13,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
-import hashlib
 import hmac
 import json
 import math
@@ -24,6 +23,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    sha256_text_or_bytes as _sha256,
+)
 from marvis.packs.strategy.dsl import (
     StrategyAction,
     StrategySpec,
@@ -5315,20 +5318,9 @@ def _exact_fields(
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, RecursionError) as exc:
         raise StrategyError("ImpactCube value must be canonical JSON") from exc
-
-
-def _sha256(value: str | bytes) -> str:
-    raw = value.encode("utf-8") if isinstance(value, str) else value
-    return hashlib.sha256(raw).hexdigest()
 
 
 def _text(value: object, name: str) -> str:

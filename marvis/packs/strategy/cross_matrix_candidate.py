@@ -9,7 +9,6 @@ or claim validation, selection, admission, adoption, or deployment.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-import hashlib
 import hmac
 import json
 import math
@@ -17,6 +16,11 @@ from numbers import Integral, Real
 import re
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+    sha256_text as _sha256,
+)
 from marvis.feature.iv import _smoothed_woe_iv
 from marvis.packs.strategy.candidate_evidence import (
     CandidateEvidenceError,
@@ -1735,24 +1739,17 @@ def _stable_id(prefix: str, value: object) -> str:
     return f"{prefix}-{_sha256(_canonical_json(value))[:32]}"
 
 
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise CrossMatrixCandidateAssetError(f"value is not finite canonical JSON: {exc}") from exc
 
 
 def _object_no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise CrossMatrixCandidateAssetError(f"cross-matrix candidate JSON has duplicate key: {key}")
-        result[key] = value
-    return result
+    return _json_object_without_duplicate_keys(
+        pairs, error=lambda key: CrossMatrixCandidateAssetError(f"cross-matrix candidate JSON has duplicate key: {key}")
+    )
 
 
 __all__ = [

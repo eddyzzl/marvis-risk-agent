@@ -20,6 +20,10 @@ from urllib.parse import quote
 import pandas as pd
 import pyarrow
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.workspace import data_semantic_mapping_hash
 from marvis.files import sha256_file
@@ -1712,13 +1716,7 @@ def _boolean(value: object, name: str) -> bool:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise StrategyError(
             "Strategy Pool apply evidence must be canonical JSON"
@@ -1734,12 +1732,9 @@ def _json_clone(value: object):
 
 
 def _object_without_duplicate_keys(pairs):
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"duplicate JSON key: {key}")
-        result[key] = value
-    return result
+    return _json_object_without_duplicate_keys(
+        pairs, error=lambda key: ValueError(f"duplicate JSON key: {key}")
+    )
 
 
 __all__ = [

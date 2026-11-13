@@ -10,9 +10,7 @@ creates, adopts, promotes, or deploys a strategy.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-import hashlib
 import hmac
-import json
 import math
 from numbers import Integral, Real
 import re
@@ -21,6 +19,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    sha256_text as _sha256,
+)
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.sample_design_execution import (
     StrategyRiskDevelopmentRef,
@@ -1018,18 +1020,8 @@ def _json_value(value: object, name: str) -> Any:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            _json_value(value, "candidate stability"),
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(_json_value(value, "candidate stability"))
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise CandidateStabilityError(
             "candidate stability must contain finite canonical JSON"
         ) from exc
-
-
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()

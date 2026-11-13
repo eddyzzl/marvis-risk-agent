@@ -12,7 +12,6 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 import hashlib
 import hmac
-import json
 import math
 from pathlib import Path
 import re
@@ -22,6 +21,9 @@ from urllib.parse import quote
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.labels import resolve_labeled_frame
 from marvis.output.strategy_candidate_report import (
@@ -1114,16 +1116,6 @@ def _sequence(value: object, *, allow_empty: bool = False) -> bool:
         isinstance(value, Sequence)
         and not isinstance(value, (str, bytes, bytearray))
         and (allow_empty or bool(value))
-    )
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
     )
 
 

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
-import hashlib
 import hmac
 import json
 from pathlib import Path
@@ -19,6 +18,10 @@ import tempfile
 from typing import Any
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    sha256_bytes as _sha256_bytes,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.workspace import (
     DataSemanticMapping,
@@ -1157,20 +1160,6 @@ def _output_column(value: object, field: str) -> str:
     if _OUTPUT_COLUMN_RE.fullmatch(normalized) is None:
         raise StrategyError(f"{field} is invalid")
     return normalized
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
-def _sha256_bytes(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
 
 
 __all__ = [

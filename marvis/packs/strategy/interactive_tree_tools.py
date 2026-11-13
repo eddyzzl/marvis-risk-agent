@@ -25,6 +25,9 @@ from numbers import Integral, Real
 
 import numpy as np
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.labels import resolve_labeled_frame
 from marvis.feature.weighted_rule_tree import (
@@ -2341,13 +2344,7 @@ def _canonical_json_object(value: object, name: str) -> dict[str, Any]:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise StrategyError(
             "interactive-tree evidence must be finite canonical JSON"

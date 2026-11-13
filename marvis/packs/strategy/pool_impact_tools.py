@@ -14,6 +14,10 @@ import stat
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    object_without_duplicate_keys as _object_without_duplicate_keys,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.errors import (
     DataLayerError,
@@ -2590,16 +2594,6 @@ def _non_negative_int(value: object, name: str) -> int:
     return value
 
 
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
 def _json_object(value: object, name: str) -> dict[str, Any]:
     try:
         normalized = json.loads(_canonical_json(value))
@@ -2608,17 +2602,6 @@ def _json_object(value: object, name: str) -> dict[str, Any]:
     if not isinstance(normalized, dict):
         raise StrategyError(f"{name} must be an object")
     return normalized
-
-
-def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategyError(f"JSON contains duplicate key: {key}")
-        result[key] = value
-    return result
-
-
 
 
 __all__ = [

@@ -21,6 +21,9 @@ from typing import Any
 import duckdb
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.feature.weighted_rule_tree import (
     WEIGHTED_RULE_TREE_SCHEMA_VERSION,
     WeightedRuleTreeError,
@@ -1047,13 +1050,7 @@ def _sql_literal(value: str) -> str:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise AutomaticTreeCodegenError(
             "leaf rules must contain finite canonical JSON"

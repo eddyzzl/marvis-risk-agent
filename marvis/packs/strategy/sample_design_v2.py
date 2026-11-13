@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import date
-import hashlib
 import hmac
 import json
 import math
@@ -20,6 +19,11 @@ from typing import Any
 
 import numpy as np
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+    sha256_text_or_bytes as _sha256,
+)
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.sample_design_binding import StrategySampleDesignRef
 from marvis.packs.strategy.sample_membership import (
@@ -3259,26 +3263,18 @@ def _preflight_json_tree(value: object, name: str) -> None:
 def _canonical_json(value: object) -> str:
     _preflight_json_tree(value, "canonical JSON")
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise StrategySampleDesignV2Error("value is not canonical JSON") from exc
 
 
 def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategySampleDesignV2Error(
-                f"sample-design v2 bundle JSON has duplicate key: {key}"
-            )
-        result[key] = value
-    return result
+    return _json_object_without_duplicate_keys(
+        pairs,
+        error=lambda key: StrategySampleDesignV2Error(
+            f"sample-design v2 bundle JSON has duplicate key: {key}"
+        ),
+    )
 
 
 def _text(value: object, name: str) -> str:
@@ -3414,11 +3410,6 @@ def _iso_date(value: object, name: str) -> str:
     if parsed.isoformat() != value:
         raise StrategySampleDesignV2Error(f"{name} must be a canonical ISO date")
     return value
-
-
-def _sha256(value: str | bytes) -> str:
-    raw = value.encode("utf-8") if isinstance(value, str) else value
-    return hashlib.sha256(raw).hexdigest()
 
 
 __all__ = [

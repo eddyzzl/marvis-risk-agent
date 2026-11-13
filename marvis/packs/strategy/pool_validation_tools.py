@@ -17,6 +17,10 @@ from urllib.parse import quote
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    object_without_duplicate_keys as _object_without_duplicate_keys,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.artifacts.transactional import ArtifactTransactionError
 from marvis.data.authenticated_snapshot import (
@@ -1755,8 +1759,6 @@ def _require_pool_development_contract(
         )
 
 
-
-
 def _require_bindings_under_lock(
     runtime,
     *,
@@ -1936,8 +1938,6 @@ def _read_authenticated_parquet_snapshot(
         raise StrategyError(messages[exc.reason]) from exc
 
 
-
-
 def _sample_design_evidence_ref(
     sample: _StrategySampleDesignV2Binding,
     *,
@@ -1965,8 +1965,6 @@ def _sample_design_evidence_ref(
         "partition_count": header["counts"]["risk"][partition],
         "analysis_universe_row_count": header["row_count"],
     }
-
-
 
 
 def _persist_evidence(
@@ -2609,27 +2607,6 @@ def _require_dataset_path(path: Path, *, root: Path) -> None:
         raise StrategyError(
             "Strategy Pool validation dataset escaped dataset storage"
         ) from exc
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
-def _object_without_duplicate_keys(
-    pairs: list[tuple[str, Any]],
-) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategyError(f"JSON contains duplicate key: {key}")
-        result[key] = value
-    return result
 
 
 def _reject_json_constant(value: str) -> Any:

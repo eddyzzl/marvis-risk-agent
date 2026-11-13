@@ -16,7 +16,6 @@ form one group and each unselected cell remains a separate group.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-import hashlib
 import hmac
 import json
 import math
@@ -25,6 +24,11 @@ import re
 from typing import Any, TypedDict
 import unicodedata
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    sha256_bytes as _sha256_bytes,
+    sha256_text as _sha256,
+)
 from marvis.feature.iv import _smoothed_woe_iv
 from marvis.packs.strategy.candidate_fragment import (
     CandidateFragmentError,
@@ -1464,23 +1468,9 @@ def _stable_id(prefix: str, value: object) -> str:
     return f"{prefix}-{_sha256(_canonical_json(value))[:32]}"
 
 
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
-def _sha256_bytes(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
-
-
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise CrossMatrixCellSelectionError(
             "cell selection must contain finite canonical JSON"

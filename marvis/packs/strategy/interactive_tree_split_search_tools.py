@@ -13,6 +13,9 @@ import re
 from typing import Any
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.files import sha256_file
 from marvis.packs.strategy.errors import StrategyError
@@ -915,13 +918,7 @@ def _sha256(value: object) -> str:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise StrategyError(
             "interactive-tree split search contains non-canonical JSON"

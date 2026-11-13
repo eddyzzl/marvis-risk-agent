@@ -16,6 +16,10 @@ import json
 import re
 from typing import Any, TypedDict
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    sha256_text as _sha256,
+)
 from marvis.packs.strategy.automatic_tree_asset import (
     validate_automatic_tree_asset,
 )
@@ -847,19 +851,9 @@ def _stable_id(prefix: str, value: Mapping[str, Any]) -> str:
     return f"{prefix}-{_sha256(_canonical_json(value))[:32]}"
 
 
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
-
-
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise InteractiveTreeFrontierGroupSelectionError(
             "interactive-tree frontier group must be finite canonical JSON"

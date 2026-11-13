@@ -12,7 +12,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import date
 from decimal import Decimal
-import hashlib
 import hmac
 import json
 import math
@@ -23,6 +22,11 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+    sha256_text_or_bytes as _sha256,
+)
 from marvis.packs.strategy.errors import StrategyError
 
 
@@ -2142,26 +2146,18 @@ def _preflight_json_tree(value: object, *, name: str) -> None:
 
 
 def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategySampleDesignError(
-                f"sample-design bundle JSON has duplicate key: {key}"
-            )
-        result[key] = value
-    return result
+    return _json_object_without_duplicate_keys(
+        pairs,
+        error=lambda key: StrategySampleDesignError(
+            f"sample-design bundle JSON has duplicate key: {key}"
+        ),
+    )
 
 
 def _canonical_json(value: object) -> str:
     _preflight_json_tree(value, name="canonical JSON")
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise StrategySampleDesignError("value is not finite canonical JSON") from exc
 
@@ -2304,11 +2300,6 @@ def _require_same_number(actual: object, expected: float, name: str) -> None:
         or not math.isclose(float(actual), expected, rel_tol=1e-12, abs_tol=1e-12)
     ):
         raise StrategySampleDesignError(f"{name} is inconsistent")
-
-
-def _sha256(value: str | bytes) -> str:
-    raw = value.encode("utf-8") if isinstance(value, str) else value
-    return hashlib.sha256(raw).hexdigest()
 
 
 __all__ = [

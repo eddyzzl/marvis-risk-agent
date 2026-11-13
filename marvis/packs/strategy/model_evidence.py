@@ -18,7 +18,6 @@ from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
-import hashlib
 import hmac
 import json
 import math
@@ -26,6 +25,11 @@ import re
 from types import MappingProxyType
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+    sha256_text as _sha256,
+)
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.sample_design_v2 import (
     validate_strategy_sample_design_v2_bundle,
@@ -2046,22 +2050,18 @@ class _Leave:
 def _canonical_json(value: object) -> str:
     _preflight_json_tree(value, name="canonical JSON")
     try:
-        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, RecursionError) as exc:
         raise StrategyModelEvidenceError("value is not finite canonical JSON") from exc
 
 
 def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategyModelEvidenceError(f"model evidence JSON has duplicate key: {key}")
-        result[key] = value
-    return result
-
-
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+    return _json_object_without_duplicate_keys(
+        pairs,
+        error=lambda key: StrategyModelEvidenceError(
+            f"model evidence JSON has duplicate key: {key}"
+        ),
+    )
 
 
 __all__ = [

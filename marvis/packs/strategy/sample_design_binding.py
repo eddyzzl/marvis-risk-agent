@@ -19,6 +19,9 @@ import re
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.data.workspace import (
     data_semantic_mapping_from_dict,
     data_semantic_mapping_hash,
@@ -674,13 +677,7 @@ def sample_design_ref_hash(value: object) -> str:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise StrategyError("sample-design binding is not canonical JSON") from exc
 

@@ -11,7 +11,6 @@ never presented as the observed population or lifecycle stage.
 from __future__ import annotations
 
 from collections.abc import Mapping
-import hashlib
 import hmac
 import json
 import re
@@ -19,6 +18,10 @@ from typing import Any
 
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    sha256_text_or_bytes as _sha256,
+)
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.pool import validate_strategy_pool
 from marvis.packs.strategy.pool_impact import (
@@ -1009,21 +1012,6 @@ def _positive_int(value: object, name: str) -> int:
     if normalized < 1:
         raise StrategyError(f"{name} must be at least 1")
     return normalized
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
-def _sha256(value: str | bytes) -> str:
-    raw = value.encode("utf-8") if isinstance(value, str) else value
-    return hashlib.sha256(raw).hexdigest()
 
 
 __all__ = [

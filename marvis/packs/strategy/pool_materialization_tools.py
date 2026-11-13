@@ -6,9 +6,11 @@ from collections.abc import Mapping
 from dataclasses import replace
 import hashlib
 import hmac
-import json
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.packs.strategy.dsl import (
     canonical_strategy_json,
     strategy_spec_hash,
@@ -304,13 +306,7 @@ def _hash(value: object, field: str) -> str:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, RecursionError) as exc:
         raise StrategyError(
             "Strategy Pool materialization must be finite canonical JSON"

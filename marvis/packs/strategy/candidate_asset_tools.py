@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-import hashlib
 import hmac
 import json
 from pathlib import Path
@@ -18,6 +17,10 @@ import re
 from typing import Any
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    sha256_bytes as _sha256,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.errors import DatasetContentDriftError
 from marvis.data.labels import resolve_labeled_frame
@@ -1009,16 +1012,6 @@ def _json_object(value: Mapping[str, Any], field_name: str) -> dict[str, Any]:
     return normalized
 
 
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
 def _required_text(value: object, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip() or "\x00" in value:
         raise StrategyError(f"{field_name} must be non-empty text")
@@ -1037,10 +1030,6 @@ def _matches_sha256(value: object, expected: str) -> bool:
         and _SHA256_RE.fullmatch(value) is not None
         and hmac.compare_digest(value, expected)
     )
-
-
-def _sha256(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
 
 
 def _require_file_content_hash(path: Path, expected: str, message: str) -> None:

@@ -11,13 +11,17 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from datetime import datetime
-import hashlib
 import hmac
 import json
 import math
 import re
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+    sha256_text_or_bytes as _sha256,
+)
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.project_context import (
     REPORT_FIELD_AVAILABILITIES,
@@ -1399,13 +1403,7 @@ def _preflight_json_tree(value: object, *, name: str) -> None:
 def _canonical_json(value: object) -> str:
     _preflight_json_tree(value, name="strategy report")
     try:
-        raw = json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        raw = _dump_canonical_json(value)
     except (TypeError, ValueError, OverflowError, RecursionError) as exc:
         raise StrategyReportBundleError(
             "strategy report is not finite canonical JSON"
@@ -1422,14 +1420,12 @@ def _canonical_json(value: object) -> str:
 
 
 def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategyReportBundleError(
-                f"strategy report JSON has duplicate key: {key}"
-            )
-        result[key] = value
-    return result
+    return _json_object_without_duplicate_keys(
+        pairs,
+        error=lambda key: StrategyReportBundleError(
+            f"strategy report JSON has duplicate key: {key}"
+        ),
+    )
 
 
 def _reject_non_finite_json_constant(value: str) -> None:
@@ -1558,11 +1554,6 @@ def _reject_duplicates(values: Sequence[object], name: str) -> None:
         if key in seen:
             raise StrategyReportBundleError(f"{name} contains duplicates")
         seen.add(key)
-
-
-def _sha256(value: str | bytes) -> str:
-    raw = value.encode("utf-8") if isinstance(value, str) else value
-    return hashlib.sha256(raw).hexdigest()
 
 
 __all__ = [

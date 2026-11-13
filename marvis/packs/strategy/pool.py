@@ -15,6 +15,10 @@ import hmac
 import json
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    sha256_text as _sha256,
+)
 from marvis.packs.strategy.candidate_fragment import (
     univariate_asset_to_verified_fragment,
     validate_verified_candidate_fragment,
@@ -976,13 +980,7 @@ def _stable_id(prefix: str, value: Mapping[str, Any]) -> str:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise CandidatePoolError("strategy pool must be finite canonical JSON") from exc
 
@@ -996,10 +994,6 @@ def _json_object(value: Mapping[str, Any], name: str) -> dict[str, Any]:
     if not isinstance(parsed, dict):
         raise CandidatePoolError(f"{name} must be a JSON object")
     return parsed
-
-
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _hash(value: object, name: str) -> str:

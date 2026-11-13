@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 import hashlib
-import json
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+)
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.model_evidence import (
     COMPARISON_METRIC_KEYS,
@@ -247,16 +249,6 @@ def _artifact_ref(value: Mapping[str, Any]) -> dict[str, str]:
         )
     except (KeyError, StrategyError, TypeError, ValueError) as exc:
         raise ModelScoreEvidenceComparisonError("comparison_ref is invalid") from exc
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
 
 
 __all__ = [

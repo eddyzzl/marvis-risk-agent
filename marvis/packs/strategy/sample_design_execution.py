@@ -12,7 +12,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 import hmac
-import json
 import math
 from numbers import Real
 import re
@@ -21,6 +20,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.packs.strategy.errors import (
     StrategyError,
     StrategySampleDesignScopeIneligibleError,
@@ -915,13 +917,7 @@ def _object(value: object, name: str) -> dict[str, Any]:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise StrategyError(
             "strategy execution binding is not canonical JSON"

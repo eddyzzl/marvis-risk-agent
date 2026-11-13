@@ -13,7 +13,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
 import hmac
-import json
 import math
 from numbers import Real
 import os
@@ -26,6 +25,9 @@ from urllib.parse import quote
 
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.labels import resolve_labeled_frame
 from marvis.repositories.modeling import ModelingRepository
@@ -2499,13 +2501,7 @@ def _strict_bool(value: object, name: str) -> bool:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise StrategyError("Voting search binding is not canonical JSON") from exc
 

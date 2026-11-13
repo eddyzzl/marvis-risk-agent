@@ -12,6 +12,9 @@ import re
 from typing import Any, Callable
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 import marvis.packs.strategy.interactive_tree_tools as revision_tools
 from marvis.packs.strategy.errors import StrategyError
@@ -923,13 +926,7 @@ def _strict_json_object_from_text(value: object, name: str) -> dict[str, Any]:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError) as exc:
         raise StrategyError(
             "interactive-tree frontier evidence must be finite canonical JSON"

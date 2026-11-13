@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from decimal import Decimal, InvalidOperation
-import hashlib
 import json
 import math
 from numbers import Integral, Real
@@ -22,6 +21,10 @@ import duckdb
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    sha256_text as _sha256,
+)
 from marvis.packs.strategy.codegen import (
     AutomaticTreeCodegenError,
     _DuckDBExpressionCompiler,
@@ -743,20 +746,6 @@ def _json_value(value: Any) -> Any:
     ):
         return [_json_value(item) for item in value]
     raise StrategyDeliveryError("strategy delivery result is not canonical JSON")
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 def _remaining_condition(

@@ -21,6 +21,11 @@ import stat
 from typing import Any
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    object_without_duplicate_keys as _object_without_duplicate_keys,
+    sha256_bytes as _sha256,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.errors import DatasetContentDriftError
 from marvis.output.strategy_candidate_report import (
@@ -5081,25 +5086,6 @@ def _json_object(value: object, name: str) -> dict[str, Any]:
     return result
 
 
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
-def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategyError(f"JSON contains duplicate key: {key}")
-        result[key] = value
-    return result
-
-
 def _required_text(value: object, name: str) -> str:
     if (
         not isinstance(value, str)
@@ -5131,12 +5117,6 @@ def _text_list(value: object, name: str) -> list[str]:
     if isinstance(value, str | bytes | bytearray) or not isinstance(value, Sequence):
         raise StrategyError(f"{name} must be a list")
     return [_required_text(item, f"{name} item") for item in value]
-
-
-def _sha256(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
-
-
 
 
 def _pool_artifact_source_binding(

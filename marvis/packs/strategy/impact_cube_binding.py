@@ -20,6 +20,10 @@ import re
 import stat
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    object_without_duplicate_keys as _object_without_duplicate_keys,
+)
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.impact_cube import (
     MAX_IMPACT_CUBE_JSON_BYTES,
@@ -597,17 +601,6 @@ def _require_canonical_artifact_hash(
         )
 
 
-def _object_without_duplicate_keys(
-    pairs: list[tuple[str, Any]],
-) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategyError(f"JSON contains duplicate key: {key}")
-        result[key] = value
-    return result
-
-
 def _reject_json_constant(value: str) -> Any:
     raise StrategyError(f"JSON contains non-finite constant: {value}")
 
@@ -621,16 +614,6 @@ def _canonical_object(value: object, name: str) -> dict[str, Any]:
     if not isinstance(normalized, dict):
         raise StrategyError(f"{name} must be an object")
     return normalized
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
 
 
 def _hash(value: object, name: str) -> str:

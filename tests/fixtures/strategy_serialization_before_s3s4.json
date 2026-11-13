@@ -1,0 +1,767 @@
+{
+  "description": "Frozen strategy serialization helper bodies before S3/S4 consolidation; baseline git 865d6638. Used only as differential references, never imported by production.",
+  "sources": [
+    "def _canonical_json(value: object) -> str:\n    return json.dumps(\n        value,\n        ensure_ascii=False,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        allow_nan=False,\n    )",
+    "def _sha256_bytes(value: bytes) -> str:\n    return hashlib.sha256(value).hexdigest()",
+    "def _sha256(value: str) -> str:\n    return hashlib.sha256(value.encode(\"utf-8\")).hexdigest()",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise AutomaticTreeAssetError(\n            \"automatic tree asset must be finite canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise AutomaticTreeLeafFragmentError(\n            \"leaf selection must contain canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: Any) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            allow_nan=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n        )\n    except (TypeError, ValueError) as exc:\n        raise CandidateAssetError(\n            \"candidate asset must be finite canonical JSON\"\n        ) from exc",
+    "def _sha256(value: bytes) -> str:\n    return hashlib.sha256(value).hexdigest()",
+    "def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise CandidateEvidenceError(\n                f\"candidate evidence JSON has duplicate key: {key}\"\n            )\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object, *, field_name: str = \"candidate evidence\") -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise CandidateEvidenceError(\n            f\"{field_name} is not finite canonical JSON: {exc}\"\n        ) from exc",
+    "def _sha256(raw: str) -> str:\n    return hashlib.sha256(raw.encode(\"utf-8\")).hexdigest()",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise CandidateFragmentError(\"candidate fragment must be canonical JSON\") from exc",
+    "def _object_without_duplicate_keys(\n    pairs: list[tuple[str, Any]],\n) -> dict[str, Any]:\n    value: dict[str, Any] = {}\n    for key, item in pairs:\n        if key in value:\n            raise CandidateLabProjectionError(\"artifact JSON has duplicate keys\")\n        value[key] = item\n    return value",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            _json_value(value, \"candidate stability\"),\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, OverflowError, RecursionError) as exc:\n        raise CandidateStabilityError(\n            \"candidate stability must contain finite canonical JSON\"\n        ) from exc",
+    "def _object_without_duplicate_keys(\n    pairs: list[tuple[str, Any]],\n) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise StrategyError(\n                f\"candidate stability artifact JSON has duplicate key: {key}\"\n            )\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise StrategyError(\"candidate stability value is not canonical JSON\") from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise AutomaticTreeCodegenError(\n            \"leaf rules must contain finite canonical JSON\"\n        ) from exc",
+    "def _sha256(value: str | bytes) -> str:\n    raw = value.encode(\"utf-8\") if isinstance(value, str) else value\n    return hashlib.sha256(raw).hexdigest()",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, OverflowError) as exc:\n        raise CrossCandidateSearchError(\n            \"Cross search payload must be finite JSON\"\n        ) from exc",
+    "def _object_no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise CrossCandidateSearchError(f\"duplicate key: {key}\")\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, OverflowError) as exc:\n        raise StrategyError(\"Cross search payload must be finite JSON\") from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(\",\", \":\"), allow_nan=False)\n    except (TypeError, ValueError) as exc:\n        raise CrossMatrixCandidateAssetError(f\"value is not finite canonical JSON: {exc}\") from exc",
+    "def _object_no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise CrossMatrixCandidateAssetError(f\"cross-matrix candidate JSON has duplicate key: {key}\")\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise CrossMatrixCellSelectionError(\n            \"cell selection must contain finite canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise CrossRuleCandidateError(\n            \"Cross rule candidate is not canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise CrossRuleSearchError(\n            \"Cross rule search value is not canonical JSON\"\n        ) from exc",
+    "def _no_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise CrossRuleSearchError(f\"duplicate key: {key}\")\n        result[key] = value\n    return result",
+    "def _sha256_json(value: object) -> str:\n    return hashlib.sha256(_canonical_json(value).encode(\"utf-8\")).hexdigest()",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise StrategyError(\"ImpactCube value must be canonical JSON\") from exc",
+    "def _object_without_duplicate_keys(\n    pairs: list[tuple[str, Any]],\n) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise StrategyError(f\"JSON contains duplicate key: {key}\")\n        result[key] = value\n    return result",
+    "def _object_without_duplicate_keys(\n    pairs: list[tuple[str, Any]],\n) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise ValueError(\"duplicate JSON object key\")\n        result[key] = value\n    return result",
+    "def _sha256(value: object) -> str:\n    return hashlib.sha256(_canonical_json(value).encode(\"utf-8\")).hexdigest()",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\n            \"interactive-tree continuation is not canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise InteractiveTreeFrontierGroupSelectionError(\n            \"interactive-tree frontier group must be finite canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\n            \"interactive-tree frontier group evidence must be finite canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise InteractiveTreeFrontierSelectionError(\n            \"interactive-tree frontier selection is not canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\n            \"interactive-tree frontier evidence must be finite canonical JSON\"\n        ) from exc",
+    "def _sha256(value: object) -> str:\n    return hashlib.sha256(\n        json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        ).encode(\"utf-8\")\n    ).hexdigest()",
+    "def _sha256(value: object) -> str:\n    try:\n        raw = json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        ).encode(\"utf-8\")\n    except (TypeError, ValueError) as exc:\n        raise InteractiveTreeRevisionError(\n            \"interactive-tree evidence must be finite canonical JSON\"\n        ) from exc\n    return hashlib.sha256(raw).hexdigest()",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\n            \"interactive-tree split search is not finite canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\n            \"interactive-tree split search contains non-canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\n            \"interactive-tree evidence must be finite canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise StrategyError(\n            \"runtime requirements provenance must be canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    _preflight_json_tree(value, name=\"canonical JSON\")\n    try:\n        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(\",\", \":\"), allow_nan=False)\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise StrategyModelEvidenceError(\"value is not finite canonical JSON\") from exc",
+    "def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise StrategyModelEvidenceError(f\"model evidence JSON has duplicate key: {key}\")\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise CandidatePoolError(\"strategy pool must be finite canonical JSON\") from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\n            \"Strategy Pool apply evidence must be canonical JSON\"\n        ) from exc",
+    "def _object_without_duplicate_keys(pairs):\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise ValueError(f\"duplicate JSON key: {key}\")\n        result[key] = value\n    return result",
+    "def _canonical_json(value: Any) -> str:\n    return json.dumps(\n        value,\n        ensure_ascii=False,\n        sort_keys=True,\n        separators=(\",\", \":\"),\n        allow_nan=False,\n    )",
+    "def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise StrategyError(f\"JSON contains duplicate key: {key}\")\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise StrategyError(\n            \"Strategy Pool materialization must be finite canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise StrategyError(\"Pool requirements must be canonical JSON\") from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            _json_value(value, \"Pool stability\"),\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, OverflowError, RecursionError) as exc:\n        raise PoolStabilityError(\n            \"Pool stability must contain finite canonical JSON\"\n        ) from exc",
+    "def _object_without_duplicate_keys(\n    pairs: list[tuple[str, Any]],\n) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise StrategyError(\n                f\"Pool stability JSON has duplicate key: {key}\"\n            )\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (\n        TypeError,\n        ValueError,\n        OverflowError,\n        RecursionError,\n    ) as exc:\n        raise StrategyError(\"Pool stability JSON is invalid\") from exc",
+    "def _canonical_json(value: object) -> str:\n    _preflight_json_tree(value, name=\"canonical JSON\")\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, OverflowError, RecursionError) as exc:\n        raise StrategyProjectContextError(\"value is not finite canonical JSON\") from exc",
+    "def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise StrategyProjectContextError(\n                f\"strategy project-context JSON has duplicate key: {key}\"\n            )\n        result[key] = value\n    return result",
+    "def _canonical_json(value: Any) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\"project context evidence must be canonical JSON\") from exc",
+    "def _sha256_json(value: Any) -> str:\n    return hashlib.sha256(_canonical_json(value).encode(\"utf-8\")).hexdigest()",
+    "def _canonical_json(value: object) -> str:\n    _preflight_json_tree(value, name=\"strategy report\")\n    try:\n        raw = json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, OverflowError, RecursionError) as exc:\n        raise StrategyReportBundleError(\n            \"strategy report is not finite canonical JSON\"\n        ) from exc\n    try:\n        encoded = raw.encode(\"utf-8\")\n    except UnicodeEncodeError as exc:\n        raise StrategyReportBundleError(\n            \"strategy report must contain valid UTF-8 text\"\n        ) from exc\n    if len(encoded) > MAX_REPORT_BUNDLE_JSON_BYTES:\n        raise StrategyReportBundleError(\"strategy report exceeds byte budget\")\n    return raw",
+    "def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise StrategyReportBundleError(\n                f\"strategy report JSON has duplicate key: {key}\"\n            )\n        result[key] = value\n    return result",
+    "def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result = {}\n    for key, value in pairs:\n        if key in result:\n            raise StrategySampleDesignError(\n                f\"sample-design bundle JSON has duplicate key: {key}\"\n            )\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    _preflight_json_tree(value, name=\"canonical JSON\")\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, OverflowError, RecursionError) as exc:\n        raise StrategySampleDesignError(\"value is not finite canonical JSON\") from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\"sample-design binding is not canonical JSON\") from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\n            \"strategy execution binding is not canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    _preflight_json_tree(value, \"canonical JSON\")\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, OverflowError, RecursionError) as exc:\n        raise StrategySampleDesignV2Error(\"value is not canonical JSON\") from exc",
+    "def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise StrategySampleDesignV2Error(\n                f\"sample-design v2 bundle JSON has duplicate key: {key}\"\n            )\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, OverflowError, RecursionError) as exc:\n        raise StrategySampleMembershipError(\"value is not canonical JSON\") from exc",
+    "def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise StrategySampleMembershipError(\n                f\"membership header JSON has duplicate key: {key}\"\n            )\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise ScorecardCandidateError(\n            \"scorecard candidate must contain finite canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise StrategyError(\n            \"scorecard artifact data must be finite JSON\"\n        ) from exc",
+    "def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise VotingCandidateAssetError(f\"duplicate JSON key: {key}\")\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise VotingCandidateAssetError(\n            \"Voting candidate must be finite canonical JSON\"\n        ) from exc",
+    "def _object_without_duplicate_keys(\n    pairs: list[tuple[str, Any]],\n) -> dict[str, Any]:\n    result: dict[str, Any] = {}\n    for key, value in pairs:\n        if key in result:\n            raise VotingCandidateSearchError(f\"duplicate JSON key: {key}\")\n        result[key] = value\n    return result",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError, RecursionError) as exc:\n        raise VotingCandidateSearchError(\n            \"Voting search must contain finite canonical JSON\"\n        ) from exc",
+    "def _canonical_json(value: object) -> str:\n    try:\n        return json.dumps(\n            value,\n            ensure_ascii=False,\n            sort_keys=True,\n            separators=(\",\", \":\"),\n            allow_nan=False,\n        )\n    except (TypeError, ValueError) as exc:\n        raise StrategyError(\"Voting search binding is not canonical JSON\") from exc"
+  ],
+  "references": [
+    {
+      "module": "automatic_tree_apply_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "automatic_tree_apply_tools",
+      "name": "_sha256_bytes",
+      "source": 1
+    },
+    {
+      "module": "automatic_tree_asset",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "automatic_tree_asset",
+      "name": "_canonical_json",
+      "source": 3
+    },
+    {
+      "module": "automatic_tree_leaf_fragment",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "automatic_tree_leaf_fragment",
+      "name": "_sha256_bytes",
+      "source": 1
+    },
+    {
+      "module": "automatic_tree_leaf_fragment",
+      "name": "_canonical_json",
+      "source": 4
+    },
+    {
+      "module": "automatic_tree_leaf_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "automatic_tree_leaf_tools",
+      "name": "_sha256_bytes",
+      "source": 1
+    },
+    {
+      "module": "candidate_asset",
+      "name": "_canonical_json",
+      "source": 5
+    },
+    {
+      "module": "candidate_asset",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "candidate_asset_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "candidate_asset_tools",
+      "name": "_sha256",
+      "source": 6
+    },
+    {
+      "module": "candidate_evidence",
+      "name": "_object_without_duplicate_keys",
+      "source": 7
+    },
+    {
+      "module": "candidate_evidence",
+      "name": "_canonical_json",
+      "source": 8
+    },
+    {
+      "module": "candidate_evidence",
+      "name": "_sha256",
+      "source": 9
+    },
+    {
+      "module": "candidate_fragment",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "candidate_fragment",
+      "name": "_canonical_json",
+      "source": 10
+    },
+    {
+      "module": "candidate_lab_projection",
+      "name": "_object_without_duplicate_keys",
+      "source": 11
+    },
+    {
+      "module": "candidate_stability",
+      "name": "_canonical_json",
+      "source": 12
+    },
+    {
+      "module": "candidate_stability",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "candidate_stability_tools",
+      "name": "_object_without_duplicate_keys",
+      "source": 13
+    },
+    {
+      "module": "candidate_stability_tools",
+      "name": "_canonical_json",
+      "source": 14
+    },
+    {
+      "module": "codegen",
+      "name": "_canonical_json",
+      "source": 15
+    },
+    {
+      "module": "cross_candidate_search",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "cross_candidate_search",
+      "name": "_canonical_json",
+      "source": 17
+    },
+    {
+      "module": "cross_candidate_search",
+      "name": "_object_no_duplicates",
+      "source": 18
+    },
+    {
+      "module": "cross_candidate_search_tools",
+      "name": "_canonical_json",
+      "source": 19
+    },
+    {
+      "module": "cross_matrix_candidate",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "cross_matrix_candidate",
+      "name": "_canonical_json",
+      "source": 20
+    },
+    {
+      "module": "cross_matrix_candidate",
+      "name": "_object_no_duplicates",
+      "source": 21
+    },
+    {
+      "module": "cross_matrix_candidate_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "cross_matrix_cell_selection",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "cross_matrix_cell_selection",
+      "name": "_sha256_bytes",
+      "source": 1
+    },
+    {
+      "module": "cross_matrix_cell_selection",
+      "name": "_canonical_json",
+      "source": 22
+    },
+    {
+      "module": "cross_matrix_cell_selection_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "cross_matrix_cell_selection_tools",
+      "name": "_sha256_bytes",
+      "source": 1
+    },
+    {
+      "module": "cross_rule_candidate",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "cross_rule_candidate",
+      "name": "_canonical_json",
+      "source": 23
+    },
+    {
+      "module": "cross_rule_search",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "cross_rule_search",
+      "name": "_canonical_json",
+      "source": 24
+    },
+    {
+      "module": "cross_rule_search",
+      "name": "_no_duplicate_keys",
+      "source": 25
+    },
+    {
+      "module": "cross_rule_search_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "dsl_delivery",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "dsl_delivery",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "dsl_delivery_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "dsl_delivery_tools",
+      "name": "_sha256_json",
+      "source": 26
+    },
+    {
+      "module": "impact_cube",
+      "name": "_canonical_json",
+      "source": 27
+    },
+    {
+      "module": "impact_cube",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "impact_cube_binding",
+      "name": "_object_without_duplicate_keys",
+      "source": 28
+    },
+    {
+      "module": "impact_cube_binding",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "impact_cube_tools",
+      "name": "_object_without_duplicate_keys",
+      "source": 29
+    },
+    {
+      "module": "impact_cube_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "interactive_tree_continuation",
+      "name": "_sha256",
+      "source": 30
+    },
+    {
+      "module": "interactive_tree_continuation",
+      "name": "_canonical_json",
+      "source": 31
+    },
+    {
+      "module": "interactive_tree_frontier_group_selection",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "interactive_tree_frontier_group_selection",
+      "name": "_canonical_json",
+      "source": 32
+    },
+    {
+      "module": "interactive_tree_frontier_group_tools",
+      "name": "_canonical_json",
+      "source": 33
+    },
+    {
+      "module": "interactive_tree_frontier_selection",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "interactive_tree_frontier_selection",
+      "name": "_canonical_json",
+      "source": 34
+    },
+    {
+      "module": "interactive_tree_frontier_tools",
+      "name": "_canonical_json",
+      "source": 35
+    },
+    {
+      "module": "interactive_tree_replay",
+      "name": "_sha256",
+      "source": 36
+    },
+    {
+      "module": "interactive_tree_replay",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "interactive_tree_revision",
+      "name": "_sha256",
+      "source": 37
+    },
+    {
+      "module": "interactive_tree_split_search",
+      "name": "_sha256",
+      "source": 30
+    },
+    {
+      "module": "interactive_tree_split_search",
+      "name": "_canonical_json",
+      "source": 38
+    },
+    {
+      "module": "interactive_tree_split_search_tools",
+      "name": "_sha256",
+      "source": 30
+    },
+    {
+      "module": "interactive_tree_split_search_tools",
+      "name": "_canonical_json",
+      "source": 39
+    },
+    {
+      "module": "interactive_tree_tools",
+      "name": "_canonical_json",
+      "source": 40
+    },
+    {
+      "module": "materialized_runtime_requirements",
+      "name": "_canonical_json",
+      "source": 41
+    },
+    {
+      "module": "model_evidence",
+      "name": "_canonical_json",
+      "source": 42
+    },
+    {
+      "module": "model_evidence",
+      "name": "_object_without_duplicate_keys",
+      "source": 43
+    },
+    {
+      "module": "model_evidence",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "model_evidence_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "model_evidence_tools",
+      "name": "_sha256",
+      "source": 6
+    },
+    {
+      "module": "model_score_comparison_tools",
+      "name": "_sha256",
+      "source": 6
+    },
+    {
+      "module": "model_score_comparison_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "model_score_evidence_adapter",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "pool",
+      "name": "_canonical_json",
+      "source": 44
+    },
+    {
+      "module": "pool",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "pool_apply_tools",
+      "name": "_canonical_json",
+      "source": 45
+    },
+    {
+      "module": "pool_apply_tools",
+      "name": "_object_without_duplicate_keys",
+      "source": 46
+    },
+    {
+      "module": "pool_impact",
+      "name": "_canonical_json",
+      "source": 47
+    },
+    {
+      "module": "pool_impact",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "pool_impact_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "pool_impact_tools",
+      "name": "_object_without_duplicate_keys",
+      "source": 48
+    },
+    {
+      "module": "pool_materialization_tools",
+      "name": "_canonical_json",
+      "source": 49
+    },
+    {
+      "module": "pool_requirement_resolver",
+      "name": "_canonical_json",
+      "source": 50
+    },
+    {
+      "module": "pool_requirement_resolver",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "pool_stability",
+      "name": "_canonical_json",
+      "source": 51
+    },
+    {
+      "module": "pool_stability",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "pool_stability_tools",
+      "name": "_object_without_duplicate_keys",
+      "source": 52
+    },
+    {
+      "module": "pool_stability_tools",
+      "name": "_canonical_json",
+      "source": 53
+    },
+    {
+      "module": "pool_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "pool_tools",
+      "name": "_object_without_duplicate_keys",
+      "source": 48
+    },
+    {
+      "module": "pool_tools",
+      "name": "_sha256",
+      "source": 6
+    },
+    {
+      "module": "pool_validation",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "pool_validation",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "pool_validation_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "pool_validation_tools",
+      "name": "_object_without_duplicate_keys",
+      "source": 28
+    },
+    {
+      "module": "project_context",
+      "name": "_canonical_json",
+      "source": 54
+    },
+    {
+      "module": "project_context",
+      "name": "_object_without_duplicate_keys",
+      "source": 55
+    },
+    {
+      "module": "project_context",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "project_context_tools",
+      "name": "_canonical_json",
+      "source": 56
+    },
+    {
+      "module": "project_context_tools",
+      "name": "_sha256_json",
+      "source": 57
+    },
+    {
+      "module": "report_bundle",
+      "name": "_canonical_json",
+      "source": 58
+    },
+    {
+      "module": "report_bundle",
+      "name": "_object_without_duplicate_keys",
+      "source": 59
+    },
+    {
+      "module": "report_bundle",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "report_bundle_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "sample_design",
+      "name": "_object_without_duplicate_keys",
+      "source": 60
+    },
+    {
+      "module": "sample_design",
+      "name": "_canonical_json",
+      "source": 61
+    },
+    {
+      "module": "sample_design",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "sample_design_binding",
+      "name": "_canonical_json",
+      "source": 62
+    },
+    {
+      "module": "sample_design_execution",
+      "name": "_canonical_json",
+      "source": 63
+    },
+    {
+      "module": "sample_design_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "sample_design_v2",
+      "name": "_canonical_json",
+      "source": 64
+    },
+    {
+      "module": "sample_design_v2",
+      "name": "_object_without_duplicate_keys",
+      "source": 65
+    },
+    {
+      "module": "sample_design_v2",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "sample_design_v2_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "sample_membership",
+      "name": "_canonical_json",
+      "source": 66
+    },
+    {
+      "module": "sample_membership",
+      "name": "_object_without_duplicate_keys",
+      "source": 67
+    },
+    {
+      "module": "sample_membership",
+      "name": "_sha256",
+      "source": 16
+    },
+    {
+      "module": "scorecard_candidate",
+      "name": "_canonical_json",
+      "source": 68
+    },
+    {
+      "module": "scorecard_candidate",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "scorecard_candidate_tools",
+      "name": "_canonical_json",
+      "source": 69
+    },
+    {
+      "module": "scorecard_candidate_tools",
+      "name": "_object_without_duplicate_keys",
+      "source": 28
+    },
+    {
+      "module": "scorecard_candidate_tools",
+      "name": "_sha256",
+      "source": 6
+    },
+    {
+      "module": "voting_candidate",
+      "name": "_object_without_duplicate_keys",
+      "source": 70
+    },
+    {
+      "module": "voting_candidate",
+      "name": "_canonical_json",
+      "source": 71
+    },
+    {
+      "module": "voting_candidate",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "voting_candidate_search",
+      "name": "_object_without_duplicate_keys",
+      "source": 72
+    },
+    {
+      "module": "voting_candidate_search",
+      "name": "_canonical_json",
+      "source": 73
+    },
+    {
+      "module": "voting_candidate_search",
+      "name": "_sha256",
+      "source": 2
+    },
+    {
+      "module": "voting_candidate_search_tools",
+      "name": "_canonical_json",
+      "source": 74
+    },
+    {
+      "module": "voting_candidate_tools",
+      "name": "_canonical_json",
+      "source": 0
+    },
+    {
+      "module": "voting_candidate_tools",
+      "name": "_object_without_duplicate_keys",
+      "source": 48
+    },
+    {
+      "module": "voting_candidate_tools",
+      "name": "_sha256",
+      "source": 6
+    }
+  ]
+}

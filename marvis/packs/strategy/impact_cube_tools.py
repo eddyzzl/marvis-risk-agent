@@ -19,6 +19,10 @@ from urllib.parse import quote
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.artifacts.transactional import ArtifactTransactionError
 from marvis.data.authenticated_snapshot import (
@@ -874,8 +878,6 @@ def _require_pool_development_contract(
         )
 
 
-
-
 def _load_current_strategy(
     runtime,
     *,
@@ -1220,8 +1222,6 @@ def _file_identity(value: os.stat_result) -> tuple[int, int, int]:
     )
 
 
-
-
 def _expression_fields(value: object) -> set[str]:
     fields: set[str] = set()
     if isinstance(value, Mapping):
@@ -1275,8 +1275,6 @@ def _sample_design_evidence_ref(
             for role in ("approval", "risk")
         },
     }
-
-
 
 
 def _require_dataset_unchanged(
@@ -2599,12 +2597,9 @@ def _json_object(value: object, name: str) -> dict[str, Any]:
 def _object_without_duplicate_keys(
     pairs: list[tuple[str, Any]],
 ) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("duplicate JSON object key")
-        result[key] = value
-    return result
+    return _json_object_without_duplicate_keys(
+        pairs, error=lambda key: ValueError("duplicate JSON object key")
+    )
 
 
 def _reject_json_constant(value: str) -> None:
@@ -2624,16 +2619,6 @@ def _json_value(value: object, name: str) -> Any:
         )
     except (TypeError, ValueError, RecursionError) as exc:
         raise StrategyError(f"{name} must be canonical JSON") from exc
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
 
 
 def _exact_fields(

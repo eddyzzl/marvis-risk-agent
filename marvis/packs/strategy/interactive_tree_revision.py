@@ -17,6 +17,9 @@ import json
 import re
 from typing import Any
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.packs.strategy.automatic_tree_asset import (
     validate_automatic_tree_asset,
 )
@@ -1181,13 +1184,7 @@ def _exact_fields(
 
 def _sha256(value: object) -> str:
     try:
-        raw = json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        ).encode("utf-8")
+        raw = _dump_canonical_json(value).encode("utf-8")
     except (TypeError, ValueError) as exc:
         raise InteractiveTreeRevisionError(
             "interactive-tree evidence must be finite canonical JSON"

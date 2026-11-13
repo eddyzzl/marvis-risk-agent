@@ -17,7 +17,6 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 import hashlib
 import hmac
-import json
 import math
 from numbers import Integral, Real
 import re
@@ -26,6 +25,10 @@ import unicodedata
 
 import numpy as np
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    sha256_text as _sha256,
+)
 from marvis.feature.metrics import feature_auc, feature_ks
 from marvis.packs.modeling.errors import ModelingError
 from marvis.packs.modeling.scoring import scorecard_points_from_raw_pd
@@ -2075,21 +2078,11 @@ def _stable_id(prefix: str, value: Mapping[str, Any]) -> str:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, RecursionError) as exc:
         raise ScorecardCandidateError(
             "scorecard candidate must contain finite canonical JSON"
         ) from exc
-
-
-def _sha256(value: str) -> str:
-    return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
 
 __all__ = [

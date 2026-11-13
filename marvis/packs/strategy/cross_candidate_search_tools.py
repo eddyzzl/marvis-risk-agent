@@ -14,7 +14,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hashlib
 import hmac
-import json
 import math
 from numbers import Integral, Real
 from pathlib import Path
@@ -22,6 +21,9 @@ import re
 from typing import Any
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 import marvis.packs.strategy.candidate_asset_tools as candidate_asset_tools
 from marvis.packs.strategy.candidate_fragment import (
@@ -1377,13 +1379,7 @@ def _finite(
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, OverflowError) as exc:
         raise StrategyError("Cross search payload must be finite JSON") from exc
 

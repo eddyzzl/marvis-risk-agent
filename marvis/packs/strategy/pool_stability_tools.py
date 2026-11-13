@@ -21,6 +21,10 @@ import stat
 from typing import Any
 from urllib.parse import quote
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _json_object_without_duplicate_keys,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.impact_cube_binding import (
@@ -1932,14 +1936,12 @@ def _stable_file_stat(value) -> tuple[int, ...]:
 def _object_without_duplicate_keys(
     pairs: list[tuple[str, Any]],
 ) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategyError(
-                f"Pool stability JSON has duplicate key: {key}"
-            )
-        result[key] = value
-    return result
+    return _json_object_without_duplicate_keys(
+        pairs,
+        error=lambda key: StrategyError(
+            f"Pool stability JSON has duplicate key: {key}"
+        ),
+    )
 
 
 def _reject_json_constant(value: str):
@@ -1977,13 +1979,7 @@ def _json_object(value: object, name: str) -> dict[str, Any]:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (
         TypeError,
         ValueError,

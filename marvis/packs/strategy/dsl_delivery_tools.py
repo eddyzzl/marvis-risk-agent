@@ -24,6 +24,9 @@ import uuid
 
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+)
 from marvis.data.authenticated_snapshot import (
     AuthenticatedSnapshotError,
     SnapshotFailureReason,
@@ -1698,8 +1701,6 @@ def _file_identity(value: os.stat_result) -> tuple[int, int, int]:
     )
 
 
-
-
 def _delivery_contents(
     *,
     spec: Mapping[str, Any],
@@ -3122,16 +3123,6 @@ def _non_negative_int(value: object, name: str) -> int:
             f"{name} must be a non-negative integer"
         )
     return value
-
-
-def _canonical_json(value: object) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
 
 
 def _sha256_json(value: object) -> str:

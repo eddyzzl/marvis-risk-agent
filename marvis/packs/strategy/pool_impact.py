@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from decimal import Decimal
-import hashlib
 import hmac
 import json
 import math
@@ -24,6 +23,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _canonical_json,
+    sha256_text_or_bytes as _sha256,
+)
 from marvis.packs.strategy.dsl import (
     StrategyAction,
     parse_strategy_spec,
@@ -2311,21 +2314,6 @@ def _json_value(value: Any, *, name: str) -> Any:
     if decoded != value:
         raise StrategyError(f"{name} contains non-canonical JSON values")
     return decoded
-
-
-def _canonical_json(value: Any) -> str:
-    return json.dumps(
-        value,
-        ensure_ascii=False,
-        sort_keys=True,
-        separators=(",", ":"),
-        allow_nan=False,
-    )
-
-
-def _sha256(value: str | bytes) -> str:
-    raw = value.encode("utf-8") if isinstance(value, str) else value
-    return hashlib.sha256(raw).hexdigest()
 
 
 __all__ = [

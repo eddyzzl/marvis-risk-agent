@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-import hashlib
 import hmac
 import json
 import math
@@ -25,6 +24,11 @@ from urllib.parse import quote
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared_serialization import (
+    canonical_json as _dump_canonical_json,
+    object_without_duplicate_keys as _object_without_duplicate_keys,
+    sha256_bytes as _sha256,
+)
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.authenticated_snapshot import (
     AuthenticatedSnapshotError,
@@ -2177,36 +2181,15 @@ def _hash(value: object, name: str) -> str:
 
 def _canonical_json(value: object) -> str:
     try:
-        return json.dumps(
-            value,
-            ensure_ascii=False,
-            sort_keys=True,
-            separators=(",", ":"),
-            allow_nan=False,
-        )
+        return _dump_canonical_json(value)
     except (TypeError, ValueError, RecursionError) as exc:
         raise StrategyError(
             "scorecard artifact data must be finite JSON"
         ) from exc
 
 
-def _object_without_duplicate_keys(
-    pairs: list[tuple[str, Any]],
-) -> dict[str, Any]:
-    result: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in result:
-            raise StrategyError(f"JSON contains duplicate key: {key}")
-        result[key] = value
-    return result
-
-
 def _stat_identity(value) -> tuple[int, int, int, int]:
     return (value.st_dev, value.st_ino, value.st_mode, value.st_size)
-
-
-def _sha256(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
 
 
 __all__ = [
