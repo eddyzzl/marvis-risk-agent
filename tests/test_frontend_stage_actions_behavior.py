@@ -63,7 +63,7 @@ assert.equal(scanAbortController,null);
 
 
 @pytest.mark.parametrize("stopping,background", [(False, False), (True, False), (True, True)])
-def test_validation_poller_observes_job_liveness_and_refreshes_evidence_before_messages(stopping, background):
+def test_validation_poller_observes_job_liveness_after_pulse_refresh(stopping, background):
     run_node(f"const stop={json.dumps(stopping)}, background={json.dumps(background)};" + r'''
 import {createProgressPollRegistry,claimProgressPoll,releaseProgressPoll} from './marvis/static/js/polling.js';
 const progressPolls=createProgressPollRegistry(),taskRequests=taskSession.requests;
@@ -87,11 +87,12 @@ const renderAll=()=>{throw Error('poll must not rebuild unrelated views');};
 const taskServerBusyAction=task=>task.active_job_kind;
 const setActionStatus=(_message,tone)=>calls.push(tone);
 const setTaskFailureActionStatus=()=>calls.push('failed');
+const pollScheduler={wait:async()=>{}},taskPulseController={delay:()=>1000},taskPulseContext=()=>({});
+const refreshTaskPulse=async()=>{await refreshTasks();return current;};
 const result=await pollValidationProgress(terminalTaskStatuses,'a',{stopping:stop,background});
 assert.equal(reads,3,'a terminal status alone does not settle a live job');
 assert.equal(result.active_job_kind,null);assert.equal(progressPolls.size,0);
-assert.deepEqual(calls.slice(0,4),['evidence','fields','messages','render']);
-assert.deepEqual(calls.slice(4,8),calls.slice(0,4));
+
 assert.equal(calls.filter(c=>['success','stopped'].includes(c)).length,background?0:1);
 if(!background)assert.equal(calls.at(-1),stop?'stopped':'success');
 ''', 'async function pollValidationProgress(')

@@ -71,7 +71,7 @@ import {
 } from "./js/agent-quick-replies.js";
 import { agentFaceForStatus, agentFaceHtml, syncLiveAgentFaces } from "./js/agent-face.js";
 import { createPlatformConfirmController } from "./js/platform-confirm.js";
-import { claimProgressPoll, createProgressPollRegistry, releaseProgressPoll } from "./js/polling.js";
+import { claimProgressPoll, createProgressPollRegistry, releaseProgressPoll, createVisiblePollScheduler, createTaskPulseController } from "./js/polling.js";
 import { renderAgentMarkdown } from "./js/render-agent.js";
 import {
   collectReportDraftValues,
@@ -475,6 +475,9 @@ const validationBatchPanelController = createValidationBatchPanelController({
       throwOnError: true,
     });
   },
+  pollRefresh: (taskId) => refreshTaskPulse(taskId),
+  waitForPoll: () => pollScheduler.hidden() ? pollScheduler.wait(0) : Promise.resolve(),
+  idlePollIntervalMs: 1500,
   refreshParentTask: async ({ parentTaskId } = {}) => {
     await refreshTasks();
     renderChangedValidationViews();
@@ -483,6 +486,7 @@ const validationBatchPanelController = createValidationBatchPanelController({
   },
   onRecovered: restoreValidationBatchActionStatusAfterRecovery,
   onProjectedChildChange: ({ childTaskId, force } = {}) => {
+    if (pollScheduler.hidden()) return;
     void applyProjectedValidationChild(childTaskId, { force });
   },
   onLayoutChange: () => syncTaskHeroGlassLayout(),
@@ -594,6 +598,8 @@ const draftToolsPanel = createDraftToolsPanelController({
   showPlatformConfirm,
 });
 const planRailController = createPlanRailController({
+  externallyRefreshed: true,
+  waitForPoll: () => pollScheduler.hidden() ? pollScheduler.wait(0) : Promise.resolve(),
   $,
   requestOwner: taskRequests,
   onPlanProjection: (view, taskId, plan) => {
@@ -770,11 +776,6 @@ const toggleTaskSearch = taskSearchController.toggleTaskSearch;
 const taskSearchIsActive = taskSearchController.isActive;
 
 const PET_REACTION_DURATION_MS = 6500;
-const AGENT_STREAM_POLL_INTERVAL_MS = 180;
-const AGENT_STREAM_POLL_IDLE_INTERVAL_MS = 1000;
-const AGENT_STREAM_POLL_LONG_INTERVAL_MS = 3000;
-const AGENT_STREAM_POLL_IDLE_AFTER_MS = 2000;
-const AGENT_STREAM_POLL_LONG_AFTER_MS = 15000;
 const AGENT_TYPEWRITER_INTERVAL_MS = 12;
 const AGENT_TYPEWRITER_CHARS_PER_TICK = 2;
 // When the typewriter falls far behind a streamed message, drain the backlog
@@ -5952,7 +5953,7 @@ function renderEvidence(evidence = {}) {
   }
 }
 
-async function loadTaskEvidence(taskId = workbenchTaskId()) {
+async function loadTaskEvidence(taskId = workbenchTaskId(), { loadContract = true, throwOnError = false } = {}) {
   if (taskId && !isWorkbenchTaskId(taskId)) return;
   if (!taskId || blindCustodyOnlyTask(taskSession.task) || (usesAgentValidationWorkbench(taskSession.task) && taskId === taskSession.taskId)) {
     resetEvidenceSummaries();
@@ -5963,11 +5964,12 @@ async function loadTaskEvidence(taskId = workbenchTaskId()) {
     const evidence = await api(`/api/tasks/${taskId}/evidence`, { signal: request.signal });
     if (!taskRequests.accepts(request) || !isWorkbenchTaskId(taskId)) return;
     renderEvidence(evidence || {});
-    await loadValidationInputContract(taskId);
-  } catch (_) {
+    if (loadContract) await loadValidationInputContract(taskId);
+  } catch (error) {
     if (taskRequests.accepts(request) && !notebookReproducibilityComplete(workbenchTask())) {
       resetEvidenceSummaries();
     }
+    if (throwOnError && taskRequests.accepts(request)) throw error;
   } finally {
     taskRequests.finish(request);
   }
@@ -8563,73 +8565,107 @@ async function loadAgentMessages(taskId = workbenchTaskId(), { preserveOptimisti
   }
 }
 
-// Small, stable polling fingerprint: streamed prose changes its length/tail;
-// long-running tools change metadata.progress while keeping one message id.
-// Avoid serializing every full historical message body on every poll.
-function agentMessagePollSignature(messages = taskSession.messages) {
-  if (!Array.isArray(messages)) return "[]";
-  return JSON.stringify(messages.map((message) => {
-    const content = String(message?.content || "");
-    const metadata = message?.metadata || {};
-    return [
-      message?.id || "",
-      message?.role || "",
-      message?.stage || "",
-      content.length,
-      content.slice(-96),
-      Boolean(metadata.streaming),
-      metadata.kind || "",
-      metadata.progress_updated_at || "",
-      metadata.progress || null,
-    ];
-  }));
+const pollScheduler = createVisiblePollScheduler();
+const taskPulseController = createTaskPulseController({
+  read: (context) => {
+    const child = context.resourceId !== context.taskId
+      ? `?child_task_id=${encodeURIComponent(context.resourceId)}` : "";
+    return api(`/api/tasks/${encodeURIComponent(context.taskId)}/pulse${child}`);
+  },
+  apply: applyTaskPulseChanges,
+});
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    taskPulseController.invalidate();
+    const taskId = workbenchTaskId();
+    if (taskId) void refreshTaskPulse(taskId).catch(() => null);
+  }
+});
+
+function taskPulseContext(taskId) {
+  const selected = isWorkbenchTaskId(taskId);
+  const parentId = selected ? taskSession.taskId : taskId;
+  return {
+    taskId: parentId,
+    resourceId: selected ? workbenchTaskId() : taskId,
+    view: taskRequests.capture({ operation: "agent" }),
+    selected,
+  };
 }
 
-function agentStreamPollDelay(unchangedForMs = 0) {
-  if (unchangedForMs >= AGENT_STREAM_POLL_LONG_AFTER_MS) {
-    return AGENT_STREAM_POLL_LONG_INTERVAL_MS;
+async function applyTaskPulseChanges(context, changed) {
+  const current = () => !context.selected || (
+    taskRequests.current(context.view) && workbenchTaskId() === context.resourceId
+  );
+  if (!current() || pollScheduler.hidden()) return false;
+  if (changed.has("task_list") || changed.has("task")) await refreshTasks();
+  if (!current() || pollScheduler.hidden()) return false;
+  if (!context.selected) { renderTaskList(); return true; }
+  const taskId = context.resourceId;
+  if (taskId !== context.taskId && changed.has("model_task")) {
+    const task = await api(`/api/tasks/${encodeURIComponent(taskId)}`);
+    if (!current() || pollScheduler.hidden()) return false;
+    taskSession.projectModel(context.view, task);
   }
-  if (unchangedForMs >= AGENT_STREAM_POLL_IDLE_AFTER_MS) {
-    return AGENT_STREAM_POLL_IDLE_INTERVAL_MS;
+  if (changed.has("batch") && isValidationBatchTask(taskSession.task)) {
+    const batch = await validationBatchPanelController.selectTask(taskSession.task, {
+      force: true, refreshProjectedChild: false,
+    });
+    if (!batch) return false;
   }
-  return AGENT_STREAM_POLL_INTERVAL_MS;
+  if (!current() || pollScheduler.hidden()) return false;
+  if (changed.has("evidence")) await loadTaskEvidence(taskId, { loadContract: false, throwOnError: true });
+  if (!current() || pollScheduler.hidden()) return false;
+  if (changed.has("contract")) await loadValidationInputContract(taskId, { throwOnError: true });
+  if (!current() || pollScheduler.hidden()) return false;
+  if (changed.has("report_fields")) await loadReportFields(taskId);
+  if (!current() || pollScheduler.hidden()) return false;
+  if (changed.has("messages") && (selectedTaskIsAgentMode(workbenchTask()) || taskUsesPlanRail(workbenchTask()) || usesAgentValidationWorkbench(taskSession.task))) {
+    await loadAgentMessages(taskId, { preserveOptimistic: true });
+  }
+  if (!current() || pollScheduler.hidden()) return false;
+  if (changed.has("plans") && taskUsesPlanRail(taskSession.task)) {
+    planRailController.resetFetchThrottle(context.taskId, { invalidate: false });
+    await planRailController.maybeFetchPlan(context.taskId, { throwOnError: true });
+  }
+  if (!current()) return false;
+  if (changed.size) renderChangedValidationViews();
+  return true;
+}
+
+async function refreshTaskPulse(taskId) {
+  const context = taskPulseContext(taskId);
+  if (pollScheduler.hidden()) await pollScheduler.wait(0);
+  if (context.selected && !taskRequests.current(context.view)) return null;
+  try {
+    if (await taskPulseController.refresh(context) === null) return null;
+  } catch (error) {
+    if (![403, 404].includes(error?.status)) throw error;
+    // The selected task may have been removed or access revoked. The scoped
+    // list is still readable and clears a no-longer-visible selection.
+    if (!pollScheduler.hidden()) await refreshTasks();
+    return null;
+  }
+  return taskId === taskSession.modelId ? taskSession.model : findTaskInCache(taskId);
 }
 
 async function pollAgentMessagesUntilSettled(taskId, pendingPromise, { preserveOptimistic = false } = {}) {
   const selection = taskRequests.capture({ operation: "agent" });
   let settled = false;
-  let unchangedForMs = 0;
-  let messageSignature = agentMessagePollSignature();
-  let resolveSettlement;
-  const settlementSignal = new Promise((resolve) => {
-    resolveSettlement = resolve;
-  });
-  pendingPromise.then(
-    () => { settled = true; resolveSettlement("settled"); },
-    () => { settled = true; resolveSettlement("settled"); },
+  const settlement = pendingPromise.then(
+    () => { settled = true; },
+    () => { settled = true; },
   );
   while (!settled && taskRequests.current(selection) && isWorkbenchTaskId(taskId)) {
-    const delay = agentStreamPollDelay(unchangedForMs);
-    const wakeReason = await Promise.race([
-      sleep(delay).then(() => "poll"),
-      settlementSignal,
-    ]);
-    if (wakeReason === "settled" || settled || !taskRequests.current(selection) || !isWorkbenchTaskId(taskId)) break;
+    const reason = await pollScheduler.wait(taskPulseController.delay(taskPulseContext(taskId)), settlement);
+    if (reason === "settled" || settled || !taskRequests.current(selection) || !isWorkbenchTaskId(taskId)) break;
     try {
-      await loadAgentMessages(taskId, { preserveOptimistic });
-      const nextSignature = agentMessagePollSignature();
-      if (nextSignature === messageSignature) {
-        unchangedForMs += delay;
-      } else {
-        messageSignature = nextSignature;
-        unchangedForMs = 0;
-      }
-    } catch (_error) {
-      // The primary request path owns user-visible errors.
-      unchangedForMs += delay;
+      await refreshTaskPulse(taskId);
+    } catch (_) {
+      // The primary request path owns user-visible errors; retry the pulse.
     }
   }
-  if (taskRequests.current(selection)) await reloadDataWorkspace(taskId, { silent: true });
+  if (taskRequests.current(selection) && !pollScheduler.hidden()) await reloadDataWorkspace(taskId, { silent: true });
 }
 
 async function handleAgentMaterialSelectionRequest(taskId) {
@@ -9448,37 +9484,18 @@ async function pollValidationProgress(
     const startedAt = Date.now();
     const timeoutMs = 1000 * 60 * 60;
     while (true) {
-      if (pollState.cancelled) return null;
-      await sleep(1000);
-      if (pollState.cancelled) return null;
+      if (pollState.cancelled || !isWorkbenchTaskId(taskId)) return null;
+      await pollScheduler.wait(taskPulseController.delay(taskPulseContext(taskId)));
+      if (pollState.cancelled || !isWorkbenchTaskId(taskId)) return null;
       const selection = taskRequests.capture({ operation: "agent" });
-      await refreshTasks();
-      let polledTask = findTaskInCache(taskId);
-      if (!polledTask && isWorkbenchTaskId(taskId) && taskId !== taskSession.taskId) {
-        try {
-          polledTask = await api(`api/tasks/${encodeURIComponent(taskId)}`);
-        } catch (_error) {
-          polledTask = null;
-        }
+      let polledTask;
+      try {
+        polledTask = await refreshTaskPulse(taskId);
+      } catch (_) {
+        if (Date.now() - startedAt <= timeoutMs) continue;
+        return null;
       }
       if (!polledTask) return null;
-      if (taskRequests.current(selection) && taskId === taskSession.modelId) {
-        taskSession.projectModel(selection, polledTask);
-      }
-      if (taskRequests.current(selection) && isWorkbenchTaskId(taskId)) {
-        await loadTaskEvidence(taskId);
-        if (!taskRequests.current(selection)) continue;
-        if (metricOverviewComplete(polledTask) && !currentMetricPreviewHasValues(taskId)) {
-          await loadReportFields(taskId);
-          if (!taskRequests.current(selection)) continue;
-        }
-        if (selectedTaskIsAgentMode(polledTask) || usesAgentValidationWorkbench(taskSession.task)) {
-          await loadAgentMessages(taskId);
-        }
-        if (taskRequests.current(selection)) renderChangedValidationViews();
-      } else {
-        renderTaskList();
-      }
 
       const status = polledTask.status || "";
       const serverBusyAction = taskServerBusyAction(polledTask);

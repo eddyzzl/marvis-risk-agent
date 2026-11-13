@@ -1,5 +1,4 @@
 import json
-import re
 import subprocess
 from pathlib import Path
 
@@ -49,90 +48,68 @@ def _run(script: str) -> dict:
 @pytest.mark.parametrize("parent_id,child_id", [("task-A", ""), ("parent-A", "task-A")])
 def test_agent_message_polling_backs_off_and_resets_after_progress(parent_id, child_id):
     source = APP_JS.read_text(encoding="utf-8")
-    functions = "\n".join(
-        [
-            _function(source, "function isWorkbenchTaskId"),
-            _function(source, "function agentMessagePollSignature"),
-            _function(source, "function agentStreamPollDelay"),
-            _function(source, "async function pollAgentMessagesUntilSettled"),
-        ]
-    )
-    script = "\n".join(
-        [
-            re.search(r"const AGENT_STREAM_POLL_INTERVAL_MS = [0-9]+;", source).group(0),
-            re.search(r"const AGENT_STREAM_POLL_IDLE_INTERVAL_MS = [0-9]+;", source).group(0),
-            re.search(r"const AGENT_STREAM_POLL_LONG_INTERVAL_MS = [0-9]+;", source).group(0),
-            re.search(r"const AGENT_STREAM_POLL_IDLE_AFTER_MS = [0-9]+;", source).group(0),
-            re.search(r"const AGENT_STREAM_POLL_LONG_AFTER_MS = [0-9]+;", source).group(0),
-            _session(parent_id, child_id),
-            "taskSession.replaceMessages(taskRequests.capture(), [{ id: 'thinking', role: 'assistant', content: '', metadata: { streaming: true } }]);",
-            "const delays = [];",
-            "let loads = 0;",
-            "let resetExpectedAt = -1;",
-            "let resolvePending;",
-            "const pending = new Promise((resolve) => { resolvePending = resolve; });",
-            "async function sleep(delay) { delays.push(delay); }",
-            "async function loadAgentMessages() {",
-            "  loads += 1;",
-            "  if (loads === 15) {",
-            "    taskSession.replaceMessages(taskRequests.capture(), [{ id: 'progress', role: 'assistant', content: '', metadata: { kind: 'tool_progress', progress: { kind: 'model_tuning', algorithm: 'xgb', trial: 2, trial_total: 40 } } }]);",
-            "    resetExpectedAt = delays.length;",
-            "  }",
-            "  if (loads === 43) resolvePending();",
-            "}",
-            "async function reloadDataWorkspace() {}",
-            functions,
-            "await pollAgentMessagesUntilSettled('task-A', pending);",
-            "process.stdout.write(JSON.stringify({ delays, loads, resetExpectedAt }));",
-        ]
-    )
-    payload = _run(script)
-
-    assert payload["loads"] == 43
-    assert payload["delays"][0] == 180
-    assert 1000 in payload["delays"]
-    assert 3000 in payload["delays"]
-    assert payload["delays"][payload["resetExpectedAt"]] == 180
-    assert len(payload["delays"]) == payload["loads"], (
-        "settling during the last load must not schedule another poll"
-    )
+    functions = "\n".join([
+        _function(source, "function isWorkbenchTaskId"),
+        _function(source, "async function pollAgentMessagesUntilSettled"),
+    ])
+    payload = _run(_session(parent_id, child_id) + f"""
+import {{createTaskPulseController}} from {json.dumps((APP_JS.parent / 'js/polling.js').as_uri())};
+let now=0, reads=0, loads=0, revision=1, resetExpectedAt=-1, resolvePending;
+const pending=new Promise(resolve=>{{resolvePending=resolve;}}), delays=[];
+const context={{taskId:{json.dumps(parent_id)},resourceId:'task-A'}};
+const taskPulseContext=()=>context;
+const pollScheduler={{hidden:()=>false,wait:async(delay)=>{{delays.push(delay);now+=delay;return 'poll';}}}};
+const taskPulseController=createTaskPulseController({{
+  now:()=>now,
+  read:async()=>{{
+    reads++;
+    if(reads===15){{revision++;resetExpectedAt=delays.length;}}
+    if(reads===43)resolvePending();
+    return {{task_id:context.taskId,resource_task_id:'task-A',versions:{{messages:String(revision)}}}};
+  }},
+  apply:async(_context,changed)=>{{if(changed.has('messages'))loads++;}},
+}});
+const refreshTaskPulse=()=>taskPulseController.refresh(context);
+async function reloadDataWorkspace() {{}}
+{functions}
+await pollAgentMessagesUntilSettled('task-A',pending);
+process.stdout.write(JSON.stringify({{delays,reads,loads,resetExpectedAt}}));
+""")
+    assert payload["reads"] == 43
+    assert payload["loads"] == 2, "unchanged full messages must not be fetched again"
+    assert payload["delays"][0] == 1000
+    assert 1500 in payload["delays"]
+    assert max(payload["delays"]) <= 1500
+    assert payload["delays"][payload["resetExpectedAt"]] == 1000
+    assert len(payload["delays"]) == payload["reads"]
 
 
 @pytest.mark.parametrize("parent_id,child_id", [("task-A", ""), ("parent-A", "task-A")])
-def test_agent_message_polling_stops_immediately_when_request_settles_during_wait(parent_id, child_id):
+@pytest.mark.parametrize("hidden", [False, True])
+def test_agent_message_polling_stops_immediately_when_request_settles_during_wait(parent_id, child_id, hidden):
     source = APP_JS.read_text(encoding="utf-8")
-    functions = "\n".join(
-        [
-            _function(source, "function isWorkbenchTaskId"),
-            _function(source, "function agentMessagePollSignature"),
-            _function(source, "function agentStreamPollDelay"),
-            _function(source, "async function pollAgentMessagesUntilSettled"),
-        ]
-    )
-    script = "\n".join(
-        [
-            re.search(r"const AGENT_STREAM_POLL_INTERVAL_MS = [0-9]+;", source).group(0),
-            re.search(r"const AGENT_STREAM_POLL_IDLE_INTERVAL_MS = [0-9]+;", source).group(0),
-            re.search(r"const AGENT_STREAM_POLL_LONG_INTERVAL_MS = [0-9]+;", source).group(0),
-            re.search(r"const AGENT_STREAM_POLL_IDLE_AFTER_MS = [0-9]+;", source).group(0),
-            re.search(r"const AGENT_STREAM_POLL_LONG_AFTER_MS = [0-9]+;", source).group(0),
-            _session(parent_id, child_id),
-            "let loads = 0;",
-            "let resolvePending;",
-            "const pending = new Promise((resolve) => { resolvePending = resolve; });",
-            "async function sleep() { return await new Promise(() => {}); }",
-            "async function loadAgentMessages() { loads += 1; }",
-            "async function reloadDataWorkspace() {}",
-            functions,
-            "const polling = pollAgentMessagesUntilSettled('task-A', pending);",
-            "resolvePending();",
-            "await polling;",
-            "process.stdout.write(JSON.stringify({ loads }));",
-        ]
-    )
-    payload = _run(script)
-
-    assert payload["loads"] == 0
+    functions = "\n".join([
+        _function(source, "function isWorkbenchTaskId"),
+        _function(source, "async function pollAgentMessagesUntilSettled"),
+    ])
+    payload = _run(_session(parent_id, child_id) + f"""
+import {{createVisiblePollScheduler}} from {json.dumps((APP_JS.parent / 'js/polling.js').as_uri())};
+let loads=0, resolvePending, activeTimers=0;
+const listeners=new Set();
+const documentObj={{hidden:{json.dumps(hidden)},addEventListener:(_name,fn)=>listeners.add(fn),
+  removeEventListener:(_name,fn)=>listeners.delete(fn)}};
+const pollScheduler=createVisiblePollScheduler({{documentObj,
+  schedule:()=>{{activeTimers++;return 1;}},cancel:()=>{{activeTimers--;}}}});
+const taskPulseController={{delay:()=>1500}},taskPulseContext=()=>({{}});
+const pending=new Promise(resolve=>{{resolvePending=resolve;}});
+async function refreshTaskPulse() {{loads++;}}
+async function reloadDataWorkspace() {{}}
+{functions}
+const polling=pollAgentMessagesUntilSettled('task-A',pending);
+resolvePending();await polling;
+process.stdout.write(JSON.stringify({{loads,activeTimers,listeners:listeners.size}}));
+""")
+    assert payload == {"loads": 0, "activeTimers": 0, "listeners": 0}
 
 
 @pytest.mark.parametrize("reject", [False, True])

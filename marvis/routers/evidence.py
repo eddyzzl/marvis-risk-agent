@@ -19,14 +19,14 @@ from marvis.validation.results import (
 router = APIRouter(prefix="/api", tags=["evidence"])
 
 # PERF-6: the 1s polling loop re-reads and json.loads these files on every tick.
-# Cache the parsed result per absolute path, keyed by (mtime_ns, size) so a cache
+# Cache the parsed result per absolute path, keyed by file identity/timestamps so a cache
 # hit skips both the read_text() and json.loads() calls; any change to the file
-# (including truncation/rewrite with the same mtime granularity but a different
-# size) invalidates the entry. Process-local and unbounded by task count is fine
+# (including replacement or a same-size rewrite retaining mtime) invalidates
+# the entry consistently with the lightweight pulse. Process-local and unbounded by task count is fine
 # here -- entries are small parsed JSON dicts, one per (task, file) pair actually
 # polled, not per task in existence.
 _JSON_CACHE_LOCK = threading.Lock()
-_JSON_CACHE: dict[str, tuple[tuple[int, int], dict]] = {}
+_JSON_CACHE: dict[str, tuple[tuple[int, ...], dict]] = {}
 
 
 def _repo(request: Request) -> TaskRepository:
@@ -154,7 +154,10 @@ def _read_json(path: Path) -> dict:
         with _JSON_CACHE_LOCK:
             _JSON_CACHE.pop(cache_key, None)
         return {}
-    fingerprint = (stat_result.st_mtime_ns, stat_result.st_size)
+    fingerprint = (
+        stat_result.st_dev, stat_result.st_ino, stat_result.st_size,
+        stat_result.st_mtime_ns, stat_result.st_ctime_ns,
+    )
     with _JSON_CACHE_LOCK:
         cached = _JSON_CACHE.get(cache_key)
         if cached is not None and cached[0] == fingerprint:

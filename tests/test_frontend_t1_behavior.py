@@ -211,6 +211,8 @@ const taskServerBusyAction=task=>task.active_job_kind;
 const setTaskFailureActionStatus=()=>{throw Error('created task is not a failed task');};
 const pollAgentMessagesUntilSettled=async(_id,pending)=>await pending;
 const agentValidationStopped=()=>false,agentValidationPaused=()=>false;
+const pollScheduler={wait:async()=>{}},taskPulseController={delay:()=>1000},taskPulseContext=()=>({});
+const refreshTaskPulse=async()=>{await refreshTasks();return taskSession.task;};
 const result=await waitForAgentValidation('task-1');
 assert.equal(result.status,'created');assert.equal(refreshed,1);assert.equal(released,1);
 assert.equal(progressPolls.size,0);assert.equal(statuses.at(-1)[1],'success');

@@ -5785,6 +5785,7 @@ def test_agent_wait_settles_when_failed_job_leaves_task_in_created_state():
     poll_body = _slice_function(app_js, "async function pollValidationProgress")
 
     script = f"const progressPolls = new Map();\nlet selectedTaskId = 'task-1';\nlet selectedTask = {{ id: 'task-1', status: 'created', active_job_kind: null }};\nlet projectedValidationChildTaskId = '';\nlet projectedValidationChildTask = null;\nfunction isWorkbenchTaskId() {{ return true; }}\nfunction usesAgentValidationWorkbench() {{ return false; }}\nconst taskCache = [selectedTask];\nconst statuses = [];\nlet refreshCount = 0;\nlet nowCall = 0;\nDate.now = () => nowCall++ === 0 ? 0 : 3600001;\nfunction claimProgressPoll(registry, taskId) {{\n  const pollState = {{ cancelled: false, promise: null }};\n  registry.set(taskId, pollState);\n  return {{ claimed: true, pollState }};\n}}\nfunction releaseProgressPoll(registry, taskId, pollState) {{\n  if (registry.get(taskId) === pollState) registry.delete(taskId);\n}}\nasync function sleep() {{}}\nasync function refreshTasks() {{ refreshCount += 1; }}\nfunction findTaskInCache(taskId) {{ return taskCache.find((task) => task.id === taskId) || null; }}\nasync function loadTaskEvidence() {{}}\nfunction metricOverviewComplete() {{ return false; }}\nfunction currentMetricPreviewHasValues() {{ return false; }}\nasync function loadReportFields() {{}}\nfunction selectedTaskIsAgentMode() {{ return true; }}\nasync function loadAgentMessages() {{}}\nfunction renderChangedValidationViews() {{}}\nfunction renderTaskList() {{}}\nfunction taskServerBusyAction(task) {{ return task.active_job_kind || null; }}\nfunction setActionStatus(message, kind) {{ statuses.push({{ message, kind }}); }}\nfunction setTaskFailureActionStatus() {{}}\n{poll_body}\nconst result = await pollValidationProgress(new Set(['scanned', 'failed']), 'task-1', {{ settleWhenServerIdle: true }});\nprocess.stdout.write(JSON.stringify({{ result, refreshCount, statuses }}));"
+    script = "const pollScheduler={wait:async()=>{}},taskPulseController={delay:()=>1000},taskPulseContext=()=>({});\nasync function refreshTaskPulse(){await refreshTasks();return findTaskInCache('task-1');}\n" + script
     script = _with_workbench_context(script, app_js)
     script = session_projection_fixture(script)
     result = subprocess.run(
@@ -7242,7 +7243,7 @@ def test_agent_send_shows_thinking_message_before_network_wait():
 def test_agent_send_polls_streaming_messages_before_network_response_finishes():
     app_js = _read_static("app.js")
     module_url = (STATIC_DIR / "js" / "agent-conversation-view.js").as_uri()
-    helpers_start = app_js.index("function agentMessagePollSignature")
+    helpers_start = app_js.index("async function pollAgentMessagesUntilSettled")
     helpers_end = app_js.index("async function startAgentValidation", helpers_start)
     message_helpers_start = app_js.index("function appendOptimisticAgentUserMessage")
     message_helpers_end = app_js.index("function renderAgentTimeline", message_helpers_start)
@@ -7251,11 +7252,9 @@ def test_agent_send_polls_streaming_messages_before_network_response_finishes():
     script = "\n".join(
         [
             f"import {{ agentMessageIsAdvanceIntent }} from {json.dumps(module_url)};",
-            "const AGENT_STREAM_POLL_INTERVAL_MS = 1;",
-            "const AGENT_STREAM_POLL_IDLE_INTERVAL_MS = 2;",
-            "const AGENT_STREAM_POLL_LONG_INTERVAL_MS = 3;",
-            "const AGENT_STREAM_POLL_IDLE_AFTER_MS = 2;",
-            "const AGENT_STREAM_POLL_LONG_AFTER_MS = 5;",
+            "const pollScheduler={hidden:()=>false,wait:()=>new Promise(resolve=>setTimeout(resolve,0))};",
+            "const taskPulseController={delay:()=>1},taskPulseContext=()=>({});",
+            "async function refreshTaskPulse(id){await loadAgentMessages(id,{preserveOptimistic:true});}",
             "let selectedTaskId = 'task-1';",
             "let selectedTask = { task_type: 'validation' };",
             "function taskUsesPlanRail(t) { const type = t && t.task_type; return Boolean(type) && type !== 'validation'; }",
@@ -7863,6 +7862,7 @@ function __getOrMakeElement(id) {
 }
 
 globalThis.document = new Proxy({
+  hidden: false,
   getElementById: __getOrMakeElement,
   querySelector(sel) {
     if (sel && sel.startsWith('#')) return __getOrMakeElement(sel.slice(1));

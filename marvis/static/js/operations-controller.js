@@ -10,6 +10,7 @@ const errorText = error => Number(error?.status) === 409 ? `配置版本或证�
 // source request is fenced so A → B → A cannot bind an old upload or target.
 export function createOperationsController({ root, openButton, apiClient = api,
   adminToken = () => document.body?.dataset?.marvisPluginAdminToken || "",
+  documentObj = globalThis.document,
   setIntervalFn = setInterval, clearIntervalFn = clearInterval } = {}) {
   let epoch = 0, sourceEpoch = 0, detailEpoch = 0, inboxEpoch = 0, timer = null;
   let principal = null, capabilities = null, notifications = [], schedules = [];
@@ -233,11 +234,11 @@ export function createOperationsController({ root, openButton, apiClient = api,
     finally { if (current(ticket)) button.disabled = false; }
   }
   async function poll() {
-    if (!principal || refreshing || busy) return;
+    if (documentObj?.hidden || !principal || refreshing || busy) return;
     const ticket = epoch, identity = principal;
     // A closed dialog may refresh its badge, but an obsolete visit or identity
     // cannot change a newer view, including clearing it after an old 403.
-    const valid = () => epoch === ticket && principal === identity;
+    const valid = () => !documentObj?.hidden && epoch === ticket && principal === identity;
     refreshing = true;
     try {
       await inbox({render:root.open && tab === "inbox", valid});
@@ -253,6 +254,14 @@ export function createOperationsController({ root, openButton, apiClient = api,
       openButton.title = "监控通知刷新失败，请打开后刷新";
       if ([401,403].includes(error.status)) principal = null;
     } finally { refreshing = false; }
+  }
+  function visibilityChanged() {
+    if (timer !== null) clearIntervalFn(timer);
+    timer = null;
+    if (!documentObj?.hidden) {
+      void poll();
+      timer = setIntervalFn(poll, 15000);
+    }
   }
   function bind() {
     openButton.addEventListener("click", () => { if (!root.open) root.showModal(); load(); });
@@ -270,7 +279,12 @@ export function createOperationsController({ root, openButton, apiClient = api,
       if (bootstrapTicket !== epoch) return;
       principal = p; return poll();
     }).catch(() => {});
-    timer = setIntervalFn(poll, 15000);
+    documentObj?.addEventListener("visibilitychange", visibilityChanged);
+    if (!documentObj?.hidden) timer = setIntervalFn(poll, 15000);
   }
-  return {bind, open:() => { if (!root.open) root.showModal(); return load(); }, destroy:() => { ++epoch; if (timer) clearIntervalFn(timer); }};
+  return {bind, open:() => { if (!root.open) root.showModal(); return load(); }, destroy:() => {
+    ++epoch;
+    if (timer !== null) clearIntervalFn(timer);
+    documentObj?.removeEventListener("visibilitychange", visibilityChanged);
+  }};
 }

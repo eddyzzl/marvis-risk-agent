@@ -102,12 +102,17 @@ def test_pipeline_guard_precedes_preparation_and_execution(tmp_path, monkeypatch
         pipeline._notebook_step_v3(**kwargs)
 
 
-def test_new_trust_table_is_added_to_existing_schema_47(tmp_path):
+def test_new_trust_table_is_added_to_existing_schema_47(tmp_path, monkeypatch):
     import sqlite3
-    settings, _repo, _task_record, _notebook = _task(tmp_path)
-    with sqlite3.connect(settings.db_path) as conn:
-        conn.execute("DROP TABLE notebook_trust_confirmations")
-        conn.execute("PRAGMA user_version=47")
+    from marvis import db_schema
+    # Construct the predecessor rather than relabelling a current schema that
+    # already contains later tables and triggers.
+    with monkeypatch.context() as patch:
+        patch.setattr(db_schema, "SCHEMA_VERSION", 47)
+        patch.setattr(db_schema, "_MIGRATIONS", [
+            (version, migration) for version, migration in db_schema._MIGRATIONS if version <= 47
+        ])
+        settings, _repo, _task_record, _notebook = _task(tmp_path)
     init_db(settings.db_path)
     with sqlite3.connect(settings.db_path) as conn:
         assert conn.execute("SELECT count(*) FROM notebook_trust_confirmations").fetchone()[0] == 0

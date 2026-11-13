@@ -297,6 +297,15 @@ def get_task(task_id: str, request: Request) -> dict:
     return projected[0]
 
 
+@router.get("/tasks/{task_id}/pulse")
+def get_task_pulse(task_id: str, request: Request, child_task_id: str | None = None) -> dict:
+    from marvis.task_pulse import task_pulse
+    return task_pulse(
+        request.app.state.settings, task_id,
+        child_task_id=child_task_id, actor_id=_local_task_actor(request),
+    )
+
+
 @router.put("/tasks/{task_id}/business-objective")
 def put_business_objective(task_id: str, payload: BusinessObjectiveRequest, request: Request) -> dict:
     repo = _repo(request)

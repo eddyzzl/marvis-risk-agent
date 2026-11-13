@@ -407,6 +407,8 @@ export function createPlanRailController({
   loadAgentMessages,
   renderAll,
   apiClient = api,
+  externallyRefreshed = false,
+  waitForPoll = async () => {},
   // LT-4: defaults to the already-existing GET /api/plugins/{name}/tools
   // client (marvis/static/js/v2/api_v2.js) so the retry form can progressively
   // upgrade from the inferred failure_envelope schema to the tool's real
@@ -614,13 +616,13 @@ export function createPlanRailController({
     return true;
   }
 
-  async function maybeFetchPlan(taskId = selectedTaskId()) {
+  async function maybeFetchPlan(taskId = selectedTaskId(), { throwOnError = false } = {}) {
     if (!taskId || taskId !== selectedTaskId()) return null;
     if (!requestOwner) requests.select(taskId);
     const localeGeneration = planLocaleGeneration;
     const view = captureView();
     const last = v2PlanLastFetch.get(taskId);
-    if (last && isCurrentView(last.view) && Date.now() - last.time < 900) {
+    if (last && isCurrentView(last.view) && (externallyRefreshed || Date.now() - last.time < 900)) {
       return cachedPlan(taskId) || null;
     }
     v2PlanLastFetch.set(taskId, { view, time: Date.now() });
@@ -641,6 +643,7 @@ export function createPlanRailController({
         v2PlanFetchErrors.set(taskId, error?.message || "network");
         renderWorkflowStepper?.({ force: true });
       }
+      if (throwOnError) throw error;
       return null;
     } finally {
       requests.finish(request);
@@ -648,6 +651,7 @@ export function createPlanRailController({
   }
 
   async function retryFetch(taskId = selectedTaskId(), attempt = 0, view = captureView(), operation = requests.capture({ operation: "plan" })) {
+    await waitForPoll();
     if (!taskId || selectedTaskId() !== taskId || !isCurrentView(view) || !requests.current(operation)) return;
     v2PlanLastFetch.delete(taskId);
     v2PlanFetchErrors.delete(taskId);

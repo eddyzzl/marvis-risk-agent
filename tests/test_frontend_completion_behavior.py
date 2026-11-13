@@ -212,6 +212,8 @@ const metricOverviewComplete=()=>false;const selectedTaskIsAgentMode=()=>false;
 const usesAgentValidationWorkbench=()=>false;const renderChangedValidationViews=()=>{};
 const taskServerBusyAction=task=>task.active_job_kind;
 const strategyCandidateLabController={refresh:async(id,options)=>calls.push([id,options])};
+const pollScheduler={wait:async()=>{}},taskPulseController={delay:()=>1000},taskPulseContext=()=>({});
+const refreshTaskPulse=async()=>{await refreshTasks();return findTaskInCache();};
 const final=await settle('strategy');assert.equal(final.status,'created');
 assert.equal(polls,2,'app wiring must settle when the server is idle even before terminal status');
 assert.deepEqual(calls,[['strategy',{silent:true}]]);assert.equal(progressPolls.size,0);

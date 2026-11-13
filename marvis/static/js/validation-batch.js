@@ -684,6 +684,8 @@ export function createValidationBatchPanelController({
   confirmStart = async () => false,
   openContract = async () => {},
   refreshParentTask = async () => true,
+  pollRefresh = null,
+  waitForPoll = null,
   onError = () => {},
   onRecovered = () => {},
   onProjectedChildChange = () => {},
@@ -864,6 +866,7 @@ export function createValidationBatchPanelController({
     if (!activeTaskId || activeTaskId !== taskId) return;
     pollHandle = schedulePoll(async () => {
       pollHandle = null;
+      if (waitForPoll) await waitForPoll();
       if (!activeTaskId || activeTaskId !== taskId) return;
       try {
         const synchronized = await refreshParentTask({ parentTaskId: taskId });
@@ -874,7 +877,7 @@ export function createValidationBatchPanelController({
     }, pollIntervalMs);
   }
 
-  function scheduleCurrentPoll() {
+  function scheduleCurrentPoll({ retry = false } = {}) {
     clearScheduledPoll();
     if (!activeTaskId || !currentPayload) return;
     const workbench = usesAgentValidationWorkbench(getSelectedTask());
@@ -882,9 +885,10 @@ export function createValidationBatchPanelController({
     const unfinished = items.some((item) => (
       !["succeeded", "failed", "cancelled", "completed"].includes(item.status)
     ));
+    const parentBusy = Boolean(getSelectedTask()?.active_job_kind);
     if (workbench) {
-      if (!unfinished) return;
-    } else if (currentPayload.status !== "running") {
+      if (!unfinished && !parentBusy && !retry) return;
+    } else if (currentPayload.status !== "running" && !parentBusy && !retry) {
       return;
     }
     const taskId = activeTaskId;
@@ -892,7 +896,14 @@ export function createValidationBatchPanelController({
     const interval = !workbench || active ? pollIntervalMs : Math.max(pollIntervalMs, idlePollIntervalMs);
     pollHandle = schedulePoll(async () => {
       pollHandle = null;
+      if (waitForPoll) await waitForPoll();
       if (!activeTaskId || activeTaskId !== taskId) return;
+      if (pollRefresh) {
+        let retry = false;
+        try { retry = await pollRefresh(taskId) === null; } catch (_) { retry = true; }
+        if (activeTaskId === taskId) scheduleCurrentPoll({ retry });
+        return;
+      }
       const payload = await selectTask(getSelectedTask(), { force: true });
       if (!activeTaskId || activeTaskId !== taskId) return;
       let parentSynchronized = true;
@@ -911,7 +922,7 @@ export function createValidationBatchPanelController({
     }, interval);
   }
 
-  async function selectTask(task, { force = false, itemId } = {}) {
+  async function selectTask(task, { force = false, itemId, refreshProjectedChild = true } = {}) {
     if (!isValidationBatchTask(task)) {
       clear();
       return null;
@@ -959,7 +970,7 @@ export function createValidationBatchPanelController({
         selectedChildTaskId || requestedItemId(),
       );
       renderCurrent();
-      notifyProjectedChild({ force });
+      notifyProjectedChild({ force: force && refreshProjectedChild });
       focusRequestedItem();
       scheduleCurrentPoll();
       if (recoveredMessage) {

@@ -191,12 +191,15 @@ const parent={id:'parent',task_type:'validation_batch',run_mode:'manual',status:
   active_job_kind:'validation_batch',created_at:'2026-11-12',item_count:1};
 taskSession.selectTask(parent);taskCache=[parent];
 renderCurrentTask=()=>{};renderTaskList=()=>{};renderWorkflowStepper=()=>{};renderChangedValidationViews=()=>{};
-const timers=new Map(),reads=[];let handle=0,detailStatus='running',serverBusy=true;
+const timers=new Map(),reads=[];let handle=0,detailStatus='running',serverBusy=true,clock=0;
+Date.now=()=>clock;
 globalThis.setTimeout=callback=>{timers.set(++handle,callback);return handle;};
 globalThis.clearTimeout=id=>timers.delete(id);
 globalThis.fetch=async url=>{
   reads.push(url);
-  const payload=String(url).endsWith('api/tasks')
+  const payload=String(url).endsWith('/pulse')
+    ? {task_id:'parent',resource_task_id:'parent',versions:{task:String(serverBusy),task_list:String(serverBusy),batch:detailStatus}}
+    : String(url).endsWith('api/tasks')
     ? [{...parent,active_job_kind:serverBusy?'validation_batch':null}]
     : {batch:{parent_task_id:'parent',status:detailStatus,item_count:1},
        items:[{child_task_id:'child',status:detailStatus,input_contract_status:'pending_confirmation'}]};
@@ -207,7 +210,7 @@ const runningTimers=timers.size;
 detailStatus='awaiting_confirmation';
 let [id,poll]=timers.entries().next().value;timers.delete(id);await poll();
 const waiting={timers:timers.size,active:taskSession.task.active_job_kind};
-serverBusy=false;
+serverBusy=false;clock+=2000;
 if(timers.size){[id,poll]=timers.entries().next().value;timers.delete(id);await poll();}
 const settled={timers:timers.size,active:taskSession.task.active_job_kind};
 validationBatchPanelController.clear();

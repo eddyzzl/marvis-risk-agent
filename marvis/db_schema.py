@@ -237,7 +237,7 @@ _MIGRATION_TABLES = frozenset({
 # _migration_034_validation_batch_source_gc adds a narrowly typed cleanup target
 # for platform-owned validation-batch material trees.  The old migration remains
 # immutable; SQLite requires a table rebuild to extend its CHECK constraint.
-SCHEMA_VERSION = 48
+SCHEMA_VERSION = 49
 
 
 def _migration_001_baseline(conn: sqlite3.Connection) -> None:
@@ -4748,6 +4748,11 @@ def _migration_048_notebook_trust(conn: sqlite3.Connection) -> None:
     """)
 
 
+def _migration_049_task_pulse(conn: sqlite3.Connection) -> None:
+    from marvis.task_pulse_schema import install_task_pulse_schema
+    install_task_pulse_schema(conn)
+
+
 _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, _migration_001_baseline),
     (2, _migration_002_strategy_versioning),
@@ -4797,6 +4802,7 @@ _MIGRATIONS: list[tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (46, _migration_046_time_facts),
     (47, _migration_047_agent_message_submissions),
     (48, _migration_048_notebook_trust),
+    (49, _migration_049_task_pulse),
 ]
 
 
