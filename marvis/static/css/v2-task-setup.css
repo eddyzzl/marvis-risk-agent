@@ -337,16 +337,6 @@
   font-size: 13px;
 }
 
-.labeling-setup-badge {
-  flex: 0 0 auto;
-  padding: 3px 8px;
-  border: 1px solid color-mix(in srgb, var(--tone-data-join) 48%, var(--border));
-  border-radius: 999px;
-  color: var(--tone-data-join) !important;
-  background: color-mix(in srgb, var(--tone-data-join) 9%, var(--surface));
-  font-size: 12px !important;
-}
-
 .labeling-setup-form {
   display: grid;
 }

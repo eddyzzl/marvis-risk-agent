@@ -601,12 +601,6 @@ body[data-theme="dark"] .workflow-error-card__technical pre {
   border-radius: var(--radius);
   background: var(--card);
 }
-/* Locate-and-flash: the rail's lightweight "待确认" entry scrolls to this middle
-   gate section and restarts this highlight so the user's eye lands on the actual
-   confirm control (which lives here, not in the rail). A neutral fill pulse. */
-.driver-analysis-section.is-gate-pending.is-flash {
-  animation: driver-gate-section-flash 1.1s ease-out;
-}
 @keyframes driver-gate-section-flash {
   0% {
     background: var(--fill-2);
@@ -1447,8 +1441,7 @@ body[data-theme="dark"] .agent-message.user .agent-message-content {
 
   .task-form-section,
   .run-mode-section,
-  .run-mode-cards,
-  .execution-environment-section {
+  .run-mode-cards {
     grid-template-columns: 1fr;
   }
 

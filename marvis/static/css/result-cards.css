@@ -392,14 +392,6 @@ body[data-theme="dark"] .result-seg button[aria-pressed="true"] {
   font-size: var(--fs-xs);
 }
 
-.result-all-body {
-  display: grid;
-  gap: 12px;
-  min-width: 0;
-  padding: 4px 0 6px;
-  overflow-x: auto;
-}
-
 /* The card carries its own title; the section heading above it would repeat it. */
 #metricSection > h3 {
   display: none;

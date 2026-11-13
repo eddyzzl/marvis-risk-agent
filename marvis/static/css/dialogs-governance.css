@@ -686,7 +686,6 @@ body[data-theme="dark"] .governance-head-actions .governance-icon-button:active:
 }
 
 .governance-settings-head h2,
-.governance-page-lead h3,
 .governance-page-head h3 {
   margin: 0;
   color: var(--text);
@@ -698,7 +697,6 @@ body[data-theme="dark"] .governance-head-actions .governance-icon-button:active:
 }
 
 .governance-settings-head p,
-.governance-page-lead p,
 .governance-page-head p {
   margin: 4px 0 0;
   color: var(--text-muted);
@@ -830,19 +828,6 @@ body[data-theme="dark"] .governance-panel .settings-group {
 .governance-panel .settings-row-control select {
   min-width: 200px;
   max-width: 280px;
-}
-
-/* Apple Wi-Fi-style tappable environment list (execution-environment panel) */
-.exec-env-section {
-  display: grid;
-  gap: 10px;
-}
-
-.exec-env-section-label {
-  margin: 6px 2px 0;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
 }
 
 /* D15 (batch 6b): the environments are one grouped list (one rounded white
@@ -979,13 +964,6 @@ body[data-theme="dark"] .exec-env-list {
   color: var(--text-muted);
 }
 
-.exec-env-hint {
-  margin: 4px 2px 0;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-
 .exec-env-memory-field {
   display: inline-flex;
   align-items: center;
@@ -1057,12 +1035,10 @@ body[data-theme="dark"] .exec-env-list {
   margin-top: 0;
 }
 
-.governance-page-lead,
 .governance-page-head {
   min-width: 0;
 }
 
-.governance-page-lead h3,
 .governance-page-head h3 {
   font-size: 17px;
 }
@@ -1072,64 +1048,6 @@ body[data-theme="dark"] .exec-env-list {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-}
-
-.governance-setting-list {
-  display: grid;
-  border-top: 1px solid var(--border);
-}
-
-.governance-setting-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 18px;
-  align-items: center;
-  min-height: 74px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.governance-setting-row strong {
-  display: block;
-  color: var(--text);
-  font-size: 14px;
-  line-height: 1.35;
-}
-
-.governance-setting-row span {
-  display: block;
-  margin-top: 3px;
-  color: var(--text-muted);
-  font-size: 13px;
-  line-height: 1.45;
-}
-
-.governance-setting-row .governance-status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 28px;
-  margin-top: 0;
-  padding: 0 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  background: var(--surface-soft);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.governance-setting-row .governance-status-badge::before {
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-pill);
-  background: var(--success);
-  content: "";
-}
-
-.governance-setting-row .governance-status-badge.required::before {
-  background: var(--text-muted);
 }
 
 /* The governance-status-badge markup actually lives in .settings-row-control,
@@ -1210,24 +1128,6 @@ body[data-theme="dark"] .governance-settings-dialog input[type="checkbox"]::befo
   background: #f5f5f7;
 }
 
-.settings-panel-form {
-  display: grid;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface-soft);
-}
-
-.governance-panel-actions {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.governance-panel-actions .button {
-  min-width: 132px;
-}
-
 .governance-settings-dialog .agent-memory-filter-card,
 .governance-settings-dialog .draft-tools-sidebar,
 .governance-settings-dialog .draft-tool-detail {
@@ -1237,22 +1137,6 @@ body[data-theme="dark"] .governance-settings-dialog input[type="checkbox"]::befo
 .governance-settings-dialog .draft-tools-layout {
   grid-template-columns: minmax(230px, 0.64fr) minmax(0, 1.6fr);
   min-height: 500px;
-}
-
-dialog.agent-memory-dialog,
-.agent-memory-dialog {
-  width: min(1040px, calc(100vw - 32px));
-}
-
-.agent-memory-dialog-body {
-  gap: 12px;
-}
-
-.agent-memory-control-panel {
-  display: grid;
-  grid-template-columns: minmax(220px, 0.42fr) minmax(0, 1fr);
-  gap: 12px;
-  align-items: stretch;
 }
 
 /* "查看与管理记忆" — an always-visible management section inside the 记忆
@@ -1564,7 +1448,6 @@ dialog.agent-memory-dialog,
 
 .agent-memory-item-main span,
 .agent-memory-item-main p,
-.agent-memory-detail-meta,
 .agent-memory-empty {
   margin: 0;
   color: var(--text-muted);
@@ -2192,23 +2075,6 @@ dialog.agent-memory-dialog,
 
 .environment-dialog {
   width: min(520px, calc(100vw - 32px));
-}
-
-.environment-dialog .execution-environment-section {
-  grid-template-columns: 1fr;
-}
-
-.execution-environment-section {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-}
-
-.environment-help {
-  grid-column: 1 / -1;
-  margin: -2px 0 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 500;
 }
 
 .run-mode-cards {

@@ -1,49 +1,4 @@
-.v2-workspace-dialog {
-  width: min(1180px, calc(100vw - 32px));
-}
 
-.v2-workspace-panel {
-  max-height: min(860px, calc(100vh - 32px));
-}
-
-.v2-workspace-body {
-  gap: 12px;
-}
-
-.v2-workspace-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.v2-workspace-summary > div {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-  padding: 11px 12px;
-  border: none;
-  border-radius: var(--radius);
-  background: var(--card);
-}
-
-.v2-workspace-summary strong {
-  color: var(--text);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.v2-workspace-summary span {
-  color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.v2-workspace-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
 
 .governance-extension-shell {
   display: grid;
@@ -77,11 +32,6 @@
 
 .v2-panel[data-panel-description=""]::before {
   content: attr(data-panel-title);
-}
-
-.governance-settings-dialog .v2-workspace-summary,
-.governance-settings-dialog .v2-workspace-toolbar {
-  display: none;
 }
 
 .governance-settings-dialog .governance-extension-shell {
@@ -140,15 +90,12 @@
 }
 
 .plugin-list,
-.memory-distillation-list,
 .skill-list {
   display: grid;
   gap: 10px;
 }
 
 .plugin-row,
-.memory-distillation-row,
-.memory-distillation-detail-inner,
 .skill {
   border: none;
   border-radius: var(--radius);
@@ -281,7 +228,6 @@
 }
 
 .plugin-manager,
-.memory-manager,
 .skill-manager,
 .tier-settings {
   display: grid;
@@ -304,23 +250,9 @@ body[data-theme="dark"] .tier-settings-list {
   background: var(--fill);
 }
 
-.memory-manager-toolbar,
 .skill-validator {
   display: grid;
   gap: 6px;
-}
-
-.tier-guardrail-note {
-  margin: 0 2px 2px;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-/* The dialog header subtitle already says exactly this; don't repeat it as a
-   lone first line inside the panel. */
-.governance-settings-dialog .tier-guardrail-note {
-  display: none;
 }
 
 .skill-validator textarea {
@@ -330,31 +262,6 @@ body[data-theme="dark"] .tier-settings-list {
 .plugin-row {
   display: grid;
   gap: 8px;
-}
-
-.memory-distillation-row,
-.memory-distillation-row button:first-child,
-.memory-manager-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-}
-
-.memory-distillation-row {
-  justify-content: space-between;
-}
-
-.memory-distillation-row button:first-child {
-  min-width: 0;
-  flex: 1 1 240px;
-  justify-content: flex-start;
-  text-align: left;
-}
-
-.memory-distillation-detail-inner {
-  display: grid;
-  gap: 10px;
 }
 
 .plugin-row input[type="checkbox"] {
@@ -422,7 +329,6 @@ body[data-theme="dark"] .tier-settings-list {
 .plugin-version,
 .plugin-tool-count,
 .plugin-builtin-badge,
-.memory-distillation-row span,
 .skill-badge,
 .tier-limit {
   color: var(--text-muted);
@@ -576,16 +482,13 @@ body[data-theme="dark"] .tier-settings-list {
 
 .governance-settings-dialog .tier-settings,
 .governance-settings-dialog .plugin-manager,
-.governance-settings-dialog .skill-manager,
-.governance-settings-dialog .memory-manager {
+.governance-settings-dialog .skill-manager {
   gap: 10px;
 }
 
 .governance-settings-dialog .tier-row,
 .governance-settings-dialog .plugin-row,
-.governance-settings-dialog .skill,
-.governance-settings-dialog .memory-distillation-row,
-.governance-settings-dialog .memory-distillation-detail-inner {
+.governance-settings-dialog .skill {
   padding: 11px 13px;
   border: none;
   border-radius: var(--radius-control);
@@ -608,105 +511,14 @@ body[data-theme="dark"] .tier-settings-list {
 }
 
 .governance-settings-dialog .plugin-row,
-.governance-settings-dialog .skill,
-.governance-settings-dialog .memory-distillation-row {
+.governance-settings-dialog .skill {
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .governance-settings-dialog .plugin-row:hover,
-.governance-settings-dialog .skill:hover,
-.governance-settings-dialog .memory-distillation-row:hover {
+.governance-settings-dialog .skill:hover {
   border-color: var(--option-hover);
   background: var(--option-hover);
-}
-
-.governance-settings-dialog .memory-manager-toolbar {
-  align-items: end;
-  padding: 0 2px 2px;
-}
-
-.governance-settings-dialog .memory-manager-toolbar label {
-  display: grid;
-  gap: 5px;
-  min-width: 180px;
-  color: var(--text-muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.governance-settings-dialog .memory-manager-toolbar select {
-  min-height: 34px;
-  padding: 5px 34px 5px 11px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-control);
-  color: var(--text);
-  background-color: var(--surface);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.governance-settings-dialog .memory-manager-toolbar button {
-  min-height: 34px;
-  padding: 6px 12px;
-  border: 1px solid var(--button-primary-border);
-  border-radius: var(--radius-pill);
-  color: var(--button-primary-text);
-  background: var(--button-primary-bg);
-  box-shadow: none;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.governance-settings-dialog .memory-manager-toolbar button:hover,
-.governance-settings-dialog .memory-manager-toolbar button:focus-visible {
-  border-color: var(--button-primary-border-hover);
-  color: var(--button-primary-text-hover);
-  background: var(--button-primary-bg-hover);
-  box-shadow: none;
-}
-
-.governance-settings-dialog .memory-distillation-list {
-  display: grid;
-  gap: 8px;
-}
-
-.governance-settings-dialog .memory-distillation-row button:first-child {
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text);
-}
-
-.governance-settings-dialog .memory-distillation-row button:first-child strong {
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.governance-settings-dialog .memory-distillation-row button:first-child span {
-  display: block;
-  margin-top: 2px;
-  line-height: 1.45;
-}
-
-.governance-settings-dialog .memory-distillation-row button[data-rollback-memory-distillation] {
-  min-height: 28px;
-  padding: 4px 10px;
-  border: none;
-  border-radius: var(--radius-pill);
-  color: var(--danger);
-  background: var(--fill);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.governance-settings-dialog .memory-distillation-row button[data-rollback-memory-distillation]:hover {
-  background: var(--danger-soft);
 }
 
 .governance-settings-dialog :is(
@@ -1464,7 +1276,6 @@ body[data-theme="dark"] .tier-settings-list {
 }
 
 @media (max-width: 860px) {
-  .v2-workspace-summary,
   .governance-extension-shell {
     grid-template-columns: 1fr;
   }
@@ -1485,7 +1296,6 @@ body[data-theme="dark"] .tier-settings-list {
 .governed-capabilities-panel .capability-field { display: grid; gap: 6px; margin: 10px 0; min-width: 0; font-size: 12px; color: var(--text-secondary); }
 .governed-capabilities-panel input:not([type="checkbox"]), .governed-capabilities-panel select { min-width: 0; width: 100%; min-height: 36px; padding: 7px 9px; border: 1px solid var(--border-color, var(--border)); border-radius: var(--radius-control, 6px); background: var(--surface); color: var(--text); font: inherit; }
 .governed-capabilities-panel .capability-controls .capability-field { flex: 1 1 260px; margin: 0; }
-.governed-capabilities-panel .capability-permission { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
 .governed-capabilities-panel .capability-field:has(input[type="checkbox"]) { display: flex; align-items: center; gap: 8px; }
 .governance-settings-dialog .governed-capabilities-panel input[type="checkbox"] { appearance: auto; flex: 0 0 16px; width: 16px; height: 16px; min-height: 16px; max-height: 16px; margin: 0; border-radius: 3px; }
 .governance-settings-dialog .governed-capabilities-panel input[type="checkbox"]::before { content: none; }

@@ -104,8 +104,7 @@ body[data-theme="dark"] .task-thread-filter button[aria-checked="true"] {
   outline-offset: 1px;
 }
 
-#resultWorkspace[data-thread-filter="results"] .agent-message:not([data-agent-result="true"]),
-#resultWorkspace[data-thread-filter="results"] .agent-timeline-heading {
+#resultWorkspace[data-thread-filter="results"] .agent-message:not([data-agent-result="true"]) {
   display: none;
 }
 

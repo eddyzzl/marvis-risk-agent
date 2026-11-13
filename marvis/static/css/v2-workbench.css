@@ -11,12 +11,6 @@
   width: 100%;
   min-width: 0;
 }
-.agent-inline-table-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-muted);
-  margin-bottom: 5px;
-}
 .agent-inline-table-scroll {
   width: 100%;
   min-width: 0;
@@ -442,9 +436,6 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
 body[data-theme="dark"] .plan-retry-card {
   background: color-mix(in srgb, var(--danger) 12%, var(--surface));
 }
-.plan-retry-card.is-flash {
-  animation: plan-retry-card-flash 1.1s ease-out;
-}
 @keyframes plan-retry-card-flash {
   0% {
     background-color: var(--option-selected);
@@ -490,9 +481,6 @@ body[data-theme="dark"] .plan-retry-card {
 }
 body[data-theme="dark"] .plan-driver-action-card {
   background: color-mix(in srgb, var(--accent, var(--brand-primary)) 12%, var(--surface));
-}
-.plan-driver-action-card.is-flash {
-  animation: plan-driver-action-flash 1.1s ease-out;
 }
 @keyframes plan-driver-action-flash {
   0% {
@@ -692,20 +680,6 @@ body[data-theme="dark"] .plan-driver-action-card {
 .plan-rail-skeleton {
   padding: 4px 6px;
 }
-.plan-rail-fetch-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin: 0 0 10px;
-  padding: 9px 10px;
-  border: none;
-  border-radius: var(--radius-control);
-  color: var(--warning-strong);
-  background: var(--warning-soft);
-  font-size: 12px;
-  line-height: 1.45;
-}
 .plan-rail-error {
   display: flex;
   align-items: center;
@@ -714,7 +688,6 @@ body[data-theme="dark"] .plan-driver-action-card {
 }
 /* Error banners pair a text child with a 重试 button; let the text shrink and
    wrap so a long message can never push the rail into a horizontal scroll. */
-.plan-rail-fetch-error > span,
 .plan-rail-error > strong {
   min-width: 0;
   overflow-wrap: anywhere;

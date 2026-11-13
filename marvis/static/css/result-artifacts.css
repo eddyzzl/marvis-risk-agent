@@ -728,7 +728,6 @@ body[data-theme="dark"] .score-band-legend {
   }
 
   .governance-page-head,
-  .governance-setting-row,
   .governance-settings-dialog .draft-tools-layout,
   .governance-settings-dialog .agent-memory-workspace {
     grid-template-columns: 1fr;
@@ -754,11 +753,6 @@ body[data-theme="dark"] .score-band-legend {
 
 [data-v2-artifact-view="true"] .metrics-preview td {
   text-align: right;
-}
-
-[data-v2-artifact-view="true"] .dataset-column-null {
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
 }
 
 .dataset-preview th {

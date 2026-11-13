@@ -174,7 +174,7 @@
 | S3 | 49 组 AST 相同的函数并入共享模块 | 0.78K | 新建 `marvis/packs/strategy/_shared.py` 或扩充 `input_validation.py` |
 | S4 | `_canonical_json` / `_sha256` / `_object_without_duplicate_keys` 统一为一个带 `error=` 参数的实现 | 1.0K | 逐个副本核对 `ensure_ascii` / `allow_nan` / `sort_keys`，保证哈希输出不变 |
 | S5 | 复核后保留 46 个 runtime 注入包装；原直接改 manifest 方案不成立 | 0 | 2026-11-13：真实 worker 固定双参调用，目标 `run_*` 必须三参；见实施记录 |
-| S6 | 删 63 个无引用 CSS 选择器、108 个失配 i18n key、3 个无引用脚本 | 小 | `v2-governance.css`、`dialogs-governance.css`、`js/i18n-en.js`、`scripts/acceptance_screenshots.py` 等 |
+| S6 | 删除经逐项核实的 111 个 CSS 选择器分支和 29 个失效 i18n key；3 个脚本有入口，保留 | 557 行 CSS + 29 key | 13 个样式文件及 `js/i18n-en.js`，动态类和不确定项保留，见实施记录 |
 
 不要删：`orchestrator/eval/acceptance.py`（`scripts/check_audit_closure.py` 在用）、`institution_adapters/reference_endpoint.py`（独立 CLI）、`legacy_strategy_to_spec`（`tools.py` 里 8 处调用）、再导出垫片模块（如 `packs/modeling/recipes/xgb_multiclass.py`）。
 
@@ -806,7 +806,7 @@ T0-5 首 10 个慢文件实测：509 项前后均通过，测试源码字节、�
 
 逐节点分类、源码与运行 AST、故障负控、截图、CI 同款日志和哈希清单归档于 `.omc/eval-artifacts/current-plan/t1-css-html-migration-20261113/`。本轮使用生产前端与合成 API，达到 T1 的删代理及关键流程行为覆盖目标；不代表真实后端业务、全部设计或远端 CI 验收，也不宣称测试提速。剩余有价值的契约继续保留。
 
-#### 🟨 S1-S6 低风险删除
+#### ✅ S1-S6 低风险删除与保留项复核（2026-11-13）
 
 **S1 已按复核范围完成（2026-11-12）**：只移除未接入的 `decision_twin/counterfactual.py`（857 行）及其自包含 10 项测试（389 行），能力表同步移除该未接入核心描述。现有 Champion/Challenger/反事实 comparison/replay 路径未删除，133 项现存 Decision Twin 回归及 Ruff/diff 通过。
 
@@ -832,6 +832,10 @@ S4（统一 `_canonical_json` / `_sha256`）是这一组里唯一会影响数据
 原“49 组 / 783 行”没有保存逐项清单；本轮独立重建 66 组，相同 AST 中排除 17 个两行函数后得到 49 组，但无法证明这就是原选择规则，重算冗余行数为 736。重建的 49 组中，39 组本轮共享、3 组已由 S4 共享、3 组已委托严格 JSON 解析；1 组 runtime 适配、1 组产物地址规则和 2 组业务计算保留。完整候选和保留理由、差分及消费者日志、60 个自有文件 SHA256 见 `.omc/eval-artifacts/current-plan/s3-final-20261113/`。本项按当前逐项复核范围闭合；M1 的非同构函数与 S6 仍单独待做，不把旧估算当成实测结果。
 
 **S5 复核完成，保留包装（2026-11-13）**：67 个 manifest 工具中找到 46 个短包装候选；41 个注入 strategy runtime，另 5 个承担参数规范化、modeling runtime 或延迟导入。全部目标需要 `(inputs, ctx, runtime)`，当前 subprocess worker 只传 `(inputs, ctx)`。46/46 转发检查验证 runtime/context/output identity；直接替换的 46 项全部失败（43 项缺 runtime，3 项 lazy target 没有导出）。真实 ToolRunner 原诊断入口成功且保持 evidence-only，临时 manifest 改指 `run_diagnose_time_leakage` 后缺 runtime 失败。原“低风险删除 0.4K”前提撤回，保留全部包装，不为减行修改 runner 或 manifest。审计/真实 worker/转发验证及哈希清单：`.omc/eval-artifacts/current-plan/s5-20261113/`。
+
+**S6 按复核范围完成（2026-11-13）**：重建候选后，在 13 个样式文件删除 101 条规则涉及的 111 个无入口选择器分支，净减 557 行；保留 4 个动态生成的 `data-workspace-state-*` 类及 9 条混合函数选择器规则，避免改变仍有效分支的优先级。108 个翻译候选中，仅删除 29 个已用历史生产者删除记录核实的旧界面 key，其他 79 个包含后端、动态组合或证据不足的候选保留。3 个脚本都有 spec、文档或测试入口，全部保留，不沿用原估计作为完成数。
+
+样式打包/界面语言/原生弹窗/工作流错误/平台标签定向 **25 项通过、1 个 opt-in 浏览器用例跳过**；随后当前生产级样式与真实桌面 DOM 的 **37 项浏览器消费者全部通过（56.40 秒）**，含浅深主题、各界面、负控与产物。JS 语法与 diff 检查通过。逐规则/逐 key 来源、保留理由、删除前源码、14 文件哈希及验证证据位于 `.omc/eval-artifacts/current-plan/s6-20261113/`。本项只删除已证明无入口的样式/翻译，不承诺原列出的全部候选都应删除。
 
 #### ⬜ M1-M7、H1-H2
 

@@ -1504,8 +1504,7 @@ body[data-theme="dark"] .result-headline-tile {
   white-space: normal;
 }
 
-.agent-message-content > *,
-.agent-message-body > * {
+.agent-message-content > * {
   min-width: 0;
   max-width: 100%;
 }

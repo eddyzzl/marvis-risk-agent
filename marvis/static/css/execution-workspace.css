@@ -372,113 +372,6 @@ body[data-theme="dark"] .progress-rail {
   font-size: 15px;
 }
 
-.artifact-panel {
-  display: grid;
-  gap: 8px;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--sep);
-  min-height: 0;
-}
-
-.artifact-panel.hidden,
-.artifact-panel[hidden] {
-  display: none;
-}
-
-.artifact-panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: 0;
-}
-
-.artifact-panel-head h4 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.artifact-panel-close {
-  flex: none;
-  min-height: 28px;
-  padding: 0 9px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  background: var(--fill);
-  color: var(--text);
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.artifact-panel-close:hover,
-.artifact-panel-close:focus-visible {
-  background: var(--fill-2);
-  color: var(--text);
-}
-
-/* Inset well inside the grey rail card. */
-.artifact-panel-body {
-  min-width: 0;
-  max-height: min(42dvh, 420px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  border: 1px solid transparent;
-  border-radius: var(--radius);
-  background: var(--fill);
-}
-
-.artifact-loading,
-.artifact-panel-body .value-preview {
-  margin: 0;
-  padding: 10px;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.artifact-panel-body .dataset-preview {
-  min-width: max-content;
-}
-
-.artifact-panel-body :is(.metrics-preview, .dataset-preview table) {
-  width: 100%;
-  border-collapse: collapse;
-  background: transparent;
-}
-
-.artifact-panel-body :is(.metrics-preview th, .metrics-preview td, .dataset-preview th, .dataset-preview td) {
-  padding: 7px 8px;
-  border-bottom: 1px solid var(--sep);
-  font-size: 12px;
-  vertical-align: top;
-}
-
-.artifact-panel-body :is(.metrics-preview th, .dataset-preview th) {
-  color: var(--text-muted);
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.artifact-panel-body .artifact-file {
-  display: grid;
-  gap: 8px;
-  padding: 10px;
-  font-size: 12px;
-}
-
-.artifact-panel-body .artifact-file a {
-  width: max-content;
-}
-
-.artifact-panel-body .artifact-image img {
-  max-width: 100%;
-  height: auto;
-  border-radius: var(--radius-control);
-}
-
 .progress-panel {
   display: grid;
   gap: 10px;
@@ -1202,38 +1095,6 @@ body[data-theme="dark"] .llm-model-profiles {
   background: color-mix(in srgb, var(--danger) 12%, transparent);
 }
 
-.llm-engine-add {
-  width: 100%;
-  padding: 10px 0;
-  border: 1px dashed var(--button-outline-border);
-  border-radius: var(--radius-control);
-  color: var(--button-outline-text);
-  background: transparent;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
-}
-
-.llm-engine-add:hover {
-  color: var(--button-outline-text-hover);
-  border-color: var(--button-outline-border-hover);
-  background: var(--button-outline-bg-hover);
-}
-
-.llm-engine-add:focus-visible {
-  color: var(--button-outline-text-hover);
-  border-color: var(--button-outline-border-hover);
-  background: var(--button-outline-bg-hover);
-}
-
-.llm-engine-hint {
-  margin: 2px 0 0;
-  color: var(--text-muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
 .llm-engine-edit-actions {
   display: flex;
   justify-content: flex-end;
@@ -1520,7 +1381,6 @@ body[data-theme="dark"] .llm-model-profiles {
 }
 
 @media (max-width: 860px) {
-  .agent-memory-control-panel,
   .agent-memory-workspace,
   .agent-memory-filter-grid {
     grid-template-columns: 1fr;

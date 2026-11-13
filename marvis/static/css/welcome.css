@@ -503,13 +503,6 @@ body[data-theme="dark"] .home-composer {
   gap: 2px;
 }
 
-.home-composer-hint {
-  margin-right: auto;
-  padding-left: 8px;
-  color: var(--text-muted);
-  font-size: var(--fs-xs);
-}
-
 .home-composer-attach {
   position: relative;
   display: grid;
@@ -1165,9 +1158,6 @@ body[data-theme="dark"] .home-draft-model {
 }
 
 @media (max-width: 760px) {
-  .home-composer-hint {
-    display: none;
-  }
 
   .home-composer-bar {
     justify-content: flex-end;
