@@ -461,7 +461,8 @@ class GovernanceRepository:
                 _assert_step_binding(plan, step, binding)
                 if int(plan.replan_count) != int(expected_plan_revision):
                     raise ApprovalBindingError(
-                        "plan revision changed while recording decision"
+                        "plan revision changed while recording decision",
+                        code="confirmation_snapshot_stale",
                     )
                 if plan.status.value != expected_plan_state:
                     raise ApprovalStateError(
@@ -472,7 +473,8 @@ class GovernanceRepository:
                     str(expected_plan_snapshot),
                 ):
                     raise ApprovalBindingError(
-                        "plan snapshot changed while recording decision"
+                        "plan snapshot changed while recording decision",
+                        code="confirmation_snapshot_stale",
                     )
                 if not secrets.compare_digest(
                     plan_step_confirmation_fingerprint(
@@ -482,7 +484,8 @@ class GovernanceRepository:
                     str(expected_step_snapshot),
                 ):
                     raise ApprovalBindingError(
-                        "plan step snapshot changed while recording decision"
+                        "plan step snapshot changed while recording decision",
+                        code="confirmation_snapshot_stale",
                     )
                 if bool(step_row["confirmed"]):
                     raise ApprovalStateError("plan step is already confirmed")
@@ -666,7 +669,8 @@ class GovernanceRepository:
                 expected_plan_snapshot,
             ):
                 raise ApprovalBindingError(
-                    "plan snapshot changed while authorizing"
+                    "plan snapshot changed while authorizing",
+                    code="confirmation_snapshot_stale",
                 )
             if expected_step_snapshot is not None and not secrets.compare_digest(
                 plan_step_confirmation_fingerprint(
@@ -676,7 +680,8 @@ class GovernanceRepository:
                 expected_step_snapshot,
             ):
                 raise ApprovalBindingError(
-                    "plan step snapshot changed while authorizing"
+                    "plan step snapshot changed while authorizing",
+                    code="confirmation_snapshot_stale",
                 )
             if int(row["confirmed"] or 0):
                 raise ApprovalStateError("plan step is already confirmed")

@@ -36,6 +36,7 @@ def _with_workbench_context(script: str, app_js: str) -> str:
         "projectedValidationChildTaskId": "''",
         "agentBatchAutoRunGeneration": "0",
         "validationBatchTaskType": "'validation_batch'",
+        "llmSettings": '{ default_model_id: "", models: [], enabled_models: [] }',
         # These fixtures do not open a report editor. Draft-save lifecycle is
         # exercised separately with populated state in the behavior regressions.
         "reportDraftState": "{ get: () => null }",
@@ -52,7 +53,7 @@ def _with_workbench_context(script: str, app_js: str) -> str:
         if not re.search(rf"\b(?:let|const|var)\s+{name}\b", script)
     ]
     submission_url = (STATIC_DIR / "js/agent-message-submission.js").as_uri()
-    prefix.insert(0, f"import {{ sendAgentMessage }} from {json.dumps(submission_url)};")
+    prefix.insert(0, f"import {{ sendAgentMessage, agentMessageTimeoutMs }} from {json.dumps(submission_url)};")
     scope_url = (STATIC_DIR / "js/task-request-scope.js").as_uri()
     if not re.search(r"\b(?:let|const|var)\s+taskRequests\b", script):
         prefix.insert(0, f"import {{ createTaskRequestScope }} from {json.dumps(scope_url)};")

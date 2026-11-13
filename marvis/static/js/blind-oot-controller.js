@@ -1,29 +1,8 @@
-import { api } from "./api.js";
+import { api, describeError } from "./api.js";
 import { escapeHtml } from "./ui-utils.js";
 const esc = (v) => escapeHtml(String(v ?? ""));
 const states = { sealed: "已封存 · 开发中", frozen: "最终模型已冻结", prepared: "评估已预留", reading: "读取已开始 · 不可重复", committed: "单次评估已完成", uncertain: "评估中断 · 需保管人员处理" };
-const errors = {
-  blind_intake_must_precede_development: "该任务已开始开发。请新建空白建模任务，在注册任何开发材料前封存独立 OOT。",
-  already_exposed_source_cannot_be_blind: "该原始材料曾进入普通开发路径，不能重新认定为盲 OOT。请使用从未暴露的新独立材料。",
-  sealed_holdout_access_forbidden: "材料与已封存 OOT 的受保护身份重合，不能进入普通开发或预览。请使用独立的开发材料。",
-  holdout_admission_identity_unverifiable: "当前来源无法在受保护范围内核对身份。为防止封存样本进入开发路径，已停止读取；请提供受支持且可验证的开发材料。",
-  prior_exposure_provenance_unknown: "已有公开来源的身份记录不足以排除重合，不能宣称本批次为盲测。请使用可核对且从未暴露的新独立材料。",
-  holdout_identity_already_reserved: "该材料或批次已封存。请打开原任务，原批次的评估次数不能重置。",
-  native_model_receipt_missing_or_invalid: "模型缺少有效的原生训练证据。请在本任务使用内置训练工具生成模型后再冻结。",
-  blind_development_requires_train_test_only: "开发材料只能包含 train/test。请移除 OOT 行，并保持独立封存材料不进入开发流程。",
-  blind_development_requires_train_and_test: "请提供同时包含 train 和 test 的开发材料。",
-  blind_development_schema_invalid: "开发材料缺少已声明的目标或切分字段。请检查字段后重新上传。",
-  holdout_resource_profile_exceeded: "材料超过当前支持范围：64 MiB 文件、128 MiB 解码大小、100 万行、128 列。请由保管人员准备新的独立批次。",
-  holdout_upload_too_large: "文件超过当前封存大小上限。请由保管人员准备符合支持范围的新批次。",
-  holdout_role_forbidden: "当前身份缺少有效权限。请先绑定工作区身份，再由保管人员确认分工。",
-  holdout_scope_forbidden: "当前身份未绑定此批次。请切换至该批次已指定的工作区身份。",
-  holdout_evaluation_busy_or_recovery_required: "评估已预留或中断，次数不会因重复点击而增加。请刷新状态；中断时由保管人员审批安全恢复。",
-  holdout_cannot_repeat_sample_read: "封存数据已读取，禁止重新评估。仅可恢复已保存且签名有效的结果；若无结果，本批次保持中断状态。",
-  holdout_evaluation_failed_recovery_required: "评估中断，评估次数仍被保留。请由保管人员查看可用恢复动作。",
-  final_model_freeze_immutable: "已冻结另一个最终模型，不能替换。请继续原模型的独立评估。",
-  holdout_freeze_binding_failed: "模型冻结版本已变化。请刷新状态后继续。",
-  holdout_result_integrity_failed: "结果完整性检查失败。请保留现场并联系保管人员；不可重新读取封存数据。",
-};
+
 const factNames = { label_available_at: "标签可得时间", historical_parameters: "历史参数", candidate_provenance: "候选来源" };
 const factValues = { existed: "存在", absent: "不存在", pre_registered: "预先登记", development_data_only: "仅来自开发集", holdout_informed: "参考过封存集" };
 const conclusionNames = { blind_oot_acceptance: "盲 OOT 结果", historical_period_comparison: "历史同期对比" };
@@ -39,7 +18,7 @@ export function timeFactsHtml(facts, conclusions) {
   return `<table class="blind-oot-metrics blind-oot-facts"><tbody>${rows}</tbody></table>${gated}`;
 }
 export function holdoutError(error) {
-  return errors[error?.detail?.code] || "操作未完成。请刷新状态，检查当前身份、材料契约及可用动作后继续。";
+  return describeError(error, { localize: false });
 }
 export function blindOotHtml({ summary, principal, participants = [], candidates = [], result, error = "", busy = false }) {
   const role = summary?.viewer_role || (principal?.role === "admin" ? "custody" : "unbound");

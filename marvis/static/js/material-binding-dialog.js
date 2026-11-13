@@ -60,9 +60,13 @@ function metadataReasonCodes(blockingErrors) {
 }
 
 export function metadataUnavailableReason(candidate) {
-  const codes = metadataReasonCodes(candidate?.metadata_compatibility?.blocking_errors);
+  const supplied = candidate?.metadata_compatibility?.reason_codes;
+  // Old material snapshots remain readable for one compatibility version.
+  const codes = Array.isArray(supplied)
+    ? supplied
+    : metadataReasonCodes(candidate?.metadata_compatibility?.blocking_errors);
   if (!codes.length) return "";
-  const reasons = codes.map((code) => METADATA_REASON_LABELS[code]).join("；");
+  const reasons = codes.map((code) => METADATA_REASON_LABELS[code] || "材料未通过检查，请核对数据字典后重新上传").join("；");
   return codes.some((code) => code.startsWith("missing_"))
     ? `${reasons}，请补充后重新上传`
     : reasons;

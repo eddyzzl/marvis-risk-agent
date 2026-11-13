@@ -6,6 +6,7 @@ import traceback
 
 from fastapi import Request
 
+from marvis.error_codes import exception_detail
 from marvis.errors import conflict
 
 from marvis.api_task_helpers import (
@@ -25,7 +26,7 @@ def start_task_job(repo: TaskRepository, task_id: str, kind: str) -> str:
     try:
         return repo.start_job(task_id, kind)
     except ConflictError as exc:
-        raise conflict(ACTIVE_JOB_DETAIL) from exc
+        raise conflict(exception_detail(exc, message=ACTIVE_JOB_DETAIL)) from exc
 
 
 def fail_queued_job(repo: TaskRepository, job_id: str, exc: Exception) -> None:

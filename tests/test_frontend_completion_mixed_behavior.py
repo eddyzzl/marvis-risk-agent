@@ -121,6 +121,7 @@ assert.equal(validationFileRole({name:'notes.txt'}),'');
 
 def test_input_contract_failure_loads_single_task_diagnostic_and_batch_success_keeps_child_binding():
     _run(r'''
+import {reportUiError} from './marvis/static/js/ui-feedback.js';
 taskSession.selectTask({id:'parent',task_type:'validation_batch'});
 const taskId='child';taskSession.panels.contract.taskId=taskId;
 taskSession.panels.contract.value={status:'pending_confirmation',revision:7,contract:{}};

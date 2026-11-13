@@ -6,6 +6,7 @@ import subprocess
 import textwrap
 
 from tests.static_stylesheets import read_browser_stylesheets
+from tests.javascript_source import slice_function
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -188,13 +189,48 @@ def test_manual_driver_reuses_structured_cards_and_agent_mode_is_wired() -> None
     )
 
     app_js = (ROOT / "marvis/static/app.js").read_text(encoding="utf-8")
-    start = app_js.index("function agentMessageHtml")
-    end = app_js.index("function agentThinkingHtml", start)
-    render_source = app_js[start:end]
-    assert "hasWorkflowErrorDiagnostic" in render_source
-    assert "workflowMessageContentHtml" in render_source
-    assert "has-workflow-error" in render_source
-    assert "workflow_presentation" in app_js
+    # The Agent consumer must render the same structured diagnostic as manual
+    # mode. Receipt revisions cover metadata changes; no private cache-key name
+    # is part of this rendering contract.
+    run_node(
+        r'''
+        import assert from "node:assert/strict";
+        import { escapeHtml } from "./marvis/static/js/ui-utils.js";
+        import { createTaskSession } from "./marvis/static/js/task-session.js";
+        import { hasWorkflowErrorDiagnostic, workflowMessageContentHtml }
+          from "./marvis/static/js/v2/workflow_error_card.js";
+        const taskSession = createTaskSession();
+        const gateMessageForCurrentTool = message => message;
+        const isStrategyClarificationMessageController = () => false;
+        const agentGateUsesConversationOnly = () => false;
+        const agentMessageIsStreaming = () => false, agentMessageIsThinking = () => false;
+        const hasReportDraftValues = () => false, agentVisibleContent = message => message.content;
+        const formatAgentMessageContent = escapeHtml, agentMessageIsResult = () => false;
+        const empty = () => "";
+        const agentMemoryReferencesHtml = empty, planStepMessageAttrs = empty;
+        const renderModelTuningMessageProgress = empty, agentMessageModelDeliveryHtml = empty;
+        const agentMessageTablesHtml = empty, agentMessageResultDatasetHtml = empty;
+        const conversationActionCardHtml = empty, agentMessageReportDownloadHtml = empty;
+        const agentMessageValidationArtifactsHtml = empty, agentMessageGateButtonHtml = empty;
+        const agentFaceHtml = empty, agentStageLabel = empty;
+        const agentMessageMetaHtml = empty, agentMessageMetaLabel = empty;
+        '''
+        + slice_function(app_js, "function agentMessageHtml(")
+        + r'''
+        const message = {id:"agent-error", role:"assistant", content:"RAW_EXCEPTION_SHOULD_NOT_RENDER",
+          metadata:{error:true,error_diagnostic:{code:"csv_parse_error",workflow:"feature_analysis",
+            title:"材料解析失败",summary:"第 10 行多出一列",cause:"分隔符不一致",location:"sample.csv:10",
+            evidence:[{label:"实际列数",value:"2"}],actions:["修正第 10 行"],retryable:true}}};
+        const agentHtml = agentMessageHtml(message);
+        assert.match(agentHtml, /agent-message assistant has-workflow-error/);
+        assert.match(agentHtml, /role="alert"/);
+        assert.match(agentHtml, /材料解析失败/);
+        assert.doesNotMatch(agentHtml, /RAW_EXCEPTION_SHOULD_NOT_RENDER/);
+        const legacyHtml = agentMessageHtml({...message,metadata:{error:true}});
+        assert.match(legacyHtml, /RAW_EXCEPTION_SHOULD_NOT_RENDER/);
+        assert.doesNotMatch(legacyHtml, /workflow-error-card/);
+        '''
+    )
 
 
 def test_manual_driver_current_plan_gate_supersedes_recovered_failure_history() -> None:

@@ -64,26 +64,47 @@ def _validate_typed_ui_action_target(
     # confirmation word here would make genuine rendered controls unusable.
     rendered_plan_id = str(expected_plan_id or "").strip()
     if plan is None or not rendered_plan_id or rendered_plan_id != plan.id:
-        raise DriverError("该操作对应的计划已变化，请刷新页面后重试。")
+        raise DriverError(
+            "该操作对应的计划已变化，请刷新页面后重试。",
+            code="confirmation_snapshot_stale",
+        )
     if (
         expected_plan_status is None
         or expected_plan_revision is None
         or expected_plan_fingerprint is None
     ):
-        raise DriverError("该操作缺少完整的计划快照，请刷新页面后重试。")
+        raise DriverError(
+            "该操作缺少完整的计划快照，请刷新页面后重试。",
+            code="confirmation_snapshot_stale",
+        )
     plan_status = PlanStatus(getattr(plan.status, "value", plan.status))
     if str(expected_plan_status) != plan_status.value:
-        raise DriverError("该操作对应的计划状态已变化，请刷新页面后重试。")
+        raise DriverError(
+            "该操作对应的计划状态已变化，请刷新页面后重试。",
+            code="confirmation_snapshot_stale",
+        )
     if int(expected_plan_revision) != int(plan.replan_count):
-        raise DriverError("该操作对应的计划版本已变化，请刷新页面后重试。")
+        raise DriverError(
+            "该操作对应的计划版本已变化，请刷新页面后重试。",
+            code="confirmation_snapshot_stale",
+        )
     if str(expected_plan_fingerprint) != plan_fingerprint(plan):
-        raise DriverError("该操作对应的计划内容已变化，请刷新页面后重试。")
+        raise DriverError(
+            "该操作对应的计划内容已变化，请刷新页面后重试。",
+            code="confirmation_snapshot_stale",
+        )
     if ui_action == "start_plan":
         if plan_status != PlanStatus.VALIDATED:
-            raise DriverError("该开始按钮已过期，请刷新页面后操作当前步骤。")
+            raise DriverError(
+                "该开始按钮已过期，请刷新页面后操作当前步骤。",
+                code="confirmation_snapshot_stale",
+            )
         return
     if plan_status != PlanStatus.AWAITING_CONFIRM:
-        raise DriverError("该确认按钮已过期，请刷新页面后操作当前步骤。")
+        raise DriverError(
+            "该确认按钮已过期，请刷新页面后操作当前步骤。",
+            code="confirmation_snapshot_stale",
+        )
     rendered_step_id = str(expected_step_id or "").strip()
     current_gate = next(
         (
@@ -99,14 +120,23 @@ def _validate_typed_ui_action_target(
         or not rendered_step_id
         or rendered_step_id != current_gate.id
     ):
-        raise DriverError("该确认按钮对应的步骤已变化，请刷新页面后重试。")
+        raise DriverError(
+            "该确认按钮对应的步骤已变化，请刷新页面后重试。",
+            code="confirmation_snapshot_stale",
+        )
     if expected_step_fingerprint is None:
-        raise DriverError("该操作缺少完整的步骤快照，请刷新页面后重试。")
+        raise DriverError(
+            "该操作缺少完整的步骤快照，请刷新页面后重试。",
+            code="confirmation_snapshot_stale",
+        )
     if str(expected_step_fingerprint) != plan_step_confirmation_fingerprint(
         current_gate,
         confirmed=False,
     ):
-        raise DriverError("该确认按钮对应的步骤内容已变化，请刷新页面后重试。")
+        raise DriverError(
+            "该确认按钮对应的步骤内容已变化，请刷新页面后重试。",
+            code="confirmation_snapshot_stale",
+        )
     gate_tool = current_gate.tool_ref.tool
     dependency_tools = {
         step.tool_ref.tool
@@ -133,7 +163,10 @@ def _validate_typed_ui_action_target(
         "confirm_adoption": "adoption_reason" in (current_gate.inputs or {}),
     }
     if ui_action in action_matches_gate and not action_matches_gate[ui_action]:
-        raise DriverError("该界面操作与当前待确认步骤不匹配，请刷新页面后重试。")
+        raise DriverError(
+            "该界面操作与当前待确认步骤不匹配，请刷新页面后重试。",
+            code="confirmation_snapshot_stale",
+        )
 
 
 def _append_successful_ui_action_messages(

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from marvis.error_codes import exception_detail
 from marvis.errors import conflict, unprocessable
 
 from marvis.agent.orchestrator import is_metrics_failure
@@ -78,7 +79,7 @@ def confirm_notebook_trust(task_id: str, payload: NotebookTrustRequest, request:
             mode=load_execution_environment(settings.workspace).notebook_network_mode,
         )
     except ValueError as exc:
-        raise unprocessable(str(exc)) from exc
+        raise unprocessable(exception_detail(exc)) from exc
 
 
 def _start_v2_guarded_job(
@@ -114,9 +115,9 @@ def _start_v2_guarded_job(
                 request.app.state.settings.db_path
             ).start_ready_job(task_id, kind)
         except (ValidationContractActiveJobConflict, ConflictError) as exc:
-            raise conflict("task already has an active stage") from exc
+            raise conflict(exception_detail(exc, message="task already has an active stage")) from exc
         except ValueError as exc:
-            raise unprocessable(str(exc)) from exc
+            raise unprocessable(exception_detail(exc)) from exc
     else:
         job_id = start_task_job(repo, task_id, kind)
     task = repo.get_task(task_id)

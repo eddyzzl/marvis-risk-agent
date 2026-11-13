@@ -1,0 +1,28 @@
+.ui-feedback {
+  position: fixed;
+  z-index: 1200;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 48px);
+  pointer-events: none;
+  display: grid;
+  gap: 8px;
+}
+.connection-notice,
+.application-error-notice {
+  pointer-events: auto;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 12%);
+  font-size: 13px;
+}
+.application-error-notice { display: flex; align-items: start; gap: 14px; }
+.ui-feedback [hidden] { display: none; }
+.error-diagnostic { margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
+.error-diagnostic summary { cursor: pointer; }
+.error-diagnostic code { display: block; margin-top: 4px; }

@@ -18,6 +18,8 @@ testable offline.
 
 from __future__ import annotations
 
+from marvis.error_codes import CodedErrorMixin
+
 from marvis.llm_outbound_gate_context import authorization_gate
 
 from datetime import UTC, datetime
@@ -304,7 +306,7 @@ def _is_modeling_setup_gate(plan: Plan, gate: PlanStep | None) -> bool:
     )
 
 
-class DriverError(Exception):
+class DriverError(CodedErrorMixin, Exception):
     pass
 
 
@@ -556,28 +558,49 @@ class PlanDriver:
                 or expected_plan_revision is None
                 or expected_plan_fingerprint is None
             ):
-                raise DriverError("该界面操作缺少完整的计划快照，请刷新后重试。")
+                raise DriverError(
+                    "该界面操作缺少完整的计划快照，请刷新后重试。",
+                    code="confirmation_snapshot_stale",
+                )
             if plan.status.value != str(expected_plan_status):
-                raise DriverError("该界面操作对应的计划状态已变化，请刷新后重试。")
+                raise DriverError(
+                    "该界面操作对应的计划状态已变化，请刷新后重试。",
+                    code="confirmation_snapshot_stale",
+                )
             if int(plan.replan_count) != int(expected_plan_revision):
-                raise DriverError("该界面操作对应的计划版本已变化，请刷新后重试。")
+                raise DriverError(
+                    "该界面操作对应的计划版本已变化，请刷新后重试。",
+                    code="confirmation_snapshot_stale",
+                )
             if plan_fingerprint(plan) != str(expected_plan_fingerprint):
-                raise DriverError("该界面操作对应的计划内容已变化，请刷新后重试。")
+                raise DriverError(
+                    "该界面操作对应的计划内容已变化，请刷新后重试。",
+                    code="confirmation_snapshot_stale",
+                )
         if (
             _expected_plan_revision is not None
             and int(plan.replan_count) != int(_expected_plan_revision)
         ):
-            raise DriverError("语义授权复核期间计划版本已变化，请刷新后重试。")
+            raise DriverError(
+                "语义授权复核期间计划版本已变化，请刷新后重试。",
+                code="confirmation_snapshot_stale",
+            )
         if (
             _expected_plan_status is not None
             and plan.status.value != str(_expected_plan_status)
         ):
-            raise DriverError("语义授权复核期间计划状态已变化，请刷新后重试。")
+            raise DriverError(
+                "语义授权复核期间计划状态已变化，请刷新后重试。",
+                code="confirmation_snapshot_stale",
+            )
         if (
             _expected_plan_fingerprint is not None
             and plan_fingerprint(plan) != str(_expected_plan_fingerprint)
         ):
-            raise DriverError("语义授权复核期间计划快照已变化，请刷新后重试。")
+            raise DriverError(
+                "语义授权复核期间计划快照已变化，请刷新后重试。",
+                code="confirmation_snapshot_stale",
+            )
         # Plan-level overview gate: nothing has run yet → 「开始」 begins execution.
         if plan.status == PlanStatus.VALIDATED:
             if confirmed and has_pending_direction_conflict(plan):
@@ -600,7 +623,8 @@ class PlanDriver:
                     )
                 except ConflictError as exc:
                     raise DriverError(
-                        "计划总览在确认前已变化，请刷新后重试。"
+                        "计划总览在确认前已变化，请刷新后重试。",
+                        code="confirmation_snapshot_stale",
                     ) from exc
                 return self._run_and_handle(plan_id, run_seq=run_seq)
             return self._handle_instruction(
@@ -614,12 +638,18 @@ class PlanDriver:
         gate = self._awaiting_step(plan)
         if _trusted_ui_action:
             if gate is None or expected_step_fingerprint is None:
-                raise DriverError("该界面操作缺少完整的步骤快照，请刷新后重试。")
+                raise DriverError(
+                    "该界面操作缺少完整的步骤快照，请刷新后重试。",
+                    code="confirmation_snapshot_stale",
+                )
             if plan_step_confirmation_fingerprint(
                 gate,
                 confirmed=False,
             ) != str(expected_step_fingerprint):
-                raise DriverError("该界面操作对应的步骤内容已变化，请刷新后重试。")
+                raise DriverError(
+                    "该界面操作对应的步骤内容已变化，请刷新后重试。",
+                    code="confirmation_snapshot_stale",
+                )
         try:
             validate_gate_control(
                 plan,
@@ -630,7 +660,10 @@ class PlanDriver:
                 adjust_params=adjust_params,
             )
         except GateControlValidationError as exc:
-            raise DriverError(str(exc)) from exc
+            raise DriverError(
+                str(exc),
+                code=getattr(exc, "code", None),
+            ) from exc
         # Defense in depth: AUTO's decision layer normally halts before this
         # call.  The driver still owns the final confirmation boundary so a
         # direct/internal caller cannot bypass the canonical step policy.
@@ -652,7 +685,8 @@ class PlanDriver:
                 )
             except ConflictError as exc:
                 raise DriverError(
-                    "当前确认节点在调整前已变化，请刷新后重试。"
+                    "当前确认节点在调整前已变化，请刷新后重试。",
+                    code="confirmation_snapshot_stale",
                 ) from exc
             return self._run_and_handle(plan_id, run_seq=run_seq)
         if (
@@ -671,7 +705,8 @@ class PlanDriver:
                 )
             except ConflictError as exc:
                 raise DriverError(
-                    "当前确认节点在调整前已变化，请刷新后重试。"
+                    "当前确认节点在调整前已变化，请刷新后重试。",
+                    code="confirmation_snapshot_stale",
                 ) from exc
             return _reject_failed_trusted_ui_action(
                 turn,
@@ -782,7 +817,8 @@ class PlanDriver:
                 )
             except ConflictError as exc:
                 raise DriverError(
-                    "当前确认节点在调整前已变化，请刷新后重试。"
+                    "当前确认节点在调整前已变化，请刷新后重试。",
+                    code="confirmation_snapshot_stale",
                 ) from exc
             turn = _reject_failed_trusted_ui_action(
                 turn,
@@ -950,7 +986,10 @@ class PlanDriver:
         plan = self._repo.load_plan(plan_id)
         gate = None if plan.status == PlanStatus.VALIDATED else self._awaiting_step(plan)
         if expected_step_id and (gate is None or gate.id != str(expected_step_id)):
-            raise DriverError("当前待确认步骤已变化，请刷新后重试。")
+            raise DriverError(
+                "当前待确认步骤已变化，请刷新后重试。",
+                code="confirmation_snapshot_stale",
+            )
         _assert_source_may_operate_gate(gate, confirmation_source)
         if (
             confirmation_source == CONFIRMATION_SOURCE_AUTO
@@ -1541,7 +1580,10 @@ class PlanDriver:
                 instruction=user_text,
             )
         except ConflictError as exc:
-            raise DriverError("当前确认节点在调整前已变化，请刷新后重试。") from exc
+            raise DriverError(
+                "当前确认节点在调整前已变化，请刷新后重试。",
+                code="confirmation_snapshot_stale",
+            ) from exc
 
     def _binning_choice_turn(
         self,
@@ -1827,7 +1869,10 @@ class PlanDriver:
         try:
             return normalize_adoption_reason(value)
         except AdoptionReasonError as exc:
-            raise DriverError(str(exc)) from exc
+            raise DriverError(
+                str(exc),
+                code=getattr(exc, "code", None),
+            ) from exc
 
     # -- plan build -----------------------------------------------------------
     def build_plan(
@@ -1893,7 +1938,10 @@ class PlanDriver:
                 try:
                     plan.success_criteria = bind_business_criteria(objective, plan.success_criteria)
                 except ValueError as exc:
-                    raise DriverError(str(exc)) from exc
+                    raise DriverError(
+                        str(exc),
+                        code=getattr(exc, "code", None),
+                    ) from exc
         if self._validator is not None:
             problems = self._validator.validate(plan)
             if problems:
@@ -2107,7 +2155,10 @@ class PlanDriver:
                 input_updates=input_updates,
             )
         except (AuthorizationError, ConflictError, TypeError, ValueError) as exc:
-            raise DriverError(str(exc)) from exc
+            raise DriverError(
+                str(exc),
+                code=getattr(exc, "code", None),
+            ) from exc
 
     def _continue_past_setup_gate(
         self,
@@ -2232,7 +2283,10 @@ class PlanDriver:
         try:
             return bool(resolver(gate))
         except (AuthorizationError, TypeError, ValueError) as exc:
-            raise DriverError(str(exc)) from exc
+            raise DriverError(
+                str(exc),
+                code=getattr(exc, "code", None),
+            ) from exc
 
     def _latest_failed_step_run_error_kind(self, step_id: str) -> str | None:
         latest_error_kind = getattr(self._repo, "latest_failed_step_run_error_kind", None)

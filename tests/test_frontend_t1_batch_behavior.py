@@ -206,12 +206,16 @@ globalThis.fetch=async url=>{
   return {ok:true,json:async()=>payload};
 };
 await validationBatchPanelController.selectTask(parent);
+// Parent refresh starts from the real batch callback. Let those immediate
+// reads settle (and release their API deadlines) before counting poll timers.
+const settleReads=()=>new Promise(resolve=>setImmediate(resolve));
+await settleReads();
 const runningTimers=timers.size;
 detailStatus='awaiting_confirmation';
-let [id,poll]=timers.entries().next().value;timers.delete(id);await poll();
+let [id,poll]=timers.entries().next().value;timers.delete(id);await poll();await settleReads();
 const waiting={timers:timers.size,active:taskSession.task.active_job_kind};
 serverBusy=false;clock+=2000;
-if(timers.size){[id,poll]=timers.entries().next().value;timers.delete(id);await poll();}
+if(timers.size){[id,poll]=timers.entries().next().value;timers.delete(id);await poll();await settleReads();}
 const settled={timers:timers.size,active:taskSession.task.active_job_kind};
 validationBatchPanelController.clear();
 process.stdout.write(JSON.stringify({runningTimers,waiting,settled,reads}));

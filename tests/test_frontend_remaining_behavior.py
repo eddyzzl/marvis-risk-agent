@@ -133,6 +133,7 @@ def test_failed_manual_action_toasts_reason_and_always_releases_busy():
     # Load the real translation table as well as the function consuming it.
     constants = APP[APP.index('const ACTION_ERROR_TEXT ='):APP.index('\n];', APP.index('const ACTION_ERROR_TEXT ='))+3]
     app_node(constants + '''
+import { describeError, errorCode } from './marvis/static/js/api.js';
 const calls=[];const taskSession={taskId:'t'};
 let current=true;
 const taskRequests={capture:()=>1,current:()=>current};

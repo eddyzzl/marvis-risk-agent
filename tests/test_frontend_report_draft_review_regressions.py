@@ -9,7 +9,7 @@ def test_agent_message_waits_for_draft_save_and_retains_prompt_on_failure():
     script = r'''
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { sendAgentMessage } from './marvis/static/js/agent-message-submission.js';
+import { sendAgentMessage, agentMessageTimeoutMs } from './marvis/static/js/agent-message-submission.js';
 import { createTaskActivityOwner } from './marvis/static/js/task-activity.js';
 import { createTaskSession } from './marvis/static/js/task-session.js';
 const app=fs.readFileSync('./marvis/static/app.js','utf8');
@@ -20,13 +20,14 @@ function setup(save) {
   const activity=createTaskActivityOwner();
   const taskSession=createTaskSession(); taskSession.selectTask({id:'a'});
   const taskRequests=taskSession.requests;
-  const context={sendAgentMessage,taskSession,taskRequests,claimBusy:(action,_message,taskId,operation)=>activity.claim(taskId,action,operation),releaseBusy:activity.release,workbenchTaskId:()=> 'a',$:(id)=>id==='agentComposerInput'?input:{value:'model'},
+  const llmSettings={enabled_models:[{model_id:"model",turn_max_seconds:1800}]};
+  const context={sendAgentMessage,agentMessageTimeoutMs,llmSettings,taskSession,taskRequests,claimBusy:(action,_message,taskId,operation)=>activity.claim(taskId,action,operation),releaseBusy:activity.release,workbenchTaskId:()=> 'a',$:(id)=>id==='agentComposerInput'?input:{value:'model'},
     selectedTaskNeedsManualRiskIntake:()=>false,selectedTaskNeedsDeterministicPortfolioTurn:()=>false,
     agentModelUnavailableMessage:()=>'',showAgentModelGuidance:()=>false,setAgentComposerNotice:()=>{},
     autoGrowComposerInput:()=>{},updateAgentSendDisabled:()=>{},appendOptimisticAgentUserMessage:()=>({id:'user'}),
     appendOptimisticAgentThinkingMessage:()=>({id:'thinking'}),agentRequestAbortControllers:new Map(),AbortController,
     reportDraftState:{get:()=>({dirty:true}),save},agentEffort:()=> 'high',agentAcceptanceModeValue:()=> 'auto_accept',
-    api:async(url,options)=>{calls.push([url,JSON.parse(options.body)]);return {messages:[],status:'done'};},
+    api:async(url,options)=>{calls.push([url,JSON.parse(options.body),options.timeoutMs]);return {messages:[],status:'done'};},
     pollAgentMessagesUntilSettled:async()=>{},removeOptimisticAgentMessage:()=>{},agentModelConfigurationErrorMessage:()=>'',
     renderAgentConversation:()=>{},setActionStatus:()=>{}};
   return {input,calls,context,start:new Function('ctx',`with(ctx){${source};return startAgentValidation;}`)(context)};
@@ -38,6 +39,7 @@ assert.equal(success.calls.length,0);
 finishSave();await pending;
 assert.equal(success.calls.length,1);
 assert.equal(success.calls[0][1].content,'请只修订结论');
+assert.equal(success.calls[0][2],1860000);
 assert.ok(success.calls[0][1].client_message_id);
 const failure=setup(async()=>{throw new Error('保存失败');});
 await assert.rejects(failure.start(),/保存失败/);

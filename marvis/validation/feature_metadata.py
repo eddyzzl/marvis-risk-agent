@@ -94,6 +94,14 @@ _CATEGORY_ALIAS_SET = frozenset(CATEGORY_ALIASES)
 _IMPORTANCE_ALIAS_SET = frozenset(IMPORTANCE_ALIASES)
 _ALL_ALIAS_SET = _FEATURE_ALIAS_SET | _CATEGORY_ALIAS_SET | _IMPORTANCE_ALIAS_SET
 
+# Stable machine-readable diagnostics. Display text remains independently
+# bounded and may change without changing the meaning consumed by the UI/Agent.
+METADATA_REASON_CODES_VERSION = 1
+METADATA_REASON_CODES = frozenset({
+    "missing_feature_column", "missing_category_column", "missing_importance_column",
+    "sample_file", "not_evaluated", "no_table", "pmml_mismatch",
+})
+
 
 @dataclass(frozen=True)
 class FeatureMetadataSelection:
@@ -109,6 +117,10 @@ class FeatureMetadataInspection:
     selections: tuple[FeatureMetadataSelection, ...]
     blocking_errors: tuple[str, ...]
     inspection_complete: bool = True
+    reason_codes: tuple[str, ...] = ()
+    # Old callers may construct an inspection with only the original fields.
+    # Only the inspector's explicit v1 results attest source-derived codes.
+    reason_codes_version: int = 0
 
     def only_valid_selection(self) -> FeatureMetadataSelection:
         if self.blocking_errors:
@@ -120,8 +132,21 @@ class FeatureMetadataInspection:
         return self.selections[0]
 
 
-class FeatureMetadataInspectionIncomplete(ValueError):
+class FeatureMetadataInspectionError(ValueError):
+    """A bounded inspection failure with reasons assigned at validation time."""
+
+    reason_codes_version = METADATA_REASON_CODES_VERSION
+
+    def __init__(self, message: str, *reason_codes: str) -> None:
+        super().__init__(message)
+        self.reason_codes = tuple(dict.fromkeys(reason_codes or ("pmml_mismatch",)))
+
+
+class FeatureMetadataInspectionIncomplete(FeatureMetadataInspectionError):
     """Candidate inspection could not finish within the supported safety bounds."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message, "not_evaluated")
 
 
 @dataclass(frozen=True)
@@ -136,6 +161,7 @@ class _ExcelSheetOutcome:
     table: _Table | None
     diagnostics: tuple[str, ...]
     structural_error: str | None = None
+    reason_codes: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -260,7 +286,8 @@ def inspect_feature_metadata(
         bounded = _bounded_text(str(exc), limit)
         if isinstance(exc, FeatureMetadataInspectionIncomplete):
             raise FeatureMetadataInspectionIncomplete(bounded) from None
-        raise ValueError(bounded) from None
+        codes = exc.reason_codes if isinstance(exc, FeatureMetadataInspectionError) else ("pmml_mismatch",)
+        raise FeatureMetadataInspectionError(bounded, *codes) from None
 
 
 def _inspect_feature_metadata(
@@ -294,6 +321,7 @@ def _inspect_feature_metadata(
 
     selections: list[FeatureMetadataSelection] = []
     diagnostics: list[str] = []
+    reason_codes: list[str] = []
     structural_errors: list[str] = []
     incomplete_diagnostics: list[str] = []
     inspection_complete = True
@@ -306,6 +334,7 @@ def _inspect_feature_metadata(
             ledger=ledger,
         )
         for outcome in outcomes:
+            reason_codes.extend(outcome.reason_codes)
             _extend_diagnostics(
                 diagnostics,
                 outcome.diagnostics,
@@ -316,7 +345,7 @@ def _inspect_feature_metadata(
                 structural_errors.append(outcome.structural_error)
             if outcome.table is None:
                 continue
-            valid, rejected, selection_complete = _column_selections(
+            valid, rejected, selection_complete, rejected_codes = _column_selections(
                 outcome.table,
                 manifest_context,
                 ledger=ledger,
@@ -324,6 +353,7 @@ def _inspect_feature_metadata(
                 max_rejections=max_diagnostics,
                 diagnostic_char_limit=max_diagnostic_chars,
             )
+            reason_codes.extend(rejected_codes)
             inspection_complete = inspection_complete and selection_complete
             if not selection_complete:
                 incomplete_diagnostics.extend(rejected)
@@ -345,7 +375,7 @@ def _inspect_feature_metadata(
             max_rows=max_rows,
             max_columns=max_columns,
         )
-        valid, rejected, selection_complete = _column_selections(
+        valid, rejected, selection_complete, rejected_codes = _column_selections(
             table,
             manifest_context,
             ledger=ledger,
@@ -353,6 +383,7 @@ def _inspect_feature_metadata(
             max_rejections=max_diagnostics,
             diagnostic_char_limit=max_diagnostic_chars,
         )
+        reason_codes.extend(rejected_codes)
         inspection_complete = inspection_complete and selection_complete
         if not selection_complete:
             incomplete_diagnostics.extend(rejected)
@@ -374,16 +405,21 @@ def _inspect_feature_metadata(
             tuple(selections),
             tuple(incomplete_diagnostics[:max_diagnostics]),
             inspection_complete,
+            reason_codes=() if inspection_complete else ("not_evaluated",),
+            reason_codes_version=METADATA_REASON_CODES_VERSION,
         )
     if structural_errors:
         raise ValueError(_bounded_text(structural_errors[0], max_diagnostic_chars))
     if not diagnostics:
         diagnostics.append("feature metadata has no candidate table")
+        reason_codes.append("no_table")
     return FeatureMetadataInspection(
         str(selected_path),
         (),
         tuple(diagnostics[:max_diagnostics]),
         inspection_complete,
+        reason_codes=tuple(dict.fromkeys(reason_codes)),
+        reason_codes_version=METADATA_REASON_CODES_VERSION,
     )
 
 
@@ -711,8 +747,8 @@ def _read_csv_stream(
                     try:
                         raw_header = next(reader)
                     except StopIteration as exc:
-                        raise ValueError(
-                            "feature metadata CSV has no header row"
+                        raise FeatureMetadataInspectionError(
+                            "feature metadata CSV has no header row", "no_table"
                         ) from exc
                     columns = _validate_csv_headers(
                         raw_header, max_columns=max_columns
@@ -759,7 +795,7 @@ def _validate_csv_headers(
         )
     headers = tuple(_header_text(value) for value in raw_headers)
     if not headers:
-        raise ValueError("feature metadata contains no columns")
+        raise FeatureMetadataInspectionError("feature metadata contains no columns", "no_table")
     if any(not value for value in headers):
         raise ValueError("feature metadata contains a blank column name")
     duplicates = _duplicates(headers)
@@ -887,7 +923,7 @@ def _excel_header_outcome(
                 duplicate_aliases, char_limit=MAX_DIAGNOSTIC_CHARS - 80
             )
         )
-        return _ExcelSheetOutcome(None, (message,))
+        return _ExcelSheetOutcome(None, (message,), reason_codes=("pmml_mismatch",))
     feature_matches, category_matches, importance_matches = _alias_matches(headers)
     missing = []
     if not feature_matches:
@@ -900,6 +936,7 @@ def _excel_header_outcome(
         return _ExcelSheetOutcome(
             None,
             (f"sheet {sheet_name}: missing {'/'.join(missing)} column alias",),
+            reason_codes=tuple(f"missing_{column}_column" for column in missing),
         )
     return None
 
@@ -1407,28 +1444,32 @@ def _column_selections(
     ],
     max_rejections: int,
     diagnostic_char_limit: int,
-) -> tuple[list[FeatureMetadataSelection], list[str], bool]:
+) -> tuple[list[FeatureMetadataSelection], list[str], bool, tuple[str, ...]]:
     # Coverage is resolved after the three physical columns have been paired.
     # A partial importance table may still be usable when omitted PMML features
     # can inherit one unambiguous category from their feature namespace.
     feature_matches, category_matches, importance_matches = _alias_matches(table.columns)
     missing = []
+    reason_codes: list[str] = []
     if not feature_matches:
         missing.append("feature column alias")
+        reason_codes.append("missing_feature_column")
     if not category_matches:
         missing.append("category column alias")
+        reason_codes.append("missing_category_column")
     if not importance_matches:
         missing.append("importance column alias")
+        reason_codes.append("missing_importance_column")
     label = _sheet_label(table.sheet_name)
     if missing:
-        return [], [f"{label}: missing " + ", ".join(missing)], True
+        return [], [f"{label}: missing " + ", ".join(missing)], True, tuple(reason_codes)
     combination_count = (
         len(feature_matches) * len(category_matches) * len(importance_matches)
     )
     if combination_count > MAX_ALIAS_COMBINATIONS:
-        return [], [f"{label}: alias combination limit exceeded"], False
+        return [], [f"{label}: alias combination limit exceeded"], False, ("not_evaluated",)
     if combination_count * len(table.rows) > MAX_ALIAS_ROW_EVALUATIONS:
-        return [], [f"{label}: alias row evaluation limit exceeded"], False
+        return [], [f"{label}: alias row evaluation limit exceeded"], False, ("not_evaluated",)
     ledger.charge_work(
         combination_count
         * (
@@ -1468,6 +1509,7 @@ def _column_selections(
         importance_values, importance_error = importance_cache[importance_col]
         cache_error = feature_error or category_error or importance_error
         if cache_error:
+            reason_codes.append("pmml_mismatch")
             if len(rejected) < max_rejections:
                 _append_rejection(
                     rejected,
@@ -1498,6 +1540,7 @@ def _column_selections(
                 resolution_cache[resolution_key] = None
         resolution_error = resolution_cache[resolution_key]
         if resolution_error:
+            reason_codes.append("pmml_mismatch")
             if len(rejected) < max_rejections:
                 _append_rejection(
                     rejected,
@@ -1508,9 +1551,9 @@ def _column_selections(
                 )
             continue
         if len(valid) >= MAX_SELECTIONS:
-            return [], [f"{label}: alias selection limit exceeded"], False
+            return [], [f"{label}: alias selection limit exceeded"], False, ("not_evaluated",)
         valid.append(selection)
-    return valid, rejected, True
+    return valid, rejected, True, tuple(dict.fromkeys(reason_codes))
 
 
 def _alias_matches(

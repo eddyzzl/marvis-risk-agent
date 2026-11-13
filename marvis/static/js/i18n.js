@@ -487,6 +487,14 @@ export function sourceText(element) {
   return element.textContent || "";
 }
 
+// Render canonical platform text while keeping enough source information for
+// English -> Chinese round trips, including text created while already English.
+export function setLocalizedText(element, source) {
+  if (!element) return;
+  element.textContent = String(source ?? "");
+  if (currentLocale === "en") walkTranslate(element);
+}
+
 function applyDocumentLanguage(doc) {
   const root = doc?.documentElement;
   if (!root) return;

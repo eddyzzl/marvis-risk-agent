@@ -272,7 +272,7 @@ function planReconciliationCardHtml(title, { stepId = "", planId = "", targets =
 // submit path (retryPlanStep / parsePlanRetryInputs, scoped by
 // [data-plan-step-retry]) is unchanged — only the mount location and the outer
 // card shell differ.
-function planRetryCardHtml(step, realSchema = null) {
+function planRetryCardHtml(step, realSchema = null, schemaUnavailable = false) {
   const stepId = String(step?.id || "");
   const stepTitle = String(step?.title || "未命名步骤");
   if (planStepNeedsReconciliation(step)) {
@@ -285,6 +285,7 @@ function planRetryCardHtml(step, realSchema = null) {
     </header>
     <div class="plan-retry-card-body">
       ${planRetryScopeHtml(step)}
+      <p class="plan-retry-schema-notice" data-plan-retry-schema-notice="${escapeHtml(stepId)}" role="status"${schemaUnavailable ? "" : " hidden"}>暂未读取工具字段定义，当前按失败记录展示。可稍后重新打开重试。</p>
       ${planRetrySchemaFieldsHtml(step, realSchema)}
       ${planRetryReplaceWarningHtml()}
       <label class="plan-retry-json-label">
@@ -441,6 +442,7 @@ export function createPlanRailController({
   // asks for, with no behavior regression.
   const v2ToolSchemaCache = new Map();
   const v2ToolSchemaFetching = new Set();
+  const v2ToolSchemaFailures = new Map();
   const strategyArtifactsCache = new Map();
   const strategyArtifactsFetching = new Set();
   const renderStepChecker = typeof stepCheckerHtml === "function" ? stepCheckerHtml : () => "";
@@ -490,11 +492,11 @@ export function createPlanRailController({
   // renders, then forces a re-render so planRetrySchemaFieldsHtml() can pick
   // up required/enum/title. Mirrors maybeFetchPlan()'s fetch-then-force-
   // rerender shape below. Errors (network, tool not found in the plugin's
-  // tool list) are swallowed -- the schema-form stays on the inferred
-  // failure_envelope schema, which is always available.
+  // tool list) retain the inferred failure_envelope form and expose a notice.
   function maybeFetchToolSchema(ref) {
     const key = toolSchemaKey(ref);
     if (!key || v2ToolSchemaCache.has(key) || v2ToolSchemaFetching.has(key)) return;
+    if (Date.now() - (v2ToolSchemaFailures.get(key) || 0) < 10000) return;
     if (typeof listPluginToolsClient !== "function") return;
     v2ToolSchemaFetching.add(key);
     Promise.resolve(listPluginToolsClient(ref.plugin))
@@ -503,10 +505,17 @@ export function createPlanRailController({
         const tool = tools.find((item) => String(item?.name || "") === String(ref.tool));
         if (tool && tool.input_schema && typeof tool.input_schema === "object") {
           v2ToolSchemaCache.set(key, tool.input_schema);
+          v2ToolSchemaFailures.delete(key);
+          renderWorkflowStepper?.({ force: true });
+        } else {
+          v2ToolSchemaFailures.set(key, Date.now());
           renderWorkflowStepper?.({ force: true });
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        v2ToolSchemaFailures.set(key, Date.now());
+        renderWorkflowStepper?.({ force: true });
+      })
       .finally(() => {
         v2ToolSchemaFetching.delete(key);
       });
@@ -895,7 +904,7 @@ export function createPlanRailController({
         stepId: String(step.id), targets: (plan?.reconciliation?.targets || []).filter((target) => target.step_id === step.id),
       });
       if (!planStepNeedsReconciliation(step)) maybeFetchToolSchema(ref);
-      return planRetryCardHtml(step, toolSchemaFor(ref));
+      return planRetryCardHtml(step, toolSchemaFor(ref), v2ToolSchemaFailures.has(toolSchemaKey(ref)));
     });
     const heading = reconciliationCount === failed.length
       ? "执行结果待核对"
@@ -1456,6 +1465,11 @@ export function createPlanRailController({
     if (panel.dataset.planRetrySignature !== signature) {
       panel.dataset.planRetrySignature = signature;
       panel.innerHTML = html;
+    }
+    // Status changes must not replace an editable form or discard its drafts.
+    for (const notice of panel.querySelectorAll?.("[data-plan-retry-schema-notice]") || []) {
+      const step = failed.find((item) => String(item.id) === notice.dataset.planRetrySchemaNotice);
+      notice.hidden = !v2ToolSchemaFailures.has(toolSchemaKey(step?.tool_ref || {}));
     }
     panel.classList.remove("hidden");
     panel.setAttribute("aria-hidden", "false");

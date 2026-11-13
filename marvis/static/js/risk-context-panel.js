@@ -1,4 +1,4 @@
-import { api as defaultApi } from "./api.js";
+import { api as defaultApi, describeError } from "./api.js";
 import { createContractForm } from "./contract-form.js";
 import { taskUsesPlanRail } from "./v2/plan_rail_controller.js";
 import { sourceText } from "./i18n.js";
@@ -11,7 +11,7 @@ const node = (document, tag, text, className = "") => {
   element.className = className;
   return element;
 };
-const errorText = (error) => error?.detail?.next_action ? `${error.detail.next_action}（${error.detail.code || "请求失败"}）` : error?.detail?.code || error.message || "请求失败";
+const errorText = (error) => describeError(error, { localize: false });
 
 export function createRiskContextPanel({ getElement, getTask, getPlan, captureView, isCurrentView, api = defaultApi, onPlanCreated = async () => {}, refreshPlan = async () => {}, openIdentity = () => {}, isBusy = () => false }) {
   let state = null;

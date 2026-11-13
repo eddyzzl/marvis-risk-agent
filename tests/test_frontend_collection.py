@@ -128,7 +128,7 @@ owner.principal={id:'different-maker',role:'maker'};calls[0].resolve({case_id:'c
 
 def test_material_permission_failure_keeps_form_values_and_releases_pending():
     node(INTAKE_ASYNC + r'''
-intake.open('case');const form=formOf(caseValues),html=root.querySelector('[data-collection-editor]').innerHTML;submit(form);await tick();calls[0].reject({status:403,detail:{code:'collection_owner_required'}});await tick();assert.match(messages.at(-1),/collection_owner_required/);assert.equal(root.querySelector('[data-collection-editor]').innerHTML,html);assert.equal(form.querySelectorAll('[name]').find(x=>x.name==='opening_balance_minor').value,'10000');assert.equal(owner.pending,false);assert.equal(calls.length,1);assert.equal(refreshes,0);
+intake.open('case');const form=formOf(caseValues),html=root.querySelector('[data-collection-editor]').innerHTML;submit(form);await tick();calls[0].reject({status:403,detail:{code:'collection_owner_required'}});await tick();assert.match(messages.at(-1),/没有此资源的权限/);assert.doesNotMatch(messages.at(-1),/collection_owner_required/);assert.equal(root.querySelector('[data-collection-editor]').innerHTML,html);assert.equal(form.querySelectorAll('[name]').find(x=>x.name==='opening_balance_minor').value,'10000');assert.equal(owner.pending,false);assert.equal(calls.length,1);assert.equal(refreshes,0);
 ''')
 
 

@@ -540,7 +540,10 @@ class PlanRepository:
                 ),
             )
             if cursor.rowcount == 0:
-                raise ConflictError(f"plan {plan_id} changed while confirming")
+                raise ConflictError(
+                    f"plan {plan_id} changed while confirming",
+                    code="confirmation_snapshot_stale",
+                )
             _write_audit_row(
                 conn,
                 kind="plan.status",
@@ -614,9 +617,13 @@ class PlanRepository:
                 if row is None:
                     raise KeyError(step_id)
                 if int(row["confirmed"] or 0):
-                    raise ConflictError("step is already confirmed")
+                    raise ConflictError(
+                        "step is already confirmed",
+                        code="confirmation_snapshot_stale",
+                    )
                 raise ConflictError(
-                    f"step is not awaiting confirmation: {row['status']}"
+                    f"step is not awaiting confirmation: {row['status']}",
+                    code="confirmation_snapshot_stale",
                 )
             _write_audit_row(
                 conn,
@@ -702,9 +709,13 @@ class PlanRepository:
                 if latest is None:
                     raise KeyError(step_id)
                 if int(latest["confirmed"] or 0):
-                    raise ConflictError("step is already confirmed")
+                    raise ConflictError(
+                        "step is already confirmed",
+                        code="confirmation_snapshot_stale",
+                    )
                 raise ConflictError(
-                    f"step is not awaiting confirmation: {latest['status']}"
+                    f"step is not awaiting confirmation: {latest['status']}",
+                    code="confirmation_snapshot_stale",
                 )
             _write_audit_row(
                 conn,
@@ -2518,7 +2529,10 @@ def _assert_expected_plan_snapshot(
         expected_revision is not None
         and int(plan_row["replan_count"]) != int(expected_revision)
     ):
-        raise ConflictError(f"plan {plan_id} revision changed while confirming")
+        raise ConflictError(
+            f"plan {plan_id} revision changed while confirming",
+            code="confirmation_snapshot_stale",
+        )
     if expected_status is not None:
         expected_status_value = (
             expected_status.value
@@ -2526,13 +2540,19 @@ def _assert_expected_plan_snapshot(
             else str(expected_status)
         )
         if str(plan_row["status"]) != expected_status_value:
-            raise ConflictError(f"plan {plan_id} status changed while confirming")
+            raise ConflictError(
+                f"plan {plan_id} status changed while confirming",
+                code="confirmation_snapshot_stale",
+            )
     if expected_fingerprint is not None:
         actual_fingerprint = plan_payload_fingerprint(
             _plan_payload_from_rows(plan_row, step_rows)
         )
         if actual_fingerprint != str(expected_fingerprint):
-            raise ConflictError(f"plan {plan_id} fingerprint changed while confirming")
+            raise ConflictError(
+                f"plan {plan_id} fingerprint changed while confirming",
+                code="confirmation_snapshot_stale",
+            )
 
 
 def _assert_expected_step_snapshot(
@@ -2548,7 +2568,10 @@ def _assert_expected_step_snapshot(
         confirmed=bool(row["confirmed"]),
     )
     if actual_fingerprint != str(expected_fingerprint):
-        raise ConflictError(f"step {step_id} fingerprint changed while confirming")
+        raise ConflictError(
+            f"step {step_id} fingerprint changed while confirming",
+            code="confirmation_snapshot_stale",
+        )
 
 
 def _plan_payload_from_rows(plan_row: sqlite3.Row, step_rows: list[sqlite3.Row]) -> dict:
@@ -2647,9 +2670,15 @@ def _assert_raw_confirmation_allowed(
     if row is None:
         raise KeyError(step_id)
     if int(row["confirmed"] or 0):
-        raise ConflictError("step is already confirmed")
+        raise ConflictError(
+            "step is already confirmed",
+            code="confirmation_snapshot_stale",
+        )
     if str(row["status"]) != StepStatus.AWAITING_CONFIRM.value:
-        raise ConflictError(f"step is not awaiting confirmation: {row['status']}")
+        raise ConflictError(
+            f"step is not awaiting confirmation: {row['status']}",
+            code="confirmation_snapshot_stale",
+        )
 
     raw_policy = row["policy_json"]
     try:

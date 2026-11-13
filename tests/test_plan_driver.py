@@ -3219,11 +3219,17 @@ def test_modeling_selection_gate_carries_delivery_payload(tmp_path):
     assert delivery["business_signals"] == {
         "feature_count": 18.0,
         "stability": "稳定",
+        "stability_code": "stable",
+        "stability_status": "ready",
         "stability_value": 0.06,
         "generalization_gap": pytest.approx(0.02),
         "overfit_flag": False,
         "calibration": "已校准（PMML不含）",
+        "calibration_code": "calibrated_pmml_excluded",
+        "calibration_status": "neutral",
         "delivery": "可移交",
+        "delivery_code": "handoff_ready",
+        "delivery_status": "ready",
     }
     assert delivery["policy_signals"] == {
         "scorecard": "非评分卡",

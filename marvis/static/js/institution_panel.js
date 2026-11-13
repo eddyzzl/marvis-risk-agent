@@ -1,4 +1,4 @@
-import { api as defaultApi } from './api.js';
+import { api as defaultApi, renderError } from './api.js';
 
 const escape = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -57,11 +57,11 @@ export function createInstitutionPanel({container,api=defaultApi,onIdentityChang
       }
       if(destroyed) return;
       await refresh();error(`已完成 ${name}${result?.id?` · ${result.id}`:''}`);
-    } catch(e) {error(e.detail?.code||e.detail||e.message||'操作未完成，请核对身份与版本后重试。');}
+    } catch(e) {if(!destroyed) renderError(container.querySelector('[data-error]'),e);}
     finally {busy=false;for(const b of container.querySelectorAll('button')) b.disabled=false;}
   }
   const click=(event)=>{const button=event.target.closest('[data-action]');if(button&&container.contains(button)) void action(button.dataset.action);};
   container.addEventListener('click',click);
-  const ready=refresh().catch((e)=>error(e.message));
+  const ready=refresh().catch((e)=>{if(!destroyed) renderError(container.querySelector('[data-error]'),e);});
   return {ready,refresh,destroy(){destroyed=true;++generation;container.removeEventListener('click',click);input('assertion').value='';input('challenge').value='';input('admin').value='';}};
 }

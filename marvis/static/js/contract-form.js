@@ -1,3 +1,4 @@
+import { renderError } from "./api.js";
 // Forms consume installed, server-issued schemas. They never execute schema text.
 const labels = {
   profile: "数据服务配置", profile_id: "服务编号", mode: "接入方式", endpoint: "本机参考服务地址", token: "服务凭据（仅本机保存）",
@@ -183,7 +184,7 @@ export function createContractForm({ document = globalThis.document, schema, ini
       if (!form.reportValidity()) return;
       const payload = root.read(); pending = true; button.disabled = true; status.textContent = "正在提交…";
       await onSubmit(payload); status.textContent = "已保存，可查看回执。";
-    } catch (error) { status.textContent = error?.detail?.code || error.message || "提交失败，已填写内容保留。"; }
+    } catch (error) { renderError(status, error); }
     finally { pending = false; button.disabled = false; }
   });
   return { element: form, read: root.read, status, submitButton: button };

@@ -182,6 +182,7 @@ def test_changing_selected_material_atomically_invalidates_ready_contract(client
             json={} if endpoint in {"notebook", "validate"} else None,
         )
         assert response.status_code == 422, (endpoint, response.text)
+        assert response.json()["detail"]["code"] == "validation_input_contract_requires_confirmation"
     assert TaskRepository(client.app.state.settings.db_path).task_has_active_job(
         task_id
     ) is False
@@ -273,7 +274,7 @@ def test_contract_api_rejects_confirmation_while_task_has_active_job(client):
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "task already has an active stage"
+    assert response.json()["detail"] == {"code": "active_driver_job", "message": "task already has an active stage"}
 
 
 def test_contract_api_rehashes_selected_materials_before_commit(client):

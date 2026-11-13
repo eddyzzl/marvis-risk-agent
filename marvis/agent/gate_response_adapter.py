@@ -7,6 +7,8 @@ gates whose dependency outputs can actually be recomputed.
 
 from __future__ import annotations
 
+from marvis.error_codes import CodedErrorMixin
+
 from marvis.agent.adjust_specs import (
     has_feature_binning_adjust,
     has_special_value_adjust,
@@ -22,7 +24,7 @@ from marvis.orchestrator.contracts import Plan, PlanStep
 from marvis.strategy_adoption import AdoptionReasonError, normalize_adoption_reason
 
 
-class GateControlValidationError(Exception):
+class GateControlValidationError(CodedErrorMixin, Exception):
     pass
 
 
@@ -44,7 +46,10 @@ def validate_gate_control(
 ) -> None:
     if expected_step_id:
         if gate is None or gate.id != str(expected_step_id):
-            raise GateControlValidationError("当前待确认步骤已变化，请刷新后使用最新步骤的控件。")
+            raise GateControlValidationError(
+                "当前待确认步骤已变化，请刷新后使用最新步骤的控件。",
+                code="confirmation_snapshot_stale",
+            )
     screen_adjust = has_screen_adjust(adjust_params)
     select_adjust = has_select_adjust(adjust_params)
     modeling_setup_adjust = has_modeling_setup_adjust(adjust_params)
@@ -86,9 +91,15 @@ def validate_gate_control(
     ):
         return
     if gate is None:
-        raise GateControlValidationError("当前没有待确认步骤，无法应用该控件。")
+        raise GateControlValidationError(
+            "当前没有待确认步骤，无法应用该控件。",
+            code="confirmation_snapshot_stale",
+        )
     if not expected_step_id:
-        raise GateControlValidationError("该控件缺少待确认步骤校验信息，请刷新后重试。")
+        raise GateControlValidationError(
+            "该控件缺少待确认步骤校验信息，请刷新后重试。",
+            code="confirmation_snapshot_stale",
+        )
     if adoption_reason_adjust:
         if gate.tool_ref is None or gate.tool_ref.tool != "adopt_strategy":
             raise GateControlValidationError("采纳理由控件只适用于采纳策略确认步骤。")

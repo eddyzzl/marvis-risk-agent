@@ -14,6 +14,7 @@ from marvis.files import sha256_file
 from marvis.repositories.audit import _write_audit_row
 from marvis.repositories.tasks import _now
 from marvis.validation.input_contracts import (
+    ValidationInputConfirmationRequired,
     FeatureMetadataResolution,
     SampleSchema,
     ValidationInputConfirmation,
@@ -60,7 +61,7 @@ class ValidationContractMaterialMismatch(ValueError):
 
 
 class ValidationContractActiveJobConflict(RuntimeError):
-    pass
+    code = "active_driver_job"
 
 
 class ValidationContractRepository:
@@ -142,7 +143,7 @@ def require_confirmed_validation_input_contract(
 ) -> ValidationInputContractRecord:
     record = repo.get(task_id)
     if record is None or record.status != "ready":
-        raise ValueError("validation input contract requires confirmation")
+        raise ValidationInputConfirmationRequired()
     return record
 
 
@@ -169,7 +170,7 @@ def _start_ready_job(db_path: Path, task_id: str, kind: str) -> str:
             (task_id,),
         ).fetchone()
         if contract_row is None or _row_to_contract_record(contract_row).status != "ready":
-            raise ValueError("validation input contract requires confirmation")
+            raise ValidationInputConfirmationRequired()
         try:
             conn.execute(
                 """

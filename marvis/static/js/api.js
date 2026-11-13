@@ -1,4 +1,15 @@
 import { uiRequestHeaders } from "./i18n.js";
+import { describeError, errorCode } from "./error-messages.js";
+export { describeError, errorCode, errorDiagnostic, renderError } from "./error-messages.js";
+
+const connectionListeners = new Set();
+export function onApiConnectionResult(listener) {
+  connectionListeners.add(listener);
+  return () => connectionListeners.delete(listener);
+}
+function connectionResult(reachable) {
+  for (const listener of connectionListeners) listener(reachable);
+}
 
 export class ApiError extends Error {
   constructor(message, { status = 0, detail = null, payload = null } = {}) {
@@ -24,6 +35,9 @@ function errorDetailText(error) {
 
 export function apiConflictKind(error) {
   if (Number(error?.status) !== 409) return "not_conflict";
+  const code = errorCode(error);
+  if (code) return ["active_driver_job", "confirmation_snapshot_stale"].includes(code) ? code : "other_conflict";
+  // One-version compatibility for servers that still return plain text.
   const detail = errorDetailText(error);
   if (
     detail.includes("该任务正在执行上一步，请等待完成")
@@ -43,13 +57,7 @@ export function apiConflictKind(error) {
 }
 
 export function formatErrorDetail(detail) {
-  if (Array.isArray(detail)) {
-    return detail.map((item) => item.msg || JSON.stringify(item)).join("; ");
-  }
-  if (detail && typeof detail === "object") {
-    return JSON.stringify(detail);
-  }
-  return detail || "请求失败";
+  return describeError({ detail });
 }
 
 export async function readErrorPayload(response) {
@@ -59,12 +67,12 @@ export async function readErrorPayload(response) {
     const detail = payload.detail || payload;
     return {
       detail,
-      message: formatErrorDetail(detail),
+      message: describeError({ detail }, { localize: false }),
       payload,
     };
   }
-  const message = (await response.text()) || "请求失败";
-  return { detail: message, message, payload: null };
+  const detail = (await response.text()) || "请求失败";
+  return { detail, message: describeError({ detail }, { localize: false }), payload: null };
 }
 
 function isFormDataBody(body) {
@@ -165,23 +173,55 @@ export async function api(endpoint, options = {}) {
     // charts. The DOM presentation layer handles their selected UI language.
     if (!hasHeader(headers, "X-MARVIS-UI-Canonical")) headers["X-MARVIS-UI-Canonical"] = "1";
   }
-  const { responseType, ...requestOptions } = options;
-  const response = await fetch(normalizedEndpoint, {
-    ...requestOptions,
-    headers,
-  });
-  if (!response.ok) {
-    const error = await readErrorPayload(response);
-    throw new ApiError(error.message, {
-      status: response.status,
-      detail: error.detail,
-      payload: error.payload,
+  const { responseType, timeoutMs, signal, ...requestOptions } = options;
+  // Synchronous actions may include a full model turn (default server budget:
+  // 15 minutes). File transfers also need more than a small JSON read deadline.
+  const defaultTimeoutMs = responseType === "blob" || !["GET", "HEAD"].includes(method) ? 960000 : 30000;
+  const controller = new AbortController();
+  const abort = () => controller.abort(signal.reason);
+  if (signal?.aborted) abort();
+  else signal?.addEventListener("abort", abort, { once: true });
+  let timedOut = false;
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, Number.isFinite(Number(timeoutMs)) && Number(timeoutMs) > 0 ? Number(timeoutMs) : defaultTimeoutMs);
+  const local = isSameOriginEndpoint(normalizedEndpoint);
+  try {
+    const response = await fetch(normalizedEndpoint, {
+      ...requestOptions,
+      headers,
+      signal: controller.signal,
     });
+    // Any HTTP response proves connectivity; permission/business failures are
+    // handled below and must not show an offline banner.
+    if (local) connectionResult(true);
+    if (!response.ok) {
+      const error = await readErrorPayload(response);
+      throw new ApiError(error.message, {
+        status: response.status,
+        detail: error.detail,
+        payload: error.payload,
+      });
+    }
+    if (response.status === 204) return null;
+    return await (responseType === "blob" ? response.blob() : response.json());
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    if (timedOut || error instanceof TypeError) {
+      if (local) connectionResult(false);
+      const detail = { code: timedOut ? "request_timeout" : "network_unavailable" };
+      throw new ApiError(describeError({ detail }, { localize: false }), { detail });
+    }
+    if (error instanceof SyntaxError) {
+      const detail = { code: "invalid_response" };
+      throw new ApiError(describeError({ detail }, { localize: false }), { detail });
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
   }
-  if (response.status === 204) {
-    return null;
-  }
-  return responseType === "blob" ? response.blob() : response.json();
 }
 
 export function apiGet(endpoint, options = {}) {

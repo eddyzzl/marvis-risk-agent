@@ -1,4 +1,4 @@
-import { sendAgentMessage } from "./js/agent-message-submission.js";
+import { sendAgentMessage, agentMessageTimeoutMs } from "./js/agent-message-submission.js";
 import { createBlindOotController } from "./js/blind-oot-controller.js";
 import { createCollectionWorkspaceController } from "./js/collection-workspace-controller.js";
 import { createBusinessAcceptanceController } from "./js/business-acceptance.js";
@@ -13,7 +13,8 @@ import { createInstitutionAdapterPanel } from "./js/institution-adapter-panel.js
 import { createInstitutionPanel } from "./js/institution_panel.js";
 import { createInstanceSynchronizationPanel } from "./js/instance_sync_panel.js";
 import { handleBusinessObjectiveEvent } from "./js/business-objective.js";
-import { api, sleep } from "./js/api.js";
+import { api, sleep, describeError, errorCode } from "./js/api.js";
+import { installUiFeedback, reportUiError } from "./js/ui-feedback.js";
 import {
   getUiLocale,
   installUiLanguage,
@@ -1205,8 +1206,8 @@ function setGovernanceSettingsPanel(navKey = "execution-environment", options = 
 
 function refreshGovernancePanel(navKey = activeGovernanceNav, options = {}) {
   if (navKey === "signed-capabilities" && options.load !== false) void governedCapabilitiesPanel.refresh();
-  if (navKey === "institution" && options.load !== false) void institutionPanel.refresh().catch(() => {});
-  if (navKey === "instance-sync" && options.load !== false) void instanceSynchronizationPanel.refresh().catch(() => {});
+  if (navKey === "institution" && options.load !== false) void institutionPanel.refresh().catch(reportUiError);
+  if (navKey === "instance-sync" && options.load !== false) void instanceSynchronizationPanel.refresh().catch(reportUiError);
   if (navKey === "execution-environment" && options.load !== false) void workerIsolationPanel.refresh().catch((error) => {
     const message = error?.status === 401 ? "请先登录机构身份，再配置执行环境。"
       : error?.status === 403 ? "当前身份不能配置执行环境，请由管理员处理。" : "执行设置读取失败，请刷新后重试。";
@@ -2059,8 +2060,9 @@ const ACTION_ERROR_TEXT = [
   [/task already has an active stage/i, "这个任务正在执行另一步，请等它结束。"],
 ];
 
-function humanizeActionError(message) {
-  const text = String(message || "");
+function humanizeActionError(error) {
+  if (errorCode(error)) return describeError(error, { localize: false });
+  const text = String(error?.message || error || "");
   const match = ACTION_ERROR_TEXT.find(([pattern]) => pattern.test(text));
   return match ? match[1] : text;
 }
@@ -5577,7 +5579,7 @@ async function submitValidationInputContract(form) {
     // B-line: in Agent mode the backend also posts a diagnosis card with
     // ways forward; show it now instead of on the next poll.
     if (!parentTaskId && isWorkbenchTaskId(taskId) && selectedTaskIsAgentMode()) {
-      void loadAgentMessages(taskId).catch(() => {});
+      void loadAgentMessages(taskId).catch(reportUiError);
     }
     throw error;
   }
@@ -6159,6 +6161,10 @@ function agentModelUnavailableMessage() {
 }
 
 function agentModelConfigurationErrorMessage(error) {
+  const code = errorCode(error);
+  if (["llm_no_enabled_model", "llm_selected_model_unavailable", "llm_model_configuration_incomplete"].includes(code)) return describeError(error, { localize: false });
+  if (code) return "";
+  // One-version compatibility with plain-text errors from older servers.
   const message = String(error?.message || error || "");
   if (!message) return "";
   if (message.includes("请先在设置中配置至少一个启用的大模型")) {
@@ -8732,7 +8738,7 @@ async function startAgentValidation() {
       // A revision or chat confirmation must see the latest local edits, even
       // when sent before the autosave delay or after a previous save failed.
       if (reportDraftState.get(taskId)) await reportDraftState.save(taskId);
-      const requestPromise = sendAgentMessage(api, taskId, requestBody, { signal: request.signal });
+      const requestPromise = sendAgentMessage(api, taskId, requestBody, { signal: request.signal, timeoutMs: agentMessageTimeoutMs(llmSettings, requestBody) });
       const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
       result = await requestPromise;
       await streamPollPromise;
@@ -8887,7 +8893,7 @@ async function stopAgentValidationByMessage(content, taskId = workbenchTaskId())
       autoGrowComposerInput();
       updateAgentSendDisabled();
     }
-    const result = await sendAgentMessage(api, normalizedTaskId, { content: text });
+    const result = await sendAgentMessage(api, normalizedTaskId, { content: text }, { timeoutMs: agentMessageTimeoutMs(llmSettings) });
     if (!taskRequests.current(selection) || !isWorkbenchTaskId(normalizedTaskId)) return result;
     taskRequests.advance("plan");
     taskSession.replaceMessages(selection, result.messages, taskId);
@@ -9867,7 +9873,7 @@ async function runAction(action, options = {}) {
       }
     }
     if (taskScoped && !taskRequests.current(selection)) return;
-    const message = error.message || "操作失败";
+    const message = describeError(error, { localize: false });
     if (actionId === "agentMemory") setAgentMemoryStatus(message, "error");
     if (actionId === "draftTools") setDraftToolsStatus(message, "error");
     if (actionId && taskScoped) renderActionError(actionId, message);
@@ -9875,7 +9881,7 @@ async function runAction(action, options = {}) {
     // The status pill only carries a label and is re-rendered right after;
     // a failed step button says why where the user is looking (eval S10).
     if (actionId && taskScoped && ["scan", "notebook", "metrics", "report"].includes(actionId)) {
-      showComingSoonToast(`${actionFailureStatusTitle(actionId)}${humanizeActionError(message)}`, { durationMs: 5200 });
+      showComingSoonToast(`${actionFailureStatusTitle(actionId)}${humanizeActionError(error)}`, { durationMs: 5200 });
     }
     else if (!actionId) setCreateStatus(message, "error");
   } finally {
@@ -10596,6 +10602,7 @@ document.addEventListener("click", closeSidebarSettingsOnOutsideClick);
 // D-10: platform UI language (sidebar 中文 | English). Frontend text swaps in
 // place; backend labels follow on the next fetch, so re-read the open task.
 installUiLanguage();
+installUiFeedback();
 let uiLocaleRenderGeneration = 0;
 onUiLocaleChange(async () => {
   const generation = ++uiLocaleRenderGeneration;

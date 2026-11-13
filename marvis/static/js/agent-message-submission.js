@@ -3,6 +3,16 @@
 // still a new user action. Nothing is stored in browser persistent storage.
 const submissions = new Map();
 
+export function agentMessageTimeoutMs(settings, payload = {}) {
+  const models = settings?.enabled_models || settings?.models || [];
+  const selected = payload.model_id ? models.filter((model) => model.model_id === payload.model_id) : models;
+  const seconds = Math.max(900, ...selected.map((model) => {
+    const value = Number(model.turn_max_seconds);
+    return Number.isFinite(value) && value > 0 ? Math.min(value, 86400) : 900;
+  }));
+  return (seconds + 60) * 1000;
+}
+
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === "object") {

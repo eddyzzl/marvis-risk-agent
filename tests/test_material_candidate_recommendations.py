@@ -49,6 +49,8 @@ def test_unique_pmml_compatible_workbook_is_recommended(tmp_path: Path) -> None:
         "status": "compatible",
         "selection_count": 1,
         "blocking_errors": [],
+        "reason_codes": [],
+        "reason_codes_version": 1,
     }
     assert candidates["03_模型评估材料.xlsx"]["recommended"] is True
     assert candidates["特征字典.xlsx"]["recommended"] is False

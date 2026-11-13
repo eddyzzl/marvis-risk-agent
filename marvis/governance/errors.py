@@ -1,4 +1,7 @@
-class GovernanceError(RuntimeError):
+from marvis.error_codes import CodedErrorMixin
+
+
+class GovernanceError(CodedErrorMixin, RuntimeError):
     """Base class for governance persistence/runtime failures."""
 
 

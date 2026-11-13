@@ -2,6 +2,7 @@ import logging
 from pathlib import Path
 
 from fastapi import APIRouter, BackgroundTasks, Request
+from marvis.error_codes import exception_detail
 from marvis.errors import conflict, unprocessable
 from marvis.routers.agent_message_idempotency import run_message_submission
 from marvis.governance.http_reads import native_task_read_scope
@@ -1467,7 +1468,7 @@ def draft_agent_report_conclusions(
     try:
         snapshot = repo.capture_report_draft_generation(task_id)
     except ConflictError as exc:
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     task = snapshot.task
     model_profile = resolve_agent_model(request, payload.model_id, payload.effort)
     evidence = agent_evidence(request, task_id)
@@ -1500,7 +1501,7 @@ def draft_agent_report_conclusions(
             snapshot, content=format_conclusion_values(values), values=values, metadata=metadata,
         )
     except ConflictError as exc:
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     audit_agent_memory_use(request, message, task_id=task_id)
     return {
         "message": message,
@@ -1524,9 +1525,9 @@ def save_agent_report_draft_route(
             expected_revision=payload.revision, values=payload.text_values,
         )
     except ConflictError as exc:
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     except ValueError as exc:
-        raise unprocessable(str(exc)) from exc
+        raise unprocessable(exception_detail(exc)) from exc
     return {"message": message}
 
 

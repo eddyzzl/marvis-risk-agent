@@ -2,6 +2,7 @@ from dataclasses import asdict
 
 from fastapi import APIRouter, Request
 
+from marvis.error_codes import exception_detail
 from marvis.errors import not_found, unprocessable
 
 from marvis.api_schemas import (
@@ -132,7 +133,7 @@ def get_llm_settings(request: Request) -> dict:
     try:
         return load_llm_settings(request.app.state.settings.workspace)
     except LLMSettingsError as exc:
-        raise unprocessable(str(exc)) from exc
+        raise unprocessable(exception_detail(exc)) from exc
 
 
 @router.put("/settings/llm")
@@ -143,7 +144,7 @@ def update_llm_settings(payload: LLMSettingsRequest, request: Request) -> dict:
             model_payload(payload),
         )
     except LLMSettingsError as exc:
-        raise unprocessable(str(exc)) from exc
+        raise unprocessable(exception_detail(exc)) from exc
 
 
 # GAP-8: preflight connection check, called either from the "add/edit model"
@@ -162,7 +163,7 @@ def test_llm_settings_connection(payload: LLMConnectionTestRequest, request: Req
         try:
             saved = resolve_llm_model(workspace, payload.model_id)
         except LLMSettingsError as exc:
-            raise not_found(str(exc)) from exc
+            raise not_found(exception_detail(exc)) from exc
         profile = {**saved, **{k: v for k, v in profile.items() if v}}
     result = test_llm_connection(profile, timeout_seconds=min(max(payload.timeout_seconds, 1), 60))
     return {

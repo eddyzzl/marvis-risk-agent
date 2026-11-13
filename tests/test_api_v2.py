@@ -1,8 +1,9 @@
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 from pathlib import Path
 from types import SimpleNamespace
 from urllib.parse import unquote
+from unittest.mock import patch
 
 import nbformat
 import pytest
@@ -93,7 +94,7 @@ class FakeTaskRepository:
 
         self.get_task(task_id)
         if self.task_has_active_job(task_id):
-            raise ConflictError(f"task {task_id} already has an active job")
+            raise ConflictError(f"task {task_id} already has an active job", code="active_driver_job")
         job_id = f"job-{len(self.jobs) + 1}"
         self.jobs[job_id] = {
             "id": job_id,
@@ -365,10 +366,14 @@ def _confirm_route_notebook_trust(tmp_path: Path, task_id: str) -> None:
     db_path = tmp_path / "marvis.sqlite"
     init_db(db_path)
     repo = TaskRepository(db_path)
-    stored = repo.create_task(TaskCreate(model_name=task.model_name, model_version=task.model_version,
-        validator=task.validator, source_dir=task.source_dir, notebook_path=task.notebook_path))
-    with repo.transaction() as conn:
-        conn.execute("UPDATE tasks SET id=?, validation_workflow_version=1 WHERE id=?", (task_id, stored.id))
+    from marvis.repositories.tasks import _task_record_from_create
+
+    # Set identity before INSERT; mutating the PK breaks task-pulse FK rows.
+    with patch("marvis.repositories.tasks._task_record_from_create", side_effect=lambda payload: replace(
+        _task_record_from_create(payload), id=task_id, validation_workflow_version=1,
+    )):
+        repo.create_task(TaskCreate(model_name=task.model_name, model_version=task.model_version,
+            validator=task.validator, source_dir=task.source_dir, notebook_path=task.notebook_path))
     store = NotebookTrustStore(db_path)
     status = store.status(task, mode="trusted_local")
     store.confirm(task, expected_sha256=status["notebook_sha256"], actor="fixture-human", source="ui", confirmed=True)
@@ -2186,7 +2191,7 @@ def test_stage_endpoint_blocks_active_same_task_but_allows_other_tasks(
     accepted = client.post(f"/api/tasks/{other_task_id}/report")
 
     assert blocked.status_code == 409
-    assert blocked.json()["detail"] == "task already has an active stage"
+    assert blocked.json()["detail"] == {"code": "active_driver_job", "message": "task already has an active stage"}
     assert accepted.status_code == 202
     assert calls == [other_task_id]
 
@@ -3546,7 +3551,7 @@ def test_delete_task_rejects_active_job_even_when_status_is_stale(
     response = client.delete(f"/api/tasks/{task_id}")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "task already has an active stage"
+    assert response.json()["detail"] == {"code": "active_driver_job", "message": "task already has an active stage"}
     assert FakeTaskRepository.deleted == []
 
 

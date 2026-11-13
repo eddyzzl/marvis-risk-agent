@@ -21,6 +21,8 @@ import logging
 
 from fastapi import BackgroundTasks, HTTPException, Request
 
+from marvis.validation.input_contracts import ValidationInputConfirmationRequired
+from marvis.error_codes import exception_detail
 from marvis.errors import conflict, not_found, not_implemented, unprocessable
 
 from marvis.agent.orchestrator import (
@@ -238,7 +240,7 @@ def resolve_agent_model(
     try:
         profile = resolve_llm_model(request.app.state.settings.workspace, model_id, role=role)
     except LLMSettingsError as exc:
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     # An explicit per-request effort wins; otherwise fall back to the value
     # persisted in the model profile (so the UI-configured effort is honored).
     if effort is not None:
@@ -394,7 +396,7 @@ def dispatch_driver_turn(
     try:
         job_id = repo_.start_job(task.id, _DRIVER_JOB_KIND)
     except ConflictError as exc:
-        raise conflict(_DRIVER_JOB_BUSY_DETAIL) from exc
+        raise conflict(exception_detail(exc, message=_DRIVER_JOB_BUSY_DETAIL)) from exc
     if repo_.mark_job_running(job_id) is False:
         job = repo_.get_job(job_id)
         observed_status = str((job or {}).get("status") or "missing")
@@ -412,7 +414,8 @@ def dispatch_driver_turn(
                 (repo_.get_job(job_id) or {}).get("status") or "missing"
             )
         raise conflict(
-            f"{_DRIVER_JOB_BUSY_DETAIL}（driver job status: {observed_status}）"
+            {"code": "active_driver_job",
+             "message": f"{_DRIVER_JOB_BUSY_DETAIL}（driver job status: {observed_status}）"}
         )
     cancel_token = register_job_cancellation(job_id)
     try:
@@ -486,10 +489,10 @@ def dispatch_driver_turn(
             error_name="C1TargetValidationError",
             error_value=str(exc),
         )
-        raise unprocessable(str(exc)) from exc
+        raise unprocessable(exception_detail(exc)) from exc
     except (DriverError, ConflictError) as exc:
         repo_.finish_job(job_id, status="failed", error_name="DriverError", error_value=str(exc))
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     except Exception as exc:
         repo_.finish_job(job_id, status="failed", error_name=exc.__class__.__name__, error_value=str(exc))
         raise
@@ -612,6 +615,7 @@ def dispatch_agent_validation_job(
             "acceptance_mode": normalized_acceptance_mode,
             "validation_input_contract": awaiting_contract,
             "message": "validation input contract requires confirmation",
+            "code": ValidationInputConfirmationRequired.code,
             "messages": repo_.list_agent_messages(task.id),
         }
     if (
@@ -626,7 +630,7 @@ def dispatch_agent_validation_job(
                 "agent",
             )
         except (ValidationContractActiveJobConflict, ConflictError) as exc:
-            raise conflict("task already has an active stage") from exc
+            raise conflict(exception_detail(exc, message="task already has an active stage")) from exc
         except ValueError:
             latest_task = repo_.get_task(task.id)
             _stage, awaiting_contract = _agent_validation_stage_decision(
@@ -649,6 +653,7 @@ def dispatch_agent_validation_job(
                 "acceptance_mode": normalized_acceptance_mode,
                 "validation_input_contract": awaiting_contract,
                 "message": "validation input contract requires confirmation",
+                "code": ValidationInputConfirmationRequired.code,
                 "messages": repo_.list_agent_messages(task.id),
             }
     else:
@@ -660,7 +665,7 @@ def dispatch_agent_validation_job(
         requested_stage=stage,
     )
     if awaiting_contract is not None:
-        exc = ValueError("validation input contract requires confirmation")
+        exc = ValidationInputConfirmationRequired()
         fail_queued_job(repo_, job_id, exc)
         add_agent_input_confirmation_prompt_impl(
             repo_,
@@ -675,6 +680,7 @@ def dispatch_agent_validation_job(
             "acceptance_mode": normalized_acceptance_mode,
             "validation_input_contract": awaiting_contract,
             "message": str(exc),
+            "code": exc.code,
             "messages": repo_.list_agent_messages(task.id),
         }
     register_agent_cancellation(task.id, job_id)
@@ -807,9 +813,9 @@ def confirm_agent_report_conclusions(
             "model_metadata": metadata,
         }])[0]
     except ConflictError as exc:
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     except ValueError as exc:
-        raise unprocessable(str(exc)) from exc
+        raise unprocessable(exception_detail(exc)) from exc
     job_id, revision = confirmed["job_id"], confirmed["revision"]
     latest_task = repo_.get_task(task_id)
     background_tasks.add_task(
@@ -944,9 +950,9 @@ def confirm_all_batch_report_drafts(
     try:
         accepted = repo_.confirm_agent_report_batch(confirmations)
     except ConflictError as exc:
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     except ValueError as exc:
-        raise unprocessable(str(exc)) from exc
+        raise unprocessable(exception_detail(exc)) from exc
     confirmed: list[dict] = []
     for result in accepted:
         child_id = result["task_id"]

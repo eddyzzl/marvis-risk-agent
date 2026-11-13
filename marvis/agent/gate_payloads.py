@@ -1093,15 +1093,26 @@ def _business_signals(row: dict | None) -> dict:
     psi_test = _first_number(metrics, ("psi_test_vs_train",))
     stability_gap = _stability_gap(metrics)
     overfit_flag = metrics.get("overfit_flag") if isinstance(metrics, dict) else None
+    stability, stability_code, stability_status = _stability_signal(
+        psi_oot, psi_test, stability_gap, overfit_flag,
+    )
+    calibration, calibration_code, calibration_status = _calibration_signal(item)
+    delivery, delivery_code, delivery_status = _delivery_signal(caps)
     return {
         "feature_count": feature_count,
-        "stability": _stability_label(psi_oot, psi_test, stability_gap, overfit_flag),
+        "stability": stability,
+        "stability_code": stability_code,
+        "stability_status": stability_status,
         "stability_value": psi_oot if psi_oot is not None else psi_test,
         "generalization_gap": stability_gap,
         "overfit_flag": (None if "overfit_flag" in metrics and overfit_flag is None
                          else bool(overfit_flag)),
-        "calibration": _calibration_label(item),
-        "delivery": _delivery_label(caps),
+        "calibration": calibration,
+        "calibration_code": calibration_code,
+        "calibration_status": calibration_status,
+        "delivery": delivery,
+        "delivery_code": delivery_code,
+        "delivery_status": delivery_status,
     }
 
 
@@ -1131,40 +1142,59 @@ def _stability_label(
     gap: float | None,
     overfit_flag,
 ) -> str:
+    return _stability_signal(psi_oot, psi_test, gap, overfit_flag)[0]
+
+
+def _stability_signal(
+    psi_oot: float | None,
+    psi_test: float | None,
+    gap: float | None,
+    overfit_flag,
+) -> tuple[str, str, str]:
     if overfit_flag:
-        return "需复核"
+        return "需复核", "review_required", "warning"
     psi = psi_oot if psi_oot is not None else psi_test
     if psi is not None:
         if psi >= 0.25:
-            return "高风险"
+            return "高风险", "high_risk", "warning"
         if psi >= 0.10:
-            return "关注"
-        return "稳定"
+            return "关注", "watch", "warning"
+        return "稳定", "stable", "ready"
     if gap is not None:
         if gap >= 0.10:
-            return "关注"
-        return "稳定"
-    return "待评估"
+            return "关注", "watch", "warning"
+        return "稳定", "stable", "ready"
+    return "待评估", "not_evaluated", "neutral"
 
 
 def _calibration_label(row: dict) -> str:
+    return _calibration_signal(row)[0]
+
+
+def _calibration_signal(row: dict) -> tuple[str, str, str]:
     calibration = row.get("calibration") if isinstance(row.get("calibration"), dict) else {}
     if calibration:
         includes_pmml = calibration.get("pmml_includes_calibration")
-        return "已校准（PMML不含）" if includes_pmml is False else "已校准"
+        if includes_pmml is False:
+            return "已校准（PMML不含）", "calibrated_pmml_excluded", "neutral"
+        return "已校准", "calibrated", "neutral"
     caps = row.get("capabilities") if isinstance(row.get("capabilities"), dict) else {}
     reason = str(caps.get("reason") or "")
     if "calibration" in reason.lower() or "校准" in reason:
-        return "需说明"
-    return "未校准"
+        return "需说明", "explanation_required", "warning"
+    return "未校准", "not_calibrated", "neutral"
 
 
 def _delivery_label(caps: dict) -> str:
+    return _delivery_signal(caps)[0]
+
+
+def _delivery_signal(caps: dict) -> tuple[str, str, str]:
     if caps.get("pmml_supported") and caps.get("handoff_supported"):
-        return "可移交"
+        return "可移交", "handoff_ready", "ready"
     if caps.get("native_model_supported"):
-        return "仅原生"
-    return "不可交付"
+        return "仅原生", "native_only", "warning"
+    return "不可交付", "unavailable", "warning"
 
 
 def _capability_note(caps: dict) -> str:
@@ -1187,8 +1217,8 @@ def _policy_signals(row: dict | None) -> dict:
     scorecard_like = recipe == "scorecard" or bool(scorecard_rows)
     monotonic_profile = monotonic_policy_profile(item, scorecard_rows)
     monotonic_declared = bool(monotonic_profile.get("monotonicity_declared"))
-    stability = str(business.get("stability") or "")
-    delivery = str(business.get("delivery") or "")
+    stability = business["stability_code"]
+    delivery = business["delivery_code"]
     metrics = item.get("metrics") if isinstance(item.get("metrics"), dict) else item
     numeric_keys = [
         str(key)
@@ -1224,11 +1254,11 @@ def _policy_signals(row: dict | None) -> dict:
         monotonicity = "未声明"
         monotonicity_status = "neutral"
 
-    if stability in {"高风险", "需复核"}:
+    if stability in {"high_risk", "review_required"}:
         approval = "需业务复核"
         approval_status = "warning"
         reasons.append("稳定性或过拟合信号需要复核")
-    elif delivery == "不可交付":
+    elif delivery == "unavailable":
         approval = "不可审批"
         approval_status = "error"
         reasons.append("缺少可交付模型产物")
@@ -1236,7 +1266,7 @@ def _policy_signals(row: dict | None) -> dict:
         approval = "待评估"
         approval_status = "warning"
         reasons.append("缺少留出集（test/OOT）评估证据，不能仅凭训练指标给出审批建议")
-    elif caps.get("handoff_supported") and delivery == "可移交" and monotonicity_status != "warning":
+    elif caps.get("handoff_supported") and delivery == "handoff_ready" and monotonicity_status != "warning":
         approval = "建议可审批"
         approval_status = "ready"
     elif caps.get("native_model_supported"):

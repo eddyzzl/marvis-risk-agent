@@ -1,4 +1,4 @@
-import { api } from "./api.js";
+import { api, describeError } from "./api.js";
 import { escapeHtml as esc } from "./ui-utils.js";
 import { taskUsesPlanRail } from "./v2/plan_rail_controller.js";
 import {
@@ -27,10 +27,7 @@ const formValues = (form) =>
       input.value,
     ]),
   );
-const errorText = (e) =>
-  e?.detail?.next_action
-    ? `${e.detail.next_action}（${e.detail.code || "请求失败"}）`
-    : e?.message || "请求失败，请重试";
+const errorText = (error) => describeError(error, { localize: false });
 export function createHistoricalReplayController({
   getElement,
   getTask,

@@ -11,6 +11,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Request
 from marvis.governance.errors import AuthorizationError
 from marvis.governance.http_reads import require_native_read
 from marvis.db_schema import connect
+from marvis.error_codes import exception_detail
 from marvis.errors import conflict, forbidden, not_found, unprocessable
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -126,7 +127,7 @@ def create_plan(request: Request, task_id: str, body: CreatePlanRequest) -> dict
     # "no plan" and mutate the contract while this request is constructing one.
     job_id = _start_plan_job(request, task_id)
     if not task_repo.mark_job_running(job_id):
-        raise conflict(ACTIVE_JOB_DETAIL)
+        raise conflict({"code": "active_driver_job", "message": ACTIVE_JOB_DETAIL})
 
     try:
         from marvis.business_acceptance import BusinessObjective, OBJECTIVE_VERSION, bind_business_criteria, task_legacy_business_criteria
@@ -188,7 +189,7 @@ def create_plan(request: Request, task_id: str, body: CreatePlanRequest) -> dict
         raise
     except (KeyError, PlanningError, ValueError) as exc:
         _fail_plan_job(db_path, job_id, exc)
-        raise unprocessable(str(exc)) from exc
+        raise unprocessable(exception_detail(exc)) from exc
     except sqlite3.IntegrityError as exc:
         _fail_plan_job(db_path, job_id, exc)
         raise conflict("plan already exists") from exc
@@ -287,9 +288,9 @@ def confirm_plan(
             expected_plan_fingerprint=body.expected_plan_fingerprint,
         )
     except PlanNotFoundError as exc:
-        raise not_found(str(exc)) from exc
+        raise not_found(exception_detail(exc)) from exc
     except (IllegalPlanTransition, ConflictError) as exc:
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     plan = _load_plan(request, plan_id)
     _dispatch_platform_hook(
         getattr(request.app.state, "hook_dispatcher", None),
@@ -341,9 +342,9 @@ def confirm_step(
         try:
             requires_human_decision = governance_service.requires_human_decision(step)
         except AuthorizationError as exc:
-            raise conflict(str(exc)) from exc
+            raise conflict(exception_detail(exc)) from exc
         except (TypeError, ValueError) as exc:
-            raise unprocessable(str(exc)) from exc
+            raise unprocessable(exception_detail(exc)) from exc
         if requires_human_decision:
             raise conflict(
                 "this step requires the dedicated human decision endpoint"
@@ -359,10 +360,10 @@ def confirm_step(
         )
     except KeyError as exc:
         _fail_plan_job(_db_path(request), job_id, exc)
-        raise not_found(str(exc)) from exc
+        raise not_found(exception_detail(exc)) from exc
     except ConflictError as exc:
         _fail_plan_job(_db_path(request), job_id, exc)
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     background_tasks.add_task(
         _run_plan_job,
         job_id,
@@ -406,9 +407,9 @@ def decide_step(
                 expected_step_fingerprint=body.expected_step_fingerprint,
             )
         except AuthorizationError as exc:
-            raise conflict(str(exc)) from exc
+            raise conflict(exception_detail(exc)) from exc
         except (TypeError, ValueError) as exc:
-            raise unprocessable(str(exc)) from exc
+            raise unprocessable(exception_detail(exc)) from exc
         return {
             "ok": True,
             "decision": "reject",
@@ -435,10 +436,10 @@ def decide_step(
         )
     except AuthorizationError as exc:
         _fail_plan_job(_db_path(request), job_id, exc)
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     except (TypeError, ValueError) as exc:
         _fail_plan_job(_db_path(request), job_id, exc)
-        raise unprocessable(str(exc)) from exc
+        raise unprocessable(exception_detail(exc)) from exc
     background_tasks.add_task(
         _run_plan_job,
         job_id,
@@ -480,7 +481,7 @@ def retry_step(
         raise not_found("step not found") from exc
     except ConflictError as exc:
         _fail_plan_job(_db_path(request), job_id, exc)
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     background_tasks.add_task(
         _run_plan_job,
         job_id,
@@ -509,7 +510,7 @@ def reconcile_execution(request: Request, plan_id: str, body: ReconcileExecution
     except PermissionError as exc:
         raise forbidden(str(exc)) from exc
     except (ConflictError, ValueError, KeyError) as exc:
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     payload = _load_plan_payload(request, plan_id)
     payload["reconciliation_result"] = result
     return payload
@@ -527,7 +528,7 @@ def resume_completion(request: Request, plan_id: str, body: ReconcileExecutionRe
     except PermissionError as exc:
         raise forbidden(str(exc)) from exc
     except (ConflictError, ValueError, KeyError) as exc:
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     payload = _load_plan_payload(request, plan_id)
     payload["reconciliation_result"] = result
     return payload
@@ -540,9 +541,9 @@ def cancel_plan(request: Request, plan_id: str) -> dict:
     try:
         repo.set_plan_status(plan_id, PlanStatus.CANCELLED)
     except PlanNotFoundError as exc:
-        raise not_found(str(exc)) from exc
+        raise not_found(exception_detail(exc)) from exc
     except (IllegalPlanTransition, ConflictError) as exc:
-        raise conflict(str(exc)) from exc
+        raise conflict(exception_detail(exc)) from exc
     # Cancellation is cooperative: the executor checkpoints the plan status
     # and finishes the exact job row that owns its execution lease. Jobs do not
     # currently carry a plan id, so ending the latest task-level plan job here
@@ -559,7 +560,7 @@ def _load_plan(request: Request, plan_id: str):
     try:
         return request.app.state.plan_repo.load_plan(plan_id)
     except PlanNotFoundError as exc:
-        raise not_found(str(exc)) from exc
+        raise not_found(exception_detail(exc)) from exc
 
 
 def _plan_payload(request: Request, plan) -> dict:
@@ -843,7 +844,7 @@ def _start_plan_job(request: Request, task_id: str) -> str:
     try:
         return TaskRepository(_db_path(request)).start_job(task_id, PLAN_JOB_KIND)
     except ConflictError as exc:
-        raise conflict(ACTIVE_JOB_DETAIL) from exc
+        raise conflict(exception_detail(exc, message=ACTIVE_JOB_DETAIL)) from exc
 
 
 def _run_plan_job(

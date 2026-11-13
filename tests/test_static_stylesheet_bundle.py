@@ -47,6 +47,7 @@ def test_browser_stylesheet_bundle_is_ordered_unique_and_complete() -> None:
         "static/css/agent-face.css",
         "static/css/workbench-shell.css",
         "static/css/ui-language.css",
+        "static/css/ui-feedback.css",
     )
     assert len(hrefs) == len(set(hrefs))
     assert all("?v=__MARVIS_STATIC_VERSION__" in href for href in hrefs)

@@ -1,6 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
 from threading import Event
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -19,6 +21,7 @@ from marvis.orchestrator.contracts import (
 from marvis.routers.plans import router
 from marvis.plugins.manifest import GovernancePolicy, ToolRef
 from marvis.state_machine import ConflictError
+from marvis.repositories.tasks import _task_record_from_create
 
 
 _STRATEGY_SAMPLE_DESIGN_REF = {
@@ -181,16 +184,17 @@ class FakeHookDispatcher:
 def _client(tmp_path, *, validator=None, intent=None, planner=None):
     db_path = tmp_path / "app.sqlite"
     init_db(db_path)
-    seeded = TaskRepository(db_path).create_task(
-        TaskCreate(
-            model_name="test",
-            model_version="v1",
-            validator="qa",
-            source_dir=str(tmp_path),
+    # Assign the fixture id before INSERT so task-pulse FK rows retain identity.
+    with patch("marvis.repositories.tasks._task_record_from_create",
+               side_effect=lambda payload: replace(_task_record_from_create(payload), id="task-1")):
+        TaskRepository(db_path).create_task(
+            TaskCreate(
+                model_name="test",
+                model_version="v1",
+                validator="qa",
+                source_dir=str(tmp_path),
+            )
         )
-    )
-    with connect(db_path) as conn:
-        conn.execute("UPDATE tasks SET id = ? WHERE id = ?", ("task-1", seeded.id))
     app = FastAPI()
     app.include_router(router)
     app.state.plan_repo = PlanRepository(db_path)
@@ -524,6 +528,7 @@ def test_public_plan_confirm_requires_exact_same_revision_snapshot(tmp_path):
 
     assert missing.status_code == 422
     assert stale.status_code == 409
+    assert stale.json()["detail"]["code"] == "confirmation_snapshot_stale"
     assert repo.load_plan("plan-1").status == PlanStatus.VALIDATED
 
 
@@ -702,7 +707,8 @@ def test_plan_step_confirm_endpoint_rejects_non_awaiting_step(tmp_path):
     )
 
     assert response.status_code == 409
-    assert "not awaiting confirmation" in response.json()["detail"]
+    assert response.json()["detail"]["code"] == "confirmation_snapshot_stale"
+    assert "not awaiting confirmation" in response.json()["detail"]["message"]
     assert client.app.state.plan_executor.calls == []
     assert repo.is_step_confirmed("step-1") is False
     assert _job_statuses(repo.db_path) == ["failed"]
@@ -853,7 +859,7 @@ def test_plan_run_rejects_active_task_job(tmp_path):
     response = client.post("/api/plans/plan-1/run")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "task already has an active job"
+    assert response.json()["detail"] == {"code": "active_driver_job", "message": "task already has an active job"}
     assert client.app.state.plan_executor.calls == []
 
 

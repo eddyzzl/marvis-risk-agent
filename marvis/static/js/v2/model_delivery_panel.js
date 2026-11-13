@@ -336,7 +336,7 @@ function candidateTable(candidates, options = {}) {
           <td>${escapeHtml(recipeLabel(row.recipe))}${badges ? ` ${badges}` : ""}</td>
           <td title="${escapeHtml(candidateId)}">${escapeHtml(experimentLabel(candidateId, { candidates: rows }, row.recipe))}</td>
           ${metricKeys.map((key) => `<td class="model-delivery-num">${escapeHtml(formatMetric(metrics[key], key))}</td>`).join("")}
-          <td><span class="model-delivery-status" data-signal-kind="${escapeHtml(signalKind(signals.stability))}">${signalGlyph(signalKind(signals.stability))}${escapeHtml(String(signals.stability || "-"))}</span></td>
+          <td><span class="model-delivery-status" data-signal-kind="${escapeHtml(signalKind(signals.stability_status || signals.stability))}">${signalGlyph(signalKind(signals.stability_status || signals.stability))}${escapeHtml(String(signals.stability || "-"))}</span></td>
           <td class="model-delivery-num">${escapeHtml(formatMetric(signals.feature_count, "feature_count"))}</td>
           <td>${escapeHtml(String(signals.calibration || "-"))}</td>
           <td>${escapeHtml(String(signals.delivery || (caps.pmml_supported && caps.handoff_supported ? "可移交" : "仅原生")))}</td>
@@ -351,10 +351,10 @@ function candidateTable(candidates, options = {}) {
 function businessSignalSummary(signals) {
   const data = signals && typeof signals === "object" ? signals : {};
   const items = [
-    ["稳定性", data.stability || "待评估", signalKind(data.stability)],
+    ["稳定性", data.stability || "待评估", signalKind(data.stability_status || data.stability)],
     ["特征数", data.feature_count === null || data.feature_count === undefined ? "-" : formatMetric(data.feature_count, "feature_count"), "neutral"],
-    ["校准", data.calibration || "未校准", data.calibration === "需说明" ? "warning" : "neutral"],
-    ["交付", data.delivery || "待确认", data.delivery === "可移交" ? "ready" : "warning"],
+    ["校准", data.calibration || "未校准", data.calibration_status ? signalKind(data.calibration_status) : data.calibration === "需说明" ? "warning" : "neutral"],
+    ["交付", data.delivery || "待确认", data.delivery_status ? signalKind(data.delivery_status) : data.delivery === "可移交" ? "ready" : "warning"],
   ];
   return `<div class="model-delivery-business-grid">${items.map(([label, value, kind]) => (
     `<div class="model-delivery-business-card" data-signal-kind="${escapeHtml(kind)}">

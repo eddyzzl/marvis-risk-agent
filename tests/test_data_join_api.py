@@ -455,6 +455,7 @@ def test_data_join_typed_replan_actions_use_live_get_snapshot_and_fail_closed(
         json=apply_keys_payload,
     )
     assert stale_keys.status_code == 409, stale_keys.text
+    assert stale_keys.json()["detail"]["code"] == "confirmation_snapshot_stale"
     assert client.get(
         f"/api/tasks/{task_id}/agent/messages"
     ).json()["messages"] == after_keys
@@ -1663,7 +1664,10 @@ def test_data_join_double_confirm_second_request_gets_409_without_second_turn(
             json={"content": "确认"},
         )
         assert second.status_code == 409, second.text
-        assert second.json()["detail"] == "该任务正在执行上一步，请等待完成"
+        assert second.json()["detail"] == {
+            "code": "active_driver_job",
+            "message": "该任务正在执行上一步，请等待完成",
+        }
         return real_dispatch(runtime, repo, task, **kwargs)
 
     monkeypatch.setattr(vas, "dispatch_plan_driver_turn", racing_dispatch)

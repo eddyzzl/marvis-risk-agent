@@ -246,7 +246,10 @@ def test_agent_message_without_llm_config_returns_guidance(tmp_path, content):
     )
 
     assert response.status_code == 409
-    assert "请先在设置中配置至少一个启用的大模型" in response.json()["detail"]
+    assert response.json()["detail"] == {
+        "code": "llm_no_enabled_model",
+        "message": "请先在设置中配置至少一个启用的大模型",
+    }
     repo = TaskRepository(tmp_path / "marvis.sqlite")
     assert repo.get_task(task_id).status == TaskStatus.CREATED
     assert repo.list_agent_messages(task_id) == []
@@ -823,6 +826,7 @@ def test_agent_dispatch_auto_accept_cannot_bypass_pending_input_confirmation(
     )
 
     assert payload["status"] == "awaiting_confirmation"
+    assert payload["code"] == "validation_input_contract_requires_confirmation"
     assert payload["stage"] == "input_confirmation"
     assert payload["validation_input_contract"]["status"] == "pending_confirmation"
     assert payload["validation_input_contract"]["revision"] == pending.revision
@@ -842,6 +846,7 @@ def test_agent_dispatch_auto_accept_cannot_bypass_pending_input_confirmation(
     )
 
     assert forced["status"] == "awaiting_confirmation"
+    assert forced["code"] == "validation_input_contract_requires_confirmation"
     assert forced["stage"] == "input_confirmation"
     assert repo.task_has_active_job(task_id) is False
     assert calls == []
@@ -3691,7 +3696,7 @@ def test_agent_stop_keeps_active_job_guard_until_worker_finishes(tmp_path, monke
     assert stop_response.status_code == 202, stop_response.text
     assert repo.get_active_job_kind(task_id) == "agent"
     assert continue_response.status_code == 409, continue_response.text
-    assert continue_response.json()["detail"] == "task already has an active stage"
+    assert continue_response.json()["detail"] == {"code": "active_driver_job", "message": "task already has an active stage"}
     repo.finish_job(active_job_id, status="cancelled")
     assert repo.get_active_job_kind(task_id) is None
 
@@ -4556,7 +4561,7 @@ def test_agent_chat_regenerate_report_rejects_active_job_without_new_draft(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "task already has an active stage"
+    assert response.json()["detail"] == {"code": "active_driver_job", "message": "task already has an active stage"}
     assert llm_calls == []
     assert repo.list_agent_messages(task_id) == before_messages
 
@@ -5078,7 +5083,7 @@ def test_agent_report_confirm_rejects_active_job_without_mutating_conclusions(tm
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "task already has an active stage"
+    assert response.json()["detail"] == {"code": "active_driver_job", "message": "task already has an active stage"}
     values, revision = repo.get_report_values(task_id)
     assert revision == 0
     assert not REQUIRED_AGENT_CONCLUSIONS.items() <= values.items()

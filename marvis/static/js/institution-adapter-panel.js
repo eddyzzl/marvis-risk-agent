@@ -1,4 +1,4 @@
-import { api as defaultApi } from "./api.js";
+import { api as defaultApi, renderError } from "./api.js";
 import { createContractForm } from "./contract-form.js";
 import { taskUsesPlanRail } from "./v2/plan_rail_controller.js";
 
@@ -24,7 +24,7 @@ export function createInstitutionAdapterPanel({ getElement, getTask, captureView
       if (!current(owner) || owner.pending || isBusy()) return;
       owner.pending = true; element.disabled = true;
       try { await action(); }
-      catch (error) { if (current(owner)) owner.status.textContent = error?.detail?.next_action || error?.detail?.code || error.message || "操作未完成，请读取原状态。"; }
+      catch (error) { if (current(owner)) renderError(owner.status, error); }
       finally { owner.pending = false; element.disabled = false; }
     }); parent.append(element);
   }

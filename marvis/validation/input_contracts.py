@@ -26,6 +26,13 @@ CONTRACT_STATUSES = frozenset({"ready", "pending_confirmation", "blocked"})
 MAX_JSON_DEPTH = 64
 
 
+class ValidationInputConfirmationRequired(ValueError):
+    code = "validation_input_contract_requires_confirmation"
+
+    def __init__(self) -> None:
+        super().__init__("validation input contract requires confirmation")
+
+
 @dataclass(frozen=True)
 class FieldEvidence:
     source_kind: str

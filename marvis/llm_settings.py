@@ -8,6 +8,8 @@ from pathlib import Path
 import tempfile
 from uuid import uuid4
 
+from marvis.error_codes import CodedErrorMixin
+
 
 MODEL_ID_RE = re.compile(r"^[A-Za-z0-9_\-\u4e00-\u9fff ]{1,64}$")
 ENV_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,127}$")
@@ -33,7 +35,7 @@ KNOWN_LLM_ROLES = (
 )
 
 
-class LLMSettingsError(ValueError):
+class LLMSettingsError(CodedErrorMixin, ValueError):
     pass
 
 
@@ -170,7 +172,10 @@ def resolve_llm_model(
         if isinstance(model, dict) and model.get("enabled")
     ]
     if not models:
-        raise LLMSettingsError("请先在设置中配置至少一个启用的大模型")
+        raise LLMSettingsError(
+            "请先在设置中配置至少一个启用的大模型",
+            code="llm_no_enabled_model",
+        )
     role_overrides = settings.get("role_overrides") or {}
     role_model_id = str(role_overrides.get(role) or "").strip() if role else ""
     selected_id = (
@@ -186,13 +191,22 @@ def resolve_llm_model(
         None,
     )
     if selected is None:
-        raise LLMSettingsError("当前选择的模型不可用，请在对话框中选择其他模型或到设置中检查配置")
+        raise LLMSettingsError(
+            "当前选择的模型不可用，请在对话框中选择其他模型或到设置中检查配置",
+            code="llm_selected_model_unavailable",
+        )
     selected = dict(selected)
     selected["api_key"] = _resolved_api_key(selected)
     if not selected.get("api_key"):
-        raise LLMSettingsError("当前选择的模型不可用，请在对话框中选择其他模型或到设置中检查配置")
+        raise LLMSettingsError(
+            "当前选择的模型不可用，请在对话框中选择其他模型或到设置中检查配置",
+            code="llm_selected_model_unavailable",
+        )
     if not selected.get("api_base_url") or not selected.get("model_name"):
-        raise LLMSettingsError("当前选择的模型缺少 API Base URL 或模型名")
+        raise LLMSettingsError(
+            "当前选择的模型缺少 API Base URL 或模型名",
+            code="llm_model_configuration_incomplete",
+        )
     return selected
 
 

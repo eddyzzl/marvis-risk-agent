@@ -41,7 +41,7 @@ def get_task_or_404(repo: TaskRepository, task_id: str) -> TaskRecord:
 
 def reject_if_task_has_active_job(repo: TaskRepository, task_id: str) -> None:
     if repo.task_has_active_job(task_id):
-        raise conflict(ACTIVE_JOB_DETAIL)
+        raise conflict({"code": "active_driver_job", "message": ACTIVE_JOB_DETAIL})
 
 
 def validation_batch_parent_id(

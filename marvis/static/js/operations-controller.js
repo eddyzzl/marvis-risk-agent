@@ -1,11 +1,11 @@
 import { projectedStrategyItems } from "./v2/strategy_candidate_lab_contracts.js";
-import { api } from "./api.js";
+import { api, describeError } from "./api.js";
 import { operationsFormHtml, operationsPayload, selectOptions } from "./operations-form.js";
 import { runtimeHtml, inboxHtml, schedulesHtml, scheduleHtml, periodHtml, evidenceHtml } from "./operations-view.js";
 import { escapeHtml } from "./ui-utils.js";
 
 const path = value => encodeURIComponent(value);
-const errorText = error => Number(error?.status) === 409 ? `配置版本或证据已变化，操作未被接受。请返回并刷新后重试。${error.message || ""}` : error?.message || "读取失败，请重试";
+const errorText = (error) => describeError(error, { localize: false });
 
 // Operations is a global inbox, not a second task session. Every view and form
 // source request is fenced so A → B → A cannot bind an old upload or target.

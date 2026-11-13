@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from marvis.db_schema import connect
+from marvis.validation.input_contracts import ValidationInputConfirmationRequired
 from marvis.institution.policy import guard_repository as _guard_repository
 from marvis.runtime_observations import observe_queue, observing_runtime, queue_terminal_on_commit, end_confirmation_wait
 from marvis.runtime_waits import refresh_confirmation_wait, job_finished
@@ -455,7 +456,10 @@ class TaskRepository:
             (task_id,),
         ).fetchone()
         if active_job is not None:
-            raise ConflictError(f"task {task_id} has an active job")
+            raise ConflictError(
+                f"task {task_id} has an active job",
+                code="active_driver_job",
+            )
         summary = _task_purge_summary(conn, task_id)
         source_paths = summary.pop("_dataset_source_paths")
         if validate_dataset_source_path is not None:
@@ -822,7 +826,8 @@ class TaskRepository:
             # constraint already decided there was contention at this instant;
             # {202, 409} are the only outcomes.
             raise ConflictError(
-                f"task {task_id} already has an active job"
+                f"task {task_id} already has an active job",
+                code="active_driver_job",
             ) from exc
         observe_queue(job_id)
         end_confirmation_wait(task_id)
@@ -1611,7 +1616,7 @@ class TaskRepository:
                         "SELECT * FROM validation_input_contracts WHERE task_id = ?", (task_id,),
                     ).fetchone()
                     if contract is None or _row_to_contract_record(contract).status != "ready":
-                        raise ValueError("validation input contract requires confirmation")
+                        raise ValidationInputConfirmationRequired()
                 job_id = uuid.uuid4().hex
                 try:
                     conn.execute(
@@ -1619,7 +1624,10 @@ class TaskRepository:
                         (job_id, task_id, _now()),
                     )
                 except sqlite3.IntegrityError as exc:
-                    raise ConflictError("task already has an active stage") from exc
+                    raise ConflictError(
+                        "task already has an active stage",
+                        code="active_driver_job",
+                    ) from exc
                 revision = self._merge_report_values_on_connection(
                     conn, task_id, values, expected_revision,
                     audit={

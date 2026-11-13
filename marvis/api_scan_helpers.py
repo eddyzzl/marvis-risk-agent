@@ -38,6 +38,8 @@ from marvis.pipeline import SCAN_STAGE_FAILURE_PREFIX
 from marvis.repositories.validation_contracts import ValidationContractRepository
 from marvis.safe_paths import assert_within
 from marvis.validation.feature_metadata import (
+    METADATA_REASON_CODES,
+    METADATA_REASON_CODES_VERSION,
     FeatureMetadataInspectionIncomplete,
     FeatureMetadataSelection,
     inspect_feature_metadata,
@@ -59,7 +61,10 @@ from marvis.validation_materials import (
     ResolvedValidationMaterials,
     resolve_selected_validation_materials,
 )
-from marvis.validation_report_copy import humanize_scan_check_message, metadata_reason_codes
+from marvis.validation_report_copy import (
+    humanize_scan_check_message,
+    metadata_reason_codes as _legacy_metadata_reason_codes,
+)
 
 
 REQUIRED_SCAN_MATERIALS = (
@@ -797,13 +802,21 @@ def material_dictionary_diagnostics(task: TaskRecord) -> dict | None:
     rows = []
     for candidate in (payload.get("candidates") or {}).get("data_dictionary") or []:
         assessment = candidate.get("metadata_compatibility") or {}
-        codes = metadata_reason_codes(assessment.get("blocking_errors"))
+        if "reason_codes" in assessment:
+            codes = _known_metadata_reason_codes(assessment["reason_codes"])
+            code_version = assessment.get("reason_codes_version", 0)
+        else:
+            # Read-only compatibility for pre-v1 cached material payloads.
+            # This path never attests that reasons came from the inspector.
+            codes = _legacy_metadata_reason_codes(assessment.get("blocking_errors"))
+            code_version = 0
         if codes == ["sample_file"]:
             continue
         rows.append({
             "name": str(candidate.get("relative_path") or ""),
             "status": str(assessment.get("status") or "not_evaluated"),
             "reasons": codes,
+            "reason_codes_version": code_version,
             "selected": bool(selected) and candidate.get("relative_path") == selected,
         })
     return {"data_dictionary": rows}
@@ -813,7 +826,29 @@ SAMPLE_AS_DICTIONARY_ASSESSMENT = {
     "status": "incompatible",
     "selection_count": 0,
     "blocking_errors": ["metadata file: candidate is the sample data file"],
+    "reason_codes": ["sample_file"],
+    "reason_codes_version": METADATA_REASON_CODES_VERSION,
 }
+
+
+def _known_metadata_reason_codes(values) -> list[str]:
+    if not isinstance(values, (list, tuple)):
+        return []
+    return list(dict.fromkeys(code for code in values if isinstance(code, str) and code in METADATA_REASON_CODES))
+
+
+def _inspection_reason_protocol(inspection, blocking_errors: list[str]) -> dict:
+    if getattr(inspection, "reason_codes_version", 0) == METADATA_REASON_CODES_VERSION:
+        return {
+            "reason_codes": _known_metadata_reason_codes(inspection.reason_codes),
+            "reason_codes_version": METADATA_REASON_CODES_VERSION,
+        }
+    # Compatibility for an older inspector object/exception. Mark the old
+    # text-derived contract explicitly instead of labelling it as v1.
+    return {
+        "reason_codes": _legacy_metadata_reason_codes(blocking_errors),
+        "reason_codes_version": 0,
+    }
 
 
 def _feature_metadata_candidate_compatibility(
@@ -883,6 +918,8 @@ def _feature_metadata_candidate_compatibility(
                 "blocking_errors": [
                     "feature metadata candidate exceeds automatic file size limit"
                 ],
+                "reason_codes": ["not_evaluated"],
+                "reason_codes_version": METADATA_REASON_CODES_VERSION,
             }
             continue
         if (
@@ -895,6 +932,8 @@ def _feature_metadata_candidate_compatibility(
                 "status": "not_evaluated",
                 "selection_count": 0,
                 "blocking_errors": ["feature metadata candidate evaluation limit exceeded"],
+                "reason_codes": ["not_evaluated"],
+                "reason_codes_version": METADATA_REASON_CODES_VERSION,
             }
             continue
         inspected_bytes += artifact.size_bytes
@@ -908,12 +947,14 @@ def _feature_metadata_candidate_compatibility(
                 "status": "not_evaluated",
                 "selection_count": 0,
                 "blocking_errors": [str(exc)],
+                **_inspection_reason_protocol(exc, [str(exc)]),
             }
         except ValueError as exc:
             assessment = {
                 "status": "incompatible",
                 "selection_count": 0,
                 "blocking_errors": [str(exc)],
+                **_inspection_reason_protocol(exc, [str(exc)]),
             }
         else:
             selection_count = len(inspection.selections)
@@ -928,6 +969,7 @@ def _feature_metadata_candidate_compatibility(
                 ),
                 "selection_count": selection_count,
                 "blocking_errors": blocking_errors,
+                **_inspection_reason_protocol(inspection, blocking_errors),
             }
         compatibility[relative_path] = assessment
         if assessment["status"] == "compatible":

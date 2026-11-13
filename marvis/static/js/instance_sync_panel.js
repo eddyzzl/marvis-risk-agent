@@ -1,4 +1,4 @@
-import { api as defaultApi } from './api.js';
+import { api as defaultApi, renderError } from './api.js';
 
 const escape=(value)=>String(value??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
@@ -32,7 +32,7 @@ export function createInstanceSynchronizationPanel({container,api=defaultApi,get
   async function selectFile() {
     const selected=++fileGeneration;bundle=null;input('approved').checked=false;
     try {const file=input('file').files?.[0];if(!file) return;if(file.size>8*1024*1024) throw new Error('交接文件超过 8 MiB。');const parsed=JSON.parse(await file.text());if(destroyed||selected!==fileGeneration)return;bundle=parsed;const body=bundle.envelope.body;container.querySelector('[data-bundle]').textContent=`${body.kind} · ${body.name} ${body.version} · 发送节点 ${body.origin_node} · 权限 ${body.permissions.join('、')||'无新增权限'}。服务端仍将验证签名、准确内容与依赖。`;}
-    catch(e){bundle=null;error(e.message);}
+    catch(e){bundle=null;if(!destroyed) renderError(container.querySelector('[data-error]'),e);}
   }
   async function action(name,id) {
     if(busy||destroyed) return;
@@ -62,12 +62,12 @@ export function createInstanceSynchronizationPanel({container,api=defaultApi,get
       else return;
       if(destroyed) return;
       await refresh();error(`已完成 ${name}${result?.native_ref?` · 原生资源 ${result.native_ref}`:''}`);
-    }catch(e){error(e.detail?.code||e.detail||e.message||'操作未完成；保留当前输入以核对版本。');}
+    }catch(e){if(!destroyed) renderError(container.querySelector('[data-error]'),e);}
     finally {busy=false;}
   }
   const click=(event)=>{const b=event.target.closest('[data-action]');if(b&&container.contains(b)) void action(b.dataset.action,b.dataset.id);};
   const change=(event)=>{if(event.target===input('file')) void selectFile();};
   container.addEventListener('click',click);container.addEventListener('change',change);
-  const ready=refresh().catch((e)=>error(e.detail?.code||e.message));
+  const ready=refresh().catch((e)=>{if(!destroyed) renderError(container.querySelector('[data-error]'),e);});
   return {ready,refresh,destroy(){destroyed=true;++generation;++fileGeneration;container.removeEventListener('click',click);container.removeEventListener('change',change);input('admin').value='';bundle=null;if(downloadUrl) URL.revokeObjectURL(downloadUrl);}};
 }

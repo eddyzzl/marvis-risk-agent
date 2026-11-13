@@ -1,4 +1,5 @@
 from marvis.domain import TaskStatus
+from marvis.error_codes import CodedErrorMixin
 
 
 ALLOWED_TRANSITIONS: dict[TaskStatus, frozenset[TaskStatus]] = {
@@ -68,7 +69,7 @@ class IllegalTransition(Exception):
         self.target = target
 
 
-class ConflictError(Exception):
+class ConflictError(CodedErrorMixin, Exception):
     pass
 
 

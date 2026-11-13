@@ -1,4 +1,4 @@
-import { api as defaultApi } from "./api.js";
+import { api as defaultApi, renderError } from "./api.js";
 import { createContractForm } from "./contract-form.js";
 
 const path = encodeURIComponent;
@@ -24,7 +24,7 @@ export function createOperationsExtensionsPanel({ getElement, getTask, captureVi
   const current = (owner) => owner === state && owner.taskId === getTask()?.id && isCurrentView(owner.view);
   const post = (url, value = {}) => api(url, { method: "POST", body: JSON.stringify(value) });
   function status(owner, text) { if (current(owner)) owner.status.textContent = text; }
-  function button(owner, text, action, parent = owner.actions) { const node = element(owner.document, "button", text); node.type = "button"; node.className = "button compact secondary"; parent.append(node); node.addEventListener("click", async () => { if (!current(owner) || owner.pending) return; owner.pending = true; node.disabled = true; try { await action(); } catch (e) { status(owner, e?.detail?.next_action || e?.detail?.code || e.message || "请求失败，已填写信息保留。"); } finally { owner.pending = false; if (current(owner)) node.disabled = false; } }); return node; }
+  function button(owner, text, action, parent = owner.actions) { const node = element(owner.document, "button", text); node.type = "button"; node.className = "button compact secondary"; parent.append(node); node.addEventListener("click", async () => { if (!current(owner) || owner.pending) return; owner.pending = true; node.disabled = true; try { await action(); } catch (e) { if (current(owner)) renderError(owner.status, e); } finally { owner.pending = false; if (current(owner)) node.disabled = false; } }); return node; }
   function render() {
     const root = getElement(), task = getTask(); if (!root) return;
     root.hidden = !task?.id; if (root.hidden) { state = null; root.replaceChildren(); return; }

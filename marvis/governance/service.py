@@ -451,7 +451,8 @@ class GovernanceService:
     def _assert_revision(plan: Plan, expected_plan_revision: int) -> None:
         if int(plan.replan_count) != int(expected_plan_revision):
             raise ApprovalBindingError(
-                "plan revision changed; refresh the decision before approving"
+                "plan revision changed; refresh the decision before approving",
+                code="confirmation_snapshot_stale",
             )
 
 

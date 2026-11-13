@@ -1,5 +1,5 @@
 import { createCollectionIntakeController } from "./collection-intake-controller.js";
-import { api } from "./api.js";
+import { api, renderError } from "./api.js";
 import { escapeHtml as esc } from "./ui-utils.js";
 import { taskUsesPlanRail } from "./v2/plan_rail_controller.js";
 import { safeSameOriginApiHref } from "./url-safety.js";
@@ -12,10 +12,7 @@ import {
   button,
 } from "./collection-workspace-view.js";
 const path = encodeURIComponent;
-const error = (e) =>
-  e?.detail?.code
-    ? `${e.detail.code} · 请核对来源与当前会话权限`
-    : e?.message || "读取失败，请重试";
+const error = (e) => ({ failure: e });
 const goals = {
   queue: "催收参考排队",
   execute: "催收参考执行",
@@ -72,7 +69,8 @@ export function createCollectionWorkspaceController({
   const message = (text = "") => {
     messageVersion++;
     const el = q("[data-collection-message]");
-    if (el) el.textContent = text;
+    if (text && typeof text === "object" && "failure" in text) renderError(el, text.failure);
+    else if (el) el.textContent = text;
   };
   const post = (url, body) =>
     apiClient(url, { method: "POST", body: JSON.stringify(body) });
