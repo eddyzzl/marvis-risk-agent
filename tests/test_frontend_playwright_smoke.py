@@ -612,7 +612,20 @@ def test_task_search_stays_above_scrim_and_remains_interactive(theme, collapsed,
             assert result_hit["receivesPointer"], result_hit
             page.locator("#taskSearchInput").fill("alpha")
             assert page.locator("#taskList .task-row").count() == 1
-            assert page.locator("#taskList .task-row-name").inner_text() == "Search layer alpha · v1"
+            name = page.locator("#taskList .task-row-name").evaluate(
+                """node => {
+                  const parts = [...node.children].map(child => child.getBoundingClientRect());
+                  return {
+                    text: node.textContent,
+                    topSpread: Math.max(...parts.map(part => part.y)) - Math.min(...parts.map(part => part.y)),
+                    height: node.getBoundingClientRect().height,
+                    partHeight: Math.max(...parts.map(part => part.height)),
+                  };
+                }"""
+            )
+            assert name["text"] == "Search layer alpha · v1"
+            assert name["topSpread"] <= 1, name
+            assert name["height"] <= name["partHeight"] + 1, name
             page.keyboard.press("Escape")
             assert not page.locator("body").evaluate("el => el.classList.contains('search-active')")
             assert page.locator("#taskList .task-row").count() == 2
