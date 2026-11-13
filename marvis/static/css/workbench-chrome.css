@@ -103,11 +103,6 @@
   font-weight: 600;
 }
 
-.task-inspector-head small {
-  color: var(--text-muted);
-  font-size: var(--fs-md);
-}
-
 .task-inspector-body {
   display: flex;
   flex-direction: column;

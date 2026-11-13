@@ -2,6 +2,8 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "{count} 项需要处理": "{count} items need attention",
+  "更多操作": "More actions",
   "材料未通过检查，请核对数据字典后重新上传": "The material check failed. Review the data dictionary and upload it again.",
   "确认内容已变化，请刷新并重新核对。": "The confirmation has changed. Refresh and review it again.",
   "请先在设置中配置至少一个启用的大模型。": "Enable at least one language model in Settings first.",

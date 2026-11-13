@@ -7,7 +7,7 @@
 // verdict attribute, the rail's step classes and its resolved status.
 
 import { statusPresentation } from "./task-status.js";
-import { localizeHtml, t } from "./i18n.js";
+import { localizeHtml, onUiLocaleChange, setLocalizedText, t } from "./i18n.js";
 
 const RAIL_COLLAPSED_KEY = "marvis_rail_collapsed";
 // V3 UI-9 (2026-10-23): the rail folds up instead of hiding to the right; the
@@ -39,8 +39,8 @@ function writeFlag(storage, key, value) {
 // would affect the acceptance conclusion. Today that is an unconfigured
 // business acceptance contract; the rule reads structured attributes only.
 export function inspectorAttentionCount(panelRoot) {
-  if (!panelRoot) return 0;
-  return panelRoot.querySelectorAll('[data-business-verdict="not_configured"]').length;
+  return inspectorVisiblePanels(panelRoot).reduce((count, item) =>
+    count + item.querySelectorAll('[data-business-verdict="not_configured"]').length, 0);
 }
 
 export function inspectorVisiblePanels(panelRoot) {
@@ -190,6 +190,8 @@ export function createWorkbenchChrome({
   const inspectorBody = $("taskInspectorBody");
   const inspectorToggle = $("taskInspectorToggle");
   const inspectorCount = $("taskInspectorCount");
+  const inspectorLabel = $("taskInspectorLabel");
+  const inspectorTitle = $("taskInspectorTitle");
   const artifacts = $("taskArtifacts");
   const artifactsBody = $("taskArtifactsBody");
   const artifactsToggle = $("taskArtifactsToggle");
@@ -257,12 +259,23 @@ export function createWorkbenchChrome({
     const visible = inspectorVisiblePanels(inspectorBody);
     inspectorToggle.hidden = visible.length === 0;
     if (!visible.length) setInspectorOpen(false);
+    const single = visible.length === 1 ? visible[0] : null;
+    const label = single?.getAttribute("data-inspector-label") || "更多操作";
+    setLocalizedText(inspectorLabel, label);
+    setLocalizedText(inspectorTitle, label);
+    inspectorToggle.setAttribute("title", t(label));
+    inspector?.setAttribute("aria-label", t(label));
     const attention = inspectorAttentionCount(inspectorBody);
     if (inspectorCount) {
       inspectorCount.textContent = attention ? String(attention) : "";
       inspectorCount.hidden = !attention;
     }
-    inspectorToggle.setAttribute("aria-label", attention ? `检查器，${attention} 项需要处理` : "检查器");
+    inspectorToggle.setAttribute("aria-label", attention
+      ? `${t(label)}，${t("{count} 项需要处理", { count: attention })}` : t(label));
+    if (single && inspector && !inspector.hidden) {
+      const details = single.tagName === "DETAILS" ? single : single.querySelector?.("details");
+      if (details) details.open = true;
+    }
   }
 
   function setRailCollapsed(collapsed, { persist = true } = {}) {
@@ -418,8 +431,14 @@ export function createWorkbenchChrome({
 
   function bind() {
     if (inspectorToggle) {
-      inspectorToggle.addEventListener("click", () => setInspectorOpen(inspector?.hidden !== false));
+      inspectorToggle.addEventListener("click", () => {
+        if (inspector?.hidden === false) { setInspectorOpen(false); return; }
+        const visible = inspectorVisiblePanels(inspectorBody);
+        if (visible.length === 1) openInspectorItem(visible[0].id);
+        else if (visible.length) setInspectorOpen(true);
+      });
     }
+    onUiLocaleChange(syncInspector, doc);
     artifactsToggle?.addEventListener("click", () => setArtifactsOpen(artifacts?.hidden !== false));
     doc?.addEventListener?.("keydown", (event) => {
       if (event.key === "Escape" && artifacts && !artifacts.hidden) {

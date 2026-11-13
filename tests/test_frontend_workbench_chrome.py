@@ -36,6 +36,7 @@ function makeEl(id, {classes = [], attrs = {}, hidden = false} = {}) {
     },
     setAttribute(name, value) { el.attrs[name] = String(value); },
     getAttribute(name) { return el.attrs[name] ?? null; },
+    hasAttribute(name) { return name in el.attrs; },
     addEventListener(name, fn) { (listeners[name] ||= []).push(fn); },
     fire(name, event = {}) { (listeners[name] || []).forEach((fn) => fn(event)); },
     contains(other) {
@@ -77,13 +78,16 @@ function makeDoc() {
   const ids = {};
   const add = (el) => { ids[el.id] = el; return el; };
   const body = add(makeEl("taskInspectorBody"));
-  const acceptance = makeEl("businessAcceptancePanel", {attrs: {"data-inspector-item": ""}, hidden: true});
-  const replay = makeEl("historicalReplayPanel", {attrs: {"data-inspector-item": ""}, hidden: true});
+  const acceptance = add(makeEl("businessAcceptancePanel", {attrs: {"data-inspector-item": "", "data-inspector-label": "业务验收"}, hidden: true}));
+  const replay = add(makeEl("historicalReplayPanel", {attrs: {"data-inspector-item": "", "data-inspector-label": "历史决策回放"}, hidden: true}));
+  replay.tagName = "DETAILS";
   body.append(acceptance, replay);
   const inspector = add(makeEl("taskInspector", {hidden: true}));
   inspector.append(body);
   add(makeEl("taskInspectorToggle", {hidden: true}));
   add(makeEl("taskInspectorCount", {hidden: true}));
+  add(makeEl("taskInspectorLabel"));
+  add(makeEl("taskInspectorTitle"));
   add(makeEl("validationWorkspace"));
   add(makeEl("workflowStepper"));
   add(makeEl("progressRailCollapse"));
@@ -132,6 +136,9 @@ const chrome = createWorkbenchChrome({doc, storage: makeStorage(), MutationObser
 chrome.bind();
 const toggle = doc.ids.taskInspectorToggle;
 const count = doc.ids.taskInspectorCount;
+// Hidden stale acceptance content never adds an attention badge.
+doc.replay.append(makeEl("", {attrs: {"data-business-verdict": "not_configured"}}));
+assert.equal(inspectorAttentionCount(doc.ids.taskInspectorBody), 0);
 // No panel applies to the task: the toolbar shows no Inspector at all.
 assert.equal(toggle.hidden, true);
 assert.equal(inspectorVisiblePanels(doc.ids.taskInspectorBody).length, 0);
@@ -145,13 +152,13 @@ assert.equal(toggle.hidden, false);
 assert.equal(inspectorAttentionCount(doc.ids.taskInspectorBody), 1);
 assert.equal(count.hidden, false);
 assert.equal(count.textContent, "1");
-assert.equal(toggle.getAttribute("aria-label"), "检查器，1 项需要处理");
+assert.equal(toggle.getAttribute("aria-label"), "业务验收，1 项需要处理");
 
 // Configured contracts no longer ask for attention.
 verdict.attrs["data-business-verdict"] = "passed";
 chrome.syncInspector();
 assert.equal(count.hidden, true);
-assert.equal(toggle.getAttribute("aria-label"), "检查器");
+assert.equal(toggle.getAttribute("aria-label"), "业务验收");
 ''')
 
 
@@ -168,6 +175,8 @@ const inspector = doc.ids.taskInspector;
 toggle.fire("click");
 assert.equal(inspector.hidden, false);
 assert.equal(toggle.getAttribute("aria-expanded"), "true");
+assert.equal(doc.replay.open, true);
+assert.equal(doc.ids.taskInspectorLabel.textContent, "历史决策回放");
 
 // Clicks inside the popover keep it open; Escape closes it and returns focus.
 doc.fire("pointerdown", {target: doc.replay});
@@ -290,7 +299,7 @@ def test_governance_panels_live_in_the_inspector_with_their_ids():
     assert html.count('id="modelMonitoringPanel"') == 1
     scroll_start = html.index('<div id="resultScrollContent"')
     assert 'data-inspector-item' not in html[scroll_start:]
-    assert 'class="task-inspector ui-glass" role="dialog" aria-label="检查器" hidden' in inspector
+    assert 'class="task-inspector ui-glass" role="dialog" aria-label="更多操作" hidden' in inspector
     head_start = html.index('<div class="task-hero-top-right">')
     head = html[head_start:html.index('<div class="task-hero-details"', head_start)]
     assert 'id="progressRailExpand"' in head

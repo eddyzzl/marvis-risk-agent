@@ -1620,15 +1620,15 @@
                       class="task-toolbar-button"
                       aria-controls="taskInspector"
                       aria-expanded="false"
-                      aria-label="检查器"
-                      title="检查器"
+                      aria-label="更多操作"
+                      title="更多操作"
                       hidden
                     >
                       <svg class="task-toolbar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                         <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
                         <path d="M14.5 4.5v15" />
                       </svg>
-                      <span>检查器</span>
+                      <span id="taskInspectorLabel">更多操作</span>
                       <span id="taskInspectorCount" class="task-toolbar-count" hidden></span>
                     </button>
                     <button
@@ -1670,15 +1670,14 @@
               <header class="task-inspector-head"><b>产物</b></header>
               <div id="taskArtifactsBody" class="task-artifacts-body"></div>
             </div>
-            <div id="taskInspector" class="task-inspector ui-glass" role="dialog" aria-label="检查器" hidden>
+            <div id="taskInspector" class="task-inspector ui-glass" role="dialog" aria-label="更多操作" hidden>
               <header class="task-inspector-head">
-                <b>检查器</b>
-                <small>这项任务的治理与扩展项</small>
+                <b id="taskInspectorTitle">更多操作</b>
               </header>
               <div id="taskInspectorBody" class="task-inspector-body">
                 <section
                   id="dataWorkspacePanel"
-                  data-inspector-item
+                  data-inspector-item data-inspector-label="数据工作区"
                   class="data-workspace-panel"
                   aria-label="数据工作区"
                   hidden
@@ -1735,15 +1734,15 @@
                     </div>
                   </footer>
                 </section>
-                <section id="businessAcceptancePanel" data-inspector-item class="business-acceptance-panel" aria-label="业务验收" aria-live="polite" hidden></section>
-                <section id="blindOotPanel" data-inspector-item class="blind-oot-panel production-workspace" aria-label="盲 OOT" aria-live="polite" hidden></section>
-                <section id="historicalReplayPanel" data-inspector-item class="historical-replay-panel" aria-label="历史决策回放" hidden></section>
-                <section id="riskContextPanel" data-inspector-item class="historical-replay-panel" aria-label="外部数据与事件特征" hidden></section>
-                <section id="institutionAdapterPanel" data-inspector-item class="historical-replay-panel" aria-label="机构服务接入" hidden></section>
-                <section id="operationsExtensionsPanel" data-inspector-item class="historical-replay-panel" aria-label="周期运营与决策反馈" hidden></section>
-                <section id="collectionWorkspacePanel" data-inspector-item class="collection-workspace" aria-label="催收参考工作台" hidden></section>
-                <section id="dataHistoryMappingPanel" data-inspector-item class="historical-replay-panel" aria-label="历史材料映射" hidden></section>
-                <details id="modelMonitoringPanel" data-inspector-item class="model-monitoring-panel" hidden>
+                <section id="businessAcceptancePanel" data-inspector-item data-inspector-label="业务验收" class="business-acceptance-panel" aria-label="业务验收" aria-live="polite" hidden></section>
+                <section id="blindOotPanel" data-inspector-item data-inspector-label="盲 OOT" class="blind-oot-panel production-workspace" aria-label="盲 OOT" aria-live="polite" hidden></section>
+                <section id="historicalReplayPanel" data-inspector-item data-inspector-label="历史决策回放" class="historical-replay-panel" aria-label="历史决策回放" hidden></section>
+                <section id="riskContextPanel" data-inspector-item data-inspector-label="外部数据与事件特征" class="historical-replay-panel" aria-label="外部数据与事件特征" hidden></section>
+                <section id="institutionAdapterPanel" data-inspector-item data-inspector-label="机构服务接入" class="historical-replay-panel" aria-label="机构服务接入" hidden></section>
+                <section id="operationsExtensionsPanel" data-inspector-item data-inspector-label="定时分析与反馈处置" class="historical-replay-panel" aria-label="周期运营与决策反馈" hidden></section>
+                <section id="collectionWorkspacePanel" data-inspector-item data-inspector-label="催收参考工作台" class="collection-workspace" aria-label="催收参考工作台" hidden></section>
+                <section id="dataHistoryMappingPanel" data-inspector-item data-inspector-label="历史材料映射" class="historical-replay-panel" aria-label="历史材料映射" hidden></section>
+                <details id="modelMonitoringPanel" data-inspector-item data-inspector-label="模型监控" class="model-monitoring-panel" hidden>
                   <summary>模型监控 <span>用本期数据检查已选模型的变化</span></summary>
                   <form id="modelMonitoringForm" novalidate>
                     <div class="model-monitoring-tools">
