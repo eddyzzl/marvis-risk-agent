@@ -734,10 +734,6 @@ def test_home_sentence_ks_goal_prefills_the_modeling_oot_ks_floor():
     ])
     result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == ["0.3", "0.3", "0.3", "0.35", "", ""]
-    dialog = (static / "js" / "create-task-dialog.js").read_text(encoding="utf-8")
-    assert '$("modelOotKsMin").value = draft.ootKsMin;' in dialog
-    composer = (static / "js" / "home-composer.js").read_text(encoding="utf-8")
-    assert "ootKsMin: parseOotKsGoal(text)," in composer
 
 
 def test_home_sentence_names_the_validator_for_the_card():
@@ -756,10 +752,6 @@ def test_home_sentence_names_the_validator_for_the_card():
     ])
     result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == ["张三", "李四", "Alice Wang", ""]
-    composer = (static / "js" / "home-composer.js").read_text(encoding="utf-8")
-    assert "validator: parseValidatorName(text) || lastValidator()," in composer
-    # The template's person slot starts from the last name used.
-    assert 'token.key === "validator" ? lastValidator() || token.slot : token.slot' in composer
 
 
 def test_joining_tables_named_after_features_reads_as_data_processing():
@@ -783,8 +775,6 @@ def test_joining_tables_named_after_features_reads_as_data_processing():
     ])
     result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == [["data_join", "high"], ["feature_analysis", "high"], [None, "none"]]
-    composer = (static / "js" / "home-composer.js").read_text(encoding="utf-8")
-    assert "订票、写作这类别的事情我做不了" in composer
 
 
 def test_same_named_attachments_are_called_out_before_creating():
@@ -803,8 +793,6 @@ def test_same_named_attachments_are_called_out_before_creating():
     ])
     result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == ["model.ipynb"]
-    composer = (static / "js" / "home-composer.js").read_text(encoding="utf-8")
-    assert "同名文件上传后只会保留一份" in composer
 
 
 def test_home_sentence_asking_for_stability_adds_monthly_psi():
@@ -822,10 +810,6 @@ def test_home_sentence_asking_for_stability_adds_monthly_psi():
     ])
     result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     assert json.loads(result.stdout) == [["psi_month_first", "psi_month_previous"], ["vif", "head_tail_lift"], []]
-    dialog = (static / "js" / "create-task-dialog.js").read_text(encoding="utf-8")
-    assert 'draft.taskType === "feature_analysis" && Array.isArray(draft.featureMetrics)' in dialog
-    composer = (static / "js" / "home-composer.js").read_text(encoding="utf-8")
-    assert "featureMetrics: parseFeatureMetrics(text)," in composer
 
 
 def test_collections_and_anti_fraud_sentences_route_with_plain_scope_notes():

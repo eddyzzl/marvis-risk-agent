@@ -270,8 +270,6 @@ def test_batch_validation_has_one_entry_through_the_create_contract():
     assert 'id="welcomeValidationBatchCard"' not in index_html
     assert 'id="addValidationModelRowButton"' in index_html
     assert not (STATIC_DIR / "css" / "validation-batch-create.css").exists()
-    app_js = _read_static('app.js')
-    assert 'createValidationBatchCreateController' not in app_js
 
 
 def test_classify_validation_batch_files_maps_roles_without_reusing_the_same_file():

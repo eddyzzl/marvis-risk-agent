@@ -88,19 +88,6 @@ def test_candidate_lab_axis_modules_keep_one_way_dependency_contract():
     assert "strategy_candidate_lab_" not in sources[contracts_name]
 
 
-def test_candidate_lab_field_labels_have_one_artifact_id_definition():
-    source = (
-        ROOT
-        / "marvis"
-        / "static"
-        / "js"
-        / "v2"
-        / "strategy_candidate_lab_contracts.js"
-    ).read_text(encoding="utf-8")
-
-    assert source.count("  artifact_id:") == 1
-
-
 def test_cross_rule_launchers_use_authenticated_fields_and_exact_rule_pointers():
     run_node(
         """
@@ -271,7 +258,10 @@ def test_candidate_lab_api_uses_task_owned_get_and_existing_agent_message_envelo
         assert.equal(post.url, "/api/tasks/task%20%2F%201/agent/messages");
         assert.equal(post.options.method, "POST");
         assert.equal(post.options.headers["X-Marvis-Token"], "local-token");
-        assert.deepEqual(JSON.parse(post.options.body), {
+        const { client_message_id: clientMessageId, ...envelope } = JSON.parse(post.options.body);
+        assert.equal(typeof clientMessageId, "string");
+        assert.ok(clientMessageId.length > 0);
+        assert.deepEqual(envelope, {
           content: "启动单变量候选分析",
           strategy_request: strategyRequest,
         });

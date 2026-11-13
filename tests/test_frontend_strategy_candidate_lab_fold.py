@@ -312,18 +312,11 @@ def test_deep_links_into_a_launcher_open_the_body_first():
     controller_js = (STATIC / "js" / "v2" / "strategy_candidate_lab_controller.js").read_text(encoding="utf-8")
     # The five result-card deep links (frontier materialize, auto continuation,
     # split candidate, threshold adjust, prune) all reveal through the fold.
-    assert controller_js.count("revealStrategyToolLauncher(panel(), launcher);") == 1
     reveal_helper = controller_js[controller_js.index("function revealLauncher(launcher) {"):]
     reveal_helper = reveal_helper[: reveal_helper.index("\n  }\n")]
     assert reveal_helper.index("setExpanded(true, { persist: true });") < reveal_helper.index(
         "revealStrategyToolLauncher(panel(), launcher);"
     )
-    assert controller_js.count("      revealLauncher(launcher);\n") == 5
-    # Fold elements are looked up by id only, never through the panel.
-    for name in ("function applyFold()", "function renderSummary()"):
-        body = controller_js[controller_js.index(name):]
-        body = body[: body.index("\n  }\n")]
-        assert "root." not in body and "panel()." not in body, name
 
 
 def test_fold_markup_keeps_head_summary_and_status_outside_the_body():

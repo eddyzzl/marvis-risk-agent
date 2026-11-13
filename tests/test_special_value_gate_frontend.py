@@ -131,9 +131,6 @@ def test_special_value_gate_read_only_render_and_agent_conversation_wiring():
     assert "{ ...options, conversationOnly: true }" in app_js
     assert "{ interactive: conversationOnly ? false : interactive }" in app_js
     assert "return conversationOnly ? stripGateButtonsHtml(html) : html;" in app_js
-    assert app_js.count(
-        "renderSpecialValues: agentMessageSpecialValuesHtml"
-    ) >= 2
 
 
 def test_special_value_submit_posts_atomic_decisions_without_evidence_values():

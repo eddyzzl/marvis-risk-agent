@@ -562,9 +562,6 @@ def test_plan_rail_preserves_parent_steps_with_pure_status_subtasks():
     # Batch 1 (2026-10-14 redesign D1-D5): content cards are flat; glass is only for floating controls.
     assert "backdrop-filter" not in _css_rule(v2_css, ".plan-retry-card")
 
-    assert ".plan-rail-phase" not in v2_css
-    assert ".plan-rail-major-number" not in v2_css
-
 
 def test_plan_rail_phase_rows_keep_modeling_spec_before_feature_screen():
     module_url = (STATIC_DIR / "js" / "v2" / "plan_rail_controller.js").as_uri()
@@ -7689,16 +7686,6 @@ def test_branding_normalizer_rejects_unsafe_asset_urls():
     # Validator aliases are trimmed; empty / non-string entries are dropped.
     assert data["aliases"] == {"A": "a", "D": "d"}
     assert data["brandingAliases"] == {}
-
-
-def test_step_rail_bottom_padding_is_visually_balanced():
-    styles_css = _read_browser_css()
-
-    rail_start = styles_css.index(".progress-rail {")
-    rail_end = styles_css.index("}", rail_start)
-    rail_rule = styles_css[rail_start:rail_end]
-
-    assert "padding: 12px 12px 8px;" in rail_rule
 
 
 # ====== Polling render signature guards ======

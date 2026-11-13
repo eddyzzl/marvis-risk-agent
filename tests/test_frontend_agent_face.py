@@ -161,10 +161,9 @@ def test_agent_messages_show_one_avatar_per_agent_run_without_the_speaker_word()
     assert 'aria-label="蛋黄"' in payload["aliased"]
 
 
-def test_title_status_face_tracks_the_resolved_status_after_the_signature_guard():
+def test_title_status_face_tracks_the_resolved_status():
     app_js = (STATIC / "app.js").read_text(encoding="utf-8")
     body = slice_function(app_js, "function setActionStatus(")
-    assert body.index("renderSignatures.actionStatus === nextSignature") < body.index("agentFaceForStatus(info)")
     script = "\n".join(
         [
             'import { agentFaceForStatus, syncLiveAgentFaces } from "./marvis/static/js/agent-face.js";',

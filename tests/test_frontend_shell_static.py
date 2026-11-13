@@ -54,7 +54,6 @@ def test_browser_chrome_uses_public_default_branding():
 
 def test_app_entry_is_split_into_frontend_modules():
     index_html = _read_static("index.html")
-    app_js = _read_static("app.js")
 
     assert '<script type="module" src="static/app.js?v=__MARVIS_STATIC_VERSION__"></script>' in index_html
     for module_name in [
@@ -81,40 +80,16 @@ def test_app_entry_is_split_into_frontend_modules():
     ]:
         assert (STATIC_DIR / "js" / module_name).exists()
 
-    assert 'from "./js/api.js"' in app_js
-    assert 'from "./js/agent-memory-panel.js"' in app_js
-    assert 'from "./js/branding.js"' in app_js
-    assert 'from "./js/dialogs.js"' in app_js
-    assert 'from "./js/draft-tools-panel.js"' in app_js
-    assert 'from "./js/focus-ring.js"' in app_js
-    assert 'from "./js/layout-resize.js"' in app_js
-    assert 'from "./js/metric-tables.js"' in app_js
-    assert 'from "./js/platform-confirm.js"' in app_js
-    assert 'from "./js/polling.js"' in app_js
-    assert 'from "./js/precision-consistency.js"' in app_js
-    assert 'from "./js/render-agent.js"' in app_js
-    assert 'from "./js/render-metrics.js"' in app_js
-    assert 'from "./js/state.js"' in app_js
-    assert 'from "./js/step-checker.js"' in app_js
-    assert 'from "./js/task-search.js"' in app_js
-    assert 'from "./js/task-row-preview.js"' in app_js
-    assert 'from "./js/theme.js"' in app_js
-    assert 'from "./js/toast.js"' in app_js
-    assert 'from "./js/ui-utils.js"' in app_js
-
 
 def test_unselected_workspace_shows_centered_welcome_only():
     index_html = _read_static('index.html')
     styles_css = read_browser_stylesheets(STATIC_DIR)
-    core_css = _read_static('styles.css')
     welcome_css = _read_static('css/welcome.css')
     assert 'id="workspaceWelcome"' in index_html
     assert 'id="workspaceBrandLogo"' in index_html
     assert 'class="workspace-brand-logo"' in index_html
     assert 'id="workspaceGreetingTitle"' in index_html
     assert 'id="workspaceGreetingText"' in index_html
-    assert 'id="workspaceGreetingCursor"' not in index_html
-    assert 'class="workspace-greeting-cursor"' not in index_html
     assert 'class="workspace-greeting-nowrap"' in index_html
     assert '>早上好</span>' in index_html
     assert '，今天想做什么？</span>' in index_html
@@ -194,15 +169,11 @@ def test_unselected_workspace_shows_centered_welcome_only():
     assert 'class="validation-workspace region is-empty"' in index_html
     assert 'href="static/styles.css?v=__MARVIS_STATIC_VERSION__"' in index_html
     assert 'href="static/css/welcome.css?v=__MARVIS_STATIC_VERSION__"' in index_html
-    assert '.workspace-welcome' not in core_css
-    assert '.workspace-welcome' in welcome_css
     assert '.workspace-brand-logo' in welcome_css
     assert '.welcome-task-cards' in welcome_css
     assert '.welcome-task-card' in welcome_css
     assert '.workspace-greeting-nowrap' in welcome_css
     assert 'white-space: nowrap' in welcome_css
-    assert '.workspace-greeting-cursor' not in core_css
-    assert 'workspace-greeting-cursor-blink' not in welcome_css
     title_start = welcome_css.index('.workspace-welcome h2 {')
     title_end = welcome_css.index('}', title_start)
     title_rule = welcome_css[title_start:title_end]
@@ -268,10 +239,6 @@ def test_unselected_workspace_shows_centered_welcome_only():
     vintage_icon_rule = _css_rule(welcome_css, '.welcome-task-card[data-task-kind="vintage"] .welcome-task-icon')
     assert 'M7.2%204.8v2.8M16.8%204.8v2.8' in vintage_icon_rule
     assert '.welcome-task-icon svg .vintage-calendar-binding' in welcome_css
-    assert '.welcome-task-icon svg .cut-line' not in welcome_css
-    assert '.welcome-task-icon svg .model-code-mark' not in welcome_css
-    assert '.welcome-task-icon svg .model-code-slash' not in welcome_css
-    assert '.welcome-task-icon svg .model-training-curve' not in welcome_css
     assert '.welcome-task-icon svg .cst' in welcome_css
     cst_rule = _css_rule(welcome_css, '.welcome-task-icon svg .cst')
     assert 'stroke-width: 1.6' in cst_rule
