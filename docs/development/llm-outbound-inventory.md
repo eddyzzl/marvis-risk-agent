@@ -28,6 +28,7 @@
 | `marvis/agent/instruction_router.py` | `route_instruction` | `router`（重试） | `llm_outbound.gate_review_prompt` |
 | `marvis/agent/instruction_router.py` | `_recover_declared_parameter_adjustment` | `router` | `llm_outbound.gate_review_prompt` |
 | `marvis/agent/instruction_router.py` | `_recover_declared_selection_decision` | `router` | `llm_outbound.gate_review_prompt` |
+| `marvis/agent/llm_turn_budget.py` | `complete` | 由上游原样传入 | 不生成或修改提示词：非原生客户端的单轮预算包装，先计数并检查截止时间，再原样转发调用方已生成的请求；原生客户端在 `llm_client.complete` 内读取同一预算 |
 | `marvis/agent/semantic_authorization.py` | `review_semantic_authorization` | `semantic_authorization_reviewer` | `llm_outbound.gate_instruction_prompt` |
 | `marvis/agent/semantic_intent.py` | `_invoke_and_parse` | 由参数传入 | `llm_outbound_intent.semantic_intent_prompt` |
 | `marvis/agent/semantic_intent.py` | `_invoke_and_parse` | `<caller>_repair` | `llm_outbound_intent.semantic_intent_repair_prompt` |
@@ -59,7 +60,7 @@
 | `marvis/orchestrator/reviewer.py` | `_llm_summarize` | `reviewer_summary`（修复） | `llm_outbound.review_repair_prompt` |
 | `marvis/packs/modeling/report_tools.py` | `_draft_report_narratives` | `modeling_report` | `llm_outbound.report_prompt` |
 
-共 38 处（2026-11-11 核对；`summarize_stage` 包装函数委托给 `_summarize_stage`，调用总数不变）。
+共 39 处（2026-11-13 核对；包含单轮预算包装的转发调用）。
 
 `_summarize_stage` 的首个直接调用覆盖材料扫描、V2 PMML 打分、V1 一致性与 V1 指标摘要；未提供类型化适配器的 stage 直接返回本地 fallback。V2 指标走 `validation_narrative._generate_section` 的分节路径，已单独登记。上述扫描适配器不发送文件名、源码、错误原文或样本，评分/一致性/指标适配器只投影允许的聚合信息；客户端在发请求前仍强制要求 `StructuralPrompt`，同时检查 system prompt 与 schema。此处描述的是结构化出站边界，不把本地检查等同于外部服务或组织数据授权。
 

@@ -45,7 +45,8 @@ def rule_runtime(tmp_path_factory):
     root = tmp_path_factory.mktemp("rule-runtime")
     *_, settings, task = _runtime(root)
     app = create_app(settings)
-    clients = [TestClient(app) for _ in range(3)]
+    # Module setup runs before the per-test TestClient host allowlist fixture.
+    clients = [TestClient(app, base_url="http://127.0.0.1") for _ in range(3)]
     for client, role in zip(clients, ("maker", "checker", "admin"), strict=True):
         _claim_role(app, client, role)
     spec = StrategySpec(

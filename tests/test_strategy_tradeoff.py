@@ -18,6 +18,8 @@ def _profit_params() -> ProfitParams:
         lgd=0.5,
         operating_cost_per_loan=10.0,
         term_months=6,
+        default_timing_fraction=0.5,
+        pd_horizon_months=6,
     )
 
 
@@ -39,10 +41,14 @@ def test_tradeoff_view_scans_cutoffs_and_calculates_platform_metrics():
         pd_col="pd",
     )
 
+    # Six-month PD/term and default at month 3 give per-loan net profits:
+    # score 620: 117 - 50 - 30 - 10 = 27;
+    # score 730: 59.4 - 10 - 15 - 10 = 24.4;
+    # score 760: 28.5 - 25 - 7.5 - 10 = -14.
     assert points == [
-        TradeoffPoint(cutoff=550.0, approval_rate=0.75, bad_rate=pytest.approx(1 / 3), expected_profit=42.5),
-        TradeoffPoint(cutoff=650.0, approval_rate=0.5, bad_rate=0.5, expected_profit=12.5),
-        TradeoffPoint(cutoff=750.0, approval_rate=0.25, bad_rate=1.0, expected_profit=-12.5),
+        TradeoffPoint(cutoff=550.0, approval_rate=0.75, bad_rate=pytest.approx(1 / 3), expected_profit=pytest.approx(37.4)),
+        TradeoffPoint(cutoff=650.0, approval_rate=0.5, bad_rate=0.5, expected_profit=pytest.approx(10.4)),
+        TradeoffPoint(cutoff=750.0, approval_rate=0.25, bad_rate=1.0, expected_profit=pytest.approx(-14.0)),
     ]
 
 

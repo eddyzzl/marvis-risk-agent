@@ -19,6 +19,8 @@ def _profit_params() -> ProfitParams:
         lgd=0.5,
         operating_cost_per_loan=10.0,
         term_months=6,
+        default_timing_fraction=0.5,
+        pd_horizon_months=6,
     )
 
 
@@ -57,7 +59,10 @@ def test_backtest_strategy_calculates_rates_swap_and_profit():
     assert result.approved_count == 3
     assert result.approved_bad_rate == pytest.approx(1 / 3)
     assert result.rejected_bad_rate == pytest.approx(1 / 2)
-    assert result.expected_profit == pytest.approx(42.5)
+    # Six-month PD and term; defaults earn three months of interest. The three
+    # approved loans yield 117 + 59.4 + 28.5 interest, less 85 expected loss,
+    # 52.5 funding and 30 operating cost. Observed bad labels only set bad rates.
+    assert result.expected_profit == pytest.approx(37.4)
     assert result.swap_in_count == 1
     assert result.swap_out_count == 0
     assert result.swap_in_bad_rate == 0.0

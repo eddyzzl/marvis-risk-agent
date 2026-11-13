@@ -9,6 +9,7 @@ def test_agent_message_waits_for_draft_save_and_retains_prompt_on_failure():
     script = r'''
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { sendAgentMessage } from './marvis/static/js/agent-message-submission.js';
 import { createTaskActivityOwner } from './marvis/static/js/task-activity.js';
 import { createTaskSession } from './marvis/static/js/task-session.js';
 const app=fs.readFileSync('./marvis/static/app.js','utf8');
@@ -19,7 +20,7 @@ function setup(save) {
   const activity=createTaskActivityOwner();
   const taskSession=createTaskSession(); taskSession.selectTask({id:'a'});
   const taskRequests=taskSession.requests;
-  const context={taskSession,taskRequests,claimBusy:(action,_message,taskId,operation)=>activity.claim(taskId,action,operation),releaseBusy:activity.release,workbenchTaskId:()=> 'a',$:(id)=>id==='agentComposerInput'?input:{value:'model'},
+  const context={sendAgentMessage,taskSession,taskRequests,claimBusy:(action,_message,taskId,operation)=>activity.claim(taskId,action,operation),releaseBusy:activity.release,workbenchTaskId:()=> 'a',$:(id)=>id==='agentComposerInput'?input:{value:'model'},
     selectedTaskNeedsManualRiskIntake:()=>false,selectedTaskNeedsDeterministicPortfolioTurn:()=>false,
     agentModelUnavailableMessage:()=>'',showAgentModelGuidance:()=>false,setAgentComposerNotice:()=>{},
     autoGrowComposerInput:()=>{},updateAgentSendDisabled:()=>{},appendOptimisticAgentUserMessage:()=>({id:'user'}),
@@ -37,6 +38,7 @@ assert.equal(success.calls.length,0);
 finishSave();await pending;
 assert.equal(success.calls.length,1);
 assert.equal(success.calls[0][1].content,'请只修订结论');
+assert.ok(success.calls[0][1].client_message_id);
 const failure=setup(async()=>{throw new Error('保存失败');});
 await assert.rejects(failure.start(),/保存失败/);
 assert.equal(failure.calls.length,0);
@@ -52,7 +54,7 @@ changed.context.api=async(url,options)=>{
   return {messages:[{id:'old-task-response'}],status:'done'};
 };
 finishOldSave();await oldRequest;
-assert.equal(changed.calls[0][0],'api/tasks/a/agent/messages');
+assert.equal(changed.calls[0][0],'/api/tasks/a/agent/messages');
 assert.equal(changed.calls[0][1].effort,'high');
 assert.equal(changed.input.value,'新任务指令');
 assert.deepEqual(changed.context.taskSession.messages,[]);

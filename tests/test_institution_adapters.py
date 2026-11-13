@@ -84,7 +84,8 @@ def runtime(tmp_path_factory, instances):
     if not any(getattr(r, "path", "") == "/api/tasks/{task_id}/institution-adapters/capabilities" for r in app.routes):
         app.include_router(router)
     configure_institution_adapters(app, [v[0] for v in instances])
-    clients = [TestClient(app) for _ in range(3)]
+    # Module setup runs before the per-test TestClient host allowlist fixture.
+    clients = [TestClient(app, base_url="http://127.0.0.1") for _ in range(3)]
     actors = {role: _claim_role(app, client, role)["id"] for role, client in zip(("maker", "checker", "admin"), clients, strict=True)}
     yield SimpleNamespace(app=app, settings=settings, task=task, root=root, maker=clients[0], checker=clients[1], admin=clients[2], actors=actors, artifact_id=trained.output["artifact_id"], instances=instances)
 

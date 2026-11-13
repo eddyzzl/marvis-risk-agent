@@ -14,6 +14,7 @@ def run_node(body, *functions):
     source = "\n".join(slice_function(APP, name) for name in functions)
     script = '''
 import assert from "node:assert/strict";
+import { sendAgentMessage } from "./marvis/static/js/agent-message-submission.js";
 import { createTaskActivityOwner } from "./marvis/static/js/task-activity.js";
 import { createTaskSession } from "./marvis/static/js/task-session.js";
 const taskActivities = createTaskActivityOwner();

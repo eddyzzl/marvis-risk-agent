@@ -138,7 +138,8 @@ def test_plan_rail_keeps_running_subtask_spinner_and_adds_compact_progress():
     )
     html = _node_json(script)["html"]
 
-    assert "子任务 · 1" in html
+    assert "建模" in html
+    assert html.count('data-model-tuning-progress="compact"') == 1
     assert 'class="check-icon running"' in html
     assert 'data-model-tuning-progress="compact"' in html
     assert "CatBoost" in html

@@ -4,6 +4,8 @@ import sys
 import pytest
 
 from marvis import __main__
+from marvis.db import TaskRepository, init_db
+from marvis.domain import TaskCreate
 from marvis.settings import Settings
 
 
@@ -33,6 +35,13 @@ def test_cli_help_returns_without_loading_validation_stack(args):
 
 def test_cli_validate_dispatches_pipeline(tmp_path, monkeypatch):
     calls = []
+    # CLI admission now reads the actual task before dispatching the pipeline.
+    settings = Settings(workspace=tmp_path.resolve())
+    init_db(settings.db_path)
+    task = TaskRepository(settings.db_path).create_task(
+        TaskCreate(model_name="CLI dispatch", model_version="test", validator="qa",
+                   source_dir=str(tmp_path))
+    )
 
     def fake_build_settings(workspace):
         workspace = workspace.resolve()
@@ -80,7 +89,7 @@ def test_cli_validate_dispatches_pipeline(tmp_path, monkeypatch):
     __main__.main(
         [
             "validate",
-            "task-1",
+            task.id,
             "--workspace",
             str(tmp_path),
             "--feature-columns",
@@ -90,7 +99,7 @@ def test_cli_validate_dispatches_pipeline(tmp_path, monkeypatch):
 
     assert calls[0] == ("init_db", tmp_path / "marvis.sqlite")
     assert calls[1][0] == "run_staged_pipeline"
-    assert calls[1][1] == "task-1"
+    assert calls[1][1] == task.id
     assert calls[1][2].feature_columns == ["x1", "x2"]
     assert calls[1][2].notebook_kernel_name == "marvis-kernel"
     assert calls[1][2].notebook_memory_limit_mb == 2048

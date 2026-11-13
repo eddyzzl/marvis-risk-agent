@@ -46,13 +46,15 @@ const $=()=>({open:false});const closeTaskDialog=()=>{throw Error('unexpected di
 const validationBatchCreateController={close(){throw Error('unexpected batch dialog');}};
 const deselectCurrentTask=()=>calls.push('deselect'),rememberSelectedTaskId=id=>calls.push(['remember',id]);
 const setActionStatus=()=>{},renderCurrentTask=()=>calls.push('render'),renderTaskList=()=>{};
-taskSession.selectTask({id:'current'});openTaskTypeWelcome();assert.deepEqual(calls,['deselect']);
-taskSession.selectTask(null);openTaskTypeWelcome();assert.deepEqual(calls.slice(1),[['remember',null],'render']);
+const dataWorkspacePanel={requestNavigation:async navigate=>navigate()};
+const reportDataWorkspaceError=error=>{throw error;};
+taskSession.selectTask({id:'current'});await openTaskTypeWelcome();assert.deepEqual(calls,['deselect']);
+taskSession.selectTask(null);await openTaskTypeWelcome();assert.deepEqual(calls.slice(1),[['remember',null],'render']);
 const defaultTaskType='validation';const taskTypeDefinition=()=>({available:true});
 const homeComposer={pickTaskType:event=>calls.push(['pick',event.target.kind])};
 pickWelcomeTaskType({target:{kind:'portfolio',closest:()=>({dataset:{taskKind:'portfolio'}})}});
 assert.deepEqual(calls.at(-1),['pick','portfolio']);
-''', 'function openTaskTypeWelcome(', 'function pickWelcomeTaskType(')
+''', 'async function openTaskTypeWelcome(', 'function pickWelcomeTaskType(')
 
 
 def test_greeting_app_delegation_observes_all_hour_boundaries():

@@ -92,6 +92,8 @@ def _economics_inputs(strategy_type: str) -> dict | None:
             "lgd_value": 0.5,
             "funding_rate_value": 0.03,
             "term_months_value": 12,
+            "pd_horizon_months": 12,
+            "default_timing_fraction": 0.5,
             "operating_cost_per_loan_value": 10,
         }
     return None
@@ -320,11 +322,13 @@ def test_pricing_monitoring_recomputes_bound_economics_from_fresh_columns(
         plan_before["thresholds"]["mean_rate"]["warn"]
     )
     assert checks["expected_loss"]["value"] == pytest.approx(200.0)
-    assert checks["profit"]["value"] == pytest.approx(440.0)
-    assert checks["roa"]["value"] == pytest.approx(0.11)
+    # 4 * (1000 * .20 * (1 - .10 * .5) - 1000 * .03 - 1000 * .10 * .5 - 10)
+    # Defaults halfway through the term reduce expected interest by 40.
+    assert checks["profit"]["value"] == pytest.approx(400.0)
+    assert checks["roa"]["value"] == pytest.approx(0.10)
     assert output["economics"]["expected_loss"] == pytest.approx(200.0)
-    assert output["economics"]["profit"] == pytest.approx(440.0)
-    assert output["economics"]["roa"] == pytest.approx(0.11)
+    assert output["economics"]["profit"] == pytest.approx(400.0)
+    assert output["economics"]["roa"] == pytest.approx(0.10)
     assert "by_row" not in output["economics"]
     assert output["overall_level"] == "red"
     _assert_immutable_plan_run_and_audited(

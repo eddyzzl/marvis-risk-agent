@@ -159,6 +159,8 @@ def test_v1_compat_tool_runner_converts_missing_task_to_execution_error(tmp_path
 
 
 def test_run_notebook_tool_runner_converts_missing_material_to_structured_error(tmp_path):
+    from marvis.notebook_trust import NotebookTrustStore
+
     runner, plugin_repo = _runner(tmp_path)
     repo = TaskRepository(tmp_path / "workspace" / "marvis.sqlite")
     source_dir = tmp_path / "materials"
@@ -174,6 +176,16 @@ def test_run_notebook_tool_runner_converts_missing_material_to_structured_error(
             source_dir=str(source_dir),
         )
     )
+
+    # This legacy execution test must satisfy human trust before reaching the
+    # missing-material failure; new task creation defaults to the static V2 flow.
+    with repo.transaction() as conn:
+        conn.execute("UPDATE tasks SET validation_workflow_version=1 WHERE id=?", (task.id,))
+    task = repo.get_task(task.id)
+    trust_store = NotebookTrustStore(repo.db_path)
+    trust = trust_store.status(task, mode="trusted_local")
+    trust_store.confirm(task, expected_sha256=trust["notebook_sha256"],
+                        actor="synthetic-fixture-user", source="ui", confirmed=True)
 
     result = runner.invoke(
         ToolRef("v1_compat", "run_notebook"),
