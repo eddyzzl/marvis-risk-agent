@@ -72,6 +72,7 @@ def _case(case_id: str, instruction: str, expected: str) -> dict:
         "allowed_intents": ["risk_vtg_terminal", "risk_profitability", "none"],
         "instruction": instruction,
         "expected_intent": expected,
+        "source": {"kind": "simulated", "by": "test"},
     }
 
 
@@ -143,6 +144,8 @@ def test_run_and_summarize_separate_stalls_from_wrong_actions(tmp_path):
     assert summary["stall_failure_codes"] == {"semantic_intent_router_non_json": 1}
     assert summary["llm_failed_calls"] == 1
     assert results[0]["llm_calls"] == 2
+    assert set(summary["by_source_kind"]) == {"simulated"}
+    assert summary["by_source_kind"]["simulated"]["stall_rate"] == 0.25
     # No instruction text or model reply leaves the harness.
     assert "VTG" not in json.dumps(results, ensure_ascii=False)
 
@@ -169,6 +172,12 @@ def test_case_the_platform_refuses_to_send_is_a_harness_error_not_a_stall(tmp_pa
         lambda row: row.update(allowed_intents=["made_up"]),
         lambda row: row.update(task_type="made_up"),
         lambda row: row.update(instruction="  "),
+        lambda row: row.pop("source"),
+        lambda row: row.update(source="real"),
+        lambda row: row.update(source={"kind": "guessed"}),
+        # A real utterance must say it was de-identified before it is stored.
+        lambda row: row.update(source={"kind": "real", "channel": "工单"}),
+        lambda row: row.update(source={"kind": "real", "deidentified": "true"}),
     ],
 )
 def test_malformed_case_files_are_rejected(tmp_path, mutate):
@@ -200,10 +209,29 @@ def test_baseline_comparison_tolerates_stall_drift_but_no_new_wrong_actions():
     assert len(regressions) == 3
 
 
+def test_real_and_simulated_cases_are_reported_apart(tmp_path):
+    real = _case("real", "做 VTG 终值", "risk_vtg_terminal")
+    real["source"] = {"kind": "real", "channel": "工单", "deidentified": True}
+    simulated = _case("sim", "看看跑到头的坏账", "risk_vtg_terminal")
+    cases = load_cases(_write_cases(tmp_path, [real, simulated]))
+    assert [case.source_kind for case in cases] == ["real", "simulated"]
+
+    client = _ScriptedClient(
+        {
+            "做 VTG 终值": _reply("risk_vtg_terminal", "VTG 终值"),
+            "看看跑到头的坏账": "我不确定",
+        }
+    )
+    summary = summarize(run_cases(client, cases, clock=lambda: 0.0))
+
+    assert summary["by_source_kind"]["real"]["stall_rate"] == 0.0
+    assert summary["by_source_kind"]["simulated"]["stall_rate"] == 1.0
+
+
 def test_seed_cases_load_and_use_contexts_the_platform_accepts():
     cases = load_cases(SEED)
 
-    assert len(cases) >= 40
+    assert len(cases) >= 150
     for case in cases:
         # Raises OutboundContextError if the context is outside the app contract,
         # which would make the live run report harness errors instead of rates.

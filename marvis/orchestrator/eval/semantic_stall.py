@@ -36,13 +36,21 @@ from marvis.agent.semantic_intent import (
 from marvis.domain import VALID_TASK_TYPES
 
 
-REPORT_SCHEMA = "marvis.semantic_stall_report.v1"
+# v2: every case carries a source; results add source_kind, the summary adds
+# by_source_kind. A v1 baseline never existed, so nothing reads v1.
+REPORT_SCHEMA = "marvis.semantic_stall_report.v2"
 
 OUTCOME_ROUTED = "routed"
 OUTCOME_STALLED = "stalled"
 OUTCOME_MISROUTED = "misrouted"
 OUTCOME_HELD = "held"
 OUTCOME_FALSE_ACTION = "false_action"
+
+
+#: Where an utterance came from. A stall rate measured on ``simulated`` cases
+#: says how the router treats phrasing someone imagined; only ``real`` cases
+#: speak for production, so every report keeps the two apart.
+SOURCE_KINDS = frozenset({"simulated", "real"})
 
 
 class StallCaseError(ValueError):
@@ -58,6 +66,7 @@ class StallCase:
     context: Mapping[str, object]
     allowed_intents: tuple[str, ...]
     expected_intent: str
+    source_kind: str
 
 
 def load_cases(path: Path) -> list[StallCase]:
@@ -85,7 +94,7 @@ def load_cases(path: Path) -> list[StallCase]:
 def _case_from_mapping(raw: object, *, where: str) -> StallCase:
     if not isinstance(raw, dict):
         raise StallCaseError(f"{where}: case must be an object")
-    required = ("id", "group", "task_type", "instruction", "allowed_intents", "expected_intent")
+    required = ("id", "group", "task_type", "instruction", "allowed_intents", "expected_intent", "source")
     missing = [key for key in required if key not in raw]
     if missing:
         raise StallCaseError(f"{where}: missing {', '.join(missing)}")
@@ -108,6 +117,13 @@ def _case_from_mapping(raw: object, *, where: str) -> StallCase:
     context = raw.get("context", {})
     if not isinstance(context, dict):
         raise StallCaseError(f"{where}: context must be an object")
+    source = raw["source"]
+    if not isinstance(source, dict) or source.get("kind") not in SOURCE_KINDS:
+        raise StallCaseError(
+            f"{where}: source must be an object whose kind is one of {sorted(SOURCE_KINDS)}"
+        )
+    if source["kind"] == "real" and source.get("deidentified") is not True:
+        raise StallCaseError(f"{where}: a real utterance must be marked deidentified: true")
     return StallCase(
         case_id=str(raw["id"]),
         group=str(raw["group"]),
@@ -116,6 +132,7 @@ def _case_from_mapping(raw: object, *, where: str) -> StallCase:
         context=context,
         allowed_intents=allowed_tuple,
         expected_intent=expected,
+        source_kind=str(source["kind"]),
     )
 
 
@@ -160,6 +177,7 @@ def run_case(client, case: StallCase, *, clock=time.monotonic) -> dict:
     return {
         "id": case.case_id,
         "group": case.group,
+        "source_kind": case.source_kind,
         "expected_intent": case.expected_intent,
         "accepted": bool(decision.accepted),
         "intent": decision.intent,
@@ -213,17 +231,19 @@ def summarize(results: Iterable[dict]) -> dict:
         for row in actionable
         if row["outcome"] == OUTCOME_STALLED
     )
-    by_group = {}
-    for group in sorted({row["group"] for row in usable}):
-        group_actionable = [row for row in actionable if row["group"] == group]
-        group_other = [row for row in non_actionable if row["group"] == group]
-        by_group[group] = {
-            "actionable": len(group_actionable),
-            "stall_rate": rate(count(group_actionable, OUTCOME_STALLED), len(group_actionable)),
-            "misroute_rate": rate(count(group_actionable, OUTCOME_MISROUTED), len(group_actionable)),
-            "non_actionable": len(group_other),
-            "false_action_rate": rate(count(group_other, OUTCOME_FALSE_ACTION), len(group_other)),
-        }
+    def breakdown(key: str) -> dict:
+        out = {}
+        for value in sorted({row[key] for row in usable}):
+            part_actionable = [row for row in actionable if row[key] == value]
+            part_other = [row for row in non_actionable if row[key] == value]
+            out[value] = {
+                "actionable": len(part_actionable),
+                "stall_rate": rate(count(part_actionable, OUTCOME_STALLED), len(part_actionable)),
+                "misroute_rate": rate(count(part_actionable, OUTCOME_MISROUTED), len(part_actionable)),
+                "non_actionable": len(part_other),
+                "false_action_rate": rate(count(part_other, OUTCOME_FALSE_ACTION), len(part_other)),
+            }
+        return out
     return {
         "cases": len(rows),
         "harness_errors": sum(1 for row in rows if row["harness_error"]),
@@ -250,7 +270,8 @@ def summarize(results: Iterable[dict]) -> dict:
         "seconds_p50": _percentile(seconds, 0.5),
         "seconds_p95": _percentile(seconds, 0.95),
         "seconds_max": seconds[-1] if seconds else None,
-        "by_group": by_group,
+        "by_group": breakdown("group"),
+        "by_source_kind": breakdown("source_kind"),
     }
 
 

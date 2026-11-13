@@ -102,6 +102,12 @@ def main(argv: list[str] | None = None) -> int:
             "(connection, timeout or HTTP error) - excluded from the rates below"
         )
     print(f"model            {report['model_name']}")
+    simulated = sum(1 for case in cases if case.source_kind == "simulated")
+    if simulated:
+        print(
+            f"simulated cases  {simulated} of {len(cases)} - these rates describe imagined "
+            "phrasing, not production; see by_source_kind in the report"
+        )
     print(f"actionable       {actionable['cases']} cases")
     print(f"  stall rate     {_pct(actionable['stall_rate'])}")
     print(f"  misroute rate  {_pct(actionable['misroute_rate'])}")
