@@ -85,6 +85,7 @@ import {
   reportDraftPreviewHtml,
 } from "./js/report-draft-table.js";
 import { createReportDraftState } from "./js/report-draft-state.js";
+import { renderReportDownloadCard } from "./js/report-download-card.js";
 import { bindTaskRowPreview } from "./js/task-row-preview.js";
 import { safeSameOriginApiHref } from "./js/url-safety.js";
 import {
@@ -8072,51 +8073,9 @@ if (typeof document !== "undefined") {
 }
 
 function agentMessageReportDownloadHtml(message) {
-  const multiple = Array.isArray(message?.metadata?.report_downloads)
-    ? message.metadata.report_downloads
-    : [];
-  const fallback = message?.metadata?.report_download;
-  const reports = (multiple.length ? multiple : [fallback])
-    .map((report) => ({
-      ...report,
-      download_url: safeSameOriginApiHref(report?.download_url),
-    }))
-    .filter((report) => report.download_url);
-  if (!reports.length) return "";
-  const links = reports.map((report) => {
-    const href = String(report.download_url || "").trim();
-    const storedLabel = String(report.label || "下载分析报告");
-    const activeTaskType = typeof taskSession.task === "undefined"
-      ? ""
-      : String(taskSession.task?.task_type || "");
-    // Historical Portfolio completion messages persisted before the typed
-    // label existed. Keep those immutable messages, but render their legacy
-    // modeling fallback with the task's actual report type.
-    const label = activeTaskType === "portfolio"
-      && storedLabel === "下载模型开发报告"
-      && href.includes("driver-report/download")
-      ? "下载组合分析报告"
-      : storedLabel;
-    // Readable "实验 N · 算法"; the experiment id only rides in the tooltip.
-    const detail = String(report.detail_label || report.recipe || "");
-    const detailTitle = report.experiment_id ? ` title="${escapeHtml(String(report.experiment_id))}"` : "";
-    return [
-      '<div class="report-result-download-item">',
-      detail ? `<span${detailTitle}>${escapeHtml(detail)}</span>` : "",
-      `<a class="button compact primary" data-agent-report-download href="${escapeHtml(href)}" download>${escapeHtml(label)}</a>`,
-      '</div>',
-    ].join("");
-  }).join("");
-  return [
-    '<section class="result-dataset-download report-result-download">',
-    '<div class="result-dataset-download-copy">',
-    `<strong>${reports.length > 1 ? `已生成 ${reports.length} 份分析报告` : "分析报告已生成"}</strong>`,
-    '<span>Excel 报告包含完整指标、说明和 Agent 建议</span>',
-    '</div>',
-    `<div class="report-result-download-list">${links}</div>`,
-    '</section>',
-  ].join("");
+  return renderReportDownloadCard(message, { task: taskSession.task });
 }
+
 if (typeof document !== "undefined") {
   document.addEventListener("click", handleDriverReportDownloadClick);
 }

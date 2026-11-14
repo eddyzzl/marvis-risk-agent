@@ -2,6 +2,7 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "全部下载": "Download all",
   "{count} 项需要处理": "{count} items need attention",
   "更多操作": "More actions",
   "材料未通过检查，请核对数据字典后重新上传": "The material check failed. Review the data dictionary and upload it again.",

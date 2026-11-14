@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hmac
 import json
 import mimetypes
@@ -27,6 +28,15 @@ from marvis.output.word_preview import docx_to_html_preview
 from marvis.repositories.task_artifacts import TaskArtifactRepository
 
 router = APIRouter(prefix="/api", tags=["artifacts"])
+
+
+@dataclass(frozen=True)
+class TaskArtifactSnapshot:
+    path: Path
+    kind: str
+    stream: BinaryIO
+    content_length: int
+
 
 _STRATEGY_ARTIFACT_MEDIA_TYPES = {
     ".csv": "text/csv",
@@ -206,6 +216,33 @@ def download_task_artifact(
 ) -> Response:
     settings = request.app.state.settings
     task = get_task_or_404(TaskRepository(settings.db_path), task_id)
+    artifact = snapshot_task_artifact(
+        settings=settings,
+        task_id=task_id,
+        artifact_id=artifact_id,
+        expected_content_hash=expected_content_hash,
+    )
+    return _attachment_response(
+        artifact.stream,
+        filename=(
+            task_report_download_filename(task, artifact.path.suffix)
+            if artifact.kind == "feature_report_xlsx"
+            else artifact.path.name
+        ),
+        media_type=_STRATEGY_ARTIFACT_MEDIA_TYPES[artifact.path.suffix.lower()],
+        content_length=artifact.content_length,
+        range_header=request.headers.get("range"),
+    )
+
+
+def snapshot_task_artifact(
+    *,
+    settings,
+    task_id: str,
+    artifact_id: str,
+    expected_content_hash: str | None = None,
+) -> TaskArtifactSnapshot:
+    """Apply the task-artifact download boundary and retain the verified bytes."""
     row = TaskArtifactRepository(settings.db_path).get_for_task(task_id, artifact_id)
     if row is None:
         raise not_found("task artifact not found")
@@ -237,16 +274,11 @@ def download_task_artifact(
         )
     except _ArtifactSnapshotFailure as exc:
         raise conflict("task artifact integrity check failed") from exc
-    return _attachment_response(
-        snapshot,
-        filename=(
-            task_report_download_filename(task, path.suffix)
-            if row.get("kind") == "feature_report_xlsx"
-            else path.name
-        ),
-        media_type=_STRATEGY_ARTIFACT_MEDIA_TYPES[path.suffix.lower()],
+    return TaskArtifactSnapshot(
+        path=path,
+        kind=str(row.get("kind") or ""),
+        stream=snapshot,
         content_length=content_length,
-        range_header=request.headers.get("range"),
     )
 
 

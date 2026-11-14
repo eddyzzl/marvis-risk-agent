@@ -1207,6 +1207,38 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
   min-width: 0;
 }
 
+/* Report names and actions share one full-width column in the conversation. */
+.result-dataset-download.report-result-download {
+  --report-download-action-width: 132px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  align-self: stretch;
+}
+
+.report-result-download-header,
+.report-result-download .report-result-download-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--report-download-action-width);
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.report-result-download .report-result-download-item > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.report-result-download .button {
+  width: var(--report-download-action-width);
+  box-sizing: border-box;
+  justify-content: center;
+}
+
 @media (max-width: 640px) {
   .artifact-row {
     flex-wrap: wrap;
