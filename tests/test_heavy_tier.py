@@ -86,7 +86,7 @@ def _env():
 
 
 def _check(root, *args):
-    return subprocess.run([str(root / "scripts/check"), "--skip-ruff", "--skip-node", "--skip-diff",
+    return subprocess.run([str(root / "scripts/check"), "--skip-contracts", "--skip-ruff", "--skip-node", "--skip-diff",
                            "--skip-bandit", *args], cwd=root, env=_env(), capture_output=True, text=True, timeout=60)
 
 

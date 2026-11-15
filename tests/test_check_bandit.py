@@ -40,7 +40,7 @@ def test_incremental_bandit_matches_recursive_baseline_and_rejects_new_findings(
     source.write_text("import pickle\npickle.loads(b'data')\n# harmless change\n", encoding="utf-8")
     env = {**os.environ, "PYTHON": sys.executable}
     env.pop("CHECK_DIFF_RANGE", None)
-    command = ["bash", "scripts/check", "--skip-pytest", "--skip-ruff", "--skip-node", "--skip-diff"]
+    command = ["bash", "scripts/check", "--skip-pytest", "--skip-contracts", "--skip-ruff", "--skip-node", "--skip-diff"]
 
     accepted = subprocess.run(command, cwd=root, env=env, capture_output=True, text=True, check=False)
     assert accepted.returncode == 0, accepted.stdout + accepted.stderr

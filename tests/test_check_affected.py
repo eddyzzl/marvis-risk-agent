@@ -402,7 +402,7 @@ def test_check_fast_excludes_slow_tiers_but_retains_heavy_cases(tmp_path: Path):
         [
             str(ROOT / "scripts" / "check"),
             "--fast",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
         ],
@@ -456,7 +456,7 @@ def test_check_audit_exports_and_scans_the_locked_project_graph(tmp_path: Path):
             str(ROOT / "scripts" / "check"),
             "--audit",
             "--skip-pytest",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
             "--skip-bandit",
@@ -710,7 +710,7 @@ def test_check_fast_keeps_marker_filter_with_custom_pytest_args(tmp_path: Path):
         [
             str(ROOT / "scripts" / "check"),
             "--fast",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
             "--",
@@ -778,7 +778,7 @@ def test_check_affected_runs_only_mapped_test_file(tmp_path: Path):
         [
             str(root / "scripts" / "check"),
             "--affected",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
         ],
@@ -846,7 +846,7 @@ def test_check_affected_full_runs_all_tiers_in_mapped_test_file(tmp_path: Path):
         [
             str(root / "scripts" / "check"),
             "--affected-full",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
         ],
@@ -905,7 +905,7 @@ def test_check_affected_succeeds_when_mapped_file_has_no_fast_tests(tmp_path: Pa
         [
             str(root / "scripts" / "check"),
             "--affected",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
         ],
@@ -924,7 +924,7 @@ def test_check_affected_succeeds_when_mapped_file_has_no_fast_tests(tmp_path: Pa
         [
             str(root / "scripts" / "check"),
             "--affected",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
             "--",
@@ -988,7 +988,7 @@ def test_check_affected_fallback_keeps_one_fast_marker_with_custom_args(tmp_path
         [
             str(root / "scripts" / "check"),
             "--affected",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
             "--",
@@ -1078,7 +1078,7 @@ def test_check_profile_appends_duration_reporting(
             str(root / "scripts" / "check"),
             mode,
             "--profile",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
         ],
@@ -1142,7 +1142,7 @@ def test_check_affected_full_fallback_runs_all_tiers(tmp_path: Path):
         [
             str(root / "scripts" / "check"),
             "--affected-full",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
         ],
@@ -1183,7 +1183,7 @@ def test_check_rejects_custom_marker_with_affected():
         [
             str(ROOT / "scripts" / "check"),
             "--affected",
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
             "--",

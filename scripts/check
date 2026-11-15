@@ -23,6 +23,7 @@ RUN_PYTEST=1
 RUN_RUFF=1
 RUN_NODE=1
 RUN_DIFF=1
+RUN_CONTRACTS=1
 RUN_AUDIT=0
 RUN_BANDIT=1
 FAST=0
@@ -45,6 +46,7 @@ Options:
   --skip-node     Skip JavaScript syntax, lint, opt-in type, HTML boundary,
                   translation and tooling checks.
   --skip-diff     Skip git diff whitespace checks.
+  --skip-contracts Skip generated strategy declaration checks.
   --skip-bandit   Skip the bandit check over changed marvis/*.py files.
   --fast          Run only the fast test tier
                   (-m "not slow and not e2e and not llm and not pmml_runtime").
@@ -99,6 +101,10 @@ while [[ $# -gt 0 ]]; do
       ;;
     --skip-diff)
       RUN_DIFF=0
+      shift
+      ;;
+    --skip-contracts)
+      RUN_CONTRACTS=0
       shift
       ;;
     --skip-bandit)
@@ -238,6 +244,11 @@ if [[ "$RUN_DIFF" -eq 1 ]]; then
   else
     git diff --check
   fi
+fi
+
+if [[ "$RUN_CONTRACTS" -eq 1 ]]; then
+  echo "==> generated strategy declarations"
+  "$PYTHON_BIN" scripts/generate_strategy_contracts.py --check
 fi
 
 if [[ "$RUN_RUFF" -eq 1 ]]; then

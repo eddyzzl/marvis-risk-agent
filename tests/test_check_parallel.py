@@ -28,7 +28,7 @@ def _check(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
         env.pop(name, None)
     env.update(PYTHON=sys.executable, PYTEST_DISABLE_PLUGIN_AUTOLOAD="1")
     return subprocess.run(
-        [str(root / "scripts/check"), "--skip-ruff", "--skip-node", "--skip-diff", "--skip-bandit", *args],
+        [str(root / "scripts/check"), "--skip-contracts", "--skip-ruff", "--skip-node", "--skip-diff", "--skip-bandit", *args],
         cwd=root, env=env, text=True, capture_output=True, timeout=60,
     )
 

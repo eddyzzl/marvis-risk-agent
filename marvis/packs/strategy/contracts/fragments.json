@@ -1,0 +1,209 @@
+{
+  "nonempty_string": {"type": "string", "minLength": 1},
+  "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+  "nonnegative_integer": {"type": "integer", "minimum": 0},
+  "positive_integer": {"type": "integer", "minimum": 1},
+  "boolean": {"type": "boolean"},
+  "evidence_only_tool_policy": {"schema_version": "tool-policy.v1", "human_decision_gate": "none", "effect_authorization": "none"},
+  "legacy_sample_design_ref": {
+    "type": "object",
+    "properties": {
+      "artifact_id": {"$use": "sha256"},
+      "artifact_content_hash": {"$use": "sha256"},
+      "sample_design_id": {"$use": "nonempty_string"},
+      "sample_design_content_hash": {"$use": "sha256"},
+      "partition": {
+        "type": "string",
+        "enum": ["development", "risk/development"]
+      }
+    },
+    "required": ["artifact_id", "artifact_content_hash", "sample_design_id", "sample_design_content_hash", "partition"],
+    "additionalProperties": false
+  },
+  "sample_design_v2_exact_ref": {
+    "type": "object",
+    "properties": {
+      "membership_artifact_id": {"$ref": "#/$defs/sha256"},
+      "expected_membership_artifact_content_hash": {"$ref": "#/$defs/sha256"},
+      "bundle_artifact_id": {"$ref": "#/$defs/sha256"},
+      "expected_bundle_artifact_content_hash": {"$ref": "#/$defs/sha256"},
+      "expected_bundle_id": {"$use": "nonempty_string"},
+      "expected_sample_design_id": {"$use": "nonempty_string"},
+      "expected_sample_design_content_hash": {"$ref": "#/$defs/sha256"}
+    },
+    "required": [
+      "membership_artifact_id",
+      "expected_membership_artifact_content_hash",
+      "bundle_artifact_id",
+      "expected_bundle_artifact_content_hash",
+      "expected_bundle_id",
+      "expected_sample_design_id",
+      "expected_sample_design_content_hash"
+    ],
+    "additionalProperties": false
+  },
+  "strategy_type": {
+    "type": "string",
+    "enum": ["approval", "reject", "limit", "pricing", "segmentation"]
+  },
+  "sample_diagnostic_severities": {
+    "type": "object",
+    "properties": {
+      "entity_overlap": {
+        "type": "string",
+        "enum": ["warn", "fail"]
+      },
+      "temporal_oot": {
+        "type": "string",
+        "enum": ["warn", "fail"]
+      },
+      "risk_outside_approval": {
+        "type": "string",
+        "enum": ["warn", "fail"]
+      },
+      "maturity": {
+        "type": "string",
+        "enum": ["warn", "fail"]
+      },
+      "label_coverage": {
+        "type": "string",
+        "enum": ["warn", "fail"]
+      },
+      "historical_score_coverage": {
+        "type": "string",
+        "enum": ["warn", "fail"]
+      },
+      "group_coverage_gap": {
+        "type": "string",
+        "enum": ["warn", "fail"]
+      },
+      "sufficiency": {
+        "type": "string",
+        "enum": ["warn", "fail"]
+      }
+    },
+    "required": [
+      "entity_overlap",
+      "temporal_oot",
+      "risk_outside_approval",
+      "maturity",
+      "label_coverage",
+      "historical_score_coverage",
+      "group_coverage_gap",
+      "sufficiency"
+    ],
+    "additionalProperties": false
+  },
+  "score_evidence_exact_ref": {
+    "type": "object",
+    "properties": {
+      "evidence_artifact_id": {"$ref": "#/$defs/sha256"},
+      "expected_evidence_artifact_content_hash": {"$ref": "#/$defs/sha256"},
+      "score_vector_artifact_id": {"$ref": "#/$defs/sha256"},
+      "expected_score_vector_artifact_content_hash": {"$ref": "#/$defs/sha256"}
+    },
+    "required": [
+      "evidence_artifact_id",
+      "expected_evidence_artifact_content_hash",
+      "score_vector_artifact_id",
+      "expected_score_vector_artifact_content_hash"
+    ],
+    "additionalProperties": false
+  },
+  "asset_stability_ref": {
+    "type": "object",
+    "properties": {
+      "artifact_id": {"$use": "sha256"},
+      "artifact_content_hash": {"$use": "sha256"},
+      "stability_id": {"type": "string", "minLength": 1, "maxLength": 160},
+      "content_hash": {"$use": "sha256"}
+    },
+    "required": ["artifact_id", "artifact_content_hash", "stability_id", "content_hash"],
+    "additionalProperties": false
+  },
+  "sample_field_bindings": {
+    "type": "object",
+    "properties": {
+      "entity_field": {
+        "type": ["string", "null"],
+        "minLength": 1
+      },
+      "time_field": {
+        "type": ["string", "null"],
+        "minLength": 1
+      },
+      "group_field": {
+        "type": ["string", "null"],
+        "minLength": 1
+      },
+      "month_field": {
+        "type": ["string", "null"],
+        "minLength": 1
+      },
+      "weight_field": {
+        "type": ["string", "null"],
+        "minLength": 1
+      },
+      "loan_amount_field": {
+        "type": ["string", "null"],
+        "minLength": 1
+      },
+      "overdue_amount_field": {
+        "type": ["string", "null"],
+        "minLength": 1
+      }
+    },
+    "required": [
+      "entity_field",
+      "time_field",
+      "group_field",
+      "month_field",
+      "weight_field",
+      "loan_amount_field",
+      "overdue_amount_field"
+    ],
+    "additionalProperties": false
+  },
+  "optional_date": {
+    "type": ["string", "null"],
+    "format": "date",
+    "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+  },
+  "sample_split_values": {
+    "type": "array",
+    "maxItems": 100,
+    "uniqueItems": true,
+    "items": {
+      "type": ["string", "number", "boolean"],
+      "minLength": 1,
+      "maxLength": 256,
+      "minimum": -9007199254740991,
+      "maximum": 9007199254740991,
+      "pattern": "^[^\\u0000]+$"
+    }
+  },
+  "sample_dataset_ref": {
+    "type": "object",
+    "properties": {
+      "dataset_id": {"$use": "nonempty_string"},
+      "content_hash": {"$use": "sha256"}
+    },
+    "required": ["dataset_id", "content_hash"],
+    "additionalProperties": false
+  },
+  "performance_window": {
+    "type": "object",
+    "properties": {
+      "status": {
+        "type": "string",
+        "enum": ["provided", "unavailable"]
+      },
+      "days": {
+        "type": ["integer", "null"],
+        "minimum": 1
+      }
+    },
+    "required": ["status", "days"],
+    "additionalProperties": false
+  }
+}

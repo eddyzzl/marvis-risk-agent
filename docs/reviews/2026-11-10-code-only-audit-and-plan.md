@@ -195,7 +195,7 @@
 | # | 动作 | 约省 | 说明 |
 |---|---|---|---|
 | H1 | `report_bundle_adapters.py` + `candidate_lab_projection.py` 的复验塌缩为"加载时验一次，之后信任已认证的绑定" | 数千行 | [推测] 需要先画清信任边界，单独写设计 |
-| H2 | 152 个 schema 版本常量、17K 行 manifest 的生成化 | 待估 | 改用单一来源生成，手写部分只留差异 |
+| H2 | 版本目录与 manifest 生成化已完成（2026-11-16） | manifest 手工源 17,368→11,950 行 | 191 个赋值／2 个别名／67 工具合同保持，默认门禁检查生成漂移 |
 
 **测试侧（T1，决定以上所有减法的成本）**
 
@@ -879,6 +879,14 @@ K1 新差分／产物对照 **245 passed / 15.00s**，原共享契约和五消�
 冻结旧加载器的合法返回与 bytes/hash/kind/origin/provenance/symlink 错误类型、文本及 cause 相同；原 28 处调用和 4 个 raise 在捕获 helper 中保留。四个生产文件的 257 个非目标顶层定义 AST 不变。新 session 契约与原上下文／报告消费者合计 **59 passed / 116.93s**；native、legacy、PoolImpact 投影 JSON 保持一致，返回值／旧 Binding 变异不能影响内部快照，渲染后及产物登记后篡改上下文都拒绝并回滚。初轮 9 过／3 失败是新增测试预期了错误异常类，保留生产原领域异常后修正测试；未改旧入口异常合同。Ruff/diff 通过。
 
 最小合成项目上下文“加载＋一次投影”深校验 **6→4**、canonical serializer **3→2**，读取仍 **1 次／7,821 bytes**。本机五次暖运行中位数 12.71→10.53ms，单次 tracemalloc 峰值 1,084,246→1,085,493 bytes；只是该合成窄阶段观测，未宣称端到端加速或内存下降。冻结原文件／函数、计数脚本、测试日志和最终源码位于 `.omc/eval-artifacts/current-plan/h1-project-context-20261116/`。样本、池、其他报告来源及 Candidate Lab 仍按各自认证／组合边界推进，H1 未整体闭合。
+
+**H2 声明生成完成（2026-11-16）**：当前库存实际为 74 个模块中的 **191 个 schema 字符串赋值＋2 个别名**，以及 67 工具的 134 份输入／输出 schema。`contracts/versions.json` 单一维护 182 个不同 schema ID 和既有 Python 名称映射；开发时只生成指定赋值的字符串表达式，保持原 import 图、别名及领域函数。17 个有明确共享语义的 fragment 与 `manifest.source.json` 管理手写差异，展开为运行时原本读取的独立 `manifest.json`，无新增 runtime registry。普通 JSON Schema `$ref` 及封闭键／nullable／required／顺序／界限原样保留，不做 overlay 或默认字段填充。
+
+首次生成全部 74 个 Python 源文件逐字节不变；manifest 仅规范排版，**整份解析 JSON、全部 134 schema、工具策略与副作用元数据均相同**。实际 builtin 存储比较和 ToolRunner manifest receipt hash 不变。生成器拒绝重复 JSON key、非有限值、未知／循环引用、新增未登记版本、别名来源漂移及无效运行时 schema；`scripts/check` 默认执行 `--check`，明确 `--skip-contracts` 可用于隔离的工具测试。源码被手改、生成物缺失或未同步时会失败；应用启动和公开安装包不执行生成器。
+
+契约／manifest 消费者 **69 passed / 4.93s**；接入默认门禁后，生成器及 affected/parallel/bandit/cache/heavy 等脚本消费者 **113 passed / 27.10s**（两集合重叠，不累加）。后者六个 SyntaxWarning 来自原有两个前端测试的转义字符串，不是本次失败。实际本地 gate、受影响 Ruff、shell syntax、diff 通过。测试覆盖全部现有 Python 常量实际导入、真实 plugin loader、schema 拒绝、独立输出树、UTF-8 定向更新、CLI 可重建／幂等及 shell 失败传播。
+
+manifest 手工作者源 **17,368→11,950 行**；另有 496 行统一版本目录，生成的 runtime manifest 为 12,668 行。仓库同时保留来源和生成物，**不声称总仓库行数减少**。本项不改变领域计算或历史产物，也不把 producer version 和其他版本字面量混为 schema。设计与维护规则见 `docs/superpowers/specs/2026-11-16-strategy-contract-generation.md` 和 `marvis/packs/strategy/contracts/README.md`；冻结原 manifest／74 源文件、前后合同／receipt 对照、命令日志及最终源码见 `.omc/eval-artifacts/current-plan/h2-contract-generation-20261116/`。
 
 **M6 VTG 切片完成（2026-11-13）**：`calculate_vtg_terminal` 从 812 行、McCabe 65 拆为 8 行兼容入口与显式输入、前期/当期、终值、组合和报告阶段；内部编排 38 行、复杂度 2，最大内部函数 89 行、复杂度 12。使用有名领域对象传递数据，不改变公式、校验顺序或错误/警告语义。冻结旧函数与 `a8698d9a` AST 一致；其余 `calculations.py` AST、公共参数完全不变，35 处执行运算表达式归一后无增删。
 

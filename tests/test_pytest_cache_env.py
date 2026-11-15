@@ -50,7 +50,7 @@ def test_check_provides_persistent_matplotlib_cache(
     completed = subprocess.run(
         [
             str(project_root / "scripts" / "check"),
-            "--skip-ruff",
+            "--skip-contracts", "--skip-ruff",
             "--skip-node",
             "--skip-diff",
         ],
