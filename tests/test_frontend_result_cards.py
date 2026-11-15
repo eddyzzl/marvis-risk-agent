@@ -342,7 +342,7 @@ process.stdout.write(JSON.stringify({ many: agentMessageTablesHtml(many), one: a
     # The first (platform-ordered) table is open; the others fold into one line each.
     assert many.index("特征指标") < many.index('<div class="result-tables-more"')
     assert many.count('<details class="result-more result-table-more"') == 2
-    assert "数据质量</span><span class=\"result-row-value\">1 行 · 2 列</span>" in many
+    assert "数据质量</span></summary>" in many
     assert "唯一值检查&lt;b&gt;" in many and "唯一值检查<b>" not in many
     # Same values as before: every cell is still rendered.
     for value in ("0.0127", "0.0059", "1.0000", "40"):

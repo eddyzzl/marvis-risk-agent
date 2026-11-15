@@ -7422,7 +7422,7 @@ function agentMessageTablesHtml(message) {
           '<div role="listitem">',
           `<details class="result-more result-table-more" data-fold-key="${escapeHtml(foldKey)}"${messageKey && remembered.has(foldKey) ? " open" : ""}>`,
           `<summary><span class="result-grow">${escapeHtml(block.title)}</span>`,
-          `<span class="result-row-value">${block.rows} 行 · ${block.columns} 列</span></summary>`,
+          "</summary>",
           block.html,
           "</details>",
           "</div>",

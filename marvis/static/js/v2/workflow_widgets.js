@@ -7,11 +7,13 @@ export function renderWorkflowDataWidget({
   chartHtml = "",
   tableHtml = "",
   rowCount = 0,
-  columnCount = 0,
   index = 0,
 } = {}) {
-  const filter = Number(rowCount) > 4
-    ? `<label class="workflow-widget-search">
+  const filter = Number(rowCount) > 20
+    ? `<button type="button" class="workflow-widget-toggle workflow-widget-filter-toggle" data-workflow-widget-filter-toggle data-gate-passive-control aria-expanded="false" aria-label="筛选当前表格">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
+      </button>
+      <label class="workflow-widget-search" hidden>
         <span class="sr-only">筛选${escapeHtml(String(title))}</span>
         <input type="search" data-workflow-widget-filter placeholder="筛选当前组件…" autocomplete="off">
       </label>`
@@ -21,7 +23,6 @@ export function renderWorkflowDataWidget({
       <span class="workflow-widget-glyph" aria-hidden="true">${workflowWidgetGlyph(title)}</span>
       <span class="workflow-widget-title">
         <strong>${escapeHtml(String(title))}</strong>
-        <small>${Number(rowCount) || 0} 行 · ${Number(columnCount) || 0} 列</small>
       </span>
       <span class="workflow-widget-tools">
         ${filter}
@@ -43,12 +44,25 @@ export function mountWorkflowWidgetInteractions(root = document) {
   MOUNTED.add(root);
   root.addEventListener("click", handleWorkflowWidgetClick);
   root.addEventListener("input", handleWorkflowWidgetInput);
-  root.addEventListener("pointerover", handleWorkflowWidgetPointerOver);
-  root.addEventListener("pointerout", handleWorkflowWidgetPointerOut);
-  root.addEventListener("pointermove", handleWorkflowWidgetPointerMove);
 }
 
 export function handleWorkflowWidgetClick(event) {
+  const filterToggle = event.target?.closest?.("[data-workflow-widget-filter-toggle]");
+  if (filterToggle) {
+    const widget = filterToggle.closest("[data-workflow-widget]");
+    const search = widget?.querySelector(".workflow-widget-search");
+    const input = search?.querySelector("input");
+    if (!search || !input) return;
+    search.hidden = !search.hidden;
+    filterToggle.setAttribute("aria-expanded", String(!search.hidden));
+    if (search.hidden) {
+      input.value = "";
+      handleWorkflowWidgetInput({ target: input });
+    } else {
+      input.focus();
+    }
+    return;
+  }
   const toggle = event.target?.closest?.("[data-workflow-widget-toggle]");
   if (!toggle) return;
   const widget = toggle.closest("[data-workflow-widget]");
@@ -65,7 +79,7 @@ export function handleWorkflowWidgetInput(event) {
   const widget = input.closest("[data-workflow-widget]");
   if (!widget) return;
   const query = String(input.value || "").trim().toLocaleLowerCase();
-  const rows = [...widget.querySelectorAll("tbody tr")];
+  const rows = [...widget.querySelectorAll("tbody tr, .result-field-list > .result-field")];
   let visible = 0;
   rows.forEach((row) => {
     const matched = !query || String(row.textContent || "").toLocaleLowerCase().includes(query);
@@ -74,33 +88,6 @@ export function handleWorkflowWidgetInput(event) {
   });
   const empty = widget.querySelector(".workflow-widget-empty");
   if (empty) empty.hidden = visible > 0;
-}
-
-export function handleWorkflowWidgetPointerOver(event) {
-  const cell = event.target?.closest?.(".workflow-data-widget :is(th, td)");
-  if (!cell) return;
-  const row = cell.parentElement;
-  const table = cell.closest("table");
-  if (!table || !row) return;
-  const column = [...row.children].indexOf(cell);
-  table.querySelectorAll(".is-column-hover").forEach((item) => item.classList.remove("is-column-hover"));
-  if (column >= 0) {
-    table.querySelectorAll(`tr > :nth-child(${column + 1})`).forEach((item) => item.classList.add("is-column-hover"));
-  }
-}
-
-export function handleWorkflowWidgetPointerOut(event) {
-  const widget = event.target?.closest?.("[data-workflow-widget]");
-  if (!widget || widget.contains(event.relatedTarget)) return;
-  widget.querySelectorAll(".is-column-hover").forEach((item) => item.classList.remove("is-column-hover"));
-}
-
-export function handleWorkflowWidgetPointerMove(event) {
-  const widget = event.target?.closest?.("[data-workflow-widget]");
-  if (!widget || typeof widget.getBoundingClientRect !== "function") return;
-  const rect = widget.getBoundingClientRect();
-  widget.style.setProperty("--spotlight-x", `${event.clientX - rect.left}px`);
-  widget.style.setProperty("--spotlight-y", `${event.clientY - rect.top}px`);
 }
 
 function workflowWidgetGlyph(title) {

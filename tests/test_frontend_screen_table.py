@@ -409,14 +409,14 @@ def test_workflow_data_widget_is_reusable_and_interactive():
         const html = renderWorkflowDataWidget({
           title: "特征指标",
           tableHtml: "<table><tbody><tr><td>x1</td></tr></tbody></table>",
-          rowCount: 12,
+          rowCount: 21,
           columnCount: 8,
           index: 2,
         });
         for (const fragment of [
           "workflow-data-widget",
           "workflow-widget-glyph",
-          "12 行 · 8 列",
+          "data-workflow-widget-filter-toggle",
           "data-workflow-widget-filter",
           "data-workflow-widget-toggle",
           "data-gate-passive-control",
