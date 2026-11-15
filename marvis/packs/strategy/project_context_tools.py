@@ -9,6 +9,10 @@ source-location mapping explicitly admits user-confirmed historical declarations
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    stripped_string as _shared_stripped_string,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -4217,9 +4221,7 @@ def _sha256_json(value: Any) -> str:
 
 
 def _text(value: object, field: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{field} must be a non-empty string")
-    return value.strip()
+    return _shared_stripped_string(value, field)
 
 
 def _bounded_text(value: object, field: str, maximum: int) -> str:

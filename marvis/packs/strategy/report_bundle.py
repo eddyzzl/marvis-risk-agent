@@ -10,6 +10,8 @@ information into zero or upgrade a development observation to OOT evidence.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    _stripped_text_allow_nul as _shared_stripped_text_allow_nul,
+    _non_negative_int as _shared_non_negative_int,
     lowercase_sha256 as _shared_lowercase_sha256,
     optional_value as _shared_optional_value,
 )
@@ -1471,9 +1473,7 @@ def _exact_fields(
 
 
 def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise StrategyReportBundleError(f"{name} must be non-empty text")
-    return value.strip()
+    return _shared_stripped_text_allow_nul(value, name, error=StrategyReportBundleError)
 
 
 def _optional_text(value: object, name: str) -> str | None:
@@ -1508,9 +1508,7 @@ def _hash(value: object, name: str) -> str:
 
 
 def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyReportBundleError(f"{name} must be a non-negative integer")
-    return value
+    return _shared_non_negative_int(value, name, error=StrategyReportBundleError)
 
 
 def _positive_int(value: object, name: str) -> int:

@@ -9,6 +9,10 @@ separate, and no stability result is represented as effect validation.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    _stripped_string as _shared_stripped_string,
+)
+
 from collections.abc import Mapping, Sequence
 import hmac
 import math
@@ -1438,13 +1442,7 @@ def _ratio(numerator: int, denominator: int) -> float:
 
 
 def _text(value: object, name: str) -> str:
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or "\x00" in value
-    ):
-        raise PoolStabilityError(f"{name} must be a non-empty string")
-    return value.strip()
+    return _shared_stripped_string(value, name, error=PoolStabilityError)
 
 
 def _hash(value: object, name: str) -> str:

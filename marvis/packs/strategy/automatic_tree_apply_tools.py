@@ -9,6 +9,7 @@ optional workspace activation as one SQLite/file unit of work.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    stripped_string as _shared_stripped_string,
     lowercase_sha256 as _shared_lowercase_sha256,
     non_negative_int as _shared_non_negative_int,
 )
@@ -1136,9 +1137,7 @@ def _validate_inputs(inputs: object) -> dict[str, Any]:
 
 
 def _required_text(value: object, field: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{field} must be a non-empty string")
-    return value.strip()
+    return _shared_stripped_string(value, field)
 
 
 def _required_hash(value: object, field: str) -> str:

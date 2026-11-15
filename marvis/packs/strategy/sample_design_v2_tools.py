@@ -10,6 +10,7 @@ new ``risk/development`` mask row for row.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    positive_from_non_negative as _shared_positive_from_non_negative,
     invalid_fields_message as _shared_invalid_fields_message,
     lowercase_sha256 as _shared_lowercase_sha256,
     matches_hash as _shared_matches_hash,
@@ -3082,10 +3083,7 @@ def _enum(value: object, allowed: set[str], name: str) -> str:
 
 
 def _positive_int(value: object, name: str) -> int:
-    result = _non_negative_int(value, name)
-    if result < 1:
-        raise StrategyError(f"{name} must be at least 1")
-    return result
+    return _shared_positive_from_non_negative(value, name, validator=_non_negative_int)
 
 
 def _ratio(value: object, name: str) -> float:

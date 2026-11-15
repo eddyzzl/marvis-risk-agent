@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    _stripped_text as _shared_stripped_text,
     lowercase_sha256 as _shared_lowercase_sha256,
     optional_value as _shared_optional_value,
 )
@@ -504,9 +505,7 @@ def _array(
 
 
 def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise CrossRuleCandidateError(f"{name} must be non-empty text")
-    return value.strip()
+    return _shared_stripped_text(value, name, error=CrossRuleCandidateError)
 
 
 def _optional_text(value: object, name: str) -> str | None:

@@ -9,6 +9,11 @@ Strategy Pool.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    non_negative_integral as _shared_non_negative_integral,
+    positive_integral as _shared_positive_integral,
+)
+
 from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import asdict, dataclass
@@ -482,15 +487,11 @@ def _required_hash(value: object, field: str) -> str:
 
 
 def _non_negative_int(value: object, field: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:
-        raise StrategyError(f"{field} must be a non-negative integer")
-    return int(value)
+    return _shared_non_negative_integral(value, field)
 
 
 def _positive_int(value: object, field: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) <= 0:
-        raise StrategyError(f"{field} must be a positive integer")
-    return int(value)
+    return _shared_positive_integral(value, field)
 
 
 def _integer(value: object, field: str) -> int:

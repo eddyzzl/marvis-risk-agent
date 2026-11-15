@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    _stripped_text_allow_nul as _shared_stripped_text_allow_nul,
     binary_path_sort_key as _path_sort_key,
 )
 
@@ -2491,9 +2492,7 @@ def _reason(value: object) -> str | None:
 
 
 def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise InteractiveTreeRevisionV2Error(f"{name} must be non-empty text")
-    return value.strip()
+    return _shared_stripped_text_allow_nul(value, name, error=InteractiveTreeRevisionV2Error)
 
 
 def _hash(value: object, name: str) -> str:

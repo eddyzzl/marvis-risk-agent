@@ -16,6 +16,10 @@ asset; it must not copy or weaken the tree topology contract here.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    _non_negative_int as _shared_non_negative_int,
+)
+
 from collections.abc import Mapping, Sequence
 import hmac
 import math
@@ -623,9 +627,7 @@ def _hash(value: object, name: str) -> str:
 
 
 def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise AutomaticTreeAssetError(f"{name} must be a non-negative integer")
-    return value
+    return _shared_non_negative_int(value, name, error=AutomaticTreeAssetError)
 
 
 def _finite_number(value: object, name: str) -> float:

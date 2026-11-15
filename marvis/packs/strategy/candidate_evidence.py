@@ -7,6 +7,11 @@ candidate lifecycle.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    _non_negative_int as _shared_non_negative_int,
+    _positive_int as _shared_positive_int,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 import hmac
@@ -462,15 +467,11 @@ def _required_text(value: object, field_name: str) -> str:
 
 
 def _non_negative_int(value: object, field_name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise CandidateEvidenceError(f"{field_name} must be a non-negative integer")
-    return value
+    return _shared_non_negative_int(value, field_name, error=CandidateEvidenceError)
 
 
 def _positive_int(value: object, field_name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise CandidateEvidenceError(f"{field_name} must be a positive integer")
-    return value
+    return _shared_positive_int(value, field_name, error=CandidateEvidenceError)
 
 
 def _finite_number(value: object, field_name: str) -> int | float:

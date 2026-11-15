@@ -1,0 +1,525 @@
+{
+  "version": 1,
+  "scope": "M1 strict int, Integral and three distinct stripped-text families",
+  "baseline_head": "c8393a513e060247501f4d153c5c6c13786781dd",
+  "references": [
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.automatic_tree_asset",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_int",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 625,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise AutomaticTreeAssetError(f\"{name} must be a non-negative integer\")\n    return value",
+      "source_sha256": "700e59a76c280bd63aebdd0bb6614e8144caff46626651e2d62705bd07ae9c2e",
+      "file_sha256": "746025df583337ed02a9af6f7e2bcddb12dc16bbf2bbd1ded33b38fe0401d9e1",
+      "error_name": "AutomaticTreeAssetError",
+      "error_class": "marvis.packs.strategy.automatic_tree_asset.AutomaticTreeAssetError",
+      "optional": false
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.model_evidence",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_int",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 1977,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise StrategyModelEvidenceError(f\"{name} must be a non-negative integer\")\n    return value",
+      "source_sha256": "866043c54972a6d2528d5440c1927c2a9fe2c526008329302728d6a92ddd1ff7",
+      "file_sha256": "6f7ce2254df800eae70910e08d44209dbfce1df8c463ce1c374d733bc735b643",
+      "error_name": "StrategyModelEvidenceError",
+      "error_class": "marvis.packs.strategy.model_evidence.StrategyModelEvidenceError",
+      "optional": false
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.dsl_delivery_tools",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_int",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 3116,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise StrategyDeliveryToolError(\n            f\"{name} must be a non-negative integer\"\n        )\n    return value",
+      "source_sha256": "432015730de79de10eeecb2c19e1bf448f8a0a50bfb5a593fc67d8a3ffdb0c15",
+      "file_sha256": "53b8e1b9e257ba6ff523a36086f82fa8977e3de58c1a6383b5cc4e1faa8f99fe",
+      "error_name": "StrategyDeliveryToolError",
+      "error_class": "marvis.packs.strategy.dsl_delivery_tools.StrategyDeliveryToolError",
+      "optional": false
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.report_bundle",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_int",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 1510,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise StrategyReportBundleError(f\"{name} must be a non-negative integer\")\n    return value",
+      "source_sha256": "253058b637764b8c55870c5bd000f3871434db4c9e870b8ee983eaed7f08e836",
+      "file_sha256": "7cab3d814f81999325aa5264584056f9892b2bc7acf415aa091d5c394225ce9c",
+      "error_name": "StrategyReportBundleError",
+      "error_class": "marvis.packs.strategy.report_bundle.StrategyReportBundleError",
+      "optional": false
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.sample_design",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_int",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 2246,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise StrategySampleDesignError(f\"{name} must be a non-negative integer\")\n    return value",
+      "source_sha256": "8520bd042fe41c29957cc3564ba9910fff02693862e442d5e6f33b487922baf9",
+      "file_sha256": "c16490823b989608579510b0b865cda48ac6c2904ed23204cb26572d92b84d8a",
+      "error_name": "StrategySampleDesignError",
+      "error_class": "marvis.packs.strategy.sample_design.StrategySampleDesignError",
+      "optional": false
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.sample_design_v2",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_int",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 3310,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise StrategySampleDesignV2Error(f\"{name} must be a non-negative integer\")\n    return value",
+      "source_sha256": "1d69a783f6ded3638c6e43e6ba8bef7c8236a4756a1e94f06ac0958d84d8c76c",
+      "file_sha256": "89002a73b8923674859e1ac3ca677f8f8bdd855248ae73f0fcfbf357932ecd0d",
+      "error_name": "StrategySampleDesignV2Error",
+      "error_class": "marvis.packs.strategy.sample_design_v2.StrategySampleDesignV2Error",
+      "optional": false
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.automatic_tree_leaf_fragment",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_int",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 975,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise AutomaticTreeLeafFragmentError(f\"{name} must be a non-negative integer\")\n    return value",
+      "source_sha256": "3d2a624318d011c0a94661cd1a73b855cc8270eb49cdeced87fcbd1612c7dc6c",
+      "file_sha256": "0e012ff45c2d05b69cedbf31ab86cc579255fb67c651d72f10d1e94f60c4e5ee",
+      "error_name": "AutomaticTreeLeafFragmentError",
+      "error_class": "marvis.packs.strategy.automatic_tree_leaf_fragment.AutomaticTreeLeafFragmentError",
+      "optional": false
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.project_context",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_int",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 1745,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise StrategyProjectContextError(f\"{name} must be a non-negative integer\")\n    return value",
+      "source_sha256": "0ecbdb3b352cb31ac0e8eafa513adf57a225f4a962cec3b636ffc7bfcf5756b2",
+      "file_sha256": "ac6ae7094bc342ee72ca29d22869d10c3f30a2e2796173adf39da6c84d46a203",
+      "error_name": "StrategyProjectContextError",
+      "error_class": "marvis.packs.strategy.project_context.StrategyProjectContextError",
+      "optional": false
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.sample_membership",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_int",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 632,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise StrategySampleMembershipError(f\"{name} must be a non-negative integer\")\n    return value",
+      "source_sha256": "fc20e45b1bc55971ea1d3c7bcc34d31c13a13f368483c5eac25fe17516fac0a1",
+      "file_sha256": "8fdc0beaf51e4ace30876ae33f32740428b389f3a27339c78a0f4fc3e4613659",
+      "error_name": "StrategySampleMembershipError",
+      "error_class": "marvis.packs.strategy.sample_membership.StrategySampleMembershipError",
+      "optional": false
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.candidate_evidence",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_int",
+      "signature": "(value: 'object', field_name: 'str') -> 'int'",
+      "line": 464,
+      "source": "def _non_negative_int(value: object, field_name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise CandidateEvidenceError(f\"{field_name} must be a non-negative integer\")\n    return value",
+      "source_sha256": "dc53276420b1e27dcca40eb72810d933dd76c6a01bc6b996444e49e4e6d036a4",
+      "file_sha256": "ddf44bd7f260b1a4e94fd546101d6fe3b2b1f6f93fa3626a3028f067e0d9a45c",
+      "error_name": "CandidateEvidenceError",
+      "error_class": "marvis.packs.strategy.candidate_evidence.CandidateEvidenceError",
+      "optional": false
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.dsl_delivery_tools",
+      "name": "_positive_int",
+      "shared_name": "positive_int",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 3110,
+      "source": "def _positive_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 1:\n        raise StrategyDeliveryToolError(f\"{name} must be a positive integer\")\n    return value",
+      "source_sha256": "f713e05c7de6daa24ac70425196349f5acd64894aa0f6f73d6a56f044b3f7722",
+      "file_sha256": "53b8e1b9e257ba6ff523a36086f82fa8977e3de58c1a6383b5cc4e1faa8f99fe",
+      "error_name": "StrategyDeliveryToolError",
+      "error_class": "marvis.packs.strategy.dsl_delivery_tools.StrategyDeliveryToolError",
+      "optional": true
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.candidate_evidence",
+      "name": "_positive_int",
+      "shared_name": "positive_int",
+      "signature": "(value: 'object', field_name: 'str') -> 'int'",
+      "line": 470,
+      "source": "def _positive_int(value: object, field_name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 1:\n        raise CandidateEvidenceError(f\"{field_name} must be a positive integer\")\n    return value",
+      "source_sha256": "c38e350e13d8eee9fa3428c1c72c130e9c05d8552474ba09378c7f21b8cf89f9",
+      "file_sha256": "ddf44bd7f260b1a4e94fd546101d6fe3b2b1f6f93fa3626a3028f067e0d9a45c",
+      "error_name": "CandidateEvidenceError",
+      "error_class": "marvis.packs.strategy.candidate_evidence.CandidateEvidenceError",
+      "optional": true
+    },
+    {
+      "family": "N1",
+      "module": "marvis.packs.strategy.sample_design_v2_tools",
+      "name": "_positive_int",
+      "shared_name": "positive_from_non_negative",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 3084,
+      "source": "def _positive_int(value: object, name: str) -> int:\n    result = _non_negative_int(value, name)\n    if result < 1:\n        raise StrategyError(f\"{name} must be at least 1\")\n    return result",
+      "source_sha256": "36946f6b0c36e70bdb547b42d542c9baf99f2450689cf9d181e841c78de63b06",
+      "file_sha256": "c55ec33f6f780a345d952ce6c2be4cb498e5c3b90433f42ef6c374b3e481bec0",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError",
+      "optional": true
+    },
+    {
+      "family": "N2",
+      "module": "marvis.packs.strategy.voting_candidate",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_integral",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 1526,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:\n        raise VotingCandidateAssetError(f\"{name} must be a non-negative integer\")\n    return int(value)",
+      "source_sha256": "81a6794130ae6642253194a6e27b9dc3b47df66d002c20f62229efa26529561f",
+      "file_sha256": "1b6c68434515c1e173275cd4cfcd53f6744fdd7e5bf2b02f3fb9fb72673d011c",
+      "error_name": "VotingCandidateAssetError",
+      "error_class": "marvis.packs.strategy.voting_candidate.VotingCandidateAssetError",
+      "optional": false
+    },
+    {
+      "family": "N2",
+      "module": "marvis.packs.strategy.automatic_tree_tools",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_integral",
+      "signature": "(value: 'object', field: 'str') -> 'int'",
+      "line": 484,
+      "source": "def _non_negative_int(value: object, field: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:\n        raise StrategyError(f\"{field} must be a non-negative integer\")\n    return int(value)",
+      "source_sha256": "8a0c587a885da6357658ee06e1ebd86157ff9b8ee4aee0fc05b9c2a0f327cc5e",
+      "file_sha256": "e8c9ecb7f224271486e763ea906a8ca87e1e2e605e6f6a19d211fb2024e2e4ad",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError",
+      "optional": false
+    },
+    {
+      "family": "N2",
+      "module": "marvis.packs.strategy.cross_matrix_cell_selection",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_integral",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 1427,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:\n        raise CrossMatrixCellSelectionError(f\"{name} must be a non-negative integer\")\n    return int(value)",
+      "source_sha256": "b5f60da53face3e4822124e574d41c7dc857bb4275b60c2b215522ddeccb7d15",
+      "file_sha256": "53bee578a455cebe333fe274d5c6b6286cec8790634e67605dd27e58b3b0788c",
+      "error_name": "CrossMatrixCellSelectionError",
+      "error_class": "marvis.packs.strategy.cross_matrix_cell_selection.CrossMatrixCellSelectionError",
+      "optional": false
+    },
+    {
+      "family": "N2",
+      "module": "marvis.packs.strategy.cross_matrix_candidate",
+      "name": "_non_negative_int",
+      "shared_name": "non_negative_integral",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 1689,
+      "source": "def _non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:\n        raise CrossMatrixCandidateAssetError(f\"{name} must be a non-negative integer\")\n    return int(value)",
+      "source_sha256": "160e0c68c15dfa86a76cf365272364fddc5041736d2d15f989685b2e300a28b7",
+      "file_sha256": "4ba45d53777c2de986af5cc2df22687b174ebffeeb55c8398aeebc31d0b54e9f",
+      "error_name": "CrossMatrixCandidateAssetError",
+      "error_class": "marvis.packs.strategy.cross_matrix_candidate.CrossMatrixCandidateAssetError",
+      "optional": false
+    },
+    {
+      "family": "N2",
+      "module": "marvis.packs.strategy.voting_candidate",
+      "name": "_positive_int",
+      "shared_name": "positive_integral",
+      "signature": "(value: 'object', name: 'str') -> 'int'",
+      "line": 1520,
+      "source": "def _positive_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 1:\n        raise VotingCandidateAssetError(f\"{name} must be a positive integer\")\n    return int(value)",
+      "source_sha256": "4af0957eb173a0087711ea39b092f43a258b498b4e5a9dce4ff09cd2cbd9f69b",
+      "file_sha256": "1b6c68434515c1e173275cd4cfcd53f6744fdd7e5bf2b02f3fb9fb72673d011c",
+      "error_name": "VotingCandidateAssetError",
+      "error_class": "marvis.packs.strategy.voting_candidate.VotingCandidateAssetError",
+      "optional": true
+    },
+    {
+      "family": "N2",
+      "module": "marvis.packs.strategy.automatic_tree_tools",
+      "name": "_positive_int",
+      "shared_name": "positive_integral",
+      "signature": "(value: 'object', field: 'str') -> 'int'",
+      "line": 490,
+      "source": "def _positive_int(value: object, field: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) <= 0:\n        raise StrategyError(f\"{field} must be a positive integer\")\n    return int(value)",
+      "source_sha256": "ede937c6b3bcfd69529f157e252a33968e4f9b2b2bb13440af1c5b499932c7c0",
+      "file_sha256": "e8c9ecb7f224271486e763ea906a8ca87e1e2e605e6f6a19d211fb2024e2e4ad",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError",
+      "optional": true
+    },
+    {
+      "family": "T1",
+      "module": "marvis.packs.strategy.pool_stability",
+      "name": "_text",
+      "shared_name": "stripped_string",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "line": 1440,
+      "source": "def _text(value: object, name: str) -> str:\n    if (\n        not isinstance(value, str)\n        or not value.strip()\n        or \"\\x00\" in value\n    ):\n        raise PoolStabilityError(f\"{name} must be a non-empty string\")\n    return value.strip()",
+      "source_sha256": "5dbd8d8f102802f8af0b64026d0e103f854d0b5a5d4ca3ba0a5197c03e0bdf77",
+      "file_sha256": "2b8de76e9c5297865601aa13e0df2343abf08c306dddd204ac690552c3cd186f",
+      "error_name": "PoolStabilityError",
+      "error_class": "marvis.packs.strategy.pool_stability.PoolStabilityError",
+      "optional": false
+    },
+    {
+      "family": "T1",
+      "module": "marvis.packs.strategy.project_context_tools",
+      "name": "_text",
+      "shared_name": "stripped_string",
+      "signature": "(value: 'object', field: 'str') -> 'str'",
+      "line": 4198,
+      "source": "def _text(value: object, field: str) -> str:\n    if not isinstance(value, str) or not value.strip() or \"\\x00\" in value:\n        raise StrategyError(f\"{field} must be a non-empty string\")\n    return value.strip()",
+      "source_sha256": "341ae330f67c349d3a5bae8ff161319d79f7c41d9dd7ead02263a83ce5467b30",
+      "file_sha256": "ade28792b2e111f8fa4732882ab6ac950aaf7d57cc8839acc208821ffc696ffc",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError",
+      "optional": false
+    },
+    {
+      "family": "T1",
+      "module": "marvis.packs.strategy.automatic_tree_apply_tools",
+      "name": "_required_text",
+      "shared_name": "stripped_string",
+      "signature": "(value: 'object', field: 'str') -> 'str'",
+      "line": 1138,
+      "source": "def _required_text(value: object, field: str) -> str:\n    if not isinstance(value, str) or not value.strip() or \"\\x00\" in value:\n        raise StrategyError(f\"{field} must be a non-empty string\")\n    return value.strip()",
+      "source_sha256": "c6e70da82ff6f518e17c68178ef944fbeb0112825bffd50945651aaffe1f017d",
+      "file_sha256": "7de27749588ce9db79e443473d3c7ed2f32ae63008f14f32346560b67dfc4740",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError",
+      "optional": false
+    },
+    {
+      "family": "T2",
+      "module": "marvis.packs.strategy.candidate_lab_projection",
+      "name": "_text",
+      "shared_name": "stripped_text",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "line": 5730,
+      "source": "def _text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip() or \"\\x00\" in value:\n        raise CandidateLabProjectionError(f\"{name} must be non-empty text\")\n    return value.strip()",
+      "source_sha256": "f21d9bf4a32c7645d1319f7a7874118d25d1c15ceb0f5a7e5513293df3cda8e7",
+      "file_sha256": "ba8fa3aec9f7aa4fab52f534945db5ac1fa93d2e5706b30222f732b50bfe2265",
+      "error_name": "CandidateLabProjectionError",
+      "error_class": "marvis.packs.strategy.candidate_lab_projection.CandidateLabProjectionError",
+      "optional": false
+    },
+    {
+      "family": "T2",
+      "module": "marvis.packs.strategy.cross_rule_search",
+      "name": "_text",
+      "shared_name": "stripped_text",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "line": 1280,
+      "source": "def _text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip() or \"\\x00\" in value:\n        raise CrossRuleSearchError(f\"{name} must be non-empty text\")\n    return value.strip()",
+      "source_sha256": "325db04bdd2df302c51ced34c641e11b8624558807d306cb94f8973cb5a38ef6",
+      "file_sha256": "e3e4ac8bfbe34abaf469f8ba92382ff0eadcecdf2ce6d3856d07b694e75a09c5",
+      "error_name": "CrossRuleSearchError",
+      "error_class": "marvis.packs.strategy.cross_rule_search.CrossRuleSearchError",
+      "optional": false
+    },
+    {
+      "family": "T2",
+      "module": "marvis.packs.strategy.cross_rule_candidate",
+      "name": "_text",
+      "shared_name": "stripped_text",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "line": 506,
+      "source": "def _text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip() or \"\\x00\" in value:\n        raise CrossRuleCandidateError(f\"{name} must be non-empty text\")\n    return value.strip()",
+      "source_sha256": "660fe71ff959bc2aced91e85b6702a975df6348db628f12f53e6db84ececf3aa",
+      "file_sha256": "c00e83241b5c73fb8342a59ecb7253fee653a7a9cd45239ee7d7d22a87c407c6",
+      "error_name": "CrossRuleCandidateError",
+      "error_class": "marvis.packs.strategy.cross_rule_candidate.CrossRuleCandidateError",
+      "optional": false
+    },
+    {
+      "family": "T2",
+      "module": "marvis.packs.strategy.candidate_asset_tools",
+      "name": "_required_text",
+      "shared_name": "stripped_text",
+      "signature": "(value: 'object', field_name: 'str') -> 'str'",
+      "line": 1019,
+      "source": "def _required_text(value: object, field_name: str) -> str:\n    if not isinstance(value, str) or not value.strip() or \"\\x00\" in value:\n        raise StrategyError(f\"{field_name} must be non-empty text\")\n    return value.strip()",
+      "source_sha256": "3f72459fcebc6e1ded627ec2d47cd0bb74efabe1a56f56bd2841cf319727af10",
+      "file_sha256": "4539bbe57427fc8aefc78d4c82d5ec709c2623467ba45cde7805dccff46b6cec",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError",
+      "optional": false
+    },
+    {
+      "family": "T3",
+      "module": "marvis.packs.strategy.interactive_tree_revision_v2",
+      "name": "_text",
+      "shared_name": "stripped_text_allow_nul",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "line": 2493,
+      "source": "def _text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise InteractiveTreeRevisionV2Error(f\"{name} must be non-empty text\")\n    return value.strip()",
+      "source_sha256": "1353c53dbfe0a20ff3fa29bbed8d2085e4ce7c4b25d04faef8dbc4a045eb6dc4",
+      "file_sha256": "00fb99cedef5fd2883a8439410401abea8c41dfdb181b461265273b9d09edff5",
+      "error_name": "InteractiveTreeRevisionV2Error",
+      "error_class": "marvis.packs.strategy.interactive_tree_revision_v2.InteractiveTreeRevisionV2Error",
+      "optional": false
+    },
+    {
+      "family": "T3",
+      "module": "marvis.packs.strategy.report_bundle",
+      "name": "_text",
+      "shared_name": "stripped_text_allow_nul",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "line": 1473,
+      "source": "def _text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise StrategyReportBundleError(f\"{name} must be non-empty text\")\n    return value.strip()",
+      "source_sha256": "044de15360e10259e4feec6790e7fce73b3c07885f9d836d33cb216c9a404c78",
+      "file_sha256": "7cab3d814f81999325aa5264584056f9892b2bc7acf415aa091d5c394225ce9c",
+      "error_name": "StrategyReportBundleError",
+      "error_class": "marvis.packs.strategy.report_bundle.StrategyReportBundleError",
+      "optional": false
+    },
+    {
+      "family": "T3",
+      "module": "marvis.packs.strategy.interactive_tree_frontier_group_selection",
+      "name": "_text",
+      "shared_name": "stripped_text_allow_nul",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "line": 843,
+      "source": "def _text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise InteractiveTreeFrontierGroupSelectionError(\n            f\"{name} must be non-empty text\"\n        )\n    return value.strip()",
+      "source_sha256": "0cfe5836ad1fa02e1654203b52ea4e25d06859c549b9c463f46fa62e670a3ccf",
+      "file_sha256": "457c1523e0557fcda6cd5679fcdeedbedeb9c0803b58ac9c6ecf4a8d8fd61fa3",
+      "error_name": "InteractiveTreeFrontierGroupSelectionError",
+      "error_class": "marvis.packs.strategy.interactive_tree_frontier_group_selection.InteractiveTreeFrontierGroupSelectionError",
+      "optional": false
+    }
+  ],
+  "shared_references": [
+    {
+      "name": "non_negative_int",
+      "source": "def non_negative_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 0:\n        raise StrategyError(f\"{name} must be a non-negative integer\")\n    return value",
+      "source_sha256": "640e57efa39c6cbd160389619d36f08f5ce19ec38b24bbb27685c566c8635587",
+      "signature": "(value: 'object', name: 'str') -> 'int'"
+    },
+    {
+      "name": "non_negative_integral",
+      "source": "def non_negative_integral(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:\n        raise StrategyError(f\"{name} must be a non-negative integer\")\n    return int(value)",
+      "source_sha256": "9e4a36e7b4caee3d9459e9c98080c8f7e19628ad3acf7bec6f4133ab0fa9f1ea",
+      "signature": "(value: 'object', name: 'str') -> 'int'"
+    },
+    {
+      "name": "positive_from_non_negative",
+      "source": "def positive_from_non_negative(value: object, name: str, *, validator: Callable) -> int:\n    normalized = validator(value, name)\n    if normalized < 1:\n        raise StrategyError(f\"{name} must be at least 1\")\n    return normalized",
+      "source_sha256": "dd050e89312ac5ead9da57321861fe489bba2b6294c5e118678e14b57f8e5aff",
+      "signature": "(value: 'object', name: 'str', *, validator: 'Callable') -> 'int'"
+    },
+    {
+      "name": "positive_int",
+      "source": "def positive_int(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, int) or value < 1:\n        raise StrategyError(f\"{name} must be a positive integer\")\n    return value",
+      "source_sha256": "0c0131138905e0fab2bd6a92b2ea78dfb0ad80a9287a9e0406db0c7617051704",
+      "signature": "(value: 'object', name: 'str') -> 'int'"
+    },
+    {
+      "name": "positive_integral",
+      "source": "def positive_integral(value: object, name: str) -> int:\n    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 1:\n        raise StrategyError(f\"{name} must be a positive integer\")\n    return int(value)",
+      "source_sha256": "3b1aa99b4c911b8f76c4c4596244b6500b36a1da9c3864ecb2636647488d1d49",
+      "signature": "(value: 'object', name: 'str') -> 'int'"
+    },
+    {
+      "name": "stripped_string",
+      "source": "def stripped_string(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip() or \"\\x00\" in value:\n        raise StrategyError(f\"{name} must be a non-empty string\")\n    return value.strip()",
+      "source_sha256": "f0ea41d404d5831f6b31461e2a4146d5c562d15504ea57a03f6fef5d9f79cdf6",
+      "signature": "(value: 'object', name: 'str') -> 'str'"
+    },
+    {
+      "name": "stripped_text",
+      "source": "def stripped_text(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip() or \"\\x00\" in value:\n        raise StrategyError(f\"{name} must be non-empty text\")\n    return value.strip()",
+      "source_sha256": "59e262738083641f2bf210ecd7a2b0c620cdf6775c2becf4cafaf7eb874a9e58",
+      "signature": "(value: 'object', name: 'str') -> 'str'"
+    },
+    {
+      "name": "stripped_text_allow_nul",
+      "source": "def stripped_text_allow_nul(value: object, name: str) -> str:\n    if not isinstance(value, str) or not value.strip():\n        raise StrategyError(f\"{name} must be non-empty text\")\n    return value.strip()",
+      "source_sha256": "4123ee96118d4e500c4fd51689b4b33810a2c3855edc6b9c0174d4a6c89c5ff2",
+      "signature": "(value: 'object', name: 'str') -> 'str'"
+    }
+  ],
+  "domain_classes": {
+    "marvis.packs.strategy.automatic_tree_asset.AutomaticTreeAssetError": {
+      "source": "class AutomaticTreeAssetError(StrategyError):\n    \"\"\"An automatic-tree candidate asset failed its exact frozen contract.\"\"\"\n"
+    },
+    "marvis.packs.strategy.model_evidence.StrategyModelEvidenceError": {
+      "source": "class StrategyModelEvidenceError(StrategyError):\n    \"\"\"ModelEvidence input does not satisfy the exact V2 contract.\"\"\"\n"
+    },
+    "marvis.packs.strategy.dsl_delivery_tools.StrategyDeliveryToolError": {
+      "source": "class StrategyDeliveryToolError(StrategyDeliveryError):\n    \"\"\"The governed delivery request or one of its exact bindings is invalid.\"\"\"\n"
+    },
+    "marvis.packs.strategy.report_bundle.StrategyReportBundleError": {
+      "source": "class StrategyReportBundleError(StrategyError):\n    \"\"\"A report bundle is structurally invalid or contradicts its evidence.\"\"\"\n"
+    },
+    "marvis.packs.strategy.sample_design.StrategySampleDesignError": {
+      "source": "class StrategySampleDesignError(StrategyError):\n    \"\"\"The sample-design bundle does not satisfy the exact V1 contract.\"\"\"\n"
+    },
+    "marvis.packs.strategy.sample_design_v2.StrategySampleDesignV2Error": {
+      "source": "class StrategySampleDesignV2Error(StrategyError):\n    \"\"\"A value violates the exact StrategySampleDesign V2 contract.\"\"\"\n"
+    },
+    "marvis.packs.strategy.automatic_tree_leaf_fragment.AutomaticTreeLeafFragmentError": {
+      "source": "class AutomaticTreeLeafFragmentError(StrategyError):\n    \"\"\"An automatic-tree leaf selection or its replay failed closed.\"\"\"\n"
+    },
+    "marvis.packs.strategy.project_context.StrategyProjectContextError": {
+      "source": "class StrategyProjectContextError(StrategyError):\n    \"\"\"A project-context value violates the immutable V1 contract.\"\"\"\n"
+    },
+    "marvis.packs.strategy.sample_membership.StrategySampleMembershipError": {
+      "source": "class StrategySampleMembershipError(StrategyError):\n    \"\"\"The sample-membership bytes do not satisfy the exact V2 contract.\"\"\"\n"
+    },
+    "marvis.packs.strategy.candidate_evidence.CandidateEvidenceError": {
+      "source": "class CandidateEvidenceError(StrategyError):\n    \"\"\"The candidate evidence is not the exact V1 contract.\"\"\"\n"
+    },
+    "marvis.packs.strategy.errors.StrategyError": {
+      "source": "class StrategyError(ValueError):\n    pass\n"
+    },
+    "marvis.packs.strategy.voting_candidate.VotingCandidateAssetError": {
+      "source": "class VotingCandidateAssetError(StrategyError):\n    \"\"\"A Voting candidate violated its exact immutable domain contract.\"\"\"\n"
+    },
+    "marvis.packs.strategy.cross_matrix_cell_selection.CrossMatrixCellSelectionError": {
+      "source": "class CrossMatrixCellSelectionError(StrategyError):\n    \"\"\"A Cross Matrix cell selection or replay failed closed.\"\"\"\n"
+    },
+    "marvis.packs.strategy.cross_matrix_candidate.CrossMatrixCandidateAssetError": {
+      "source": "class CrossMatrixCandidateAssetError(StrategyError):\n    \"\"\"A cross-matrix input or immutable asset failed closed.\"\"\"\n"
+    },
+    "marvis.packs.strategy.pool_stability.PoolStabilityError": {
+      "source": "class PoolStabilityError(StrategyError):\n    \"\"\"Pool stability input or immutable evidence failed closed.\"\"\"\n"
+    },
+    "marvis.packs.strategy.candidate_lab_projection.CandidateLabProjectionError": {
+      "source": "class CandidateLabProjectionError(RuntimeError):\n    \"\"\"Candidate Lab evidence could not be proven safe for projection.\"\"\"\n"
+    },
+    "marvis.packs.strategy.cross_rule_search.CrossRuleSearchError": {
+      "source": "class CrossRuleSearchError(StrategyError):\n    \"\"\"The bounded Cross threshold-rule contract was violated.\"\"\"\n"
+    },
+    "marvis.packs.strategy.cross_rule_candidate.CrossRuleCandidateError": {
+      "source": "class CrossRuleCandidateError(StrategyError):\n    \"\"\"An exact Cross rule pointer could not become a candidate.\"\"\"\n"
+    },
+    "marvis.packs.strategy.interactive_tree_revision_v2.InteractiveTreeRevisionV2Error": {
+      "source": "class InteractiveTreeRevisionV2Error(StrategyError):\n    \"\"\"A v2 effective interactive-tree revision failed closed.\"\"\"\n"
+    },
+    "marvis.packs.strategy.interactive_tree_frontier_group_selection.InteractiveTreeFrontierGroupSelectionError": {
+      "source": "class InteractiveTreeFrontierGroupSelectionError(StrategyError):\n    \"\"\"An interactive-tree frontier group pointer or replay failed closed.\"\"\"\n"
+    }
+  }
+}

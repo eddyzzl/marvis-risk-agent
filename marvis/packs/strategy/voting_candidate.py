@@ -14,6 +14,8 @@ replays all Pool-derived references against that independently loaded snapshot.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    _non_negative_integral as _shared_non_negative_integral,
+    _positive_integral as _shared_positive_integral,
     lowercase_sha256 as _shared_lowercase_sha256,
 )
 
@@ -1518,15 +1520,11 @@ def _bounded_count(value: object, name: str, *, upper: int) -> int:
 
 
 def _positive_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 1:
-        raise VotingCandidateAssetError(f"{name} must be a positive integer")
-    return int(value)
+    return _shared_positive_integral(value, name, error=VotingCandidateAssetError)
 
 
 def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:
-        raise VotingCandidateAssetError(f"{name} must be a non-negative integer")
-    return int(value)
+    return _shared_non_negative_integral(value, name, error=VotingCandidateAssetError)
 
 
 def _finite_number(value: object, name: str) -> float:

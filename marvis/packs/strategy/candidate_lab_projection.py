@@ -8,6 +8,10 @@ or from the current task/plan state.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    _stripped_text as _shared_stripped_text,
+)
+
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 import hashlib
@@ -5728,9 +5732,7 @@ def _mapping(value: object, name: str) -> Mapping[str, Any]:
 
 
 def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise CandidateLabProjectionError(f"{name} must be non-empty text")
-    return value.strip()
+    return _shared_stripped_text(value, name, error=CandidateLabProjectionError)
 
 
 def _sha256(value: object, name: str) -> str:

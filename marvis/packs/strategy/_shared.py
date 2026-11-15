@@ -25,14 +25,28 @@ from .errors import StrategyError
 
 
 def non_negative_int(value: object, name: str) -> int:
+    return _non_negative_int(value, name)
+
+
+def _non_negative_int(
+    value: object, name: str, *, error: Callable[[str], Exception] | None = None,
+) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
+        error_factory = StrategyError if error is None else error
+        raise error_factory(f"{name} must be a non-negative integer")
     return value
 
 
 def stripped_string(value: object, name: str) -> str:
+    return _stripped_string(value, name)
+
+
+def _stripped_string(
+    value: object, name: str, *, error: Callable[[str], Exception] | None = None,
+) -> str:
     if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be a non-empty string")
+        error_factory = StrategyError if error is None else error
+        raise error_factory(f"{name} must be a non-empty string")
     return value.strip()
 
 
@@ -118,14 +132,28 @@ def assert_columns(df: pd.DataFrame, columns: list[str]) -> None:
 
 
 def positive_int(value: object, name: str) -> int:
+    return _positive_int(value, name)
+
+
+def _positive_int(
+    value: object, name: str, *, error: Callable[[str], Exception] | None = None,
+) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise StrategyError(f"{name} must be a positive integer")
+        error_factory = StrategyError if error is None else error
+        raise error_factory(f"{name} must be a positive integer")
     return value
 
 
 def stripped_text(value: object, name: str) -> str:
+    return _stripped_text(value, name)
+
+
+def _stripped_text(
+    value: object, name: str, *, error: Callable[[str], Exception] | None = None,
+) -> str:
     if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{name} must be non-empty text")
+        error_factory = StrategyError if error is None else error
+        raise error_factory(f"{name} must be non-empty text")
     return value.strip()
 
 
@@ -209,20 +237,41 @@ def assert_columns_value_error(df: pd.DataFrame, columns: list[str]) -> None:
 
 
 def non_negative_integral(value: object, name: str) -> int:
+    return _non_negative_integral(value, name)
+
+
+def _non_negative_integral(
+    value: object, name: str, *, error: Callable[[str], Exception] | None = None,
+) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 0:
-        raise StrategyError(f"{name} must be a non-negative integer")
+        error_factory = StrategyError if error is None else error
+        raise error_factory(f"{name} must be a non-negative integer")
     return int(value)
 
 
 def positive_integral(value: object, name: str) -> int:
+    return _positive_integral(value, name)
+
+
+def _positive_integral(
+    value: object, name: str, *, error: Callable[[str], Exception] | None = None,
+) -> int:
     if isinstance(value, bool) or not isinstance(value, Integral) or int(value) < 1:
-        raise StrategyError(f"{name} must be a positive integer")
+        error_factory = StrategyError if error is None else error
+        raise error_factory(f"{name} must be a positive integer")
     return int(value)
 
 
 def stripped_text_allow_nul(value: object, name: str) -> str:
+    return _stripped_text_allow_nul(value, name)
+
+
+def _stripped_text_allow_nul(
+    value: object, name: str, *, error: Callable[[str], Exception] | None = None,
+) -> str:
     if not isinstance(value, str) or not value.strip():
-        raise StrategyError(f"{name} must be non-empty text")
+        error_factory = StrategyError if error is None else error
+        raise error_factory(f"{name} must be non-empty text")
     return value.strip()
 
 

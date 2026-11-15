@@ -9,6 +9,10 @@ fragment.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    _stripped_text_allow_nul as _shared_stripped_text_allow_nul,
+)
+
 from collections.abc import Mapping, Sequence
 import hashlib
 import hmac
@@ -841,11 +845,7 @@ def _hash(value: object, name: str) -> str:
 
 
 def _text(value: object, name: str) -> str:
-    if not isinstance(value, str) or not value.strip():
-        raise InteractiveTreeFrontierGroupSelectionError(
-            f"{name} must be non-empty text"
-        )
-    return value.strip()
+    return _shared_stripped_text_allow_nul(value, name, error=InteractiveTreeFrontierGroupSelectionError)
 
 
 def _stable_id(prefix: str, value: Mapping[str, Any]) -> str:

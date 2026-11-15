@@ -9,6 +9,7 @@ content-addressed asset.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    stripped_text as _shared_stripped_text,
     require_file_content_hash as _shared_require_file_content_hash,
 )
 
@@ -1017,9 +1018,7 @@ def _json_object(value: Mapping[str, Any], field_name: str) -> dict[str, Any]:
 
 
 def _required_text(value: object, field_name: str) -> str:
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
-        raise StrategyError(f"{field_name} must be non-empty text")
-    return value.strip()
+    return _shared_stripped_text(value, field_name)
 
 
 def _required_sha256(value: object, field_name: str) -> str:

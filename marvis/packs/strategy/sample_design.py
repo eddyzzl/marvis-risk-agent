@@ -10,6 +10,7 @@ or reinterpret sample statistics.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    _non_negative_int as _shared_non_negative_int,
     canonical_nonempty_text as _shared_canonical_nonempty_text,
     lowercase_sha256 as _shared_lowercase_sha256,
     missing_boolean_scalar as _is_missing_scalar,
@@ -2244,9 +2245,7 @@ def _enum(value: object, allowed: set[str] | frozenset[str], name: str) -> str:
 
 
 def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategySampleDesignError(f"{name} must be a non-negative integer")
-    return value
+    return _shared_non_negative_int(value, name, error=StrategySampleDesignError)
 
 
 def _positive_int(value: object, name: str) -> int:

@@ -10,6 +10,8 @@ transaction and one rollback-capable filesystem unit of work.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    _non_negative_int as _shared_non_negative_int,
+    _positive_int as _shared_positive_int,
     file_identity as _file_identity,
 )
 
@@ -3108,17 +3110,11 @@ def _hash(value: object, name: str) -> str:
 
 
 def _positive_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise StrategyDeliveryToolError(f"{name} must be a positive integer")
-    return value
+    return _shared_positive_int(value, name, error=StrategyDeliveryToolError)
 
 
 def _non_negative_int(value: object, name: str) -> int:
-    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
-        raise StrategyDeliveryToolError(
-            f"{name} must be a non-negative integer"
-        )
-    return value
+    return _shared_non_negative_int(value, name, error=StrategyDeliveryToolError)
 
 
 def _sha256_json(value: object) -> str:
