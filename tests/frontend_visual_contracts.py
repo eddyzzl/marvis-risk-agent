@@ -159,7 +159,7 @@ def visual_page(browser, *, theme="light", task=False, reduced_motion="no-prefer
             assert page.locator("vite-error-overlay, nextjs-portal").count() == 0
             if initial_document:
                 pass
-            elif task and fixture_task["run_mode"] == "agent":
+            elif task and messages and fixture_task["run_mode"] == "agent":
                 page.locator(".agent-message.assistant").first.wait_for(state="visible")
             elif task:
                 page.locator("#currentTaskTitle").wait_for(state="visible")

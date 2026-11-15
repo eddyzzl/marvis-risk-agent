@@ -17,7 +17,9 @@ def run_node(body: str, *functions: str) -> None:
     script = '''
 import assert from "node:assert/strict";
 import { createTaskSession } from "./marvis/static/js/task-session.js";
+import { agentRerunMessageFingerprint } from "./marvis/static/js/agent-conversation-view.js";
 const taskSession = createTaskSession();
+const taskInitialRerunIds = new Map();
 const taskRequests = taskSession.requests;
 const usesAgentValidationWorkbench = task => task?.task_type === "validation_batch";
 const pending = [];

@@ -3891,6 +3891,8 @@ _BROWSER_STUBS = """
 // innerHTML write is captured for assertion.
 
 globalThis.__writes = [];
+// This harness has no composer hosts; template mounting itself is covered in Chromium.
+globalThis.HTMLTemplateElement = class {};
 const __storageBacking = new Map();
 globalThis.localStorage = {
   getItem(key) { return __storageBacking.has(key) ? __storageBacking.get(key) : null; },
@@ -3913,6 +3915,7 @@ function __makeMockElement() {
     scrollTop: 0,
     scrollHeight: 0,
     clientHeight: 0,
+    clientWidth: 0,
     children: [],
     childNodes: [],
     style: new Proxy({}, { get: () => () => {}, set: () => true }),
@@ -3941,6 +3944,7 @@ function __makeMockElement() {
 function __getOrMakeElement(id) {
   if (!__elements.has(id)) {
     const base = __makeMockElement();
+    if (id === 'composerControlsTemplate') Object.setPrototypeOf(base, HTMLTemplateElement.prototype);
     if (id === 'reproducibilitySummary') {
       const wrapped = new Proxy(base, {
         get(target, prop) { return target[prop]; },
@@ -3960,6 +3964,7 @@ function __getOrMakeElement(id) {
 
 globalThis.document = new Proxy({
   hidden: false,
+  defaultView: { getComputedStyle: () => ({ columnGap: '8px' }) },
   getElementById: __getOrMakeElement,
   querySelector(sel) {
     if (sel && sel.startsWith('#')) return __getOrMakeElement(sel.slice(1));

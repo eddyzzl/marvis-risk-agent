@@ -48,6 +48,37 @@ function button(label, attrs, { primary = true, disabled = false } = {}) {
   return `<button type="button" class="button compact ${primary ? "primary" : "secondary"}" ${attrs}${disabled ? " disabled" : ""}>${escapeHtml(label)}</button>`;
 }
 
+// Only authoritative task fields and loaded state decide whether an empty
+// conversation needs input. A queued/running server job can progress itself.
+export function emptyConversationAction({ task, parent = task, messages = [],
+  loaded = false, modelSettingsLoaded = false, hasModel = false, busy = false,
+  batch = null, batchStarting = false } = {}) {
+  if (!loaded || !task || parent?.run_mode !== "agent" || messages.length || busy
+      || task.active_job_kind || parent.active_job_kind
+      || !["created", "queued"].includes(task.status)) return "";
+  if (modelSettingsLoaded && !hasModel) return "configure";
+  if (!modelSettingsLoaded) return "";
+  if (task.task_type === "validation"
+      && ["notebook_path", "sample_path", "pmml_path", "dictionary_path"].some(key => !task[key])) return "materials";
+  if (parent.task_type === "validation_batch") {
+    if (batchStarting || !batch || batch.items?.some(item => item.status === "running")) return "";
+    return batch.items?.some(item => ["created", "queued"].includes(item.status)) ? "queue" : "";
+  }
+  return "instruction";
+}
+
+export function emptyConversationActionHtml(action) {
+  const copy = {
+    configure: ["还没有配置大模型", "去配置"],
+    materials: ["验证材料尚未选齐", "选择材料"],
+    queue: ["批次尚未开始执行", "继续执行"],
+    instruction: ["等待你的任务指令", "输入指令"],
+  }[action];
+  if (!copy) return "";
+  return '<section class="result-card conversation-action-card empty-conversation-card">' + head(copy[0])
+    + button(copy[1], `data-empty-conversation-action="${action}"`) + '</section>';
+}
+
 function option(value, label, selected, { raw = false } = {}) {
   const noTranslate = raw ? ' translate="no"' : "";
   return `<option value="${escapeHtml(value)}"${selected ? " selected" : ""}${noTranslate}>${escapeHtml(label)}</option>`;

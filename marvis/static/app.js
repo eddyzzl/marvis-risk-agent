@@ -162,7 +162,7 @@ import {
   stripChatInstructions as stripChatInstructionsController,
 } from "./js/v2/driver_manual_analysis.js";
 import { resultSummaryHtml } from "./js/result-summary.js";
-import { conversationActionCardHtml, handleConversationActionChange, handleConversationActionClick, settledConversationActionIds } from "./js/conversation-action-cards.js";
+import { emptyConversationAction, emptyConversationActionHtml, conversationActionCardHtml, handleConversationActionChange, handleConversationActionClick, settledConversationActionIds } from "./js/conversation-action-cards.js";
 import { displayNumberText, fieldListHtml, fieldListModel, presentedCellHtml, readableValueText } from "./js/table-presentation.js";
 import {
   hasWorkflowErrorDiagnostic,
@@ -324,6 +324,7 @@ let taskGroupMode = "attention";
 let executionEnvironmentOptions = [];
 let executionEnvironmentSettings = null;
 let llmSettings = { default_model_id: "", models: [], enabled_models: [] };
+let llmSettingsLoaded = false;
 let llmEditingIndex = null;
 const agentComposerPreferences = restoreAgentComposerPreferences();
 let agentSelectedModelId = agentComposerPreferences.model_id || "";
@@ -3089,12 +3090,16 @@ async function loadLLMSettings({ silent = false } = {}) {
   try {
     const payload = await api("/api/settings/llm");
     llmSettings = normalizeLLMSettings(payload);
+    llmSettingsLoaded = true;
+    renderEmptyConversationAction();
     renderLLMModelProfiles();
     renderLLMSettingsSummary();
     renderAgentModelOptions();
     if (!silent) setLLMSettingsStatus("");
   } catch (error) {
     llmSettings = normalizeLLMSettings();
+    llmSettingsLoaded = false;
+    renderEmptyConversationAction();
     renderLLMModelProfiles();
     renderLLMSettingsSummary();
     renderAgentModelOptions();
@@ -3105,14 +3110,21 @@ async function loadLLMSettings({ silent = false } = {}) {
 // Persists the current in-memory engine list. Throws on failure so callers can
 // roll back; status reporting is left to the caller's dialog.
 async function saveLLMSettings() {
+  const blockedTaskId = currentEmptyConversationAction() === "configure" ? workbenchTaskId() : "";
   const payload = await api("/api/settings/llm", {
     method: "PUT",
     body: JSON.stringify(collectLLMSettings()),
   });
   llmSettings = normalizeLLMSettings(payload);
+  llmSettingsLoaded = true;
+  renderEmptyConversationAction();
   renderLLMModelProfiles();
   renderLLMSettingsSummary();
   renderAgentModelOptions();
+  if (blockedTaskId && blockedTaskId === workbenchTaskId() && llmSettings.enabled_models.length) {
+    if (usesAgentValidationWorkbench(taskSession.task)) maybeResumeAgentValidationBatch();
+    else if (workbenchTask()?.task_type === "validation" && currentEmptyConversationAction() === "instruction") startEmptyValidation();
+  }
 }
 
 function setMemoryPolicyStatus(message, kind = "info") {
@@ -6483,7 +6495,63 @@ function renderReportDraftWorkspace({ force = false } = {}) {
   }
 }
 
+function currentEmptyConversationAction() {
+  return emptyConversationAction({ task: workbenchTask(), parent: taskSession.task,
+    messages: taskSession.messages,
+    loaded: taskSession.messagesLoaded,
+    modelSettingsLoaded: llmSettingsLoaded, hasModel: Boolean(llmSettings.enabled_models?.length),
+    busy: selectedTaskIsBusy(), batch: validationBatchPanelController.batchPayload(taskSession.taskId),
+    batchStarting: Boolean(agentBatchAutoRunPromise),
+  });
+}
+
+function renderEmptyConversationAction() {
+  const host = $("emptyConversationAction");
+  if (!host) return;
+  const action = selectedTaskIsAgentMode() ? currentEmptyConversationAction() : "";
+  const signature = `${workbenchTaskId()}|${action}`;
+  if (host.dataset.signature !== signature) {
+    host.innerHTML = emptyConversationActionHtml(action);
+    host.dataset.signature = signature;
+  }
+  host.hidden = !action;
+}
+
+function startEmptyValidation() {
+  const input = $("agentComposerInput");
+  if (!input || input.value.trim() || currentEmptyConversationAction() !== "instruction") return;
+  input.value = "开始验证";
+  autoGrowComposerInput();
+  void runAction(startAgentValidation, { actionId: "agent", taskId: workbenchTaskId() });
+}
+
+async function handleEmptyConversationAction(event) {
+  const control = event.target?.closest?.("[data-empty-conversation-action]");
+  if (!control || control.disabled) return;
+  const action = control.dataset.emptyConversationAction;
+  if (action !== currentEmptyConversationAction()) return;
+  event.preventDefault();
+  if (action === "configure") { openLLMSettingsDialog(); return; }
+  if (action === "instruction") { $("agentComposerInput")?.focus(); return; }
+  control.disabled = true;
+  const view = taskRequests.capture();
+  try {
+    if (action === "queue") await continueAgentValidationBatch();
+    else if (action === "materials") {
+      if (usesAgentValidationWorkbench(taskSession.task)) {
+        const task = await materialBindingDialog.ensureMaterialSelection(workbenchTask(), { force: true });
+        if (!task || !taskRequests.current(view)) return;
+        taskSession.projectModel(view, task);
+        renderEmptyConversationAction();
+        await continueAgentValidationBatch({ resumeChildId: task.id });
+      } else await handleAgentMaterialSelectionRequest(workbenchTaskId());
+    }
+  } catch (error) { reportUiError(error); }
+  finally { control.disabled = false; renderEmptyConversationAction(); }
+}
+
 function renderAgentConversation() {
+  renderEmptyConversationAction();
   renderReportDraftWorkspace();
   const panel = $("agentConversationPanel");
   const composer = $("agentComposer");
@@ -7541,6 +7609,7 @@ function modelingSetupControllerContext() {
 }
 if (typeof document !== "undefined") {
   mountWorkflowWidgetInteractions(document);
+  document.addEventListener("click", handleEmptyConversationAction);
   document.addEventListener("click", handleModelingSetupInteraction);
   document.addEventListener("input", handleModelingSetupInteraction);
   document.addEventListener("click", handleModelingWeightAdjustClick);
@@ -8939,6 +9008,7 @@ async function continueAgentValidationBatch({ resumeChildId = "" } = {}) {
   const run = runContinueAgentValidationBatch({ resumeChildId });
   const tracked = run.finally(() => {
     if (agentBatchAutoRunPromise === tracked) agentBatchAutoRunPromise = null;
+    renderEmptyConversationAction();
   });
   agentBatchAutoRunPromise = tracked;
   return agentBatchAutoRunPromise;

@@ -2,6 +2,13 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "去配置": "Configure",
+  "批次尚未开始执行": "This batch has not started",
+  "等待你的任务指令": "Waiting for your task instructions",
+  "输入指令": "Enter instructions",
+  "还没有配置大模型": "No model is configured",
+  "选择材料": "Select materials",
+  "验证材料尚未选齐": "Validation materials are incomplete",
   "Cutoff 仅是观测与候选指针，不等于通过或拒绝动作；平台不会推荐或自动选择某个 Cutoff，也不会自动进入策略池。": "A cutoff is only an observation and candidate pointer, not an approve or reject action. The platform never recommends or picks a cutoff and never adds it to the Strategy Pool on its own.",
   "Cutoff 只记录观测边界，不等于通过或拒绝动作；平台不会推荐或自动选择某个 Cutoff，也不会自动进入策略池。": "A cutoff only records an observation boundary, not an approve or reject action. The platform never recommends or picks a cutoff and never adds it to the Strategy Pool.",
   "{0|t}动作不适用于 {1} 策略池。": "The {0|t} action does not apply to a {1} Strategy Pool.",

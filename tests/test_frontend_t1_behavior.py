@@ -124,7 +124,7 @@ const taskRequests=taskSession.requests;
 const workbenchTask=()=>taskSession.task;
 const selectedTaskIsAgentMode=()=>taskSession.task?.run_mode==='agent';
 const taskUsesPlanRail=()=>true;
-const renderReportDraftWorkspace=()=>{},strategyCandidateLabController={renderAvailability(){}};
+const renderReportDraftWorkspace=()=>{},renderEmptyConversationAction=()=>{},strategyCandidateLabController={renderAvailability(){}};
 const syncRiskMaterialUploadControl=()=>{},renderAgentAcceptanceModePreference=()=>{};
 const renderAgentModelOptions=()=>{},renderAgentEffortPreference=()=>{},renderAgentQuickReplies=()=>{};
 const workbenchChrome={setThreadFilterAvailable(){}};

@@ -13,6 +13,7 @@ export function createTaskSession() {
   let model = null;
   const messageRevisions = createAgentMessageRevisions();
   let messages = Object.freeze([]);
+  let messagesLoaded = false;
   let planIdentity = null;
   let plan = null;
   const agentRequests = new Map();
@@ -38,6 +39,7 @@ export function createTaskSession() {
       modelId = "";
       model = null;
       messages = messageRevisions.clear();
+      messagesLoaded = false;
       planIdentity = null;
       plan = null;
     }
@@ -58,6 +60,7 @@ export function createTaskSession() {
       modelId = id;
       model = null;
       messages = messageRevisions.clear();
+      messagesLoaded = false;
       planIdentity = null;
       plan = null;
     }
@@ -73,6 +76,7 @@ export function createTaskSession() {
   function replaceMessages(view, value, id = workbenchId()) {
     if (!requests.current(view) || id !== workbenchId() || !Array.isArray(value)) return false;
     messages = messageRevisions.receive(value, copy);
+    messagesLoaded = true;
     return true;
   }
 
@@ -122,6 +126,7 @@ export function createTaskSession() {
     get modelId() { return modelId; },
     get model() { return model; },
     get messages() { return messages; },
+    get messagesLoaded() { return messagesLoaded; },
     get messagesRevision() { return messageRevisions.revision; },
     messageRevision: messageRevisions.forMessage,
     get planIdentity() { return planIdentity; },

@@ -856,3 +856,13 @@ body[data-theme="dark"] .agent-frozen-snapshot .summary-item {
 .agent-frozen-snapshot[data-frozen-stage="scan"] .preflight-check-item strong {
   font-size: var(--fs-base);
 }
+.empty-conversation-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.empty-conversation-card .result-card-head {
+  margin: 0;
+}
