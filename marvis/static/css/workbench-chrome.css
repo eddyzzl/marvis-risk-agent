@@ -178,7 +178,7 @@
 }
 
 /* Keep names readable when the popover is narrower than one action row. */
-@media (max-width: 600px) {
+@media (max-width: 640px) {
   #taskArtifacts .rail-artifact-name {
     grid-column: 2 / -1;
   }
@@ -270,10 +270,8 @@
   display: none;
 }
 
-@media (min-width: 861px) {
-  .validation-workspace.rail-collapsed:not(.is-empty) {
-    grid-template-columns: minmax(0, 1fr) var(--workspace-main-gutter) 0;
-  }
+.validation-workspace.rail-collapsed:not(.is-empty) {
+  grid-template-columns: minmax(0, 1fr) 16px 0;
 }
 
 /* ---------- sidebar edge: drag 200-380px, double-click resets ---------- */
@@ -301,30 +299,8 @@ body.sidebar-sliding .resize-handle-left {
   display: none;
 }
 
-@media (max-width: 1180px) {
-  .resize-handle-left {
-    left: calc(min(var(--sidebar-width), 314px) - 6px);
-  }
-}
-
-@media (max-width: 860px) {
+@media (max-width: 1023px) {
   .resize-handle-left {
     display: none;
-  }
-}
-
-/* ---------- sidebar toggle joins the task header (macOS toolbar placement) ---------- */
-
-/* With the sidebar open, the toggle used to straddle the header card's left
-   edge. It now sits inside the card, centred on the title row, and the title
-   moves over to make room. The collapsed-sidebar placement is unchanged. */
-@media (min-width: 861px) {
-  .app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) > .sidebar-collapse-button {
-    top: 31px;
-    left: calc(var(--workspace-main-gutter) + 10px);
-  }
-
-  .app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) .task-hero-top {
-    padding-left: 36px;
   }
 }

@@ -281,7 +281,7 @@ export function createWorkbenchChrome({
   function setRailCollapsed(collapsed, { persist = true } = {}) {
     if (!workspace) return;
     workspace.classList.toggle("rail-collapsed", collapsed);
-    if (railCollapse) railCollapse.setAttribute("aria-expanded", String(!collapsed));
+    if (railCollapse) railCollapse.setAttribute("aria-expanded", String(!workspace.classList.contains("rail-steps-collapsed")));
     if (railExpand) {
       railExpand.hidden = !collapsed;
       railExpand.setAttribute("aria-expanded", String(!collapsed));
@@ -380,7 +380,10 @@ export function createWorkbenchChrome({
     if (!railExpandLabel) return;
     const summary = railProgressSummary(stepper);
     railExpandLabel.textContent = railProgressLabel(summary);
-    if (railExpand) railExpand.dataset.railState = statusPresentation(summary.status).tone;
+    if (railExpand) {
+      railExpand.dataset.railState = statusPresentation(summary.status).tone;
+      railExpand.setAttribute("aria-label", `${t("展开计划")} · ${railProgressLabel(summary)}`);
+    }
   }
 
   // UI-15: the task list runs under the top block (logo, search, 新建任务) and

@@ -197,7 +197,7 @@
 .history-receipt {
   margin: 0 8px 8px 0;
 }
-@media (max-width: 1000px) {
+@media (max-width: 1023px) {
   .history-feature .history-grid {
     grid-template-columns: 1fr;
   }

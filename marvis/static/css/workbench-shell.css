@@ -4,6 +4,14 @@
    header capsules, the sidebar, the home composer bar and the plan rail. Glass
    only on what floats above the conversation; content stays flat (D2-D4). */
 
+/* F3 desktop window contract (shared with workbench-viewport.js):
+   < 1024px: keep the workspace grid, temporarily hide both side panels;
+   1024–1280px: default to the sidebar icon strip; > 1280px: restore user choice.
+   Narrow-window openings reuse the existing panels as temporary floating layers.
+   Viewport media queries use only 640px (small content), 1023px (narrow), and
+   1280px (compact); shell columns never stack. Container queries, such as the
+   840px header rule below, follow available component width rather than window. */
+
 /* Status marks use the mockup's system colours (dots, checks, rings); text
    keeps the darker ink tokens for contrast. */
 body {
@@ -16,6 +24,7 @@ body {
 /* ---------- task header: floating capsules ---------- */
 
 #resultWorkspace .workspace-head {
+  container: workbench-header / inline-size;
   padding: 12px 16px 0;
   background: transparent;
   background-image: none;
@@ -75,8 +84,8 @@ body {
   display: flex;
   /* Gives way to the chips and buttons first, down to its min-width. */
   flex: 0 1 auto;
-  max-width: 46%;
-  min-width: min(260px, 40%);
+  max-width: 40%;
+  min-width: 336px;
   align-items: center;
   gap: 9px;
   overflow: hidden;
@@ -196,7 +205,7 @@ body[data-theme="dark"] .task-hero-glyph .task-kind-icon .mid {
   flex: 1 1 0;
   order: 2;
   gap: 0;
-  min-width: 180px;
+  min-width: 44px;
   padding: 3px;
   overflow-x: auto;
   /* A classic scrollbar would not fit inside the 44px capsule; the list
@@ -449,10 +458,8 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
   border-radius: 18px;
 }
 
-@media (min-width: 861px) {
-  .app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) #resultWorkspace .task-hero-details {
-    left: 44px;
-  }
+.app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) #resultWorkspace .task-hero-details {
+  left: 44px;
 }
 
 #resultWorkspace .task-hero.is-collapsed .task-hero-details {
@@ -473,23 +480,21 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
    the header row belongs to the conversation column, task capsule on the
    left and 全部/只看结果 + 检查器 right-aligned on the same line; the plan rail
    is its own column on the right from the top, collapsed or not. */
-@media (min-width: 861px) {
-  .validation-workspace:not(.is-empty) #progressRail {
-    position: relative;
-    z-index: 4;
-    margin-top: 26px;
-    max-height: calc(100dvh - 40px);
-  }
+.validation-workspace:not(.is-empty) #progressRail {
+  position: relative;
+  z-index: 4;
+  margin-top: 26px;
+  max-height: calc(100dvh - 40px);
+}
 
-  .validation-workspace:not(.is-empty) #rightResizeHandle {
-    margin-top: 26px;
-  }
+.validation-workspace:not(.is-empty) #rightResizeHandle {
+  margin-top: 26px;
+}
 
-  /* Rail collapsed: the expanded report layer keeps to the reading column. */
-  .validation-workspace:not(.is-empty).rail-collapsed .report-draft-workspace.is-expanded {
-    right: max(0px, calc((100% - var(--thread-max-width)) / 2));
-    left: max(0px, calc((100% - var(--thread-max-width)) / 2));
-  }
+/* Rail collapsed: the expanded report layer keeps to the reading column. */
+.validation-workspace:not(.is-empty).rail-collapsed .report-draft-workspace.is-expanded {
+  right: max(0px, calc((100% - var(--thread-max-width)) / 2));
+  left: max(0px, calc((100% - var(--thread-max-width)) / 2));
 }
 
 /* The row wraps only when it truly runs out of room; the name keeps its
@@ -500,33 +505,16 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 }
 
 /* The sidebar toggle lines up with the capsules instead of sitting inside a card. */
-@media (min-width: 861px) {
-  .app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) > .sidebar-collapse-button {
-    top: 31px;
-    left: calc(var(--workspace-main-gutter) + 22px);
-  }
-
-  .app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) .task-hero-top {
-    padding-left: 44px;
-  }
+.app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) > .sidebar-collapse-button {
+  top: 31px;
+  left: calc(var(--workspace-main-gutter) + 22px);
 }
 
-@media (max-width: 860px) {
-  .task-hero-top {
-    flex-wrap: wrap;
-  }
-
-  .task-hero-state .agent-face {
-    display: none;
-  }
-
-  /* The header overlays the top of the conversation instead of being placed
-     after it by the auto grid. */
-  #resultWorkspace > .workspace-head {
-    grid-row: 1;
-    grid-column: 1;
-  }
+.app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) .task-hero-top {
+  padding-left: 44px;
 }
+
+
 
 /* ---------- plan rail (mockup .rail) ---------- */
 
@@ -1065,7 +1053,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
   display: none;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .home-composer-bar {
     flex-wrap: wrap;
     justify-content: flex-start;
@@ -2681,57 +2669,53 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .nav-action {
 /* UI-2 / UI-11: one top line. The brand is a little larger, the collapse
    button sits inside the sidebar beside it, and the header capsules, the plan
    rail and the brand share the same vertical centre (21px + 44px / 2). */
-@media (min-width: 861px) {
-  .app-shell:not(.sidebar-collapsed) .sidebar-head {
-    padding-right: 54px;
-  }
+.app-shell:not(.sidebar-collapsed) .sidebar-head {
+  padding-right: 54px;
+}
 
-  .app-shell:not(.sidebar-collapsed) .brand-logo {
-    grid-template-columns: 40px minmax(0, 1fr);
-    column-gap: 10px;
-  }
+.app-shell:not(.sidebar-collapsed) .brand-logo {
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 10px;
+}
 
-  .app-shell:not(.sidebar-collapsed) .brand-logo .brand-mark {
-    width: 40px;
-    height: 40px;
-  }
+.app-shell:not(.sidebar-collapsed) .brand-logo .brand-mark {
+  width: 40px;
+  height: 40px;
+}
 
-  .app-shell:not(.sidebar-collapsed) #platformName b {
-    font-size: 17px;
-  }
+.app-shell:not(.sidebar-collapsed) #platformName b {
+  font-size: 17px;
+}
 
-  .app-shell:not(.sidebar-collapsed) #platformName small {
-    font-size: 12px;
-  }
+.app-shell:not(.sidebar-collapsed) #platformName small {
+  font-size: 12px;
+}
 
-  .app-shell:not(.sidebar-collapsed) .sidebar-collapse-button,
-  .app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) > .sidebar-collapse-button {
-    position: fixed;
-    top: 26px;
-    left: calc(var(--sidebar-width) - 47px);
-    z-index: 45;
-  }
+.app-shell:not(.sidebar-collapsed) .sidebar-collapse-button,
+.app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) > .sidebar-collapse-button {
+  position: fixed;
+  top: 26px;
+  left: calc(var(--sidebar-width) - 47px);
+  z-index: 45;
+}
 
-  .app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) .task-hero-top {
-    padding-left: 0;
-  }
+.app-shell:not(.sidebar-collapsed) .validation-workspace:not(.is-empty) .task-hero-top {
+  padding-left: 0;
+}
 
-  .validation-workspace:not(.is-empty) #resultWorkspace .workspace-head {
-    padding-top: 20px;
-  }
+.validation-workspace:not(.is-empty) #resultWorkspace .workspace-head {
+  padding-top: 20px;
+}
 
-  .validation-workspace:not(.is-empty) #progressRail,
-  .validation-workspace:not(.is-empty) #rightResizeHandle {
-    margin-top: 21px;
-  }
+.validation-workspace:not(.is-empty) #progressRail,
+.validation-workspace:not(.is-empty) #rightResizeHandle {
+  margin-top: 21px;
 }
 
 /* UI-9: the rail header lines up with the header capsules (21px top, 44px
    row) and the step list folds up and down under it. */
-@media (min-width: 861px) {
-  .validation-workspace:not(.is-empty) #progressRail {
-    padding-top: 3px;
-  }
+.validation-workspace:not(.is-empty) #progressRail {
+  padding-top: 3px;
 }
 
 #progressRail .step-rail-head {
@@ -3176,18 +3160,16 @@ body[data-theme="dark"] .app-shell.sidebar-collapsed #collapsedCreateTaskButton 
   padding-bottom: 3px;
 }
 
-@media (min-width: 861px) {
-  .validation-workspace.rail-steps-collapsed:not(.is-empty) #resultWorkspace {
-    grid-column: 1 / -1;
-  }
+.validation-workspace.rail-steps-collapsed:not(.is-empty) #resultWorkspace {
+  grid-column: 1 / -1;
+}
 
-  .validation-workspace.rail-steps-collapsed:not(.is-empty) #resultWorkspace .task-hero-top {
-    padding-right: calc(var(--workspace-rail-gap) + var(--progress-width));
-  }
+.validation-workspace.rail-steps-collapsed:not(.is-empty) #resultWorkspace .task-hero-top {
+  padding-right: calc(var(--workspace-rail-gap) + var(--viewport-progress-width));
+}
 
-  .validation-workspace.rail-steps-collapsed:not(.is-empty) #rightResizeHandle {
-    visibility: hidden;
-  }
+.validation-workspace.rail-steps-collapsed:not(.is-empty) #rightResizeHandle {
+  visibility: hidden;
 }
 
 #progressRail.is-steps-folding {
@@ -3437,4 +3419,168 @@ body[data-theme="dark"] .button:not(.primary):not(.dialog-close-button):not(:dis
   color: var(--text);
   font-size: 13px;
   font-weight: 600;
+}
+
+/* F3: no intrinsic-width floor can add itself to the reading column's gutter.
+   A resized rail yields before the conversation drops below 560 CSS pixels. */
+.validation-workspace:not(.is-empty) {
+  --viewport-progress-width: min(var(--progress-width), max(240px, calc(100% - var(--workspace-main-gutter) - var(--workspace-rail-gap) - 560px)));
+  grid-template-columns: minmax(0, 1fr) var(--workspace-rail-gap) var(--viewport-progress-width);
+}
+
+.validation-workspace:not(.is-empty) #resultWorkspace {
+  min-width: 0;
+}
+
+.validation-workspace.rail-collapsed:not(.is-empty) {
+  grid-template-columns: minmax(0, 1fr) 16px 0;
+}
+
+.validation-workspace.rail-collapsed:not(.is-empty) #resultWorkspace .task-hero-top {
+  padding-right: 0;
+}
+
+/* Model labels can be arbitrarily long. The selector yields to the effort
+   selector and send button, while its full value remains in the native menu. */
+.agent-composer-right-controls,
+.agent-composer-controls,
+.agent-composer-model {
+  max-width: 100%;
+}
+
+.agent-composer-right-controls {
+  flex: 1 1 280px;
+  flex-wrap: nowrap;
+}
+
+.agent-composer-controls {
+  flex: 0 1 auto;
+}
+
+.agent-composer-model {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.agent-composer-model select {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The header responds to its own column, including user-resized side panels. */
+@container workbench-header (max-width: 840px) {
+  .task-hero-top,
+  .task-hero-top-right {
+    gap: 6px;
+  }
+
+  .task-hero-top:has(.validation-batch-switcher-list) .task-hero-title {
+    min-width: 264px;
+    gap: 6px;
+  }
+
+  /* Batch chips and the rail already carry progress. Keep the title's live
+     status accessible while reserving visual room for the date and task type. */
+  .task-hero-top:has(.validation-batch-switcher-list) .task-hero-state,
+  .task-hero-top .task-toolbar-button > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    border: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .task-hero-top .task-toolbar-button {
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .task-hero-top .validation-batch-switcher-list {
+    min-width: 96px;
+  }
+
+  .task-hero-top .validation-batch-switcher-actions .button {
+    padding-inline: 4px;
+  }
+
+  .task-hero-top .task-thread-filter button {
+    padding-inline: 6px;
+  }
+}
+
+/* Opening an automatically hidden panel is transient: the conversation keeps
+   its width and scroll position, and Escape/outside click returns to the entry. */
+.app-shell[data-viewport-layout="narrow"] {
+  grid-template-columns: 0 minmax(0, 1fr);
+}
+
+.app-shell[data-viewport-layout="narrow"] .validation-workspace {
+  --workspace-main-gutter: var(--workspace-collapsed-main-gutter);
+}
+
+.app-shell[data-viewport-layout="narrow"] .validation-workspace:not(.is-empty) {
+  grid-template-columns: minmax(0, 1fr) 16px 0;
+}
+
+.app-shell[data-viewport-layout="narrow"] .task-hero-top {
+  gap: 4px;
+}
+
+/* Hiding both side panels gives the header more than 840px near 1024px.
+   Its extra rail-entry control must still yield to the task and model names. */
+.app-shell[data-viewport-layout="narrow"] .task-hero-top .task-toolbar-button > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.app-shell[data-viewport-layout="narrow"] .task-hero-top .task-toolbar-button {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+
+.app-shell[data-viewport-layout="narrow"]:not(.sidebar-collapsed) .task-sidebar {
+  position: fixed;
+  z-index: 44;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--sidebar-width) - 8px);
+}
+
+.validation-workspace[data-rail-overlay="true"]:not(.is-empty) #progressRail {
+  position: absolute;
+  z-index: 12;
+  top: calc(var(--task-head-height, 64px) + 12px);
+  right: 16px;
+  width: min(var(--progress-width), calc(100% - 100px));
+  max-height: calc(100dvh - var(--task-head-height, 64px) - 32px);
+  margin: 0;
+}
+
+.validation-workspace[data-rail-overlay="true"]:not(.is-empty) {
+  grid-template-columns: minmax(0, 1fr) 16px 0;
+}
+
+.validation-workspace[data-rail-overlay="true"] #rightResizeHandle {
+  display: none;
+}
+
+.validation-workspace[data-rail-overlay="true"]:not(.is-empty) #resultWorkspace {
+  grid-column: 1;
+}
+
+.validation-workspace[data-rail-overlay="true"]:not(.is-empty) #resultWorkspace .task-hero-top {
+  padding-right: 0;
 }

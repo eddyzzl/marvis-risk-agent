@@ -38,7 +38,7 @@
 .business-criteria-table th, .business-criteria-table td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: top; overflow-wrap: anywhere; }
 .business-criteria-table small { display: block; max-width: 220px; color: var(--text-muted); margin-top: 4px; }
 .business-acceptance-downloads { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-@media (max-width: 900px) { .business-objective-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+@media (max-width: 1023px) { .business-objective-grid { grid-template-columns: repeat(2,minmax(0,1fr)); } }
 
 .business-action-error { color: var(--danger); font-size: 13px; line-height: 1.6; }
 .business-action-error:empty { display: none; }

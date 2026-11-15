@@ -1275,7 +1275,7 @@ body[data-theme="dark"] .tier-settings-list {
   line-height: 1.2;
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1023px) {
   .governance-extension-shell {
     grid-template-columns: 1fr;
   }

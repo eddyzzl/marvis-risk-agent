@@ -769,7 +769,7 @@ textarea {
   margin: 0;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .validation-contract-grid {
     grid-template-columns: 1fr;
   }

@@ -67,6 +67,7 @@
   max-width: 100%;
 }
 
+
 @media (prefers-reduced-motion: reduce) {
   .agent-thinking,
   .agent-thinking-dots span {
@@ -1170,7 +1171,7 @@ body[data-theme="dark"] .agent-composer {
   opacity: 1;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 1023px) {
   .agent-composer-toolbar {
     align-items: flex-end;
     flex-wrap: wrap;
@@ -1335,118 +1336,12 @@ body[data-theme="dark"] .agent-message.user .agent-message-content {
   box-shadow: var(--agent-user-message-shadow);
 }
 
-@media (max-width: 1180px) {
-  .app-shell {
-    grid-template-columns: min(var(--sidebar-width), 314px) minmax(0, 1fr);
-  }
-
-  .validation-workspace {
-    grid-template-columns: minmax(340px, 1fr) var(--workspace-rail-gap) min(var(--progress-width), 340px);
-  }
-}
-
-@media (max-width: 860px) {
-  body {
-    overflow: auto;
-  }
-
-  .app-shell {
-    display: block;
-    height: auto;
-    min-height: 100dvh;
-  }
-
-  .task-sidebar,
-  .validation-workspace {
-    min-height: auto;
-    overflow: visible;
-  }
-
-  .task-list-wrap {
-    max-height: 360px;
-  }
-
-  .task-list {
-    max-height: 306px;
-  }
-
-  .sidebar-footer {
-    position: sticky;
-    bottom: 0;
-    background: var(--surface-soft);
-  }
-
-  .workspace-head {
-    display: grid;
-    grid-column: auto;
-    grid-row: auto;
-    margin: 0 0 12px;
-  }
-
-  .workspace-body {
-    display: grid;
-    grid-template-columns: 1fr;
-    padding: 0 14px 14px;
-  }
-
-  .result-workspace,
-  .progress-rail,
-  .resize-handle-right {
-    grid-column: auto;
-    grid-row: auto;
-    margin: 0;
-  }
-
-  .result-scroll-content {
-    overflow: visible;
-  }
-
-  .workflow-stepper {
-    position: static;
-    grid-template-columns: 1fr;
-  }
-
-  .resize-handle {
-    min-height: 0;
-  }
-
-  .resize-handle-left,
-  .resize-handle-right {
-    width: 0;
-    min-width: 0;
-    height: 0;
-    overflow: hidden;
-    pointer-events: none;
-  }
-
-  .progress-rail {
-    overflow: visible;
-  }
-
-  .pet-companion {
-    left: 16px;
-    right: auto;
-    bottom: 16px;
-    width: 76px;
-  }
-
-  .pet-sticker {
-    width: 64px;
-    height: 70px;
-  }
-
-  .pet-sprite {
-    width: 64px;
-  }
-
+/* Workbench window layout is owned by workbench-shell.css (F3). */
+@media (max-width: 1023px) {
   .task-form-section,
   .run-mode-section,
   .run-mode-cards {
     grid-template-columns: 1fr;
-  }
-
-  .workspace-body {
-    padding: 0 14px 14px;
   }
 }
 

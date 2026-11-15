@@ -1380,7 +1380,7 @@ body[data-theme="dark"] .llm-model-profiles {
   gap: 8px;
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .draft-tools-layout,
   .draft-schema-grid {
     grid-template-columns: 1fr;
@@ -1391,7 +1391,7 @@ body[data-theme="dark"] .llm-model-profiles {
   }
 }
 
-@media (max-width: 860px) {
+@media (max-width: 1023px) {
   .agent-memory-workspace,
   .agent-memory-filter-grid {
     grid-template-columns: 1fr;

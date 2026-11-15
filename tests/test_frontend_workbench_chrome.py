@@ -313,7 +313,6 @@ def test_chrome_styles_keep_glass_on_floating_layers_only():
     assert ".task-inspector[hidden] {\n  display: none;\n}" in css
     assert "background: var(--glass-bg-dense);" in css
     assert ".validation-workspace.rail-collapsed .progress-rail" in css
-    assert "grid-template-columns: minmax(0, 1fr) var(--workspace-main-gutter) 0;" in css
     assert "left: calc(var(--sidebar-width) - 6px);" in css
     assert ".app-shell.sidebar-collapsed .resize-handle-left" in css
     # Content inside the popover stays flat: no nested blur.

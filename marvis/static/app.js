@@ -57,6 +57,7 @@ import { installFormControlFocusRingGuard } from "./js/focus-ring.js";
 import { createLayoutResizeController } from "./js/layout-resize.js";
 import { createMaterialBindingDialogController } from "./js/material-binding-dialog.js";
 import { createWorkbenchChrome } from "./js/workbench-chrome.js";
+import { createWorkbenchViewport } from "./js/workbench-viewport.js";
 import { bindSuggestionAccept, latestSuggestedReply, suggestionFromPlaceholder } from "./js/composer-suggestion.js";
 import { createHomeComposer } from "./js/home-composer.js";
 import {
@@ -813,6 +814,9 @@ const handleResizeKey = layoutResizeController.handleResizeKey;
 const restoreLayoutWidths = layoutResizeController.restoreLayoutWidths;
 const resetSidebarWidth = layoutResizeController.resetSidebarWidth;
 const workbenchChrome = createWorkbenchChrome();
+const workbenchViewport = createWorkbenchViewport({
+  applySidebarCollapsed, setRailCollapsed: workbenchChrome.setRailCollapsed,
+});
 const taskSortModes = new Set(["created_desc", "created_asc", "name_asc", "name_desc"]);
 const taskGroupModes = new Set(["attention", "none", "task_type", "validator", "created_month"]);
 const petReactionMoods = new Set(["success", "failed", "complete", "review"]);
@@ -1382,12 +1386,7 @@ function applySidebarCollapsed(collapsed) {
 }
 
 function toggleSidebarCollapsed() {
-  applySidebarCollapsed(!sidebarCollapsed);
-  try {
-    localStorage.setItem("sidebarCollapsed", sidebarCollapsed ? "1" : "0");
-  } catch (_) {
-    // Sidebar persistence is optional in restricted notebook browsers.
-  }
+  workbenchViewport.toggleSidebar();
 }
 
 function restoreSidebarCollapsed() {
@@ -10623,6 +10622,7 @@ restorePetPreference();
 restorePetPosition();
 restoreLayoutWidths();
 restoreSidebarCollapsed();
+workbenchViewport.start();
 updateWorkspaceGreeting();
 setInterval(updateWorkspaceGreeting, 60 * 1000);
 renderSettingsState();

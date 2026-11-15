@@ -580,7 +580,7 @@
   color: var(--danger-strong);
 }
 
-@media (max-width: 980px) {
+@media (max-width: 1023px) {
   .portfolio-setup-grid {
     grid-template-columns: repeat(2, minmax(140px, 1fr));
   }
@@ -603,4 +603,4 @@
 .model-monitoring-status { flex: 1; margin: 0; min-width: 200px; }
 .model-monitoring-status.error { color: var(--danger, #b42318); }
 .model-monitoring-status.success { color: var(--success, #18734b); }
-@media (max-width: 900px) { .model-monitoring-fields { grid-template-columns: 1fr; } }
+@media (max-width: 1023px) { .model-monitoring-fields { grid-template-columns: 1fr; } }

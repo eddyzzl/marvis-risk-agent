@@ -388,7 +388,7 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
   .welcome-task-cards {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     row-gap: 14px;
@@ -1157,7 +1157,7 @@ body[data-theme="dark"] .home-draft-model {
   color: var(--text);
 }
 
-@media (max-width: 760px) {
+@media (max-width: 1023px) {
 
   .home-composer-bar {
     justify-content: flex-end;
