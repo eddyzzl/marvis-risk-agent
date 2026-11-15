@@ -874,6 +874,12 @@ M1 按“先确认同合同再归并”闭合：六个 canonical/允许 NUL、�
 
 静态库存为 296 imports、406 可解析调用、54 字面量入口；45 是可解析导入调用的外部 Python 文件，三类合并为 59 个，符号注册、动态加载和 JSON manifest 另核对，未枚举用户安装 Workflow。当前 Agent 消费支持 native；退役阻塞来自兼容语义而非普遍缺少 native 支持。native 仍调用旧命名模块的 42 个共享 helper 共 135 次，不能整模块删除。撤回 1–3K 减行估计，按前提复核闭合；未改产品／测试，diff 通过。完整矩阵、反例与来源哈希见 `.omc/eval-artifacts/current-plan/m4-20261115/SUMMARY.md`，不宣称 native 替换已实现。
 
+**M5 真实入口评测护栏与隔离候选（2026-11-16，未切换路由）**：新增 54 条合成用例（11 actionable／43 non-actionable），通过实际 legacy validation HTTP、PlanDriver.resume、`/plans`、受限 SubAgentDispatcher 和 strategy HTTP→dispatch→compiler→项目上下文模板，观测真实计划持久化、确认、来源消息绑定及执行尝试；执行器在业务工具运行前截断。停止操作必须观察同一 active job 的取消标志，空回调负控不能过关。策略当前仅覆盖项目上下文，未覆盖其余候选／参数门，不替代原 204 条评测。
+
+严格比较器要求报告 schema、模型身份、语料哈希、用例顺序／分组／分母完整一致，基础设施和 harness 错误为零；停滞、误路由、误触发三个计数不得增加，同时限制分组误路由／误触发。现有 v6 和上一接受候选分别作为比较输入。最终 40 项入口／比较器检查和 1 项审阅期间来源变化消费者通过（22.64 秒），集合与之前 36／17 项重叠，不相加。六个 live 文件与冻结最终哈希一致，Ruff/diff 通过。
+
+两档托管模型的首次 54 用例尝试均有 **19 个连接错误、0 个 harness 错误**，报告全部保留，不能作有效基线。DNS 可解析但 TLS 握手失败，未修改凭据、代理或模型设置。中性合同／parse-repair／独立 pass／无内容诊断抽取已在独立候选验证：适配器 790→284 行，原函数 AST 与 8 份有效 prompt 哈希保持；385 项初轮及 346 项最终定向检查通过（互有重叠）。候选补丁尚未应用。恢复可用 preimage 基线并通过两档 204＋8 风险边界＋54 实际入口的严格门禁后才切换；其余机制收敛仍待开发。完整来源、失败尝试、逐例 journal、候选补丁和边界说明见 `.omc/eval-artifacts/current-plan/m5-intent-kernel-20261116/DELIVERY.md`。**M5 未完成，不以本地差分代替托管评测或生产验收。**
+
 **H1 ImpactCube 报告投影首片完成（2026-11-15）**：先完成信任边界设计 `docs/superpowers/specs/2026-11-13-authenticated-projection-boundaries.md`。一次报告读取内由原 loader 认证并保有不可变快照，只有同一会话登记的 receipt 可跳过相同 cube 的重复域校验；公开 Binding 入口仍完整复核。跨来源关系、当前版本、两次锁内来源复核、输出检查和回滚保持。会话在渲染／发布前关闭，不做跨请求缓存。
 
 冻结差分覆盖 native、legacy、无 cube 的报告，投影 JSON、四份发布产物哈希、异常及 cause 一致；原有 182 个顶层函数中 178 个 AST 不变，四个改动只接入捕获／投影路径，原检查顺序有 AST 对照。首轮完整发布／绑定 61 项、修前 session 9 项通过。独立复核发现前置 deepcopy 会让深层合法 JSON 提前触发 RecursionError，已改成不增加递归边界的容器复制；修后 session 与绑定 **16 项通过**，三类既有字段组合与冻结旧 loader 的错误链一致。各集合有重叠，不累加为全量结果。Ruff/diff 通过，证据与最终五文件哈希在 `.omc/eval-artifacts/current-plan/h1-impact-cube-20261113/`。
