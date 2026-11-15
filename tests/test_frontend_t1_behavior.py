@@ -105,6 +105,14 @@ assert.equal(material.mode(),'upload');
 
 
 CONVERSATION_BOUNDARIES = r'''
+import {createAgentMessageDisplay} from './marvis/static/js/agent-message-display.js';
+import {syncAgentEvidenceCards as syncEvidenceCards} from './marvis/static/js/agent-evidence-presentation.js';
+const agentMessageDisplay=createAgentMessageDisplay();
+const taskFrozenSectionSnapshots=new Map();
+const workbenchTaskId=()=>taskSession.modelId||taskSession.taskId;
+// This fixture owns only composer/timeline carriers; evidence DOM is absent.
+const syncAgentEvidenceCards=options=>syncEvidenceCards({...options,document:{getElementById:$}});
+const agentMessageHasStructuredContent=()=>false,agentMessageIsResult=()=>false;
 const node = () => ({attrs:{},dataset:{},classes:new Set(),
   classList:{toggle(name,on){on?this.owner.classes.add(name):this.owner.classes.delete(name);},
     remove(name){this.owner.classes.delete(name);}},

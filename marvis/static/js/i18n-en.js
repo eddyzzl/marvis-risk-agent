@@ -2,6 +2,9 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "材料识别 · {0} 个文件": "Material review · {0} files",
+  "材料识别（历史） · {0} 个文件": "Material review (historical) · {0} files",
+  "相同消息 ×{0}": "Repeated message ×{0}",
   "验证经验": "Validation experience",
   "特征经验": "Feature experience",
   "数据关联经验": "Data join experience",

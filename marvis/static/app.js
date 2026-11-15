@@ -1,4 +1,6 @@
 import { renderAgentMemoryReferences, memoryCitationContent } from "./js/agent-memory-references.js";
+import { createAgentMessageDisplay } from "./js/agent-message-display.js";
+import { createFrozenEvidenceCard, syncAgentEvidenceCards } from "./js/agent-evidence-presentation.js";
 import { sendAgentMessage, agentMessageTimeoutMs } from "./js/agent-message-submission.js";
 import { createBlindOotController } from "./js/blind-oot-controller.js";
 import { createCollectionWorkspaceController } from "./js/collection-workspace-controller.js";
@@ -34,6 +36,7 @@ import {
 import { createDraftToolsPanelController } from "./js/draft-tools-panel.js";
 import {
   agentMessageIsAdvanceIntent,
+  agentFrozenSnapshotsByTriggerId,
   agentReportMessagesForDisplay,
   agentRerunMessageFingerprint,
   agentTimelineStageDefinitions,
@@ -354,6 +357,8 @@ let agentAutoScrollFrame = null;
 // at the moment the rerun is requested and rendered inline above the rerun
 // user message so chart history persists alongside the chat history.
 const taskFrozenSectionSnapshots = new Map();
+const taskInitialRerunIds = new Map();
+const agentMessageDisplay = createAgentMessageDisplay();
 let resultScrollRestoreFrame = null;
 let resultScrollPersistFrame = null;
 let taskContentSettleTimer = null;
@@ -5178,6 +5183,7 @@ function scanCheckTone(status) {
 
 function renderScanResult(result, notebookCells = []) {
   const artifacts = result.artifacts || [];
+  if ($("scanSection")) $("scanSection").dataset.materialCount = String(artifacts.length);
   const checks = result.checks || [];
   const counts = roleCounts(artifacts);
   const selectedMaterials = result.selected_materials || {};
@@ -5220,7 +5226,7 @@ function renderScanResult(result, notebookCells = []) {
     : "";
   if ($("scanSummary").className !== "result-summary") $("scanSummary").className = "result-summary";
   setHtmlIfChanged($("scanSummary"), [
-    `<strong>识别到 ${artifacts.length} 个材料文件。</strong>`,
+    `<strong data-scan-material-count>识别到 ${artifacts.length} 个材料文件。</strong>`,
     `<div class="chip-row">${materialChecks}</div>`,
     preflightChecks,
   ].join(""));
@@ -6480,6 +6486,7 @@ function renderAgentConversation() {
   strategyCandidateLabController.renderAvailability();
   const isAgent = selectedTaskIsAgentMode();
   const showManualRiskIntake = selectedTaskNeedsManualRiskIntake();
+  if (!isAgent) syncAgentEvidenceCards({ isAgent: false });
   // Driver tasks (data_join / feature / modeling) show the same conversation +
   // controls in BOTH modes. Manual = the user operates the controls (no free-text
   // composer, no LLM); agent = an LLM operates them + free-text composer.
@@ -6543,13 +6550,19 @@ function renderAgentConversation() {
   // Resource refreshes and typing ticks share this renderer. Keep receipt
   // revisions separate from display state so unchanged history and edits
   // retain their DOM carrier.
+  freezeAgentSectionSnapshotsForReruns();
+  syncAgentEvidenceCards({
+    isAgent,
+    snapshots: taskFrozenSectionSnapshots.get(workbenchTaskId()) || [],
+    messages: taskSession.messages,
+  });
   const visibleStages = agentTimelineVisibleStages();
   const reportMessages = agentReportMessagesForDisplay(taskSession.messages);
-  const displayedMessages = hideSupersededTuningThinking(
+  const displayedMessages = agentMessageDisplay.project(hideSupersededTuningThinking(
     taskUsesPlanRail(taskSession.task)
       ? filterRecoveredWorkflowFailures(reportMessages, driverManualMessageStepStatus)
       : reportMessages,
-  );
+  ), { isExcluded: message => agentMessageHasStructuredContent(message) || agentMessageIsResult(message) });
   const reportArtifactsReady = typeof completedReportReadyForDownloads === "function"
     && completedReportReadyForDownloads({ action: "report" });
   const currentPlanId = taskUsesPlanRail(taskSession.task)
@@ -6597,10 +6610,6 @@ function renderAgentConversation() {
     }
     return;
   }
-  // Snapshot the live preview HTML for any new rerun trigger BEFORE the
-  // upcoming new run overwrites #metricPreview / #scanSummary / etc. This
-  // keeps every previous run's chart visible at its chronological position.
-  freezeAgentSectionSnapshotsForReruns();
   clearAgentStageMessages();
   parkReportDraftCard();
   renderAgentTimeline(displayedMessages);
@@ -6637,6 +6646,7 @@ function agentStructuralSignature(messages = [], visibleStages = [], contextMess
       ? driverGateMessageInteractionState(message) : null;
     return {
       id: message?.id || "", role, stage: message?.stage || "", label, hideMeta,
+      repeatCount: agentMessageDisplay.repeatCount(message),
       // All metadata (including memory citations, snapshots and widget data)
       // participates, but its complete value is compared only on receipt.
       presentation: revision?.presentation,
@@ -6722,87 +6732,46 @@ function agentFrozenStageConfig(stage) {
 }
 
 function freezeAgentSectionSnapshotsForReruns() {
-  // Capture the live preview HTML for any rerun message we have not yet
-  // frozen. Must run BEFORE the new run's data overwrites the live section,
-  // so we call it on every render pass — captures are idempotent per
-  // triggerMessageId.
-  if (!taskSession.taskId) return;
-  const stored = taskFrozenSectionSnapshots.get(taskSession.taskId) || [];
-  const frozenIds = new Set(stored.map((entry) => entry.triggerMessageId));
-  // Optimistic rerun ids get replaced by server ids on the next poll. Track
-  // fingerprints so we do not double-freeze the same rerun once the real id
-  // arrives.
-  const frozenFingerprints = new Set(
-    stored.map((entry) => entry.triggerFingerprint).filter(Boolean),
-  );
-  let updated = false;
-  for (const message of taskSession.messages) {
+  const taskId = workbenchTaskId();
+  if (!taskId || !selectedTaskIsAgentMode()) return;
+  const stored = taskFrozenSectionSnapshots.get(taskId) || [];
+  // Resolve an optimistic replacement before deciding which triggers are new.
+  agentFrozenSnapshotsByTriggerId({
+    selectedTaskId: taskId, taskFrozenSectionSnapshots, agentMessages: taskSession.messages,
+  });
+  const frozenIds = new Set(stored.map(entry => entry.triggerMessageId));
+  const initialIds = taskInitialRerunIds.get(taskId) || new Set();
+  for (const [index, message] of taskSession.messages.entries()) {
     const fingerprint = agentRerunMessageFingerprint(message);
     if (!fingerprint) continue;
     const stage = message?.metadata?.target_stage;
     const config = agentFrozenStageConfig(stage);
-    if (!config) continue;
-    const messageId = message?.id ? String(message.id) : "";
-    if (!messageId) continue;
-    if (frozenIds.has(messageId)) continue;
-    if (frozenFingerprints.has(fingerprint)) continue;
+    const messageId = String(message?.id || "");
+    if (!config || !messageId || frozenIds.has(messageId) || initialIds.has(messageId)) continue;
     const contentNode = $(config.contentId);
-    if (!contentNode) continue;
-    if (contentNode.classList.contains("empty")) continue;
-    const html = String(contentNode.innerHTML || "").trim();
-    if (!html) continue;
+    if (!contentNode || contentNode.classList.contains("empty") || !contentNode.innerHTML.trim()) continue;
+    const section = $(config.sectionId);
+    const count = stage === "scan" ? section?.dataset.materialCount : undefined;
     stored.push({
       triggerMessageId: messageId,
       triggerFingerprint: fingerprint,
+      triggerOptimistic: Boolean(message.metadata?.optimistic),
+      previousMessageId: String(taskSession.messages[index - 1]?.id || ""),
       stage,
       sectionId: config.sectionId,
-      headingHtml: config.headingHtml,
-      label: config.label,
+      contentId: config.contentId,
+      label: count !== undefined ? `材料识别（历史） · ${count} 个文件` : config.label,
       contentClassName: contentNode.className || "",
       contentHtml: contentNode.innerHTML,
+      expanded: false,
     });
     frozenIds.add(messageId);
-    frozenFingerprints.add(fingerprint);
-    updated = true;
   }
-  if (updated) taskFrozenSectionSnapshots.set(taskSession.taskId, stored);
-}
-
-function stripIdsFromHtml(html) {
-  // Sanitize a frozen HTML fragment before re-inserting it:
-  //  - remove id attributes so we never produce duplicate ids (e.g. two
-  //    #metricPreview) that make getElementById/querySelector resolve to a stale
-  //    frozen element;
-  //  - as defense-in-depth, drop <script> elements and inline on* event handlers
-  //    so a snapshot can never reintroduce active content (the live data source is
-  //    already escaped, but frozen snapshots must stay inert).
-  const template = document.createElement("template");
-  template.innerHTML = String(html || "");
-  template.content.querySelectorAll("script").forEach((el) => el.remove());
-  template.content.querySelectorAll("*").forEach((el) => {
-    el.removeAttribute("id");
-    for (const attr of [...el.attributes]) {
-      if (/^on/i.test(attr.name)) el.removeAttribute(attr.name);
-    }
-  });
-  return template.innerHTML;
+  if (stored.length) taskFrozenSectionSnapshots.set(taskId, stored);
 }
 
 function createAgentFrozenSnapshotElement(snapshot) {
-  const wrap = document.createElement("section");
-  wrap.className = "progress-panel agent-frozen-snapshot";
-  wrap.dataset.agentFrozenSnapshot = "true";
-  wrap.dataset.frozenStage = snapshot.stage || "";
-  wrap.dataset.frozenTrigger = snapshot.triggerMessageId || "";
-  // Strip any id attributes from the snapshot HTML so we never end up with
-  // duplicate ids (e.g. multiple #metricPreview) in the document.
-  const innerWrapClass = String(snapshot.contentClassName || "").trim();
-  wrap.innerHTML = [
-    `<div class="agent-frozen-snapshot-label">${escapeHtml(snapshot.label || "历史")}</div>`,
-    snapshot.headingHtml || "",
-    `<div class="${escapeHtml(innerWrapClass)}" data-frozen-snapshot-content="true">${stripIdsFromHtml(snapshot.contentHtml)}</div>`,
-  ].join("");
-  return wrap;
+  return createFrozenEvidenceCard(snapshot);
 }
 
 function agentPersistentTimelineElementIds() {
@@ -6900,7 +6869,9 @@ function agentTimelineVisibleStages() {
   return agentTimelineStageDefinitions()
     .filter(({ sectionId }) => {
       const section = $(sectionId);
-      return section && !section.classList.contains("hidden") && section.getAttribute("aria-hidden") !== "true";
+      return section && !section.classList.contains("hidden")
+        && !section.classList.contains("agent-evidence-awaiting-only")
+        && section.getAttribute("aria-hidden") !== "true";
     })
     .map(({ stage }) => stage);
 }
@@ -6909,7 +6880,7 @@ function agentTimelineDependencies() {
   return {
     getElementById: $,
     visibleStages: agentTimelineVisibleStages(),
-    selectedTaskId: taskSession.taskId,
+    selectedTaskId: workbenchTaskId(),
     taskFrozenSectionSnapshots,
     agentMessages: taskSession.messages,
     createFrozenSnapshotElement: createAgentFrozenSnapshotElement,
@@ -8336,6 +8307,9 @@ function agentMessageHtml(message, labelStage = message?.stage, options = {}) {
     // their own visual shells; the entire reply is no longer wrapped in a
     // large coloured gate card.
     bodyHtml,
+    agentMessageDisplay.repeatCount(message) > 1
+      ? `<span class="agent-message-repeat" data-agent-repeat-count="${agentMessageDisplay.repeatCount(message)}">相同消息 ×${agentMessageDisplay.repeatCount(message)}</span>`
+      : "",
     replyHintHtml,
     memoryReferencesHtml,
     "</article>",
@@ -8457,6 +8431,15 @@ async function loadAgentMessages(taskId = workbenchTaskId(), { preserveOptimisti
     const payload = await api(`api/tasks/${taskId}/agent/messages${suffix}`, { signal: request.signal });
     if (!taskRequests.accepts(request) || !isWorkbenchTaskId(taskId)) return;
     const nextMessages = payload.messages || [];
+    if (!taskSession.messages.length) {
+      // Loading history cannot reconstruct the evidence of past reruns. Only
+      // newly observed triggers may freeze the live result the user just saw.
+      const initialIds = taskInitialRerunIds.get(taskId) || new Set();
+      for (const message of nextMessages) {
+        if (agentRerunMessageFingerprint(message)) initialIds.add(String(message.id || ""));
+      }
+      taskInitialRerunIds.set(taskId, initialIds);
+    }
     if (payload.incremental) {
       if (mergeIncrementalAgentMessages(nextMessages)) renderAgentConversation();
       return;
@@ -8530,15 +8513,17 @@ async function applyTaskPulseChanges(context, changed) {
     if (!batch) return false;
   }
   if (!current() || pollScheduler.hidden()) return false;
+  // Observe rerun triggers while the previous evidence is still on screen.
+  // Otherwise the same pulse could freeze new metrics as a historical result.
+  if (changed.has("messages") && (selectedTaskIsAgentMode(workbenchTask()) || taskUsesPlanRail(workbenchTask()) || usesAgentValidationWorkbench(taskSession.task))) {
+    await loadAgentMessages(taskId, { preserveOptimistic: true });
+  }
+  if (!current() || pollScheduler.hidden()) return false;
   if (changed.has("evidence")) await loadTaskEvidence(taskId, { loadContract: false, throwOnError: true });
   if (!current() || pollScheduler.hidden()) return false;
   if (changed.has("contract")) await loadValidationInputContract(taskId, { throwOnError: true });
   if (!current() || pollScheduler.hidden()) return false;
   if (changed.has("report_fields")) await loadReportFields(taskId);
-  if (!current() || pollScheduler.hidden()) return false;
-  if (changed.has("messages") && (selectedTaskIsAgentMode(workbenchTask()) || taskUsesPlanRail(workbenchTask()) || usesAgentValidationWorkbench(taskSession.task))) {
-    await loadAgentMessages(taskId, { preserveOptimistic: true });
-  }
   if (!current() || pollScheduler.hidden()) return false;
   if (changed.has("plans") && taskUsesPlanRail(taskSession.task)) {
     planRailController.resetFetchThrottle(context.taskId, { invalidate: false });

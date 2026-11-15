@@ -26,27 +26,42 @@ export function agentFrozenSnapshotsByTriggerId({
   if (!Array.isArray(agentMessages)) return new Map();
   const messagesById = new Map();
   const messagesByFingerprint = new Map();
-  for (const message of agentMessages) {
+  const positions = new Map();
+  for (const [index, message] of agentMessages.entries()) {
     const id = message?.id ? String(message.id) : "";
-    if (id) messagesById.set(id, message);
+    if (id) {
+      messagesById.set(id, message);
+      positions.set(id, index);
+    }
     const fingerprint = agentRerunMessageFingerprint(message);
-    if (fingerprint && !messagesByFingerprint.has(fingerprint)) {
-      messagesByFingerprint.set(fingerprint, message);
+    if (fingerprint) {
+      const matching = messagesByFingerprint.get(fingerprint) || [];
+      matching.push(message);
+      messagesByFingerprint.set(fingerprint, matching);
     }
   }
   const result = new Map();
+  const anchoredIds = new Set(stored.map(snapshot => String(snapshot.triggerMessageId || "")));
   for (const snapshot of stored) {
     let anchorMessage = null;
     if (snapshot.triggerMessageId && messagesById.has(snapshot.triggerMessageId)) {
       anchorMessage = messagesById.get(snapshot.triggerMessageId);
-    } else if (snapshot.triggerFingerprint && messagesByFingerprint.has(snapshot.triggerFingerprint)) {
-      anchorMessage = messagesByFingerprint.get(snapshot.triggerFingerprint);
+    } else if (snapshot.triggerFingerprint && (snapshot.triggerOptimistic || String(snapshot.triggerMessageId).startsWith("optimistic-"))) {
+      // A fingerprint only bridges a transient optimistic id. Two independent
+      // reruns may have exactly the same instruction and must keep both cards.
+      const after = positions.get(snapshot.previousMessageId) ?? -1;
+      anchorMessage = (messagesByFingerprint.get(snapshot.triggerFingerprint) || []).find(message => (
+        !message.metadata?.optimistic && !anchoredIds.has(String(message.id))
+        && positions.get(String(message.id)) > after
+      ));
     }
     if (!anchorMessage) continue;
     const anchorId = String(anchorMessage.id);
     // Re-anchor: keep snapshot pointed at the current real id so future
     // renders (and the structural signature) stay stable.
     snapshot.triggerMessageId = anchorId;
+    snapshot.triggerOptimistic = Boolean(anchorMessage.metadata?.optimistic);
+    anchoredIds.add(anchorId);
     result.set(anchorId, snapshot);
   }
   return result;

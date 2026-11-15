@@ -67,6 +67,11 @@
   max-width: 100%;
 }
 
+.agent-message-repeat {
+  color: var(--text-muted);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .agent-thinking,

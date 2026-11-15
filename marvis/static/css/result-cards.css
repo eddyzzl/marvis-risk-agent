@@ -761,3 +761,98 @@ body[data-theme="dark"] .driver-analysis-section.is-gate-pending .workflow-data-
   font-size: 0.85em;
   font-weight: 400;
 }
+
+/* U2: one evidence column and one card vocabulary in the Agent transcript.
+   The live sections keep their original DOM controls; history is a read-only
+   disclosure using the same surface, with no second heading inside it. */
+.result-workspace.agent-composer-active #resultScrollContent > :is(#scanSection, #notebookSection, #metricSection, .agent-frozen-snapshot) {
+  margin-left: calc(var(--agent-gutter) + 2px);
+  margin-right: calc(var(--agent-gutter) + 2px);
+}
+
+.result-scroll-content > .agent-evidence-card,
+.result-scroll-content > .agent-frozen-snapshot {
+  padding: 16px 18px 14px;
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: none;
+}
+
+.agent-evidence-card > .result-card-head {
+  margin: 0;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+}
+
+#scanSection.agent-evidence-card #scanSummary > [data-scan-material-count] {
+  display: none;
+}
+
+.agent-evidence-awaiting-only {
+  display: none !important;
+}
+
+.agent-evidence-awaiting-refresh > :is(#scanSummary, #reproducibilitySummary, #metricPreview) {
+  display: none;
+}
+
+.agent-frozen-snapshot {
+  display: block;
+  opacity: 1;
+}
+
+.agent-frozen-snapshot::before {
+  display: none;
+}
+
+.agent-frozen-snapshot > summary {
+  display: list-item;
+  cursor: pointer;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.agent-frozen-snapshot > summary::marker {
+  color: var(--text-muted);
+}
+
+.agent-frozen-snapshot[open] > summary {
+  margin-bottom: 14px;
+}
+
+.agent-frozen-snapshot > [data-frozen-snapshot-content],
+.agent-frozen-snapshot [data-frozen-snapshot-content] > .result-card {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.agent-frozen-snapshot .summary-item {
+  background: var(--surface);
+}
+
+body[data-theme="dark"] .agent-frozen-snapshot .summary-item {
+  background: var(--fill);
+}
+
+.agent-frozen-control {
+  color: var(--text-secondary);
+}
+
+.agent-frozen-snapshot[data-frozen-stage="scan"] .preflight-check-item {
+  grid-template-columns: 18px auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 10px;
+  min-height: 42px;
+  padding: 11px 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.agent-frozen-snapshot[data-frozen-stage="scan"] .preflight-check-item strong {
+  font-size: 14px;
+}
