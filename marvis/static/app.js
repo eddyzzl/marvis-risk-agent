@@ -1183,6 +1183,11 @@ function refreshActiveGovernancePanel() {
 
 function setGovernanceSettingsPanel(navKey = "execution-environment", options = {}) {
   const button = activeGovernanceButton(navKey);
+  const group = button?.closest("details.governance-nav-group");
+  if (group) {
+    group.open = true;
+    if (Object.hasOwn(group.dataset, "searchOpen")) group.dataset.searchOpen = "true";
+  }
   const normalizedNav = button?.dataset?.governanceNav || "execution-environment";
   const panel = button?.dataset?.governancePanel || "execution-environment";
   if (activeGovernanceNav === "production" && normalizedNav !== "production") productionGovernanceController.leave();
@@ -1293,6 +1298,15 @@ function handleGovernanceSettingsSearch(event) {
   for (const group of document.querySelectorAll(".governance-nav-group")) {
     const visibleItems = group.querySelectorAll("[data-governance-nav]:not(.hidden)");
     group.classList.toggle("hidden", visibleItems.length === 0);
+    if (group.matches("details")) {
+      if (query) {
+        if (!Object.hasOwn(group.dataset, "searchOpen")) group.dataset.searchOpen = String(group.open);
+        if (visibleItems.length) group.open = true;
+      } else if (Object.hasOwn(group.dataset, "searchOpen")) {
+        group.open = group.dataset.searchOpen === "true";
+        delete group.dataset.searchOpen;
+      }
+    }
   }
   const empty = $("governanceSettingsNavEmpty");
   if (empty) empty.hidden = visibleCount !== 0;
@@ -3018,8 +3032,10 @@ function renderLLMModelProfiles() {
   const list = $("llmModelProfiles");
   if (!list) return;
   const models = llmSettings.models || [];
+  const addButton = $("addLLMModelButton");
+  if (addButton) addButton.hidden = models.length === 0;
   if (models.length === 0) {
-    list.innerHTML = '<div class="llm-engine-empty">还没有配置模型，点击下方「添加模型」。</div>';
+    list.innerHTML = '<div class="llm-engine-empty"><span>还没有配置模型</span><button type="button" class="button primary" data-add-llm-model>添加模型</button></div>';
     return;
   }
   list.innerHTML = models.map((model, index) => {
@@ -3028,8 +3044,8 @@ function renderLLMModelProfiles() {
     return [
       `<div class="llm-engine-item" data-llm-edit="${index}" role="button" tabindex="0">`,
       '<div class="llm-engine-item-info">',
-      `<div class="llm-engine-item-name">${escapeHtml(name)}</div>`,
-      `<div class="llm-engine-item-url">${escapeHtml(meta)}</div>`,
+      `<div class="llm-engine-item-name" translate="no">${escapeHtml(name)}</div>`,
+      `<div class="llm-engine-item-url"${model.model_name || model.api_base_url ? ' translate="no"' : ""}>${escapeHtml(meta)}</div>`,
       "</div>",
       `<button class="engine-del-btn" type="button" data-llm-remove="${index}" title="删除模型" aria-label="删除模型">×</button>`,
       "</div>",
@@ -10151,6 +10167,10 @@ $("promoteDraftButton").onclick = () =>
 $("rejectDraftButton").onclick = () =>
   runAction(rejectDraftTool, { actionId: "draftTools", busyText: "正在拒绝草稿...", taskScoped: false });
 $("llmModelProfiles").addEventListener("click", (event) => {
+  if (event.target.closest("[data-add-llm-model]")) {
+    addLLMModelProfile();
+    return;
+  }
   const removeButton = event.target.closest("[data-llm-remove]");
   if (removeButton) {
     event.preventDefault();

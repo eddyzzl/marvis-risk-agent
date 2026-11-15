@@ -508,6 +508,71 @@ dialog.governance-settings-dialog,
   letter-spacing: 0.02em;
 }
 
+.governance-management-group {
+  display: block;
+}
+
+.governance-management-group > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-radius: var(--radius-control);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.governance-management-group > summary::-webkit-details-marker {
+  display: none;
+}
+
+.governance-management-group > summary::before {
+  content: none;
+}
+
+.governance-management-group > summary:hover {
+  background: var(--option-hover);
+}
+
+.governance-management-group > summary:focus-visible {
+  outline: 3px solid var(--option-focus-ring);
+  outline-offset: -3px;
+}
+
+.governance-management-group > summary svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.governance-management-group[open] > summary svg {
+  transform: rotate(90deg);
+}
+
+.llm-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.llm-settings-actions:has(> button[hidden]) {
+  display: none;
+}
+
+.governance-settings-dialog .llm-engine-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 100px;
+}
+
 .governance-nav-item {
   display: flex;
   align-items: center;

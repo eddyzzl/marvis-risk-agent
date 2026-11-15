@@ -21,6 +21,59 @@ function closest(target, selector) {
   return typeof target?.closest === "function" ? target.closest(selector) : null;
 }
 
+// Platform-owned labels only. Uploaded names and descriptions stay verbatim,
+// and presentation never removes tools from the runtime registry.
+const BUILTIN_PLUGIN_COPY = {
+  analysis: {
+    name: "组合分析",
+    description: "基于表现快照计算分桶流动、迁徙、客群画像、预期损失和稳定性趋势，并生成组合报告。",
+  },
+  collection: {
+    name: "催收参考流程",
+    description: "原生案件、受治理本地排队与参考动作回执。无真实客户触达；实际资金只来自独立显式导入。",
+  },
+  data_ops: {
+    name: "数据处理",
+    description: "提供数据导入、画像、受治理转换、安全导出、字段对齐和带校验的数据拼接。",
+  },
+  decision_twin: {
+    name: "历史决策孪生",
+    description: "认证历史决策包回放、同人群比较与外部成熟现金流对账。仅证据提案，无部署权限。",
+  },
+  drafts: {
+    name: "工具草稿",
+    description: "提供受治理的网络学习、工具草稿编写和隔离试运行。",
+  },
+  feature: {
+    name: "特征工程",
+    description: "计算特征指标，完成分箱、编码、转换和衍生。",
+  },
+  labeling: {
+    name: "标签构造",
+    description: "按观察期、表现期和逾期阈值构造坏标签，检查客群成熟度并提供定坏口径建议。",
+  },
+  modeling: {
+    name: "模型开发",
+    description: "检查建模准备度，准备样本与特征，训练并比较模型，生成评分证据、概率校准与 PMML，并移交模型验证。",
+  },
+  risk_analysis: {
+    name: "风险分析报告",
+    description: "计算 Vintage 终值、年化不良率与盈利指标，并生成可下载的 Excel 报告。",
+  },
+  risk_context: {
+    name: "风险来源证据",
+    description: "服务端授权的本地参考来源查询、认证历史导入与同ID只读恢复；不证明机构核验。",
+  },
+  strategy: {
+    name: "策略开发",
+    description: "支持样本设计、Vintage 与迁徙分析、盈利测算、单变量与评分分档、决策树、投票和交叉矩阵；组装策略池，计算影响与稳定性，并执行独立验证、回测和权衡分析。",
+  },
+  v1_compat: {
+    name: "模型验证兼容工具",
+    description: "将稳定的 V1 模型验证步骤封装为平台工具。",
+  },
+};
+
 function failurePolicyLabel(value) {
   return {
     fail: "失败即中止",
@@ -190,23 +243,28 @@ export function pluginToolsHtml(data = {}) {
 
 export function pluginRowHtml(plugin) {
   const name = plugin?.name || "";
-  const displayName = plugin?.display_name || name;
   const checked = plugin?.enabled ? " checked" : "";
   const builtin = Boolean(plugin?.builtin);
-  const description = plugin?.description || "";
+  const copy = builtin ? BUILTIN_PLUGIN_COPY[name] : null;
+  const displayName = copy?.name || plugin?.display_name || name;
+  const description = copy?.description || plugin?.description || "";
+  const rawText = copy ? "" : ' translate="no"';
+  const labelId = `plugin-name-${encodeURIComponent(name)}`;
+  const actionId = `plugin-enable-${encodeURIComponent(name)}`;
   const remove = builtin
     ? ""
     : `<button type="button" class="button secondary compact danger" data-remove-plugin="${escapeHtml(name)}">移除</button>`;
   return `<section class="plugin-row${builtin ? " plugin-builtin" : ""}" data-plugin-row="${escapeHtml(name)}">
     <div class="plugin-row-head">
       <div class="plugin-row-id">
-        <strong>${escapeHtml(displayName)}</strong>
+        <strong id="${labelId}"${rawText}>${escapeHtml(displayName)}</strong>
         <span class="plugin-version">v${escapeHtml(plugin?.version || "")}</span>
         ${builtin ? '<span class="plugin-builtin-badge">内置</span>' : ""}
       </div>
-      <input type="checkbox" class="plugin-toggle" data-toggle-plugin="${escapeHtml(name)}"${checked} aria-label="启用 ${escapeHtml(displayName)}">
+      <span id="${actionId}" class="visually-hidden">启用</span>
+      <input type="checkbox" class="plugin-toggle" data-toggle-plugin="${escapeHtml(name)}"${checked} aria-labelledby="${actionId} ${labelId}">
     </div>
-    ${description ? `<p class="plugin-row-desc">${escapeHtml(description)}</p>` : ""}
+    ${description ? `<p class="plugin-row-desc"${rawText}>${escapeHtml(description)}</p>` : ""}
     <div class="plugin-row-foot">
       <span class="plugin-tool-count">${escapeHtml(plugin?.tool_count ?? 0)} 个工具</span>
       <div class="plugin-row-actions">
@@ -219,7 +277,7 @@ export function pluginRowHtml(plugin) {
 }
 
 export function pluginManagerHtml(data = {}) {
-  const plugins = data.plugins || [];
+  const plugins = (data.plugins || []).filter((plugin) => !(plugin?.builtin && plugin.name === "_sample"));
   const rows = plugins.length
     ? plugins.map(pluginRowHtml).join("")
     : '<div class="v2-empty" data-v2-empty="plugins">暂无插件</div>';

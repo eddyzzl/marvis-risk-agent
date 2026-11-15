@@ -110,6 +110,46 @@ def test_plugin_tools_html_escapes_schema_payloads():
     )
 
 
+def test_builtin_presentation_hides_only_smoke_pack_and_preserves_runtime_data():
+    run_node(
+        """
+        import assert from "node:assert/strict";
+        import fs from "node:fs";
+        import { pluginManagerHtml, renderPluginManager } from "./marvis/static/js/v2/plugin_manager.js";
+        import { getPlugins } from "./marvis/static/js/v2/state_v2.js";
+
+        const plugins = fs.readdirSync("marvis/packs").filter(name =>
+          fs.existsSync(`marvis/packs/${name}/manifest.json`)
+        ).map(name => ({
+          ...JSON.parse(fs.readFileSync(`marvis/packs/${name}/manifest.json`, "utf8")),
+          builtin: true, enabled: true,
+        }));
+        const original = structuredClone(plugins);
+        const container = {dataset: {}, innerHTML: ""};
+        await renderPluginManager(container, {listPlugins: async () => ({plugins})});
+        assert.deepEqual(plugins, original);
+        assert.deepEqual(getPlugins(), original);
+        assert.equal(container.innerHTML.includes('data-plugin-row="_sample"'), false);
+        for (const plugin of plugins.filter(row => row.name !== "_sample")) {
+          assert.ok(container.innerHTML.includes(`data-plugin-row="${plugin.name}"`));
+        }
+        assert.ok(container.innerHTML.includes("基于表现快照计算分桶流动"));
+        assert.equal(container.innerHTML.includes("Deterministic bucket-flow"), false);
+
+        // A user package can share text with a platform label without becoming
+        // platform copy, and similarly named external packages remain visible.
+        const external = pluginManagerHtml({plugins: [{
+          name: "_sample", builtin: false, enabled: false,
+          display_name: "模型开发", description: "确定性 <custom>",
+        }]});
+        assert.ok(external.includes('data-plugin-row="_sample"'));
+        assert.ok(external.includes('translate="no">模型开发</strong>'));
+        assert.ok(external.includes('translate="no">确定性 &lt;custom&gt;</p>'));
+        assert.ok(external.includes('data-remove-plugin="_sample"'));
+        """
+    )
+
+
 def test_plugin_handlers_upload_toggle_remove_and_show_tools():
     run_node(
         """

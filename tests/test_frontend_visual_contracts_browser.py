@@ -242,8 +242,9 @@ def test_governance_navigation_grouped_controls_and_extensions(visual_browser, t
                 group = '.governance-panel.selected > .settings-group'
                 assert page.locator(group).first.is_visible()
                 assert_style(page, group, {"overflow": "hidden", "border-top-width": "1px", "border-radius": "18px"})
-                assert_style(page, group + " .settings-row-ico", {"border-radius": "8px"})
-                assert_contrast(page, group + " strong")
+                if nav != "llm":
+                    assert_style(page, group + " .settings-row-ico", {"border-radius": "8px"})
+                    assert_contrast(page, group + " strong")
             if nav == "execution-environment":
                 assert page.locator("#notebookMemoryLimitInput").get_attribute("placeholder") == "不限制"
                 assert page.locator("#executionEnvironmentSelect, #saveExecutionEnvironmentButton").count() == 0
@@ -597,13 +598,14 @@ def test_initial_document_keeps_accessible_hosts_and_no_retired_panels(visual_br
         for copy in ("文件路径", "文件上传", "材料目录", "点击或拖拽上传", "暂无任务", "验证任务",
                      "创建任务或从左侧选择已有任务", "核心任务信息", "跟随系统", "模型引擎", "系统设置",
                      "选择后用于 Notebook、验证脚本和工具运行", "留空或填 0 表示不限制",
-                     "Notebook 和工具运行使用的 Python 环境", "配置本地会话可调用的大模型连接信息",
+                     "Notebook 和工具运行使用的 Python 环境",
                      "复核 Agent 产出的工具草稿", "无网时请在外部产出工具后通过插件上传导入",
                      "工具代码", "输入 / 输出契约", "试运行", "转正闸门", "进化沉淀", "Notebook 内存上限",
                      "暂无 PMML 打分证据，完成 PMML 全量评分后展示结果", "暂无报错",
                      "PMML打分、效果稳定性验证，模型压力测试"):
             assert copy in body_text, copy
         for retired_copy in ("环境、模型、记忆与 Runtime", "选择或创建验证任务",
+                             "配置本地会话可调用的大模型连接信息",
                              "先创建任务或从左侧选择已有任务", "选择任务后显示核心任务信息",
                              "暂无 Notebook 契约证据", "原始扫描结果", "替你确认全部关键节点"):
             assert retired_copy not in body_text, retired_copy
