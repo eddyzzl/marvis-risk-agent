@@ -143,7 +143,8 @@ const claimBusy=()=>({id:1}),releaseBusy=token=>calls.push(['released',token?.id
 const refreshTasks=async()=>{throw Error('refresh unavailable');};
 const renderActionError=()=>{},setActionStatus=()=>{},renderAll=()=>calls.push(['render']);
 const showComingSoonToast=(message,options)=>calls.push(['toast',message,options.durationMs]);
-const usesPmmlScoringWorkflow=()=>true;
+const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
+const {actionFailureStatusTitle}=await createWorkbenchStatusFixture(taskSession, {workbenchTask:()=>({validation_workflow_version:2})});
 ''', '''
 for (const actionId of ['scan','notebook','metrics','report']) {
  calls.length=0;
@@ -154,7 +155,7 @@ for (const actionId of ['scan','notebook','metrics','report']) {
 current=false;calls.length=0;
 await runAction(async()=>{throw Error('stale task');},{actionId:'notebook'});
 assert.deepEqual(calls,[['released',1]]);
-''', 'function humanizeActionError(', 'function actionFailureStatusTitle(', 'async function runAction(')
+''', 'function humanizeActionError(', 'async function runAction(')
 
 
 def test_scan_contract_text_updates_only_ready_owner_and_preserves_errors():

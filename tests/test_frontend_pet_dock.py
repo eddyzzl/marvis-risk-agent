@@ -9,9 +9,8 @@ never dragged, clamped or saved over the free placement.
 
 import json
 import subprocess
+from html.parser import HTMLParser
 from pathlib import Path
-
-from tests.javascript_source import slice_function
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "marvis" / "static"
@@ -35,10 +34,31 @@ def _run_node(script: str) -> object:
 
 
 def _bootstrap_script() -> str:
-    index_html = _read("index.html")
+    class Scripts(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.scripts = []
+            self.current = None
+
+        def handle_starttag(self, tag, attrs):
+            if tag == "script" and "src" not in dict(attrs):
+                self.current = []
+
+        def handle_data(self, data):
+            if self.current is not None:
+                self.current.append(data)
+
+        def handle_endtag(self, tag):
+            if tag == "script" and self.current is not None:
+                self.scripts.append("".join(self.current))
+                self.current = None
+
+    parser = Scripts()
+    parser.feed(_read("index.html"))
     marker = 'const pet = document.getElementById("petCompanion");'
-    start = index_html.rindex("<script>", 0, index_html.index(marker)) + len("<script>")
-    return index_html[start:index_html.index("</script>", start)]
+    matches = [script for script in parser.scripts if marker in script]
+    assert len(matches) == 1
+    return matches[0]
 
 
 def test_pet_is_off_without_a_stored_choice_and_keeps_explicit_picks():
@@ -130,52 +150,22 @@ def test_task_view_keeps_the_pet_free_and_animated():
 
 
 def test_docked_pet_is_never_dragged_clamped_pinned_or_saved():
-    app_js = _read("app.js")
-    names = (
-        "function petIsDocked(",
-        "function petIsPinnedToWorkspaceLeftEdge(",
-        "function pinPetToWorkspaceLeftEdge(",
-        "function ensurePetWithinViewport(",
-        "function startPetDrag(",
-    )
-    for name in names[2:]:
-        body = slice_function(app_js, name)
-        assert "if (petIsDocked()) return;" in body, name
-    assert "if (petIsDocked()) return false;" in slice_function(app_js, names[1])
-    functions = "\n".join(slice_function(app_js, name) for name in names)
-    script = "\n".join(
-        [
-            "let position = 'static';",
-            "const saved = [];",
-            "const classes = new Set();",
-            "const pet = {",
-            "  style: { setProperty() { saved.push('style'); } },",
-            "  classList: { contains: (c) => classes.has(c), add: (c) => classes.add(c) },",
-            "  getBoundingClientRect: () => ({ left: 180, top: 780 }),",
-            "};",
-            "const workspace = { getBoundingClientRect: () => ({ left: 248, top: 0 }) };",
-            "function $(id) { return ({ petCompanion: pet, validationWorkspace: workspace })[id] || null; }",
-            "globalThis.getComputedStyle = () => ({ position, getPropertyValue: () => '-2px' });",
-            "function petCssPx() { return -2; }",
-            "function petWorkspaceOffset() { return -2; }",
-            "function clampPetPosition(left, top) { return { left: Math.max(left, 246), top }; }",
-            "function applyPetPosition() { saved.push('apply'); }",
-            "function savePetPosition() { saved.push('save'); }",
-            "let petDragState = null;",
-            "globalThis.window = { addEventListener() { saved.push('listen'); } };",
-            functions,
-            "const event = { button: 0, clientX: 190, clientY: 790, preventDefault() {} };",
-            "ensurePetWithinViewport({ persist: true });",
-            "pinPetToWorkspaceLeftEdge({ persist: true });",
-            "startPetDrag(event);",
-            "const docked = { saved: [...saved], dragging: classes.has('dragging'), pinned: petIsPinnedToWorkspaceLeftEdge(), isDocked: petIsDocked() };",
-            "position = 'fixed';",
-            "ensurePetWithinViewport({ persist: true });",
-            "const free = { saved: [...saved], pinned: petIsPinnedToWorkspaceLeftEdge(), isDocked: petIsDocked() };",
-            "process.stdout.write(JSON.stringify({ docked, free }));",
-        ]
-    )
-    data = _run_node(script)
-    assert data["docked"] == {"saved": [], "dragging": False, "pinned": False, "isDocked": True}
-    # Free placement on the welcome screen still clamps and persists.
-    assert data["free"] == {"saved": ["apply", "save"], "pinned": True, "isDocked": False}
+    data = _run_node("""
+const {createPetFixture}=await import('./tests/js/pet-controller-fixture.mjs');
+const {controller,view,pet,events,writes,classes,state}=await createPetFixture({task:null,messages:[]});
+Object.assign(view,{position:'static',minOffset:-2,left:248,top:0,petLeft:180,petTop:780});
+const event={button:0,clientX:190,clientY:790,preventDefault(){}};
+controller.ensurePetWithinViewport({persist:true});
+controller.pinPetToWorkspaceLeftEdge({persist:true});
+controller.startPetDrag(event);
+const docked={events:events.length,writes:writes.length,dragging:classes.has('dragging'),pinned:controller.petIsPinnedToWorkspaceLeftEdge()};
+view.position='fixed';controller.ensurePetWithinViewport({persist:true});
+const free={events:events.map(event=>event[0]),writes:writes.map(([key,value])=>({key,value:JSON.parse(value)})),pinned:controller.petIsPinnedToWorkspaceLeftEdge(),left:pet.getBoundingClientRect().left};
+process.stdout.write(JSON.stringify({docked,free,positionKey:state.petPositionStorageKey}));
+""")
+    assert data["docked"] == {"events": 0, "writes": 0, "dragging": False, "pinned": False}
+    # Free placement still clamps and persists through the real controller.
+    assert data["free"] == {
+        "events": ["style"], "pinned": True, "left": 246,
+        "writes": [{"key": data["positionKey"], "value": {"left": 246, "top": 780, "workspaceOffsetLeft": -2}}],
+    }

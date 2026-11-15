@@ -11,6 +11,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from tests.frontend_workbench_status import workbench_status_fixture
 from tests.javascript_source import session_projection_fixture
 from tests.javascript_source import slice_function
 
@@ -361,10 +362,6 @@ def _surface_harness() -> str:
     app_js = (STATIC / "app.js").read_text(encoding="utf-8")
     pill_start = app_js.index("function actionStatusPill")
     pill_end = app_js.index("function describeActionStatus", pill_start)
-    status_start = app_js.index("function taskPlanWorkflowStatusSnapshot")
-    status_end = app_js.index("function notebookReproducibilityComplete", status_start)
-    failure_start = app_js.index("function taskFailureActionStatusMessage")
-    failure_end = app_js.index("function actionFailureStatusTitle", failure_start)
     return "\n".join(
         [
             'import { normalizeValidationBatchPayload, renderValidationBatchSwitcher, usesAgentValidationWorkbench } from "./marvis/static/js/validation-batch.js";',
@@ -388,10 +385,6 @@ def _surface_harness() -> str:
             "const elements = { workflowStepper: stepper, progressRailExpand: capsule, progressRailExpandLabel: capsuleLabel };",
             "function $(id) { return elements[id] || null; }",
             "const chrome = createWorkbenchChrome({ doc: { getElementById: (id) => elements[id] || null } });",
-            "function usesPmmlScoringWorkflow() { return false; }",
-            "function notebookStepsForRail() { return []; }",
-            "function metricStepsForRail() { return []; }",
-            "function notebookStepTone() { return 'pending'; }",
             "function taskKindIconHtml() { return ''; }",
             "function taskDisplayName(task) { return task?.name || ''; }",
             "function taskTypeDefinition() { return { validatorLabel: '负责人' }; }",
@@ -399,17 +392,22 @@ def _surface_harness() -> str:
             "let captured = null;",
             "function setActionStatus(message, kind, detail) { captured = { message, kind, detail }; }",
             *(slice_function(app_js, f"function {name}(") for name in (
-                "taskStopped",
                 "latestOpenGateMessage",
                 "workbenchTask",
-                "taskActionStatusSnapshot",
                 "taskRowAriaLabel",
                 "taskRowInnerHtml",
                 "syncRailStatus",
             )),
             app_js[pill_start:pill_end],
-            app_js[status_start:status_end],
-            app_js[failure_start:failure_end],
+            workbench_status_fixture(
+                "taskStopped, taskActionStatusSnapshot, taskPlanWorkflowStatusSnapshot, taskResolvedStatus, "
+                "taskStatusLabel, taskStatusTone, taskStatusDot, usesPmmlScoringWorkflow, "
+                "notebookStepsForRail, metricStepsForRail, notebookStepTone, taskFailureActionStatusMessage, "
+                "taskFailureActionStatusTitle, taskStoppedActionStatusMessage, taskStoppedActionStatusTitle",
+                options="workbenchTask, planStatusSnapshot:id=>planRailController.statusSnapshot(id), "
+                "batchPayloadForTask:id=>validationBatchPanelController.batchPayload(id), latestOpenGateMessage",
+            ),
+            slice_function(app_js, "function setTaskFailureActionStatus("),
             # The title follows renderCurrentTaskWorkspace: failure path, else the snapshot.
             "function titlePill(task) {",
             "  captured = null;",

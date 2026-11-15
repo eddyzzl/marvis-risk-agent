@@ -302,27 +302,10 @@ process.stdout.write(JSON.stringify({{ base: html({json.dumps(sections, ensure_a
 
 
 def _tables_harness(cases: str) -> dict:
-    from tests.javascript_source import slice_function as _slice
-    app_js = (STATIC / "app.js").read_text(encoding="utf-8")
-    metric_tables_js = (STATIC / "js" / "metric-tables.js").read_text(encoding="utf-8")
     parts = [
-        'import { renderVintageCurvesCard } from "./marvis/static/js/metric-tables.js";',
-        f"import {{ escapeHtml }} from {json.dumps((STATIC / 'js' / 'ui-utils.js').as_uri())};",
-        f"import {{ platformLabelSource }} from {json.dumps((STATIC / 'js' / 'platform-labels.js').as_uri())};",
-        f"import {{ renderWorkflowDataWidget }} from {json.dumps((STATIC / 'js' / 'v2' / 'workflow_widgets.js').as_uri())};",
-        f"import {{ isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell }} from {json.dumps((STATIC / 'js' / 'typed-result-cells.js').as_uri())};",
+        'import { createDriverResultTables, driverTableChartHtml } from "./marvis/static/js/driver-result-tables.js";',
         "const taskSession = { taskId: 'table-fixture' };",
-        "const workbenchTaskId = () => taskSession.taskId;",
-        "import { columnFractions, parseNumeric, psiTier, psiTooltipText } from "
-        + json.dumps((STATIC / "js" / "render-metrics.js").as_uri()) + ";",
-        _slice(app_js, "function driverColumnKindFromHeader"),
-        _slice(app_js, "function driverIntegerText"),
-        _slice(app_js, "function driverTableCellHtml"),
-        _slice(metric_tables_js, "export function metricHeaderShouldRightAlign"),
-        _slice(metric_tables_js, "export function renderCalibrationCard(chart)"),
-        _slice(metric_tables_js, "export function renderScoreBandCard(chart)"),
-        _slice(app_js, "function driverTableChartHtml"),
-        _slice(app_js, "function agentMessageTablesHtml"),
+        "const { renderTables: agentMessageTablesHtml, handleToggle: handleResultTableToggle } = createDriverResultTables({getTaskId: () => taskSession.taskId});",
         cases,
     ]
     return _run_module("\n".join(parts))
@@ -330,7 +313,7 @@ def _tables_harness(cases: str) -> dict:
 
 def test_typed_driver_display_preserves_risk_boundaries_and_user_stars():
     result = _tables_harness("""
-const psi=agentMessageTablesHtml({metadata:{tables:[{title:'边界',columns:['名称','PSI'],
+const psi=agentMessageTablesHtml({metadata:{tables:[{title:'边界',columns:['特征','PSI'],
   rows:[['a',0.0199999],['b',0.0999999],['c',0.1000001]]}]}});
 const names=agentMessageTablesHtml({metadata:{tables:[{title:'名称',columns:['特征','IV'],
   rows:[['balance ★',0.5]]}]}});
@@ -345,7 +328,7 @@ console.log(JSON.stringify({psi,names,group}));
     assert "用户算法 ★" in result["group"] and "champion-badge" not in result["group"]
 
 
-def test_result_tables_become_one_card_with_the_first_table_open():
+def test_result_tables_use_the_real_summary_and_keep_every_detail_row():
     data = _tables_harness(
         """
 const table = (title, rows) => ({ title, columns: ["特征", "IV"], rows });
@@ -361,22 +344,24 @@ process.stdout.write(JSON.stringify({ many: agentMessageTablesHtml(many), one: a
     many = data["many"]
     assert many.startswith('<div class="agent-message-tables result-tables-card"')
     assert 'data-result-message-id=""' in many
-    # The first (platform-ordered) table is open; the others fold into one line each.
+    # The actual summary renderer leads the card and folds the evidence tables.
+    assert 'class="result-headline"' in many
     assert many.index("特征指标") < many.index('<div class="result-tables-more"')
-    assert many.count('<details class="result-more result-table-more"') == 2
+    assert many.count('<details class="result-more result-table-more"') == 3
     assert "数据质量</span></summary>" in many
     assert "唯一值检查&lt;b&gt;" in many and "唯一值检查<b>" not in many
     # Same values as before: every cell is still rendered.
     for value in ("0.0127", "0.0059", "1.0000", "40"):
         assert value in many
-    assert "result-tables-more" not in data["one"] and "核心指标" in data["one"]
+    assert data["one"].count('<details class="result-more result-table-more"') == 1
+    assert "核心指标" in data["one"]
     assert data["none"] == ""
 
 
 def test_gate_evidence_and_risk_tables_are_never_folded():
     data = _tables_harness(
         """
-const openResultTableFolds = new Set(["m2:2"]);
+handleResultTableToggle({target:{dataset:{foldKey:'m2:2'},matches:selector=>selector==='details.result-table-more',open:true}});
 const table = (title) => ({ title, columns: ["项", "值"], rows: [["a", "1"]] });
 const gate = { id: "g1", metadata: { kind: "gate", tables: [table("关键数字"), table("红旗 checklist")] } };
 const step = { id: "m2", metadata: { tables: [table("特征指标"), table("疑似泄漏（KS≥阈值）"), table("数据质量"), table("分布统计")] } };
@@ -392,3 +377,17 @@ process.stdout.write(JSON.stringify({ gate: agentMessageTablesHtml(gate), step: 
     # A fold the user opened is restored on the next render.
     assert '<details class="result-more result-table-more" data-fold-key="m2:2" open>' in step
     assert '<details class="result-more result-table-more" data-fold-key="m2:3">' in step
+
+
+def test_result_table_file_links_follow_the_live_task_identity():
+    data = _tables_harness("""
+const message={id:'files',metadata:{tables:[{title:'交付文件',columns:['文件','说明'],rows:[['model.pmml','模型']],
+  presentation:{version:1,cells:[[{type:'file',download_url:'/api/artifacts/tasks/table-fixture/model.pmml'},{type:'text'}]]}}]}};
+const selected=agentMessageTablesHtml(message);
+taskSession.taskId='another-task';
+const changed=agentMessageTablesHtml(message);
+console.log(JSON.stringify({selected,changed}));
+""")
+    assert 'href="api/artifacts/tasks/table-fixture/model.pmml"' in data["selected"]
+    assert "data-result-file-download" not in data["changed"]
+    assert "model.pmml" in data["changed"]

@@ -874,6 +874,12 @@ M1 按“先确认同合同再归并”闭合：六个 canonical/允许 NUL、�
 
 静态库存为 296 imports、406 可解析调用、54 字面量入口；45 是可解析导入调用的外部 Python 文件，三类合并为 59 个，符号注册、动态加载和 JSON manifest 另核对，未枚举用户安装 Workflow。当前 Agent 消费支持 native；退役阻塞来自兼容语义而非普遍缺少 native 支持。native 仍调用旧命名模块的 42 个共享 helper 共 135 次，不能整模块删除。撤回 1–3K 减行估计，按前提复核闭合；未改产品／测试，diff 通过。完整矩阵、反例与来源哈希见 `.omc/eval-artifacts/current-plan/m4-20261115/SUMMARY.md`，不宣称 native 替换已实现。
 
+**M7 领域模块迁移第一批（2026-11-16，继续开发中）**：在已删除 16 个薄转发的基础上，五个模块接管执行环境配置、结构化结果表格、吉祥物状态／拖动、侧栏折叠与任务状态解释；各自拥有可变状态，通过命名 live input 与跨域回调连接，未引入测试专用生产 fallback。app 本批移出约 1,400 行，尚未成为纯 composition/bootstrap，不将搬迁视为整体完成。
+
+分阶段冻结源码与依赖：表格 72 组新旧输出逐字节一致；最新状态模块 42 个搬迁函数和 467 个保留函数 AST 经验证，只有 7 个明确的依赖替换／冗余 guard 删除。实际模块 fixture 替换对应源码切片。Stage04 的 105 个其他消费者与 26 个 static_v2 case 通过，5 个真实 Chromium 运行／失败计划／侧栏明暗场景通过；前阶段测试另见归档，不相加夸大覆盖。测试暴露的漏 import 已修复，直接 app no-undef、模块 ESLint、JS 语法、typecheck、受影响 Ruff/diff 通过。
+
+HTML 门禁 144 文件／3,673 条目／2,092 审阅记录，零 pending/错误；67 个精确 expression/owner 记录按调用来源复核，其余 2,025 保留。factory 解构使保守依赖扩张，新增既有依赖均与之前审阅快照逐字节相同。证据见 `.omc/eval-artifacts/current-plan/m7-domain-modules-20261116/`。M7 与 F9 的其余 guard 消除继续开发；未运行远端 CI、未作生产或业务验收。
+
 **M5 真实入口评测护栏与隔离候选（2026-11-16，未切换路由）**：新增 54 条合成用例（11 actionable／43 non-actionable），通过实际 legacy validation HTTP、PlanDriver.resume、`/plans`、受限 SubAgentDispatcher 和 strategy HTTP→dispatch→compiler→项目上下文模板，观测真实计划持久化、确认、来源消息绑定及执行尝试；执行器在业务工具运行前截断。停止操作必须观察同一 active job 的取消标志，空回调负控不能过关。策略当前仅覆盖项目上下文，未覆盖其余候选／参数门，不替代原 204 条评测。
 
 严格比较器要求报告 schema、模型身份、语料哈希、用例顺序／分组／分母完整一致，基础设施和 harness 错误为零；停滞、误路由、误触发三个计数不得增加，同时限制分组误路由／误触发。现有 v6 和上一接受候选分别作为比较输入。最终 40 项入口／比较器检查和 1 项审阅期间来源变化消费者通过（22.64 秒），集合与之前 36／17 项重叠，不相加。六个 live 文件与冻结最终哈希一致，Ruff/diff 通过。

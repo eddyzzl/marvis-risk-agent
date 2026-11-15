@@ -786,3 +786,35 @@ def test_manual_vintage_intake_hides_llm_controls(visual_browser):
         assert not page.locator("#agentEffortSelect").is_visible()
         assert not page.locator("#agentAcceptanceModeSelect").is_visible()
         assert page.locator("#agentComposerInput").is_visible()
+
+
+def test_driver_result_folds_survive_locale_redraw_and_preserve_raw_cells(visual_browser):
+    raw_name = '<raw-field data-value="customer">'
+    message = {
+        "id": "module-result", "role": "assistant", "stage": "chat", "content": "结果已生成。",
+        "created_at": "2026-06-30T00:00:00Z",
+        "metadata": {"tables": [
+            {"title": "特征指标", "columns": ["特征", "IV"], "rows": [[raw_name, "0.0127"], ["second-field", "0.0059"]]},
+            {"title": "数据质量", "columns": ["特征", "缺失率"], "rows": [[raw_name, "2.5%"]]},
+        ]},
+    }
+    with visual_page(visual_browser, task=True, task_messages=[message]) as page:
+        card = page.locator('[data-result-message-id="module-result"]')
+        card.locator(".result-headline").wait_for(state="visible")
+        detail = card.locator('[data-fold-key="module-result:1"]')
+        assert not detail.evaluate("node => node.open")
+        detail.locator(":scope > summary").click()
+        assert detail.evaluate("node => node.open")
+        raw_cell = detail.locator('td:first-child [translate="no"]').first
+        assert raw_cell.inner_text() == raw_name
+        assert card.locator("raw-field").count() == 0
+        for locale in ("en", "zh"):
+            page.evaluate("locale => import('./static/js/i18n.js').then(module => module.setUiLocale(locale))", locale)
+            page.wait_for_function("locale => document.documentElement.lang === (locale === 'zh' ? 'zh-CN' : locale)", arg=locale)
+            assert detail.evaluate("node => node.open")
+            assert raw_cell.inner_text() == raw_name
+        detail.locator(":scope > summary").click()
+        assert not detail.evaluate("node => node.open")
+        page.evaluate("() => import('./static/js/i18n.js').then(module => module.setUiLocale('en'))")
+        page.wait_for_function("() => document.documentElement.lang === 'en'")
+        assert not detail.evaluate("node => node.open")

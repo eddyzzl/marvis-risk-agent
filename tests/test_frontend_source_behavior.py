@@ -124,37 +124,32 @@ assert.equal(taskDisplayName(taskCache[0]),taskSession.task.model_name);
 
 def test_pet_reaction_expiry_cannot_reset_a_newer_task_reaction():
     run_node(r'''
-const PET_REACTION_DURATION_MS=6500,petReactionMoods=new Set(['success','failed','complete','review']);
-let petReactionMood=null,petReactionKey='',petReactionTimer=null,mood='success';
-const timers=[];globalThis.setTimeout=(callback,delay)=>{timers.push({callback,delay});return timers.length;};
-globalThis.clearTimeout=id=>calls.push(['cancel',id]);
-const basePetMoodFromTask=()=>mood,renderPetState=()=>calls.push('render');
+const {createPetFixture}=await import('./tests/js/pet-controller-fixture.mjs');
+const {controller,pet,timers}=await createPetFixture(taskSession);
+controller.applyPetPreference('naitang',{persist:false});
 taskSession.selectTask({id:'a',status:'succeeded',updated_at:'one'});
-assert.equal(petMoodFromTask(),'success');assert.equal(timers.length,1);assert.equal(timers[0].delay,6500);
-assert.equal(petMoodFromTask(),'success');assert.equal(timers.length,1);
-taskSession.refreshTask({id:'a',status:'succeeded',updated_at:'two'});petMoodFromTask();
-timers[0].callback();assert.equal(petReactionMood,'success','an earlier timer cannot clear a newer reaction');
-timers[1].callback();assert.equal(petMoodFromTask(),'idle');
-mood='running';assert.equal(petMoodFromTask(),'running');assert.equal(petReactionKey,'');
-''', 'function clearPetReactionTimer(', 'function petReactionKeyForMood(', 'function schedulePetReactionReset(', 'function petMoodFromTask(')
+controller.renderPetState();assert.equal(pet.dataset.petMood,'success');assert.equal(timers.length,1);assert.equal(timers[0].delay,6500);
+controller.renderPetState();assert.equal(pet.dataset.petMood,'success');assert.equal(timers.length,1);
+taskSession.refreshTask({id:'a',status:'succeeded',updated_at:'two'});controller.renderPetState();
+timers[0].callback();assert.equal(pet.dataset.petMood,'success','an earlier timer cannot clear a newer reaction');
+timers[1].callback();assert.equal(pet.dataset.petMood,'idle');
+taskSession.refreshTask({id:'a',status:'running'});controller.renderPetState();assert.equal(pet.dataset.petMood,'running');
+''')
 
 
 def test_pet_restore_uses_workspace_offset_and_clamps_stale_coordinates():
     run_node(r'''
-const petPositionStorageKey='position';let stored=JSON.stringify({left:-999,top:9999,workspaceOffsetLeft:-999});
-const localStorage={getItem:()=>stored,setItem:(key,value)=>{assert.equal(key,'position');stored=value;}};
-const workspace={getBoundingClientRect:()=>({left:220,top:20})};
-const properties={};const pet={offsetWidth:104,offsetHeight:116,style:{setProperty:(key,value)=>properties[key]=value}};
-const $=id=>id==='validationWorkspace'?workspace:pet;
-Object.assign(window,{innerWidth:1600,innerHeight:1000});
-const petCssPx=()=>14,clamp=(value,min,max)=>Math.max(min,Math.min(value,max));
-restorePetPosition();
-assert.deepEqual(JSON.parse(stored),{left:234,top:870,workspaceOffsetLeft:14});
+const {createPetFixture}=await import('./tests/js/pet-controller-fixture.mjs');
+const {controller,state,storage,properties,pet}=await createPetFixture(taskSession);
+const key=state.petPositionStorageKey;
+storage.set(key,JSON.stringify({left:-999,top:9999,workspaceOffsetLeft:-999}));
+controller.restorePetPosition();
+assert.deepEqual(JSON.parse(storage.get(key)),{left:234,top:870,workspaceOffsetLeft:14});
 assert.equal(properties['--pet-offset-left'],'14px');assert.equal(pet.style.left,'');assert.equal(pet.style.top,'870px');
-stored=JSON.stringify({left:999,top:50,workspaceOffsetLeft:100});restorePetPosition();
-assert.equal(JSON.parse(stored).left,320,'saved workspace offset takes precedence over obsolete absolute left');
-stored='malformed';assert.doesNotThrow(()=>restorePetPosition());
-''', 'function applyPetPosition(', 'function savePetPosition(', 'function restorePetPosition(', 'function petDragBounds(', 'function clampPetPosition(')
+storage.set(key,JSON.stringify({left:999,top:50,workspaceOffsetLeft:100}));controller.restorePetPosition();
+assert.equal(JSON.parse(storage.get(key)).left,320,'saved workspace offset takes precedence over obsolete absolute left');
+storage.set(key,'malformed');assert.doesNotThrow(()=>controller.restorePetPosition());
+''')
 
 
 def test_composer_preferences_persist_by_task_and_preserve_sibling_updates():
@@ -183,19 +178,19 @@ storage.set('global','broken json');assert.deepEqual(restoreAgentComposerPrefere
 
 def test_status_snapshots_keep_stage_detail_and_failures_do_not_clear_success():
     run_node(r'''
-const taskStopped=()=>false,taskUsesPlanRail=()=>false,taskPlanWorkflowStatusSnapshot=()=>null;
-const usesPmmlScoringWorkflow=task=>task.workflow_version==='v2',taskFailureStage=task=>task.failure_stage;
+const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
+const {taskActionStatusSnapshot,taskStopped,taskStoppedActionStatusTitle,taskStoppedActionStatusMessage,taskFailureActionStatusMessage,taskFailureActionStatusTitle}=await createWorkbenchStatusFixture(taskSession);
 const setActionStatus=(...args)=>calls.push(args);
 for(const [status,kind,detail] of [['created','info','等待材料识别'],['scanned','success','下一步：PMML打分测试'],['running','busy','PMML解析与全量评分'],['executed','success','下一步：模型效果'],['computing_metrics','busy','模型效果、稳定性与压力测试'],['writing_artifacts','success','下一步：报告输出'],['succeeded','success','已完成：材料识别、PMML打分、模型验证与报告输出'],['review_required','review','等待人工复核']]){
- const snapshot=taskActionStatusSnapshot({status,workflow_version:'v2'});assert.equal(snapshot.kind,kind);assert.ok(snapshot.detail.includes(detail));
+ const snapshot=taskActionStatusSnapshot({status,validation_workflow_version:2});assert.equal(snapshot.kind,kind);assert.ok(snapshot.detail.includes(detail));
 }
 assert.equal(taskActionStatusSnapshot({status:'writing_artifacts',active_job_kind:'report'}).kind,'busy');
-assert.equal(taskActionStatusSnapshot({status:'running',workflow_version:'v1'}).detail,'当前步骤：执行 Notebook 与分数一致性验证。');
+assert.equal(taskActionStatusSnapshot({status:'running',validation_workflow_version:1}).detail,'当前步骤：执行 Notebook 与分数一致性验证。');
 assert.equal(setTaskFailureActionStatus({status:'succeeded'}),false);assert.equal(calls.length,0);
 setTaskFailureActionStatus({status:'failed',failure_stage:'metrics',status_message:'bad input: 用户字段'});
 assert.deepEqual(calls.at(-1),['模型效果&稳定性验证失败。','error','bad input: 用户字段']);
 setTaskFailureActionStatus({status:'review_required'});assert.equal(calls.at(-1)[1],'review');
-''','function taskActionStatusSnapshot(','function taskFailureActionStatusMessage(','function taskFailureActionStatusTitle(','function setTaskFailureActionStatus(')
+''','function setTaskFailureActionStatus(')
 
 
 def test_create_flow_routes_manual_scan_agent_composer_and_preserves_typed_goal():
@@ -277,21 +272,27 @@ for(const invalid of [url.replace('task/datasets','other/datasets'),url.replace(
 
 def test_execution_environment_reads_saves_and_reverts_failed_optimistic_selection():
     run_node(r'''
-const defaultExecutionEnvironment={execution_mode:'local',kernel_name:'python3',conda_env_name:'',python_executable:''};
-let executionEnvironmentSettings={...defaultExecutionEnvironment},executionEnvironmentOptions=[{id:'first'}];
-const classes=new Set();const $=()=>({classList:{add:value=>classes.add(value),remove:value=>classes.delete(value)}});
-const setExecutionEnvironmentStatus=(...args)=>calls.push(['status',...args]);
-const populateExecutionEnvironmentForm=(settings,options)=>calls.push(['form',settings,options]);
-const renderExecutionEnvironmentValidation=value=>calls.push(['validation',value]);
-const workerIsolationPanel={refresh:async()=>calls.push('isolation')};
-let fail=false;const api=async(url,options)=>{calls.push(['api',url,options]);if(fail)throw new Error('保存失败');return {settings:{execution_mode:'conda_env',conda_env_name:'py_313'},options:[{id:'env'}],validation:{valid:true}};};
-await loadExecutionEnvironmentSettings();assert.equal(calls[0][1],'/api/settings/execution-environment/options');assert.equal(calls[1][1].conda_env_name,'py_313');
-await saveExecutionEnvironmentSettings({execution_mode:'python_executable',python_executable:'/usr/bin/python3'});
+await import('./marvis/static/js/pet_catalog.js');
+const {createExecutionEnvironmentController}=await import('./marvis/static/js/execution-environment.js');
+const {defaultExecutionEnvironment}=await import('./marvis/static/js/state.js');
+const classes=new Set();
+const list={children:[],classList:{add:value=>classes.add(value),remove:value=>classes.delete(value)},
+  appendChild(value){this.children.push(value);},querySelector:()=>null,querySelectorAll:()=>[],
+  set innerHTML(value){assert.equal(value,'');this.children=[];}};
+const status={},memory={},network={},summary={};
+const $=id=>({executionEnvironmentList:list,executionEnvironmentStatus:status,notebookMemoryLimitInput:memory,notebookNetworkModeSelect:network,openGovernanceSettingsButton:summary}[id]||null);
+globalThis.document={createElement:()=>({dataset:{},setAttribute(){}}),activeElement:null};
+let fail=false;const api=async(url,options)=>{calls.push(['api',url,options]);if(fail)throw new Error('保存失败');return {settings:{execution_mode:'conda_env',kernel_name:'',conda_env_name:'py_313'},options:[{execution_mode:'conda_env',conda_env_name:'py_313',id:'env',label:'py_313'}],validation:{ok:true}};};
+const controller=createExecutionEnvironmentController({$,api,onSaved:async()=>calls.push('saved')});
+await controller.loadExecutionEnvironmentSettings();assert.equal(calls[0][1],'/api/settings/execution-environment/options');assert.equal(controller.getSettings().conda_env_name,'py_313');
+assert.equal(list.children.length,1);assert.match(summary.title,/py_313/);
+await controller.saveExecutionEnvironmentSettings({execution_mode:'python_executable',python_executable:'/usr/bin/python3'});
 const request=calls.find(x=>Array.isArray(x)&&x[0]==='api'&&x[2]?.method==='PUT');
-assert.equal(request[1],'/api/settings/execution-environment');assert.deepEqual(JSON.parse(request[2].body),{...defaultExecutionEnvironment,execution_mode:'python_executable',python_executable:'/usr/bin/python3'});assert.ok(calls.includes('isolation'));assert.equal(classes.size,0);
-calls.length=0;fail=true;await saveExecutionEnvironmentSettings({execution_mode:'conda_env'});
-assert.deepEqual(calls.find(x=>Array.isArray(x)&&x[0]==='form')[1],executionEnvironmentSettings);assert.equal(calls.at(-1)[2],'error');assert.equal(classes.size,0);
-''','async function loadExecutionEnvironmentSettings(','async function saveExecutionEnvironmentSettings(')
+assert.equal(request[1],'/api/settings/execution-environment');assert.deepEqual(JSON.parse(request[2].body),{...defaultExecutionEnvironment,execution_mode:'python_executable',python_executable:'/usr/bin/python3'});assert.ok(calls.includes('saved'));assert.equal(classes.size,0);
+calls.length=0;fail=true;await controller.saveExecutionEnvironmentSettings({execution_mode:'conda_env',conda_env_name:'failed-choice'});
+assert.equal(controller.getSettings().conda_env_name,'py_313');assert.equal(list.children.length,1);assert.equal(status.className,'status error');assert.equal(status.textContent,'保存失败');assert.equal(classes.size,0);
+controller.mergeSettings({worker_isolation_mode:'isolated'});assert.equal(controller.getSettings().worker_isolation_mode,'isolated');
+''')
 
 
 def test_api_requests_stay_below_mount_and_multipart_keeps_browser_content_type():

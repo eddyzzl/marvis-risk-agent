@@ -1,3 +1,8 @@
+import { createWorkbenchStatus } from "./js/workbench-status.js";
+import { createPetCompanion } from "./js/pet-companion.js";
+import { createWorkbenchSidebar } from "./js/workbench-sidebar.js";
+import { createDriverResultTables } from "./js/driver-result-tables.js";
+import { createExecutionEnvironmentController } from "./js/execution-environment.js";
 import { mountComposerControls, syncComposerModelControl } from "./js/composer-controls.js";
 import { renderAgentMemoryReferences as agentMemoryReferencesHtml, memoryCitationContent } from "./js/agent-memory-references.js";
 import { createAgentMessageDisplay } from "./js/agent-message-display.js";
@@ -98,11 +103,7 @@ import {
   attachCalibrationInteractions,
   attachMetricTooltip,
   attachRocInteractions,
-  metricHeaderShouldRightAlign,
-  renderCalibrationCard,
   renderMetricTableSection,
-  renderScoreBandCard,
-  renderVintageCurvesCard,
 } from "./js/metric-tables.js";
 import { renderPrecisionConsistencyChart } from "./js/precision-consistency.js";
 import { stepCheckerHtml } from "./js/step-checker.js";
@@ -160,10 +161,8 @@ import {
   gateMessageForCurrentTool,
   lastAssistantMessageId as lastAssistantMessageIdController,
 } from "./js/v2/driver_manual_analysis.js";
-import { resultSummaryHtml } from "./js/result-summary.js";
 import { emptyConversationAction, emptyConversationActionHtml, conversationActionCardHtml, handleConversationActionChange, handleConversationActionClick, settledConversationActionIds } from "./js/conversation-action-cards.js";
-import { displayNumberText, fieldListHtml, fieldListModel, presentedCellHtml, readableValueText } from "./js/table-presentation.js";
-import { isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell } from "./js/typed-result-cells.js";
+import { readableValueText } from "./js/table-presentation.js";
 import { createConversationResultFolds } from "./js/conversation-result-folds.js";
 import { createLazyRefreshPanel } from "./js/lazy-panel.js";
 import {
@@ -217,7 +216,6 @@ import {
 } from "./js/v2/model_tuning_progress.js";
 import {
   mountWorkflowWidgetInteractions,
-  renderWorkflowDataWidget,
 } from "./js/v2/workflow_widgets.js";
 import {
   handleFeatureBinningClick as handleFeatureBinningClickController,
@@ -258,24 +256,11 @@ import {
 import { createStrategyCandidateLabController } from "./js/v2/strategy_candidate_lab_controller.js";
 import { getSelectedTier, onSelectedTierChange } from "./js/v2/state_v2.js";
 import {
-  columnFractions,
-  parseNumeric,
-  psiTier,
-  psiTooltipText,
-} from "./js/render-metrics.js";
-import {
   activeValidationStatuses,
   agentComposerPreferenceStorageKey,
   agentTaskComposerStorageKey,
   createRenderSignatures,
   defaultBranding,
-  defaultExecutionEnvironment,
-  defaultPetPreference,
-  explicitPetNoneStorageKey,
-  metricOverviewCompleteStatuses,
-  notebookReproducibilityCompleteStatuses,
-  petPositionStorageKey,
-  petPreferenceStorageKey,
   requiredMaterialRoles,
   resultScrollPositionsStorageKey,
   roleLabels,
@@ -297,7 +282,50 @@ import {
 mountComposerControls(document);
 
 const taskSession = createTaskSession();
+const {
+  usesPmmlScoringWorkflow,
+  stepWorkflowStage,
+  notebookStepsForRail,
+  metricStepsForRail,
+  taskStopped,
+  taskBusyAction,
+  taskServerBusyAction,
+  selectedTaskIsBusy,
+  taskFailureActionStatusMessage,
+  taskStoppedActionStatusMessage,
+  taskFailureWasRestartReclaim,
+  taskFailureStage,
+  taskFailedDuringNotebook,
+  taskFailureActionStatusTitle,
+  taskStoppedActionStatusTitle,
+  actionFailureStatusTitle,
+  actionCancelledStatusTitle,
+  taskActionStatusSnapshot,
+  taskPlanWorkflowStatusSnapshot,
+  taskStatusContext,
+  taskResolvedStatus,
+  taskStatusLabel,
+  taskStatusTone,
+  taskStatusDot,
+  notebookReproducibilityComplete,
+  metricOverviewComplete,
+  workflowIndex,
+  taskFailureStepId,
+  taskRunningStepId,
+  recommendedAction,
+  canRunStepAction,
+  notebookStepTone,
+  notebookStepToneForRail,
+  workflowStageCompleteFromEvidence,
+} = createWorkbenchStatus({
+  taskSession, workbenchTask, latestOpenGateMessage,
+  planStatusSnapshot: (taskId) => planRailController.statusSnapshot(taskId),
+  batchPayloadForTask: (taskId) => validationBatchPanelController.batchPayload(taskId),
+});
 const taskRequests = taskSession.requests;
+const { renderTables: agentMessageTablesHtml, handleToggle: handleResultTableToggle } = createDriverResultTables({
+  getTaskId: workbenchTaskId,
+});
 let taskCache = [];
 const initialTaskDeepLink = parseTaskDeepLink(window.location.search);
 const taskHistory = createTaskHistoryController({
@@ -326,8 +354,23 @@ const themeController = createThemeController({
 let taskSearchQuery = "";
 let taskSortMode = "created_desc";
 let taskGroupMode = "attention";
-let executionEnvironmentOptions = [];
-let executionEnvironmentSettings = null;
+const executionEnvironmentController = createExecutionEnvironmentController({
+  $, api,
+  onSaved: async () => {
+    await workerIsolationPanel.refresh();
+    await notebookTrustController.refresh(workbenchTask(), { force: true });
+  },
+});
+const {
+  setExecutionEnvironmentStatus,
+  renderExecutionEnvironmentSummary,
+  loadExecutionEnvironmentSettings,
+  refreshExecutionEnvironmentOptions,
+  handleExecutionEnvironmentListKeydown,
+  handleExecutionEnvironmentListClick,
+  handleNotebookNetworkModeChange,
+  handleNotebookMemoryLimitChange,
+} = executionEnvironmentController;
 let llmSettings = { default_model_id: "", models: [], enabled_models: [] };
 let llmSettingsLoaded = false;
 let llmEditingIndex = null;
@@ -372,14 +415,21 @@ let resultScrollRestoreFrame = null;
 let resultScrollPersistFrame = null;
 let taskContentSettleTimer = null;
 let projectedChildContentLoadVersion = 0;
-let sidebarCollapsed = false;
-let sidebarSlideTimer = null;
 let scanAbortController = null;
-let petPreference = defaultPetPreference;
-let petDragState = null;
-let petReactionMood = null;
-let petReactionKey = "";
-let petReactionTimer = null;
+const petCompanion = createPetCompanion({
+  $, taskSession, taskStopped, selectedTaskIsBusy, latestOpenGateMessage, driverGateRedFlags,
+});
+const { applyPetPreference, restorePetPreference, restorePetPosition, renderPetState, startPetDrag } = petCompanion;
+const {
+  applySidebarCollapsed,
+  restoreSidebarCollapsed,
+  expandSidebarFromBrand,
+  handleSidebarBrandKeydown,
+  toggleSidebarCollapsed,
+} = createWorkbenchSidebar({
+  $, petCompanion,
+  toggleSidebar: () => workbenchViewport.toggleSidebar(),
+});
 let taskHeroGlassFrame = null;
 let taskHeroGlassActive = null;
 let taskHeroCanScroll = false;
@@ -789,8 +839,8 @@ const dataHistoryMappingPanel = createStrategyHistoryMappingPanel({
 });
 const governedCapabilitiesPanel = createLazyRefreshPanel(() => createGovernedCapabilitiesPanel({ container: $("governedCapabilitiesPanel") }));
 const workerIsolationPanel = createLazyRefreshPanel(() => createWorkerIsolationPanel({ container: $("workerIsolationPanel"), onSettings: (settings) => {
-  executionEnvironmentSettings = { ...executionEnvironmentSettings, ...settings };
-}, getPendingSettings: () => executionEnvironmentSettings }));
+  executionEnvironmentController.mergeSettings(settings);
+}, getPendingSettings: executionEnvironmentController.getSettings }));
 const institutionPanel = createLazyRefreshPanel(() => createInstitutionPanel({ container: $("institutionPanel"), onIdentityChange: () => window.location.reload() }));
 const instanceSynchronizationPanel = createLazyRefreshPanel(() => createInstanceSynchronizationPanel({ container: $("instanceSynchronizationPanel"), getTaskId: () => taskSession.taskId }));
 const taskSearchController = createTaskSearchController({
@@ -806,7 +856,6 @@ const closeTaskSearch = taskSearchController.closeTaskSearch;
 const toggleTaskSearch = taskSearchController.toggleTaskSearch;
 const taskSearchIsActive = taskSearchController.isActive;
 
-const PET_REACTION_DURATION_MS = 6500;
 const AGENT_TYPEWRITER_INTERVAL_MS = 12;
 const AGENT_TYPEWRITER_CHARS_PER_TICK = 2;
 // When the typewriter falls far behind a streamed message, drain the backlog
@@ -843,49 +892,7 @@ const workbenchViewport = createWorkbenchViewport({
 });
 const taskSortModes = new Set(["created_desc", "created_asc", "name_asc", "name_desc"]);
 const taskGroupModes = new Set(["attention", "none", "task_type", "validator", "created_month"]);
-const petReactionMoods = new Set(["success", "failed", "complete", "review"]);
 const petCatalog = globalThis.MarvisPetCatalog;
-const petDefinitions = petCatalog.definitions;
-
-executionEnvironmentSettings = { ...defaultExecutionEnvironment };
-
-function taskStopped(task = taskSession.task) {
-  return task?.stopped === true;
-}
-
-function taskBusyAction(taskId = taskSession.taskId) {
-  if (!taskId) return taskActivities.action(null);
-  const localBusyAction = taskActivities.action(taskId);
-  if (localBusyAction) return localBusyAction;
-  if (taskId === taskSession.taskId) return taskServerBusyAction();
-  if (taskId === taskSession.modelId) {
-    return taskServerBusyAction(taskSession.model);
-  }
-  return null;
-}
-
-function taskServerBusyAction(task = taskSession.task) {
-  const kind = task?.active_job_kind || "";
-  if (kind === "agent") return "agent";
-  if (kind === "plan") return "agent";
-  // REL-1/UX-1: the V2 driver turn (JOIN/feature/modeling/strategy/vintage
-  // conversation confirm) now runs inside a task job of kind "driver" so this
-  // busy state is visible after a refresh or from any entry point, not just the
-  // tab that sent the confirm — and it claims the same 1s progress polling as
-  // every other long-running kind below.
-  if (kind === "driver") return "agent";
-  if (kind === "join") return "join";
-  if (kind === "validation_batch") return "validation_batch";
-  if (kind === "pipeline" || kind === "notebook") return "notebook";
-  if (kind === "metrics") return "metrics";
-  if (kind === "report") return "report";
-  if (taskStopped(task)) return null;
-  return null;
-}
-
-function selectedTaskIsBusy() {
-  return Boolean(taskBusyAction());
-}
 
 // Real validator name -> display alias, populated from the workspace brand.json
 // via GET api/branding. Empty by default so real names never ship in this bundle.
@@ -912,10 +919,6 @@ function homeTaskCurrentStep(task) {
     return step ? { number: index + 1, title: workflowStepForTask(step, task).title } : null;
   }
   return task?.current_step || null;
-}
-
-function usesPmmlScoringWorkflow(task = workbenchTask()) {
-  return Number(task?.validation_workflow_version) === 2;
 }
 
 function workflowStepForTask(step, task = taskSession.task) {
@@ -1362,77 +1365,6 @@ function closeWordPreviewDialog() {
   $("wordPreviewFrame").src = "about:blank";
 }
 
-function applySidebarCollapsed(collapsed) {
-  const shouldKeepPetOnLeftEdge = petIsPinnedToWorkspaceLeftEdge();
-  sidebarCollapsed = Boolean(collapsed);
-  const shell = $("appShell");
-  // Keep expanded text laid out at the expanded width while the grid column slides away.
-  const expandedWidth =
-    parseInt(getComputedStyle(document.documentElement).getPropertyValue("--sidebar-width"), 10) || 314;
-  document.documentElement.style.setProperty("--rail-content-width", `${expandedWidth}px`);
-  if (document.body.classList.contains("anim-ready")) {
-    document.body.classList.add("sidebar-sliding");
-    clearTimeout(sidebarSlideTimer);
-    sidebarSlideTimer = setTimeout(() => document.body.classList.remove("sidebar-sliding"), 340);
-  }
-  shell.classList.toggle("sidebar-collapsed", sidebarCollapsed);
-  window.requestAnimationFrame(() => {
-    if (shouldKeepPetOnLeftEdge) {
-      pinPetToWorkspaceLeftEdge({ persist: true });
-    } else {
-      ensurePetWithinViewport({ persist: true });
-    }
-    if (document.body.classList.contains("anim-ready")) {
-      window.setTimeout(() => {
-        if (shouldKeepPetOnLeftEdge) {
-          pinPetToWorkspaceLeftEdge({ persist: true });
-        } else {
-          ensurePetWithinViewport({ persist: true });
-        }
-      }, 340);
-    }
-  });
-  const button = $("sidebarCollapseButton");
-  button.setAttribute("aria-expanded", String(!sidebarCollapsed));
-  button.setAttribute("aria-label", sidebarCollapsed ? "展开侧栏" : "收起侧栏");
-  button.title = sidebarCollapsed ? "展开侧栏" : "收起侧栏";
-  const brandTrigger = $("sidebarBrandTrigger");
-  brandTrigger.classList.toggle("is-collapse-trigger", sidebarCollapsed);
-  brandTrigger.tabIndex = sidebarCollapsed ? 0 : -1;
-  if (sidebarCollapsed) {
-    brandTrigger.setAttribute("role", "button");
-    brandTrigger.setAttribute("aria-label", "展开侧栏");
-    brandTrigger.title = "展开侧栏";
-  } else {
-    brandTrigger.removeAttribute("role");
-    brandTrigger.removeAttribute("aria-label");
-    brandTrigger.removeAttribute("title");
-  }
-}
-
-function toggleSidebarCollapsed() {
-  workbenchViewport.toggleSidebar();
-}
-
-function restoreSidebarCollapsed() {
-  try {
-    applySidebarCollapsed(localStorage.getItem("sidebarCollapsed") === "1");
-  } catch (_) {
-    applySidebarCollapsed(false);
-  }
-}
-
-function expandSidebarFromBrand(event) {
-  if (!sidebarCollapsed) return;
-  event?.preventDefault();
-  toggleSidebarCollapsed();
-}
-
-function handleSidebarBrandKeydown(event) {
-  if (!sidebarCollapsed || !["Enter", " "].includes(event.key)) return;
-  expandSidebarFromBrand(event);
-}
-
 // VD-5: V2 driver (plan-rail) tasks never reach the V1-only "review_required"
 // task status while a gate sits open awaiting confirmation - the task record
 // itself typically stays at "running", so without this the mascot kept
@@ -1450,326 +1382,11 @@ function latestOpenGateMessage() {
   return null;
 }
 
-function basePetMoodFromTask() {
-  const status = taskSession.task?.status || "";
-  if (taskStopped(taskSession.task)) return "idle";
-  if (taskUsesPlanRail(taskSession.task) && !selectedTaskIsBusy()) {
-    const openGate = latestOpenGateMessage();
-    if (openGate) {
-      return driverGateRedFlags(openGate).length ? "failed" : "review";
-    }
-  }
-  if (selectedTaskIsBusy()) return "running";
-  if (status === "succeeded") return "success";
-  if (status === "failed") return "failed";
-  if (status === "review_required") return "review";
-  if (["running", "computing_metrics"].includes(status)) return "running";
-  if (["scanned", "executed", "writing_artifacts"].includes(status)) return "complete";
-  return "idle";
-}
-
-function clearPetReactionTimer() {
-  if (!petReactionTimer) return;
-  clearTimeout(petReactionTimer);
-  petReactionTimer = null;
-}
-
-function petReactionKeyForMood(mood) {
-  if (!petReactionMoods.has(mood)) return "";
-  const task = taskSession.task;
-  return [
-    task?.id || "",
-    task?.status || "",
-    task?.updated_at || "",
-    task?.status_message || "",
-    mood,
-  ].join("|");
-}
-
-function schedulePetReactionReset(key) {
-  clearPetReactionTimer();
-  petReactionTimer = setTimeout(() => {
-    if (petReactionKey !== key) return;
-    petReactionMood = null;
-    renderPetState();
-  }, PET_REACTION_DURATION_MS);
-}
-
-function petMoodFromTask() {
-  const mood = basePetMoodFromTask();
-  if (!petReactionMoods.has(mood)) {
-    petReactionMood = null;
-    petReactionKey = "";
-    clearPetReactionTimer();
-    return mood;
-  }
-
-  const key = petReactionKeyForMood(mood);
-  if (petReactionKey !== key) {
-    petReactionMood = mood;
-    petReactionKey = key;
-    schedulePetReactionReset(key);
-  }
-  return petReactionMood || "idle";
-}
-
-function normalizePetPreference(value) {
-  return petCatalog.normalizePreference(value);
-}
-
-function persistPetPreference(value, explicitNone = false) {
-  try {
-    localStorage.setItem(petPreferenceStorageKey, value);
-    if (value === petCatalog.noneId && explicitNone) {
-      localStorage.setItem(explicitPetNoneStorageKey, "1");
-    } else {
-      localStorage.removeItem(explicitPetNoneStorageKey);
-    }
-  } catch (_) {
-    // Pet preference is optional in restricted notebook browsers.
-  }
-}
-
-function applyPetPreference(value, options = {}) {
-  const { persist = true, explicit = false } = options;
-  const normalized = normalizePetPreference(value);
-  petPreference = normalized;
-  if ($("settingsPetSelect")) $("settingsPetSelect").value = petPreference;
-  if (persist) {
-    persistPetPreference(petPreference, explicit);
-  }
-  // The Agent avatar wears the chosen pet's head (css/agent-face.css); no pet
-  // keeps the MARVIS head.
-  const root = document.documentElement;
-  if (petPreference && petPreference !== petCatalog.noneId && petDefinitions[petPreference]) {
-    root.dataset.agentPet = petPreference;
-  } else {
-    delete root.dataset.agentPet;
-  }
-  renderPetState();
-  ensurePetWithinViewport({ persist });
-}
-
-function restorePetPreference() {
-  try {
-    const stored = localStorage.getItem(petPreferenceStorageKey);
-    const explicitNone = localStorage.getItem(explicitPetNoneStorageKey) === "1";
-    const normalized = petCatalog.resolveStoredPreference(stored, explicitNone);
-    applyPetPreference(normalized, { persist: Boolean(stored) && normalized !== stored });
-  } catch (_) {
-    applyPetPreference(defaultPetPreference, { persist: false });
-  }
-}
-
-function applyPetPosition(left, top) {
-  const pet = $("petCompanion");
-  if (!pet) return;
-  const workspace = $("validationWorkspace")?.getBoundingClientRect();
-  const offsetLeft = workspace ? left - workspace.left : left;
-  pet.style.setProperty("--pet-offset-left", `${Math.round(offsetLeft)}px`);
-  pet.style.left = "";
-  pet.style.top = `${Math.round(top)}px`;
-  pet.style.right = "auto";
-  pet.style.bottom = "auto";
-}
-
-function savePetPosition(left, top) {
-  try {
-    const workspace = $("validationWorkspace")?.getBoundingClientRect();
-    const payload = { left, top };
-    if (workspace) payload.workspaceOffsetLeft = left - workspace.left;
-    localStorage.setItem(petPositionStorageKey, JSON.stringify(payload));
-  } catch (_) {
-    // Drag position persistence is optional in restricted notebook browsers.
-  }
-}
-
-function restorePetPosition() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(petPositionStorageKey) || "{}");
-    const workspace = $("validationWorkspace")?.getBoundingClientRect();
-    const storedLeft =
-      workspace && Number.isFinite(stored.workspaceOffsetLeft)
-        ? workspace.left + stored.workspaceOffsetLeft
-        : stored.left;
-    if (Number.isFinite(storedLeft) && Number.isFinite(stored.top)) {
-      const next = clampPetPosition(storedLeft, stored.top);
-      applyPetPosition(next.left, next.top);
-      if (
-        next.left !== stored.left ||
-        next.top !== stored.top ||
-        !Number.isFinite(stored.workspaceOffsetLeft)
-      ) {
-        savePetPosition(next.left, next.top);
-      }
-    }
-  } catch (_) {
-    // Keep the default fixed bottom-left workspace position.
-  }
-}
-
-function petCssPx(name, fallback) {
-  const pet = $("petCompanion");
-  const host = pet || $("appShell") || document.documentElement;
-  const value = getComputedStyle(host).getPropertyValue(name);
-  const parsed = parseFloat(value);
-  return Number.isFinite(parsed) ? parsed : fallback;
-}
-
-function petDragBounds() {
-  const pet = $("petCompanion");
-  const workspace = $("validationWorkspace")?.getBoundingClientRect();
-  const padding = 14;
-  const minWorkspaceOffset = petCssPx("--pet-min-workspace-offset", padding);
-  const minLeft = Math.max(
-    padding,
-    workspace ? workspace.left + minWorkspaceOffset : minWorkspaceOffset,
-  );
-  const minTop = Math.max(padding, workspace ? workspace.top + padding : padding);
-  const maxLeft = Math.max(minLeft, window.innerWidth - (pet?.offsetWidth || 104) - padding);
-  const maxTop = Math.max(minTop, window.innerHeight - (pet?.offsetHeight || 116) - padding);
-  return { minLeft, minTop, maxLeft, maxTop };
-}
-
-function petWorkspaceOffset() {
-  const pet = $("petCompanion");
-  const workspace = $("validationWorkspace")?.getBoundingClientRect();
-  if (!pet || !workspace) return null;
-  return pet.getBoundingClientRect().left - workspace.left;
-}
-
-// In a task the pet sits in its in-flow footer dock (css/app-shell.css). The
-// docked rect is not a free position: it must not be dragged, clamped, pinned
-// or saved over the welcome-screen placement.
-function petIsDocked() {
-  const pet = $("petCompanion");
-  return Boolean(pet) && !pet.classList.contains("hidden") && getComputedStyle(pet).position === "static";
-}
-
-function petIsPinnedToWorkspaceLeftEdge() {
-  const pet = $("petCompanion");
-  if (!pet || pet.classList.contains("hidden")) return false;
-  if (petIsDocked()) return false;
-  const offset = petWorkspaceOffset();
-  if (!Number.isFinite(offset)) return false;
-  const minWorkspaceOffset = petCssPx("--pet-min-workspace-offset", 14);
-  return Math.abs(offset - minWorkspaceOffset) <= 2;
-}
-
-function pinPetToWorkspaceLeftEdge(options = {}) {
-  const { persist = false } = options;
-  const pet = $("petCompanion");
-  const workspace = $("validationWorkspace")?.getBoundingClientRect();
-  if (!pet || !workspace || pet.classList.contains("hidden")) return;
-  if (petIsDocked()) return;
-  const minWorkspaceOffset = petCssPx("--pet-min-workspace-offset", 14);
-  const rect = pet.getBoundingClientRect();
-  const next = clampPetPosition(workspace.left + minWorkspaceOffset, rect.top);
-  applyPetPosition(next.left, next.top);
-  if (persist) savePetPosition(next.left, next.top);
-}
-
-function clampPetPosition(left, top) {
-  const bounds = petDragBounds();
-  return {
-    left: clamp(left, bounds.minLeft, bounds.maxLeft),
-    top: clamp(top, bounds.minTop, bounds.maxTop),
-  };
-}
-
-function ensurePetWithinViewport(options = {}) {
-  const { persist = false } = options;
-  const pet = $("petCompanion");
-  if (!pet || pet.classList.contains("hidden")) return;
-  if (petIsDocked()) return;
-  const rect = pet.getBoundingClientRect();
-  const next = clampPetPosition(rect.left, rect.top);
-  if (Math.round(next.left) === Math.round(rect.left) && Math.round(next.top) === Math.round(rect.top)) return;
-  applyPetPosition(next.left, next.top);
-  if (persist) savePetPosition(next.left, next.top);
-}
-
-function renderPetState() {
-  const pet = $("petCompanion");
-  const sticker = $("petSticker");
-  if (!pet || !sticker) return;
-
-  const definition = petPreference === petCatalog.noneId ? null : petDefinitions[petPreference];
-  pet.classList.toggle("hidden", !definition);
-  pet.dataset.petId = petPreference;
-  if (!definition) {
-    sticker.replaceChildren();
-    delete sticker.dataset.petId;
-    pet.dataset.petMood = "idle";
-    pet.setAttribute("aria-label", "宠物未显示");
-    return;
-  }
-
-  if (sticker.dataset.petId !== petPreference) {
-    sticker.replaceChildren();
-    if (definition.kind === "spritesheet") {
-      const sprite = document.createElement("div");
-      sprite.className = "pet-sprite";
-      sprite.style.backgroundImage = `url("${definition.asset}")`;
-      sprite.setAttribute("aria-hidden", "true");
-      sticker.appendChild(sprite);
-    } else {
-      const image = document.createElement("img");
-      image.className = "pet-image";
-      image.src = definition.asset;
-      image.alt = "";
-      image.decoding = "async";
-      image.draggable = false;
-      sticker.appendChild(image);
-    }
-    sticker.dataset.petId = petPreference;
-  }
-  const mood = petMoodFromTask();
-  pet.dataset.petMood = mood;
-  pet.setAttribute("aria-label", `${definition.name}，${definition.label}，当前状态：${mood}`);
-  ensurePetWithinViewport({ persist: false });
-}
-
-function startPetDrag(event) {
-  const pet = $("petCompanion");
-  if (!pet || pet.classList.contains("hidden")) return;
-  if (petIsDocked()) return;
-  if (event.button !== undefined && event.button !== 0) return;
-  event.preventDefault();
-  const rect = pet.getBoundingClientRect();
-  petDragState = {
-    offsetX: event.clientX - rect.left,
-    offsetY: event.clientY - rect.top,
-  };
-  pet.classList.add("dragging");
-
-  function onPointerMove(moveEvent) {
-    if (!petDragState) return;
-    const next = clampPetPosition(moveEvent.clientX - petDragState.offsetX, moveEvent.clientY - petDragState.offsetY);
-    const current = pet.getBoundingClientRect();
-    pet.dataset.petMood = next.left >= current.left ? "running-right" : "running-left";
-    applyPetPosition(next.left, next.top);
-  }
-
-  function onPointerUp() {
-    const current = pet.getBoundingClientRect();
-    petDragState = null;
-    pet.classList.remove("dragging");
-    window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerup", onPointerUp);
-    savePetPosition(current.left, current.top);
-    renderPetState();
-  }
-
-  window.addEventListener("pointermove", onPointerMove);
-  window.addEventListener("pointerup", onPointerUp);
-}
-
 function renderSettingsState() {
   if ($("settingsSortSelect")) $("settingsSortSelect").value = taskSortMode;
   if ($("settingsGroupSelect")) $("settingsGroupSelect").value = taskGroupMode;
   if ($("settingsThemeSelect")) $("settingsThemeSelect").value = themeController.preference;
-  if ($("settingsPetSelect")) $("settingsPetSelect").value = petPreference;
+  if ($("settingsPetSelect")) $("settingsPetSelect").value = petCompanion.getPreference();
   renderExecutionEnvironmentSummary();
   renderLLMSettingsSummary();
 }
@@ -1881,16 +1498,6 @@ function setCreateStatus(message, kind = "info") {
   createTaskDialog.setCreateStatus(message, kind);
 }
 
-function setExecutionEnvironmentStatus(message, kind = "info") {
-  const status = $("executionEnvironmentStatus");
-  if (Array.isArray(message)) {
-    status.innerHTML = message.map((part) => `<span>${escapeHtml(part)}</span>`).join(" · ");
-  } else {
-    status.textContent = message;
-  }
-  status.className = `status ${kind}`;
-}
-
 function actionStatusPill(
   message,
   kind,
@@ -1988,96 +1595,6 @@ function clearActionStatusOverride(taskId = taskSession.taskId) {
   if (!taskId || actionStatusOverride.taskId === taskId) actionStatusOverride = null;
 }
 
-function taskFailureActionStatusMessage(task = taskSession.task) {
-  if (!task || !["failed", "review_required"].includes(task.status)) return "";
-  if (task.status === "review_required") return "验证已完成，需复核报告。";
-  if (task.status_message) return task.status_message;
-  return "验证失败。";
-}
-
-function taskStoppedActionStatusMessage(task = taskSession.task) {
-  if (!taskStopped(task)) return "";
-  return "已停止当前动作，请问有什么指示？";
-}
-
-function taskFailedDuringScan(task = taskSession.task) {
-  return task?.status === "failed" && normalizedFailureStage(task.failure_stage) === "scan";
-}
-
-function taskFailureWasRestartReclaim(task = taskSession.task) {
-  return task?.status === "failed" && task?.failure_reason_code === "server_restart_while_running";
-}
-
-function normalizedFailureStage(stage) {
-  const value = String(stage || "");
-  return ["scan", "notebook", "metrics", "report"].includes(value) ? value : null;
-}
-
-function failureStageRank(stage) {
-  return {
-    scan: 0,
-    notebook: 1,
-    metrics: 2,
-    report: 3,
-  }[stage] ?? Number.POSITIVE_INFINITY;
-}
-
-function earliestFailureStage(...stages) {
-  const normalizedStages = stages
-    .map((stage) => normalizedFailureStage(stage))
-    .filter(Boolean);
-  if (normalizedStages.length === 0) return null;
-  return normalizedStages.reduce((earliest, stage) => (
-    failureStageRank(stage) < failureStageRank(earliest) ? stage : earliest
-  ));
-}
-
-function notebookStepStageFailure() {
-  if (notebookStepsForRail().some((step) => notebookStepTone(step?.status) === "failed")) {
-    return "notebook";
-  }
-  if (metricStepsForRail().some((step) => notebookStepTone(step?.status) === "failed")) {
-    return "metrics";
-  }
-  return null;
-}
-
-function taskFailureStage(task = taskSession.task) {
-  if (!task || task.status !== "failed") return null;
-  const structuredStage = normalizedFailureStage(task.failure_stage);
-  return earliestFailureStage(structuredStage, notebookStepStageFailure());
-}
-
-function taskFailedDuringMetrics(task = taskSession.task) {
-  return taskFailureStage(task) === "metrics";
-}
-
-function taskFailedDuringReport(task = taskSession.task) {
-  return taskFailureStage(task) === "report";
-}
-
-function taskFailedDuringNotebook(task = taskSession.task) {
-  return taskFailureStage(task) === "notebook";
-}
-
-function taskFailureActionStatusTitle(task = taskSession.task) {
-  if (!task || !["failed", "review_required"].includes(task.status)) return "";
-  if (task.status === "review_required") return "验证已完成，需复核报告。";
-  const stage = taskFailureStage(task);
-  if (stage === "scan") return "材料识别失败。";
-  if (stage === "metrics") return "模型效果&稳定性验证失败。";
-  if (stage === "report") return "报告输出失败。";
-  if (stage === "notebook") {
-    return usesPmmlScoringWorkflow(task) ? "PMML打分测试失败。" : "模型可复现性验证失败。";
-  }
-  return "任务执行失败。";
-}
-
-function taskStoppedActionStatusTitle(task = taskSession.task) {
-  if (!taskStopped(task)) return "";
-  return "已停止当前动作。";
-}
-
 function setTaskFailureActionStatus(task = taskSession.task) {
   if (taskStopped(task)) {
     setActionStatus(
@@ -2107,227 +1624,6 @@ function humanizeActionError(error) {
   return match ? match[1] : text;
 }
 
-function actionFailureStatusTitle(actionId) {
-  switch (actionId) {
-    case "agent":
-      return "Agent 执行失败。";
-    case "join":
-      return "数据拼接失败。";
-    case "scan":
-      return "材料识别失败。";
-    case "notebook":
-      return usesPmmlScoringWorkflow() ? "PMML打分测试失败。" : "模型可复现性验证失败。";
-    case "metrics":
-      return "指标概览失败。";
-    case "report":
-      return "报告输出失败。";
-    case "delete":
-      return "任务删除失败。";
-    default:
-      return "操作失败。";
-  }
-}
-
-function actionCancelledStatusTitle(actionId) {
-  switch (actionId) {
-    case "scan":
-      return "材料扫描已停止。";
-    case "notebook":
-    case "cancelNotebook":
-      return usesPmmlScoringWorkflow() ? "PMML打分测试已停止，可重新运行。" : "Notebook 已停止，可重新运行。";
-    case "metrics":
-    case "cancelMetrics":
-      return "指标生成已停止，可重新生成。";
-    case "report":
-    case "cancelReport":
-      return "报告生成已停止，可重新生成。";
-    default:
-      return "操作已停止。";
-  }
-}
-
-function taskActionStatusSnapshot(task = taskSession.task) {
-  if (!task) return { message: "", kind: "info", detail: "" };
-  if (taskStopped(task)) {
-    return { message: "已停止当前动作。", kind: "stopped", detail: "当前步骤已停止，可按需重新发起。" };
-  }
-  if (task.active_job_kind === "join") {
-    return { message: "数据拼接进行中。", kind: "busy", detail: "当前步骤：执行数据拼接。" };
-  }
-  if (task.active_job_kind === "plan") {
-    return { message: "计划执行进行中。", kind: "busy", detail: "当前步骤：执行已确认计划。" };
-  }
-  if (task.active_job_kind === "validation_batch") {
-    // Batch 4: kind "info" (not "busy") so the pill resolves through the batch's
-    // worst-first aggregation like the sidebar; an all-pending running batch
-    // still reads 执行中 there.
-    return {
-      message: "批次模型验证进行中。",
-      kind: "info",
-      detail: "平台正在按顺序处理批次中的模型。",
-    };
-  }
-  // REL-1/UX-1: V2 driver-turn task (data_join/feature_analysis/modeling/
-  // strategy/vintage) job — these task types don't carry the V1.1 validation
-  // task.status values the switch below keys on, so without this the busy pill
-  // would go blank for the whole turn instead of showing "正在执行下一步…".
-  if (task.active_job_kind === "driver") {
-    return { message: "正在执行下一步…", kind: "busy", detail: "当前步骤：执行工作流任务。" };
-  }
-  const usesPlanWorkflow = typeof taskUsesPlanRail === "function" && taskUsesPlanRail(task);
-  const workflowSnapshot = taskPlanWorkflowStatusSnapshot(task);
-  if (workflowSnapshot) return workflowSnapshot;
-  // Driver/portfolio task.status reuses the shared task record and can look
-  // terminal after a setup/contract sub-stage. Until an authoritative plan or
-  // workflow_status says `done`, never feed that value into the validation-only
-  // switch below (which would claim the whole task/report is complete).
-  if (usesPlanWorkflow) {
-    return {
-      message: "等待下一步确认。",
-      kind: "info",
-      detail: "请在中间信息流完成当前工作流输入或确认。",
-    };
-  }
-  switch (task.status) {
-    case "created":
-      return { message: "任务已创建。", kind: "info", detail: "当前步骤：等待材料识别。" };
-    case "scanned":
-    case "configured":
-      return {
-        message: "材料识别完成。",
-        kind: "success",
-        detail: usesPmmlScoringWorkflow(task)
-          ? "已完成：材料识别；下一步：PMML打分测试。"
-          : "已完成：材料识别；下一步：模型可复现性验证。",
-      };
-    case "running":
-      return {
-        message: usesPmmlScoringWorkflow(task) ? "PMML打分测试进行中。" : "模型可复现性验证进行中。",
-        kind: "busy",
-        detail: usesPmmlScoringWorkflow(task) ? "当前步骤：PMML解析与全量评分。" : "当前步骤：执行 Notebook 与分数一致性验证。",
-      };
-    case "executed":
-      return {
-        message: usesPmmlScoringWorkflow(task) ? "PMML打分测试完成。" : "模型可复现性验证完成。",
-        kind: "success",
-        detail: usesPmmlScoringWorkflow(task)
-          ? "已完成：PMML打分测试；下一步：模型效果、稳定性与压力测试。"
-          : "已完成：模型可复现性验证；下一步：模型效果与稳定性验证。",
-      };
-    case "computing_metrics":
-      return {
-        message: "指标概览进行中。",
-        kind: "busy",
-        detail: "当前步骤：模型效果、稳定性与压力测试。",
-      };
-    case "writing_artifacts":
-      // writing_artifacts is dual-meaning: backend flips here the moment
-      // metrics finishes (idle, awaiting "生成 Word") and stays here while
-      // the report job actually runs. Only the second case is in-progress.
-      if (task.active_job_kind === "report") {
-        return {
-          message: "报告输出进行中。",
-          kind: "busy",
-          detail: "当前步骤：生成最终结论、Word报告与Excel分析。",
-        };
-      }
-      return {
-        message: "模型效果&稳定性验证完成。",
-        kind: "success",
-        detail: "已完成：模型效果、稳定性与压力测试；下一步：报告输出。",
-      };
-    case "succeeded":
-      return {
-        message: "验证完成。",
-        kind: "success",
-        detail: usesPmmlScoringWorkflow(task)
-          ? "已完成：材料识别、PMML打分、模型验证与报告输出。"
-          : "已完成：材料识别、可复现性验证、模型验证与报告输出。",
-      };
-    case "review_required":
-      return {
-        message: "验证完成，需人工复核。",
-        kind: "review",
-        detail: "已完成：全部验证与报告输出；当前：等待人工复核。",
-      };
-    default:
-      // An unrecognised status still resolves to 状态未知 in the pill, as it
-      // does in the sidebar and rail.
-      return { message: task.status ? "状态未知。" : "", kind: "info", detail: task.status_message || "" };
-  }
-}
-
-function taskPlanWorkflowStatusSnapshot(task) {
-  if (
-    typeof taskUsesPlanRail === "function"
-    && typeof planRailController !== "undefined"
-    && taskUsesPlanRail(task)
-  ) {
-    const planSnapshot = planRailController.statusSnapshot(task?.id);
-    if (planSnapshot) return planSnapshot;
-  }
-  return workflowStatusSnapshot(task?.workflow_status);
-}
-
-// D16 (2026-10-14 redesign, batch 4): the sidebar row, the title pill and the
-// collapsed rail resolve a record through js/task-status.js. This gathers the
-// structured inputs; typeof guards keep the isolated harnesses that slice
-// these helpers working.
-function taskStatusContext(task) {
-  const usesPlanWorkflow = typeof taskUsesPlanRail === "function" && taskUsesPlanRail(task);
-  const selected = Boolean(task?.id) && task.id === taskSession.taskId;
-  const batchPayload = (id) => (
-    id && typeof validationBatchPanelController !== "undefined"
-      ? validationBatchPanelController.batchPayload?.(id) || null
-      : null
-  );
-  // A batch parent aggregates its items (worst first): from the loaded batch
-  // payload when it is the selected batch, otherwise from the task list's
-  // batch_summary, so a row's dot does not change when it is clicked. The
-  // projected child reads its own item, so the rail matches that model's chip.
-  const batch = batchPayload(task?.id)
-    || (task?.task_type === "validation_batch" && task.batch_summary ? task.batch_summary : null);
-  const parentBatch = !batch && task?.id && task.id === taskSession.modelId
-    ? batchPayload(taskSession.taskId)
-    : null;
-  return {
-    usesPlanWorkflow,
-    planStatus: taskPlanWorkflowStatusSnapshot(task),
-    busy: Boolean(task?.id && typeof taskBusyAction === "function" && taskBusyAction(task.id)),
-    openGate: Boolean(
-      usesPlanWorkflow && selected && typeof latestOpenGateMessage === "function" && latestOpenGateMessage(),
-    ),
-    batch,
-    batchItem: parentBatch?.items?.find((item) => item.childTaskId === task.id) || null,
-    batchStatus: parentBatch?.status || "",
-  };
-}
-
-function taskResolvedStatus(task) {
-  return resolveTaskStatus(task, taskStatusContext(task));
-}
-
-function taskStatusLabel(task) {
-  return taskResolvedStatus(task).label;
-}
-
-function taskStatusTone(task) {
-  return taskResolvedStatus(task).tone;
-}
-
-function taskStatusDot(task) {
-  return taskResolvedStatus(task).dot;
-}
-
-function notebookReproducibilityComplete(task = taskSession.task) {
-  return (
-    notebookReproducibilityCompleteStatuses.has(task?.status || "") ||
-    taskFailedDuringMetrics(task) ||
-    taskFailedDuringReport(task) ||
-    (taskFailureWasRestartReclaim(task) && workflowStageCompleteFromEvidence("notebook"))
-  );
-}
-
 function shouldShowReproducibilitySection() {
   return Boolean(workbenchTaskId() && notebookReproducibilityComplete(workbenchTask()));
 }
@@ -2343,14 +1639,6 @@ function renderReproducibilitySectionVisibility() {
   $("notebookSection")?.classList.toggle("hidden", !shouldShowReproducibilitySection());
 }
 
-function metricOverviewComplete(task = taskSession.task) {
-  return (
-    metricOverviewCompleteStatuses.has(task?.status || "") ||
-    taskFailedDuringReport(task) ||
-    (taskFailureWasRestartReclaim(task) && workflowStageCompleteFromEvidence("metrics"))
-  );
-}
-
 function shouldShowMetricSection() {
   return Boolean(workbenchTaskId() && metricOverviewComplete(workbenchTask()));
 }
@@ -2363,67 +1651,6 @@ function renderMetricSectionVisibility() {
     return;
   }
   $("metricSection")?.classList.toggle("hidden", !shouldShowMetricSection());
-}
-
-function workflowIndex(status, task = taskSession.task) {
-  if (!taskSession.taskId && !task?.id) return -1;
-  if (taskFailedDuringScan(task)) return 0;
-  if (taskFailedDuringMetrics(task)) return 2;
-  if (taskFailedDuringReport(task)) return 3;
-  if (status === "succeeded" || status === "review_required") return 3;
-  if (status === "writing_artifacts") return 3;
-  if (status === "computing_metrics" || status === "executed") return 2;
-  if (status === "running" || status === "failed" || status === "scanned" || status === "configured") return 1;
-  return 0;
-}
-
-function taskFailureStepId(task = taskSession.task) {
-  return taskFailureStage(task);
-}
-
-function taskRunningStepId(status = taskSession.task?.status, taskId = taskSession.taskId) {
-  const selectedBusyAction = taskBusyAction(taskId);
-  if (selectedBusyAction === "scan") return "scan";
-  if (selectedBusyAction === "notebook" || selectedBusyAction === "cancelNotebook") return "notebook";
-  if (selectedBusyAction === "metrics" || selectedBusyAction === "cancelMetrics") return "metrics";
-  if (selectedBusyAction === "report" || selectedBusyAction === "cancelReport") return "report";
-  if (status === "running") return "notebook";
-  if (status === "computing_metrics") return "metrics";
-  return null;
-}
-
-function recommendedAction() {
-  if (!taskSession.taskId || selectedTaskIsBusy()) return null;
-  const status = taskSession.task?.status;
-  if (status === "created" || taskFailedDuringScan(taskSession.task)) return "scan";
-  if (taskFailedDuringMetrics(taskSession.task)) return "metrics";
-  if (taskFailedDuringReport(taskSession.task)) return "report";
-  if (taskFailedDuringNotebook(taskSession.task)) return "notebook";
-  if (status === "scanned" || status === "configured") {
-    return "notebook";
-  }
-  if (status === "executed") return "metrics";
-  if (status === "writing_artifacts") return "report";
-  return null;
-}
-
-function canRunStepAction(actionId) {
-  if (!taskSession.taskId) return false;
-  const status = taskSession.task?.status;
-  if (actionId === "notebook" && status === "running") return true;
-  switch (actionId) {
-    case "scan":
-      return ["created", "scanned", "failed", "executed", "writing_artifacts", "succeeded", "review_required"].includes(status);
-    case "notebook":
-      if (taskFailedDuringScan(taskSession.task)) return false;
-      return ["scanned", "configured", "executed", "writing_artifacts", "succeeded", "review_required"].includes(status) || taskFailedDuringNotebook(taskSession.task);
-    case "metrics":
-      return status === "executed" || taskFailedDuringMetrics(taskSession.task);
-    case "report":
-      return ["writing_artifacts", "review_required"].includes(status) || taskFailedDuringReport(taskSession.task);
-    default:
-      return false;
-  }
 }
 
 function renderBusyActivity(lease, active) {
@@ -2579,273 +1806,6 @@ function requireTaskId(taskId, actionName = "当前操作") {
     throw new Error(`${actionName}缺少任务 ID，请刷新任务列表后重试。`);
   }
   return normalizedTaskId;
-}
-
-function normalizeExecutionEnvironment(settings = {}) {
-  return {
-    ...defaultExecutionEnvironment,
-    ...(settings || {}),
-  };
-}
-
-function executionEnvironmentSettingsFromOption(option = {}) {
-  return {
-    execution_mode: option.execution_mode || "jupyter_kernel",
-    kernel_name: option.kernel_name || "",
-    conda_env_name: option.conda_env_name || "",
-    python_executable: option.python_executable || "",
-  };
-}
-
-function executionEnvironmentSettingsMatch(option = {}, settings = {}) {
-  const normalized = normalizeExecutionEnvironment(settings);
-  if ((option.execution_mode || "") !== normalized.execution_mode) return false;
-  if ((option.kernel_name || "") !== (normalized.kernel_name || "")) return false;
-  if (normalized.execution_mode === "conda_env") {
-    return (option.conda_env_name || "") === (normalized.conda_env_name || "");
-  }
-  if (normalized.execution_mode === "python_executable") {
-    return (option.python_executable || "") === (normalized.python_executable || "");
-  }
-  return true;
-}
-
-function executionEnvironmentSettingsLabel(settings = executionEnvironmentSettings, options = executionEnvironmentOptions) {
-  const normalized = normalizeExecutionEnvironment(settings);
-  const matchedOption = (options || []).find((option) => executionEnvironmentSettingsMatch(option, normalized));
-  if (matchedOption?.label) return matchedOption.label;
-  if (normalized.execution_mode === "conda_env") {
-    return `Conda · ${normalized.conda_env_name || "未选择"}`;
-  }
-  if (normalized.execution_mode === "python_executable") {
-    return `Python · ${fileName(normalized.python_executable) || "未选择"}`;
-  }
-  return `Jupyter Kernel · ${normalized.kernel_name || "python3"}`;
-}
-
-function renderExecutionEnvironmentSummary() {
-  const label = executionEnvironmentSettingsLabel();
-  const systemButton = $("openGovernanceSettingsButton");
-  if (systemButton) systemButton.title = `打开系统设置，当前执行环境：${label}`;
-}
-
-function addExecutionEnvironmentRow(list, option, selected) {
-  const settings = executionEnvironmentSettingsFromOption(option);
-  const unavailable = option.available === false;
-  const row = document.createElement("button");
-  row.type = "button";
-  row.className = "exec-env-row" + (selected ? " selected" : "");
-  row.setAttribute("role", "radio");
-  row.setAttribute("aria-checked", selected ? "true" : "false");
-  row.tabIndex = -1; // roving tabindex; the active row is promoted after render
-  row.disabled = unavailable;
-  row.dataset.settings = JSON.stringify(settings);
-  const title = option.label || option.id || "未命名环境";
-  const subParts = [];
-  if (option.note) subParts.push(option.note);
-  if (unavailable) subParts.push("不可用");
-  const sub = subParts.map((part) => `<span>${escapeHtml(part)}</span>`).join(" · ");
-  row.innerHTML =
-    '<span class="exec-env-check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.2 4.2L19 7"></path></svg></span>' +
-    '<span class="exec-env-row-text">' +
-    `<span class="exec-env-row-title">${escapeHtml(title)}</span>` +
-    (sub ? `<span class="exec-env-row-sub">${sub}</span>` : "") +
-    "</span>";
-  list.appendChild(row);
-}
-
-function renderExecutionEnvironmentOptions(options = [], settings = {}) {
-  executionEnvironmentOptions = Array.isArray(options) ? options : [];
-  const list = $("executionEnvironmentList");
-  if (!list) return;
-  const normalized = normalizeExecutionEnvironment(settings);
-  list.innerHTML = "";
-
-  const rows = [];
-  let selected = false;
-  for (const option of executionEnvironmentOptions) {
-    // Only the first match is marked selected, so at most one row is checked.
-    const matches = !selected && executionEnvironmentSettingsMatch(option, normalized);
-    rows.push({ option, selected: matches });
-    selected = selected || matches;
-  }
-
-  if (!selected && (normalized.kernel_name || normalized.conda_env_name || normalized.python_executable)) {
-    rows.push({
-      option: {
-        id: "saved-current",
-        label: "当前保存配置",
-        ...normalized,
-        note: "未在本次扫描结果中匹配",
-        available: true,
-      },
-      selected: true,
-    });
-    selected = true;
-  }
-
-  if (rows.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "exec-env-empty";
-    empty.textContent = "未扫描到可用 Python 环境";
-    list.appendChild(empty);
-    return;
-  }
-
-  if (!selected) {
-    const firstAvailable = rows.find((row) => row.option.available !== false);
-    if (firstAvailable) firstAvailable.selected = true;
-  }
-
-  for (const row of rows) addExecutionEnvironmentRow(list, row.option, row.selected);
-
-  // Promote one row to the group's tab stop (roving tabindex): the selected
-  // row, else the first selectable row.
-  const focusTarget =
-    list.querySelector(".exec-env-row.selected:not(:disabled)") ||
-    list.querySelector(".exec-env-row:not(:disabled)");
-  if (focusTarget) focusTarget.tabIndex = 0;
-}
-
-function handleExecutionEnvironmentListKeydown(event) {
-  if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
-  const rows = [...$("executionEnvironmentList").querySelectorAll(".exec-env-row:not(:disabled)")];
-  if (!rows.length) return;
-  event.preventDefault();
-  const current = event.target.closest(".exec-env-row");
-  let idx = rows.indexOf(current);
-  if (event.key === "Home") idx = 0;
-  else if (event.key === "End") idx = rows.length - 1;
-  else if (event.key === "ArrowDown") idx = idx < 0 ? 0 : (idx + 1) % rows.length;
-  else idx = idx < 0 ? rows.length - 1 : (idx - 1 + rows.length) % rows.length;
-  const next = rows[idx];
-  for (const row of rows) row.tabIndex = row === next ? 0 : -1;
-  next.focus();
-}
-
-function populateExecutionEnvironmentForm(settings = {}, options = executionEnvironmentOptions) {
-  const normalized = normalizeExecutionEnvironment(settings);
-  executionEnvironmentSettings = normalized;
-  renderExecutionEnvironmentOptions(options, normalized);
-  renderNotebookMemoryLimitInput(normalized);
-  const networkSelect = $("notebookNetworkModeSelect");
-  if (networkSelect) networkSelect.value = normalized.notebook_network_mode;
-  renderExecutionEnvironmentSummary();
-}
-
-function renderNotebookMemoryLimitInput(settings = executionEnvironmentSettings) {
-  const input = $("notebookMemoryLimitInput");
-  if (!input || document.activeElement === input) return; // don't clobber mid-edit
-  const limit = settings?.notebook_memory_limit_mb;
-  input.value = Number.isFinite(limit) && limit > 0 ? String(limit) : "";
-}
-
-function handleNotebookNetworkModeChange() {
-  const select = $("notebookNetworkModeSelect");
-  if (!select || !["trusted_local", "loopback_only"].includes(select.value)) return;
-  saveExecutionEnvironmentSettings({ ...executionEnvironmentSettings, notebook_network_mode: select.value });
-}
-
-function handleNotebookMemoryLimitChange() {
-  const input = $("notebookMemoryLimitInput");
-  if (!input) return;
-  const raw = String(input.value || "").trim();
-  let limit = null;
-  if (raw !== "") {
-    const parsed = Number(raw);
-    limit = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed) : null;
-  }
-  // No-op if unchanged, so a plain focus/blur doesn't trigger a save round-trip.
-  if ((executionEnvironmentSettings?.notebook_memory_limit_mb ?? null) === limit) {
-    renderNotebookMemoryLimitInput();
-    return;
-  }
-  saveExecutionEnvironmentSettings({ ...executionEnvironmentSettings, notebook_memory_limit_mb: limit });
-}
-
-function handleExecutionEnvironmentListClick(event) {
-  const row = event.target.closest(".exec-env-row");
-  if (!row || row.disabled) return;
-  let settings;
-  try {
-    settings = { ...defaultExecutionEnvironment, ...JSON.parse(row.dataset.settings || "{}") };
-  } catch (_) {
-    setExecutionEnvironmentStatus("执行环境配置解析失败，请重新扫描后再选择。", "error");
-    return;
-  }
-  // Selecting a kernel must not wipe a configured notebook memory cap.
-  settings.notebook_memory_limit_mb = executionEnvironmentSettings?.notebook_memory_limit_mb ?? null;
-  settings.notebook_network_mode = executionEnvironmentSettings?.notebook_network_mode ?? "trusted_local";
-  settings.worker_isolation_mode = executionEnvironmentSettings?.worker_isolation_mode ?? "trusted_local";
-  // Optimistically move the checkmark; saveExecutionEnvironmentSettings reverts on failure.
-  for (const item of $("executionEnvironmentList").querySelectorAll(".exec-env-row")) {
-    const on = item === row;
-    item.classList.toggle("selected", on);
-    item.setAttribute("aria-checked", on ? "true" : "false");
-  }
-  saveExecutionEnvironmentSettings(settings);
-}
-
-function renderExecutionEnvironmentValidation(validation = {}) {
-  if (!validation || Object.keys(validation).length === 0) return;
-  const parts = [
-    validation.message,
-    validation.kernel_name ? `Kernel: ${validation.kernel_name}` : "",
-    validation.python_version ? `Python: ${validation.python_version}` : "",
-    validation.network_capability?.message || "",
-    validation.network_capability?.next_action || "",
-  ].filter(Boolean);
-  setExecutionEnvironmentStatus(parts.length ? parts : "执行环境已保存。", validation.ok === false ? "error" : "success");
-}
-
-async function loadExecutionEnvironmentSettings({ silent = false } = {}) {
-  try {
-    const payload = await api("/api/settings/execution-environment/options");
-    populateExecutionEnvironmentForm(payload.settings, payload.options || []);
-    if (!silent) {
-      renderExecutionEnvironmentValidation(payload.validation);
-      if (!payload.validation) setExecutionEnvironmentStatus("执行环境已加载。", "success");
-    }
-  } catch (error) {
-    populateExecutionEnvironmentForm(defaultExecutionEnvironment, []);
-    if (!silent) setExecutionEnvironmentStatus(error.message || "执行环境读取失败。", "error");
-  }
-}
-
-async function refreshExecutionEnvironmentOptions() {
-  setExecutionEnvironmentStatus("正在扫描 Python 环境...");
-  await loadExecutionEnvironmentSettings();
-}
-
-async function saveExecutionEnvironmentSettings(settings) {
-  const list = $("executionEnvironmentList");
-  try {
-    setExecutionEnvironmentStatus("正在验证并保存环境...");
-    if (list) list.classList.add("is-saving");
-    const payload = await api("/api/settings/execution-environment", {
-      method: "PUT",
-      body: JSON.stringify({ ...defaultExecutionEnvironment, ...(settings || {}) }),
-    });
-    populateExecutionEnvironmentForm(payload.settings, executionEnvironmentOptions);
-    await workerIsolationPanel.refresh();
-    await notebookTrustController.refresh(workbenchTask(), { force: true });
-    renderExecutionEnvironmentValidation(payload.validation);
-    if (!payload.validation) setExecutionEnvironmentStatus("执行环境已保存。", "success");
-  } catch (error) {
-    if (error?.detail?.code === "execution_settings_unreadable") {
-      // Unreadable settings are repaired in steps: keep each explicit choice
-      // (never the placeholder) until every unknown field has been chosen.
-      const chosen = Object.fromEntries(Object.entries(settings || {}).filter(([, value]) => value !== "settings_unreadable"));
-      executionEnvironmentSettings = { ...executionEnvironmentSettings, ...chosen };
-      setExecutionEnvironmentStatus(error.detail.message, "error");
-      return;
-    }
-    // Revert the optimistic checkmark to the last known-good selection.
-    populateExecutionEnvironmentForm(executionEnvironmentSettings, executionEnvironmentOptions);
-    setExecutionEnvironmentStatus(error.message || "执行环境保存失败。", "error");
-  } finally {
-    if (list) list.classList.remove("is-saving");
-  }
 }
 
 function setLLMSettingsStatus(message, kind = "info") {
@@ -3956,50 +2916,6 @@ function stepActionButtonHtml(step, stepStatus = "") {
   ].join("");
 }
 
-function notebookStepTone(status) {
-  const value = String(status || "").toLowerCase();
-  if (["success", "succeeded", "done", "completed", "passed"].includes(value)) return "succeeded";
-  if (taskStopped(taskSession.task) && ["running", "executing", "active"].includes(value)) return "stopped";
-  if (["running", "executing", "active"].includes(value)) return "running";
-  if (["failed", "error", "exception"].includes(value)) return "failed";
-  return "pending";
-}
-
-function notebookStepStartedOrFinished(step) {
-  const tone = notebookStepTone(step?.status);
-  return tone !== "pending" || Boolean(step?.started_at || step?.ended_at);
-}
-
-function notebookStepToneForRail(step, parentStatus = "", nextStep = null) {
-  const tone = notebookStepTone(step?.status);
-  if (parentStatus === "succeeded" && tone === "running") return "succeeded";
-  if (tone === "running" && notebookStepStartedOrFinished(nextStep)) return "succeeded";
-  return tone;
-}
-
-function stepWorkflowStage(step) {
-  const id = String(step?.id || "");
-  if (id.startsWith("system-metrics-")) return "metrics";
-  return "notebook";
-}
-
-function notebookStepsForRail() {
-  const pmmlWorkflow = typeof usesPmmlScoringWorkflow === "function"
-    ? usesPmmlScoringWorkflow()
-    : Number(taskSession.task?.validation_workflow_version) === 2;
-  if (pmmlWorkflow) {
-    return taskSession.panels.notebook.steps.filter((step) => {
-      const id = String(step?.id || "");
-      return id.startsWith("system-repro-");
-    });
-  }
-  return taskSession.panels.notebook.steps.filter((step) => stepWorkflowStage(step) === "notebook");
-}
-
-function metricStepsForRail() {
-  return taskSession.panels.notebook.steps.filter((step) => stepWorkflowStage(step) === "metrics");
-}
-
 const v2WorkflowSubstepPlans = {
   scan: [
     { id: "v2-scan-materials", title: "材料文件识别" },
@@ -4053,16 +2969,6 @@ function v2WorkflowSubsteps(stageId, parentStatus = "pending") {
     }
     return { ...step, status: existingStep?.status || "pending" };
   });
-}
-
-function workflowStageCompleteFromEvidence(stepId) {
-  if (stepId === "scan") return taskSession.panels.notebook.steps.length > 0;
-  const stageSteps = stepId === "notebook"
-    ? notebookStepsForRail()
-    : stepId === "metrics"
-      ? metricStepsForRail()
-      : [];
-  return stageSteps.length > 0 && stageSteps.every((step) => notebookStepTone(step.status) === "succeeded");
 }
 
 function plannedReproducibilitySteps() {
@@ -7283,280 +6189,7 @@ function tickAgentTyping() {
   if (pending) scheduleAgentTyping();
 }
 
-// VD-1: infer a rich-cell kind from a driver table's header text, mirroring the
-// column_specs mechanism the validation metric preview uses (app.js:3502+),
-// since generic driver tables (JOIN diagnostics / feature metrics / model
-// compare) carry no explicit specs — only a {title, columns, rows} shape.
-function driverColumnKindFromHeader(headerLabel) {
-  const label = String(headerLabel || "").trim();
-  if (!label) return "text";
-  if (/^PSI$/i.test(label)) return "psi";
-  if (/(匹配率|命中率|缺失率|占比|比例|坏率|坏账率|审批率|通过率|match rate|hit rate|missing rate|share|proportion|bad rate|bad.debt rate|approval rate|pass rate)/i.test(label)) return "databar-percent";
-  if (/^(KS|KS\(%\)|AUC|AUC\(%\)|IV|VIF|重要性|相关系数|预期利润|Gain|Lift|Importance|Correlation|Expected profit)/i.test(label)) return "databar";
-  if (/(行数|列数|样本数|记录数|新增列|特征数|数量|个数|row count|column count|sample count|record count|new columns|feature count|quantity|count)/i.test(label)) return "integer";
-  return "text";
-}
-
-function driverIntegerText(value) {
-  const numeric = parseNumeric(value);
-  return numeric === null ? String(value ?? "") : String(Math.trunc(numeric));
-}
-
-// Champion / winning candidate rows in comparison tables (候选模型对比 etc.) are
-// marked by the backend appending " ★" to the first cell (marvis/agent/
-// renderers.py:350); render that as a highlighted row instead of a literal star.
-function driverTableCellHtml(value, rowIndex, columnIndex, headerLabel, kind, fractionsForColumn, presentation, rawColumn = false) {
-  const raw = value ?? "";
-  const displayRaw = resultNumberText(raw, presentation?.decimals);
-  const platformValue = /^(状态|结果|检查结果|校验结果|判断|结论|建议|Agent建议|Agent 建议|风险等级|Status|Result|Check result|Validation result|Verdict|Conclusion|Recommendation|Suggestion|Agent suggestion|Risk level)$/i.test(String(headerLabel || "").trim());
-  if (!rawColumn && columnIndex === 0 && /^(算法|algorithm|recipe)$/i.test(String(headerLabel).trim())
-      && typeof value === "string" && /\s★$/.test(value)) {
-    const label = String(raw).replace(/\s★$/, "");
-    return {
-      cls: "cell-text cell-champion",
-      html: `<span class="champion-badge" data-tip="表现最优，当前推荐候选"><span translate="no">${escapeHtml(label)}</span></span>`,
-      platform: true,
-    };
-  }
-  const typed = typedResultCell(value, presentation, {
-    taskId: workbenchTaskId(), rawColumn: rawColumn || isRawResultTextColumn(headerLabel),
-  });
-  if (typed && typed.cls !== "cell-number") return typed;
-  // Status codes read as tags and evidence strings as metric chips
-  // (js/table-presentation.js); the raw text stays in the tooltip.
-  const identifierColumn = /特征|变量|字段|名称|文件|路径|列名|类别|分类|数据源|feature|variable|field|name|file|path|column|category|source|^id$/i.test(String(headerLabel || ""));
-  const presented = !identifierColumn && (columnIndex > 0 || platformValue) && typeof presentedCellHtml === "function"
-    ? presentedCellHtml(raw) : null;
-  if (presented) return { ...presented, platform: true };
-  if (kind === "psi") {
-    const numeric = parseNumeric(raw);
-    const thresholds = [0.02, 0.10];
-    const tier = psiTier(numeric, thresholds);
-    const tip = psiTooltipText(numeric, thresholds);
-    const stripMarker = numeric === null
-      ? ""
-      : `<i class="psi-marker" style="left:${Math.min(Math.abs(numeric) / 0.20, 1) * 100}%"></i>`;
-    return {
-      cls: "cell-psi",
-      platform: true,
-      html: `<span class="psi-cell" data-tip="${escapeHtml(tip)}">`
-        + `<span class="psi-value" data-tier="${tier}">${escapeHtml(displayRaw)}</span>`
-        + `<span class="psi-strip"><span></span><span></span><span></span>${stripMarker}</span>`
-        + `</span>`,
-    };
-  }
-  if (kind === "integer") {
-    return { cls: "cell-number cell-integer", html: escapeHtml(driverIntegerText(raw)) };
-  }
-  if (kind === "matrix-heat") {
-    // Migration matrix: each cell is shaded by its own 0..1 rate (U13). The
-    // printed value stays the platform's; 无观测 cells stay plain.
-    const numeric = parseNumeric(raw);
-    if (numeric === null) return { cls: "cell-matrix-heat is-empty", html: escapeHtml(displayRaw), platform: raw === "无观测" };
-    const heat = Math.max(0, Math.min(1, numeric));
-    const strong = heat >= 0.65 ? " data-strong" : "";
-    return {
-      cls: "cell-matrix-heat",
-      platform: true,
-      html: `<span class="matrix-heat" style="--heat:${heat.toFixed(4)}"${strong} title="${escapeHtml(`${headerLabel} ${raw}`)}">${escapeHtml(displayRaw)}</span>`,
-    };
-  }
-  if (kind === "databar" || kind === "databar-percent") {
-    const fraction = fractionsForColumn.get(rowIndex);
-    if (fraction !== undefined && parseNumeric(raw) !== null) {
-      const tip = `${headerLabel} ${raw}`;
-      return {
-        cls: "cell-databar",
-        platform: true,
-        // VD-9: driver-timeline tables render once and are never rebuilt in
-        // place (see comment on agentMessageTablesHtml below), so the entry
-        // animation is always safe to play here - no data-animation gate
-        // needed, unlike the polled validation metric preview above.
-        html: `<span class="databar" data-color="primary" data-tip="${escapeHtml(tip)}" style="--fraction:${fraction.toFixed(4)};--bar-index:${rowIndex}">`
-          + `<span class="databar-fill"></span>`
-          + `<span class="databar-label">${escapeHtml(displayRaw)}</span>`
-          + `</span>`,
-      };
-    }
-    if (metricHeaderShouldRightAlign(headerLabel) && parseNumeric(raw) !== null) {
-      return { cls: "cell-number", html: escapeHtml(displayRaw) };
-    }
-    return { cls: "cell-text", html: escapeHtml(displayRaw) };
-  }
-  if (metricHeaderShouldRightAlign(headerLabel) && parseNumeric(raw) !== null) {
-    return { cls: "cell-number", html: escapeHtml(displayRaw) };
-  }
-  return { cls: "cell-text", html: escapeHtml(displayRaw), platform: platformValue };
-}
-
-// Inline rich tables carried by the generic plan driver (data_join / future
-// feature / modeling). Format is the driver's simple {title, columns, rows};
-// validation metric tables use a different path (metadata.sections). VD-1:
-// column kind is inferred from the header text (no column_specs on this path)
-// and rendered with the same databar / PSI-band / tabular-nums primitives the
-// validation metric preview already uses (render-metrics.js). Each driver
-// message is appended whole, so this renders once on the full timeline
-// rebuild — no streaming fast-path interaction.
-const FIELD_LABEL_HEADERS = /^(特征|特征A|特征B|字段|变量|列|feature|field|column)$/i;
-
-function agentMessageTablesHtml(message) {
-  const tables = message?.metadata?.tables;
-  if (!Array.isArray(tables) || !tables.length) return "";
-  const blocks = tables
-    // Historical gates may have persisted the old flattened alternatives table.
-    // It made two key candidates for one feature look like two additional joins;
-    // the per-feature join-key picker is now the single authoritative surface.
-    .filter((table) => !String(table?.title || "").startsWith("择键建议"))
-    .map((table, tableIndex) => {
-      const columns = Array.isArray(table?.columns) ? tableDisplayColumns(table) : [];
-      const rows = Array.isArray(table?.rows)
-        ? table.rows.map((row) => (Array.isArray(row) ? row : [row]))
-        : [];
-      if (!columns.length && !rows.length) return "";
-      // A table may declare matrix-heat cells (the migration matrix); other
-      // column kinds are still read off the header.
-      const specs = Array.isArray(table?.column_specs) ? table.column_specs : [];
-      const fieldLabels = table?.field_labels && typeof table.field_labels === "object" ? table.field_labels : {};
-      const kinds = columns.map((col, index) => (
-        specs[index]?.kind === "matrix-heat" ? "matrix-heat" : driverColumnKindFromHeader(col)
-      ));
-      const fractionsByColumn = new Map();
-      kinds.forEach((kind, columnIndex) => {
-        if (kind === "databar" || kind === "databar-percent") {
-          fractionsByColumn.set(columnIndex, columnFractions(rows, columnIndex));
-        }
-      });
-      const head = columns.length
-        ? `<thead><tr>${columns.map((col, index) => table.presentation?.raw_headers?.includes(index)
-          ? `<th translate="no">${escapeHtml(String(col))}</th>`
-          : `<th>${escapeHtml(platformLabelSource(col))}</th>`).join("")}</tr></thead>`
-        : "";
-      const body = `<tbody>${rows
-        .map((cells, rowIndex) => {
-          const tds = cells.map((cell, columnIndex) => {
-            const rendered = driverTableCellHtml(
-              cell,
-              rowIndex,
-              columnIndex,
-              columns[columnIndex] ?? "",
-              kinds[columnIndex] || "text",
-              fractionsByColumn.get(columnIndex) || new Map(),
-              tableCellSpec(table, rowIndex, columnIndex),
-              Boolean(table.presentation?.raw_headers?.includes(columnIndex)),
-            );
-            const explicitPlatformValue = ["enum", "status", "tag", "platform-label", "split-badge"].includes(specs[columnIndex]?.kind);
-            const rawLabel = /^(特征|特征名|字段|字段名|名称|文件名|路径|类别|数据源|feature|feature name|field|field name|name|file name|path|category|source)$/i.test(String(columns[columnIndex] || "").trim());
-            const platformCell = rendered.platform || (explicitPlatformValue && !rawLabel);
-            // V3 5.7: a confirmed business name sits under the field code; the
-            // code stays the cell's value.
-            const alias = typeof cell === "string" && typeof FIELD_LABEL_HEADERS !== "undefined"
-              && FIELD_LABEL_HEADERS.test(String(columns[columnIndex] || "").trim())
-              ? fieldLabels[cell] : "";
-            const aliasHtml = typeof alias === "string" && alias ? `<small class="field-alias">${escapeHtml(alias)}</small>` : "";
-            return `<td class="${rendered.cls}"${platformCell ? "" : ' translate="no"'}>${rendered.html}${aliasHtml}</td>`;
-          });
-          return `<tr>${tds.join("")}</tr>`;
-        })
-        .join("")}</tbody>`;
-      const chartHtml = driverTableChartHtml(table?.chart);
-      const title = String(table?.title || `结果组件 ${tableIndex + 1}`);
-      // A field/value table (验证字段候选, 最优 trial 指标 …) reads as a list.
-      const fieldList = typeof fieldListModel === "function" ? fieldListModel(table, { taskId: workbenchTaskId() }) : null;
-      return {
-        title,
-        rows: rows.length,
-        columns: columns.length,
-        hasChart: Boolean(chartHtml),
-        html: `<div class="agent-inline-table">${renderWorkflowDataWidget({
-          title,
-          chartHtml,
-          tableHtml: fieldList ? fieldListHtml(fieldList) : `<table>${head}${body}</table>`,
-          rowCount: rows.length,
-          columnCount: columns.length,
-          index: tableIndex,
-        })}</div>`,
-      };
-    })
-    .filter(Boolean);
-  if (!blocks.length) return "";
-  // D12 (batch 6b): one result card per message. The step's first table (the
-  // platform's own order) stays open; the others fold into one line each and
-  // open in place. Every table, value and chart is the same as before.
-  // A confirmation gate never folds: its tables are the evidence being
-  // confirmed. Risk tables (red flags, leakage, blocking questions) stay open
-  // everywhere.
-  const isGate = message?.metadata?.kind === "gate";
-  const messageKey = String(message?.id || "");
-  // 2026-10-19: the card leads with its headline — metric tiles and one bar
-  // chart copied from the platform tables (js/result-summary.js). With a
-  // headline the tables fold beneath it, except in a gate, whose tables are
-  // the evidence being confirmed and stay open.
-  const summaryHtml = typeof resultSummaryHtml !== "function" ? "" : resultSummaryHtml(tables);
-  // Platform titles of tables that must never start folded.
-  // A table that carries its own chart (Vintage curves) opens with it: the
-  // chart is what the user came for (U13).
-  const open = (block, index) => isGate
-    || (index === 0 && !summaryHtml)
-    || block.hasChart
-    || /红旗|泄漏|风险|警告|待补充|阻断/.test(block.title);
-  const remembered = typeof openResultTableFolds === "undefined" ? new Set() : openResultTableFolds;
-  const openHtml = blocks.filter(open).map((block) => block.html).join("");
-  const rest = blocks.map((block, index) => ({ block, index })).filter(({ block, index }) => !open(block, index));
-  const folded = rest.length
-    ? [
-      '<div class="result-tables-more" role="list">',
-      rest.map(({ block, index }) => {
-        const foldKey = `${messageKey}:${index}`;
-        return [
-          '<div role="listitem">',
-          `<details class="result-more result-table-more" data-fold-key="${escapeHtml(foldKey)}"${messageKey && remembered.has(foldKey) ? " open" : ""}>`,
-          `<summary><span class="result-grow">${escapeHtml(block.title)}</span>`,
-          "</summary>",
-          block.html,
-          "</details>",
-          "</div>",
-        ].join("");
-      }).join(""),
-      "</div>",
-    ].join("")
-    : "";
-  return `<div class="agent-message-tables result-tables-card" data-result-message-id="${escapeHtml(messageKey)}">${summaryHtml}${openHtml}${folded}</div>`;
-}
-
-// Folds the user opened survive conversation rebuilds (new messages redraw it).
-const openResultTableFolds = new Set();
-if (typeof document !== "undefined") {
-  document.addEventListener("toggle", (event) => {
-    const key = event.target?.dataset?.foldKey;
-    if (!key || !event.target.matches?.("details.result-table-more")) return;
-    if (event.target.open) openResultTableFolds.add(key);
-    else openResultTableFolds.delete(key);
-  }, true);
-}
-
-// VD-4: renders the calibration reliability curve / score-band bar+line chart
-// above its table when the driver table carries a `chart` payload (see
-// marvis/agent/renderers.py::_calibration_table / _score_band_table). The
-// table itself is unchanged and stays visible below the chart — the chart is
-// an enhancement, not a replacement. Numbers are read straight off payload
-// coordinates (no frontend computation, INV-1). Missing/empty chart data
-// renders nothing rather than an empty frame.
-function driverTableChartHtml(chart) {
-  if (!chart || typeof chart !== "object") return "";
-  if (chart.kind === "calibration_curve") {
-    if (!Array.isArray(chart.points) || chart.points.length === 0) return "";
-    return `<div class="agent-inline-table-chart">${renderCalibrationCard(chart)}</div>`;
-  }
-  if (chart.kind === "score_band_bars") {
-    if (!Array.isArray(chart.bands) || chart.bands.length === 0) return "";
-    return `<div class="agent-inline-table-chart">${renderScoreBandCard(chart)}</div>`;
-  }
-  if (chart.kind === "vintage_curves" && typeof renderVintageCurvesCard === "function") {
-    const html = renderVintageCurvesCard(chart);
-    return html ? `<div class="agent-inline-table-chart">${html}</div>` : "";
-  }
-  return "";
-}
+document.addEventListener("toggle", handleResultTableToggle, true);
 
 async function refreshDriverGateState(taskId) {
   if (!taskId) return;

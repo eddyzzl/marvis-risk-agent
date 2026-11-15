@@ -17,6 +17,7 @@ import pytest
 
 from tests.javascript_source import session_projection_fixture
 from tests.javascript_source import slice_function as _slice_function
+from tests.frontend_workbench_status import workbench_status_fixture
 from tests.static_stylesheets import read_browser_stylesheets
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "marvis" / "static"
@@ -352,63 +353,30 @@ def _agent_report_download_html(reports: list[dict]) -> str:
 
 def _workflow_step_statuses_for(task: dict, notebook_steps: list[dict]) -> list[str]:
     app_js = _read_static("app.js")
-    failure_start = app_js.index("function taskFailedDuringScan")
-    failure_end = app_js.index("function taskFailureActionStatusTitle", failure_start)
-    notebook_start = app_js.index("function notebookStepTone")
-    notebook_end = app_js.index("function plannedReproducibilitySteps", notebook_start)
-    script = "\n".join(
-        [
-            "const selectedTaskId = 'task-1';",
-            f"const selectedTask = {json.dumps(task, ensure_ascii=False)};",
-            f"taskSession.panels.notebook.steps = {json.dumps(notebook_steps, ensure_ascii=False)};",
-            "const workflowSteps = [{id:'scan'}, {id:'notebook'}, {id:'metrics'}, {id:'report'}];",
-            "function taskBusyAction() { return null; }",
-            "function taskServerBusyAction() { return null; }",
-            app_js[failure_start:failure_end],
-            *(_slice_function(app_js, f"function {name}(") for name in (
-                # Batch 4 (2026-10-14 redesign): workflowStepStatus parks a stopped task's step.
-                "taskStopped",
-                "workflowIndex", "taskFailureStepId", "taskRunningStepId", "workflowStepStatus",
-            )),
-            app_js[notebook_start:notebook_end],
-            "const statuses = workflowSteps.map((_, index) => workflowStepStatus(index, workflowIndex(selectedTask.status)));",
-            "process.stdout.write(JSON.stringify(statuses));",
-        ]
-    )
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    script = "\n".join([
+        "const selectedTaskId = 'task-1';",
+        f"const selectedTask = {json.dumps(task, ensure_ascii=False)};",
+        f"taskSession.panels.notebook.steps = {json.dumps(notebook_steps, ensure_ascii=False)};",
+        "const workflowSteps = [{id:'scan'}, {id:'notebook'}, {id:'metrics'}, {id:'report'}];",
+        workbench_status_fixture("taskStopped, taskServerBusyAction, workflowIndex, taskFailureStepId, taskRunningStepId, taskFailureWasRestartReclaim, taskResolvedStatus, workflowStageCompleteFromEvidence"),
+        _slice_function(app_js, "function workflowStepStatus("),
+        "const statuses = workflowSteps.map((_, index) => workflowStepStatus(index, workflowIndex(selectedTask.status)));",
+        "process.stdout.write(JSON.stringify(statuses));",
+    ])
+    result = subprocess.run(["node", "--input-type=module", "-e", session_projection_fixture(script)],
+                            check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
-
 
 def _notebook_step_tones_for(task: dict, notebook_steps: list[dict]) -> list[str]:
-    app_js = _read_static("app.js")
-    failure_start = app_js.index("function taskStopped")
-    failure_end = app_js.index("function workflowIndex", failure_start)
-    notebook_start = app_js.index("function notebookStepTone")
-    notebook_end = app_js.index("function plannedReproducibilitySteps", notebook_start)
-    script = "\n".join(
-        [
-            f"let selectedTask = {json.dumps(task, ensure_ascii=False)};",
-            app_js[failure_start:failure_end],
-            app_js[notebook_start:notebook_end],
-            f"const steps = {json.dumps(notebook_steps, ensure_ascii=False)};",
-            "process.stdout.write(JSON.stringify(steps.map((step) => notebookStepTone(step.status))));",
-        ]
-    )
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    script = "\n".join([
+        f"let selectedTask = {json.dumps(task, ensure_ascii=False)};",
+        workbench_status_fixture("notebookStepTone"),
+        f"const steps = {json.dumps(notebook_steps, ensure_ascii=False)};",
+        "process.stdout.write(JSON.stringify(steps.map((step) => notebookStepTone(step.status))));",
+    ])
+    result = subprocess.run(["node", "--input-type=module", "-e", session_projection_fixture(script)],
+                            check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
-
 
 def _normalized_notebook_steps_for(notebook_steps: list[dict], notebook_cells: list[dict]) -> list[dict]:
     app_js = _read_static("app.js")
@@ -434,31 +402,18 @@ def _normalized_notebook_steps_for(notebook_steps: list[dict], notebook_cells: l
 
 def _task_action_status_for(task: dict) -> dict | None:
     app_js = _read_static("app.js")
-    stopped_start = app_js.index("function taskStopped")
-    stopped_end = app_js.index("function taskBusyAction", stopped_start)
-    status_start = app_js.index("function taskFailureActionStatusMessage")
-    status_end = app_js.index("function actionFailureStatusTitle", status_start)
-    script = "\n".join(
-        [
-            f"let selectedTask = {json.dumps(task, ensure_ascii=False)};",
-            "let captured = null;",
-            "function setActionStatus(title, kind, detail) { captured = { title, kind, detail }; }",
-            "function setActionErrorDetail(detail) { captured = { title: '', kind: 'clear', detail }; }",
-            app_js[stopped_start:stopped_end],
-            app_js[status_start:status_end],
-            "setTaskFailureActionStatus(selectedTask);",
-            "process.stdout.write(JSON.stringify(captured));",
-        ]
-    )
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    script = "\n".join([
+        f"let selectedTask = {json.dumps(task, ensure_ascii=False)};",
+        "let captured = null;",
+        "function setActionStatus(title, kind, detail) { captured = { title, kind, detail }; }",
+        workbench_status_fixture("taskStopped, taskStoppedActionStatusTitle, taskStoppedActionStatusMessage, taskFailureActionStatusMessage, taskFailureActionStatusTitle"),
+        _slice_function(app_js, "function setTaskFailureActionStatus("),
+        "setTaskFailureActionStatus(selectedTask);",
+        "process.stdout.write(JSON.stringify(captured));",
+    ])
+    result = subprocess.run(["node", "--input-type=module", "-e", session_projection_fixture(script)],
+                            check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
-
 
 def _task_display_status_for(
     task: dict,
@@ -467,23 +422,13 @@ def _task_display_status_for(
     action_kind: str = "stopped",
 ) -> dict:
     app_js = _read_static("app.js")
-    stopped_start = app_js.index("function taskStopped")
-    stopped_end = app_js.index("function taskBusyAction", stopped_start)
-    pill_start = app_js.index("function actionStatusPill")
-    pill_end = app_js.index("function describeActionStatus", pill_start)
-    # Batch 4 (2026-10-14 redesign): the row/title helpers resolve through js/task-status.js.
-    label_start = app_js.index("function taskPlanWorkflowStatusSnapshot")
-    label_end = app_js.index("function notebookReproducibilityComplete", label_start)
     script = "\n".join(
         [
             'import { actionStatusPresentation, resolveTaskStatus } from "./marvis/static/js/task-status.js";',
             f"const task = {json.dumps(task, ensure_ascii=False)};",
-            "function taskUsesPlanRail(task) { return ['data_join', 'feature_analysis', 'modeling', 'strategy', 'vintage', 'portfolio'].includes(task?.task_type); }",
-            "const planRailController = { statusSnapshot() { return null; } };",
-            "function workflowStatusSnapshot() { return null; }",
-            app_js[stopped_start:stopped_end],
-            app_js[pill_start:pill_end],
-            app_js[label_start:label_end],
+            'import { taskUsesPlanRail } from "./marvis/static/js/v2/plan_rail_controller.js";',
+            workbench_status_fixture("taskStopped, taskPlanWorkflowStatusSnapshot, taskResolvedStatus, taskStatusLabel, taskStatusTone"),
+            _slice_function(app_js, "function actionStatusPill("),
             f"const pill = actionStatusPill({json.dumps(action_message, ensure_ascii=False)}, {json.dumps(action_kind)}, task);",
             "process.stdout.write(JSON.stringify({",
             "  rowLabel: taskStatusLabel(task),",
@@ -1008,23 +953,17 @@ def test_plan_retry_schema_form_marks_required_fields_and_falls_back_to_inferred
 
 def test_report_download_readiness_requires_generated_report_flag():
     app_js = _read_static("app.js")
-    busy_start = app_js.index("function taskStopped")
-    busy_end = app_js.index("function currentTaskSignature", busy_start)
-    ready_start = app_js.index("function completedReportReadyForDownloads")
-    ready_end = app_js.index("function stepDownloadActionsHtml", ready_start)
     script = "\n".join(
         [
             "let selectedTaskId = 'task-1';",
-            "let globalBusyAction = null;",
-            "const taskBusyActions = new Map();",
-            app_js[busy_start:busy_end],
-            app_js[ready_start:ready_end],
+            workbench_status_fixture("taskBusyAction", options="activities: taskActivities"),
+            _slice_function(app_js, "function completedReportReadyForDownloads("),
             "const step = { action: 'report' };",
-            "selectedTask = { status: 'review_required', report_available: false, active_job_kind: null };",
+            "selectedTask = { id: 'task-1', status: 'review_required', report_available: false, active_job_kind: null };",
             "const withoutReport = completedReportReadyForDownloads(step);",
-            "selectedTask = { status: 'review_required', report_available: true, active_job_kind: 'report' };",
+            "selectedTask = { id: 'task-1', status: 'review_required', report_available: true, active_job_kind: 'report' };",
             "const busyReport = completedReportReadyForDownloads(step);",
-            "selectedTask = { status: 'review_required', report_available: true, active_job_kind: null };",
+            "selectedTask = { id: 'task-1', status: 'review_required', report_available: true, active_job_kind: null };",
             "const readyReport = completedReportReadyForDownloads(step);",
             "process.stdout.write(JSON.stringify({ withoutReport, busyReport, readyReport }));",
         ]
@@ -1033,7 +972,7 @@ def test_report_download_readiness_requires_generated_report_flag():
     script = _with_workbench_context(script, app_js)
     script = session_projection_fixture(script)
     result = subprocess.run(
-        ["node", "-e", script],
+        ["node", "--input-type=module", "-e", script],
         check=True,
         capture_output=True,
         text=True,
@@ -1693,12 +1632,13 @@ def test_global_settings_actions_do_not_mark_selected_task_busy():
 
 
 @pytest.mark.parametrize("status,expected", [
-    ("executed", ["succeeded", "succeeded", "pending", "pending"]),
+    ("executed", ["succeeded", "succeeded", "review", "pending"]),
     ("computing_metrics", ["succeeded", "succeeded", "running", "pending"]),
-    ("writing_artifacts", ["succeeded", "succeeded", "succeeded", "pending"]),
+    ("writing_artifacts", ["succeeded", "succeeded", "succeeded", "review"]),
     ("review_required", ["succeeded"] * 4),
 ])
 def test_workflow_step_status_separates_next_action_from_running_action(status, expected):
+    # The real status model marks the next action 待继续; it is never running.
     assert _workflow_step_statuses_for({"status": status}, []) == expected
 
 
@@ -2371,14 +2311,10 @@ def test_stopped_agent_task_does_not_spin_running_substeps():
 
 
 def test_completed_parent_stage_does_not_spin_stale_running_substeps():
-    app_js = _read_static("app.js")
-    notebook_start = app_js.index("function notebookStepTone")
-    notebook_end = app_js.index("function stepWorkflowStage", notebook_start)
     script = "\n".join(
         [
             "let selectedTask = { status: 'succeeded' };",
-            "function taskStopped() { return false; }",
-            app_js[notebook_start:notebook_end],
+            workbench_status_fixture("notebookStepToneForRail"),
             "const tones = [",
             "  notebookStepToneForRail({ status: 'running' }, 'succeeded'),",
             "  notebookStepToneForRail({ status: 'running' }, 'running'),",
@@ -2389,7 +2325,7 @@ def test_completed_parent_stage_does_not_spin_stale_running_substeps():
     )
     script = session_projection_fixture(script)
     result = subprocess.run(
-        ["node", "-e", script],
+        ["node", "--input-type=module", "-e", script],
         check=True,
         capture_output=True,
         text=True,
@@ -2399,14 +2335,10 @@ def test_completed_parent_stage_does_not_spin_stale_running_substeps():
 
 
 def test_later_started_substep_clears_stale_running_rail_tone():
-    app_js = _read_static("app.js")
-    notebook_start = app_js.index("function notebookStepTone")
-    notebook_end = app_js.index("function stepWorkflowStage", notebook_start)
     script = "\n".join(
         [
             "let selectedTask = { status: 'running' };",
-            "function taskStopped() { return false; }",
-            app_js[notebook_start:notebook_end],
+            workbench_status_fixture("notebookStepToneForRail"),
             "const steps = [",
             "  { status: 'running', started_at: '2026-07-06T10:00:00+00:00' },",
             "  { status: 'succeeded', started_at: '2026-07-06T10:00:05+00:00' },",
@@ -2418,7 +2350,7 @@ def test_later_started_substep_clears_stale_running_rail_tone():
     )
     script = session_projection_fixture(script)
     result = subprocess.run(
-        ["node", "-e", script],
+        ["node", "--input-type=module", "-e", script],
         check=True,
         capture_output=True,
         text=True,
@@ -2746,8 +2678,6 @@ process.stdout.write("ok");
 def test_delete_task_cannot_clear_a_pending_local_operation_from_server_idle():
     app_js = _read_static("app.js")
 
-    busy_start = app_js.index("function taskBusyAction")
-    busy_end = app_js.index("function selectedTaskIsBusy", busy_start)
     set_busy_start = app_js.index("function renderBusyActivity")
     set_busy_end = app_js.index("function setAgentMemoryStatus", set_busy_start)
     refresh_start = app_js.index("async function refreshTasks")
@@ -2760,13 +2690,10 @@ def test_delete_task_cannot_clear_a_pending_local_operation_from_server_idle():
         [
             "let selectedTaskId = 'task-1';",
             "let selectedTask = { id: 'task-1', model_name: '模型A', status: 'created', active_job_kind: null };",
-            "let globalBusyAction = null;",
             "let taskCache = [selectedTask];",
-            "const taskBusyActions = new Map([['task-1', 'agent']]);",
             "const statuses = [];",
             "const apiCalls = [];",
             "let refreshed = false;",
-            "function taskStopped() { return false; }",
             "function syncSelectedTaskFromCache() { selectedTask = taskCache.find((task) => task.id === selectedTaskId) || null; }",
             "function findTaskInCache(taskId) { return taskCache.find((task) => task.id === taskId) || null; }",
             "function ensureActiveTaskProgressPolling() {}",
@@ -2795,7 +2722,7 @@ def test_delete_task_cannot_clear_a_pending_local_operation_from_server_idle():
             "  if (endpoint === 'api/tasks/task-1' && options.method === 'DELETE') return null;",
             "  throw new Error(`unexpected ${endpoint}`);",
             "}",
-            app_js[busy_start:busy_end],
+            workbench_status_fixture("taskBusyAction", options="activities: taskActivities"),
             app_js[set_busy_start:set_busy_end],
             app_js[refresh_start:refresh_end],
             app_js[reconcile_start:reconcile_end],
@@ -3870,10 +3797,24 @@ document.getElementById = id => {
 
 def test_validation_evidence_sections_reveal_only_after_their_stage_completes():
     app_js = _read_static("app.js")
-    visibility_start = app_js.index("function notebookReproducibilityComplete")
-    visibility_end = app_js.index("function workflowIndex", visibility_start)
-    visibility_functions = app_js[visibility_start:visibility_end]
-    script = f"let selectedTaskId = 'task';\nlet selectedTask = null;\nconst notebookReproducibilityCompleteStatuses = new Set([\n  'executed', 'computing_metrics', 'writing_artifacts', 'succeeded', 'review_required',\n]);\nconst metricOverviewCompleteStatuses = new Set([\n  'writing_artifacts', 'succeeded', 'review_required',\n]);\nfunction taskFailedDuringNotebook(task) {{\n  return task?.status === 'failed' && task?.failure_stage === 'notebook';\n}}\nfunction taskFailedDuringMetrics(task) {{\n  return task?.status === 'failed' && task?.failure_stage === 'metrics';\n}}\nfunction taskFailedDuringReport(task) {{\n  return task?.status === 'failed' && task?.failure_stage === 'report';\n}}\nfunction taskFailureWasRestartReclaim() {{ return false; }}\nfunction workflowStageCompleteFromEvidence() {{ return false; }}\n{visibility_functions}\nfunction visible(task) {{\n  selectedTask = task;\n  selectedTaskId = task.id;\n  return {{\n    reproducibility: shouldShowReproducibilitySection(),\n    metrics: shouldShowMetricSection(),\n  }};\n}}\nprocess.stdout.write(JSON.stringify({{\n  failedNotebook: visible({{ id: 'n', status: 'failed', failure_stage: 'notebook' }}),\n  failedMetrics: visible({{ id: 'm', status: 'failed', failure_stage: 'metrics' }}),\n  failedReport: visible({{ id: 'r', status: 'failed', failure_stage: 'report' }}),\n  notebookComplete: visible({{ id: 'e', status: 'executed' }}),\n  metricsComplete: visible({{ id: 'w', status: 'writing_artifacts' }}),\n}}));"
+    script = "\n".join([
+        "let selectedTaskId = 'task';",
+        "let selectedTask = null;",
+        workbench_status_fixture("notebookReproducibilityComplete, metricOverviewComplete"),
+        _slice_function(app_js, "function shouldShowReproducibilitySection("),
+        _slice_function(app_js, "function shouldShowMetricSection("),
+        "function visible(task) {",
+        "  selectedTask = task; selectedTaskId = task.id;",
+        "  return { reproducibility: shouldShowReproducibilitySection(), metrics: shouldShowMetricSection() };",
+        "}",
+        "process.stdout.write(JSON.stringify({",
+        "  failedNotebook: visible({ id: 'n', status: 'failed', failure_stage: 'notebook' }),",
+        "  failedMetrics: visible({ id: 'm', status: 'failed', failure_stage: 'metrics' }),",
+        "  failedReport: visible({ id: 'r', status: 'failed', failure_stage: 'report' }),",
+        "  notebookComplete: visible({ id: 'e', status: 'executed' }),",
+        "  metricsComplete: visible({ id: 'w', status: 'writing_artifacts' }),",
+        "}));",
+    ])
 
     data = _run_node_capture_json(_with_workbench_context(script, app_js))
 
@@ -4223,14 +4164,17 @@ def test_writing_artifacts_idle_shows_metrics_complete():
     using task.active_job_kind. Showing 报告输出进行中 while the user has not
     started the report yet misrepresents stage 3 as still in progress.
     """
-    app_js = _read_static("app.js")
-    stopped_body = _slice_function(app_js, "function taskStopped")
-    snapshot_body = _slice_function(app_js, "function taskActionStatusSnapshot")
-    script = f"let selectedTask = null;\nfunction taskPlanWorkflowStatusSnapshot() {{ return null; }}\nfunction usesPmmlScoringWorkflow() {{ return false; }}\n{stopped_body}\n{snapshot_body}\nconst idle = taskActionStatusSnapshot({{ status: 'writing_artifacts', active_job_kind: null }});\nconst reportBusy = taskActionStatusSnapshot({{ status: 'writing_artifacts', active_job_kind: 'report' }});\nconst metricsRunning = taskActionStatusSnapshot({{ status: 'computing_metrics', active_job_kind: 'metrics' }});\nprocess.stdout.write(JSON.stringify({{ idle, reportBusy, metricsRunning }}));"
+    script = "\n".join([
+        workbench_status_fixture("taskActionStatusSnapshot"),
+        "const idle = taskActionStatusSnapshot({ status: 'writing_artifacts', active_job_kind: null });",
+        "const reportBusy = taskActionStatusSnapshot({ status: 'writing_artifacts', active_job_kind: 'report' });",
+        "const metricsRunning = taskActionStatusSnapshot({ status: 'computing_metrics', active_job_kind: 'metrics' });",
+        "process.stdout.write(JSON.stringify({ idle, reportBusy, metricsRunning }));",
+    ])
 
     script = session_projection_fixture(script)
     result = subprocess.run(
-        ["node", "-e", script],
+        ["node", "--input-type=module", "-e", script],
         check=True,
         capture_output=True,
         text=True,
@@ -4252,13 +4196,17 @@ def test_writing_artifacts_idle_shows_metrics_complete():
 
 
 def test_task_stopped_uses_structured_stopped_field_only():
-    app_js = _read_static("app.js")
-    stopped_body = _slice_function(app_js, "function taskStopped")
-    script = f"let selectedTask = null;\n{stopped_body}\nconst structured = taskStopped({{ stopped: true, status_message: '普通状态' }});\nconst legacy = taskStopped({{ status_message: '已停止当前动作' }});\nconst active = taskStopped({{ stopped: false, status_message: '普通状态' }});\nprocess.stdout.write(JSON.stringify({{ structured, legacy, active }}));"
+    script = "\n".join([
+        workbench_status_fixture("taskStopped"),
+        "const structured = taskStopped({ stopped: true, status_message: '普通状态' });",
+        "const legacy = taskStopped({ status_message: '已停止当前动作' });",
+        "const active = taskStopped({ stopped: false, status_message: '普通状态' });",
+        "process.stdout.write(JSON.stringify({ structured, legacy, active }));",
+    ])
 
     script = session_projection_fixture(script)
     result = subprocess.run(
-        ["node", "-e", script],
+        ["node", "--input-type=module", "-e", script],
         check=True,
         capture_output=True,
         text=True,
@@ -4274,21 +4222,9 @@ def test_writing_artifacts_status_tone_idle_vs_report_busy():
     The sidebar pill colors writing_artifacts as if it were running even when
     no report job is dispatched, repeating the same dual-meaning confusion.
     """
-    app_js = _read_static("app.js")
-    stopped_body = _slice_function(app_js, "function taskStopped")
-    # Batch 4 (2026-10-14 redesign): taskStatusTone resolves through js/task-status.js.
-    context_body = _slice_function(app_js, "function taskStatusContext")
-    resolved_body = _slice_function(app_js, "function taskResolvedStatus")
-    task_tone_body = _slice_function(app_js, "function taskStatusTone")
     script = "\n".join(
         [
-            'import { resolveTaskStatus } from "./marvis/static/js/task-status.js";',
-            "let selectedTask = null;",
-            "function taskPlanWorkflowStatusSnapshot() { return null; }",
-            stopped_body,
-            context_body,
-            resolved_body,
-            task_tone_body,
+            workbench_status_fixture("taskStatusTone"),
             ("const idle = taskStatusTone({"
             " status: 'writing_artifacts', active_job_kind: null });"),
             ("const reportBusy = taskStatusTone({"
@@ -4653,34 +4589,10 @@ def test_driver_gate_tables_render_databar_psi_and_champion_row():
     champion row for backend-flagged (" \u2605" suffixed) winning candidates —
     instead of leaving every cell as bare escaped text.
     """
-    app_js = _read_static("app.js")
-    metric_tables_js = _read_static("js/metric-tables.js")
-    kind_body = _slice_function(app_js, "function driverColumnKindFromHeader")
-    cell_body = _slice_function(app_js, "function driverTableCellHtml")
-    align_body = _slice_function(metric_tables_js, "export function metricHeaderShouldRightAlign")
-    chart_html_body = _slice_function(app_js, "function driverTableChartHtml")
-    tables_body = _slice_function(app_js, "function agentMessageTablesHtml")
-
-    ui_utils_url = (STATIC_DIR / "js" / "ui-utils.js").as_uri()
-    render_metrics_url = (STATIC_DIR / "js" / "render-metrics.js").as_uri()
-    workflow_widgets_url = (STATIC_DIR / "js" / "v2" / "workflow_widgets.js").as_uri()
-
     script = "\n".join(
         [
-            f"import {{ escapeHtml }} from {json.dumps(ui_utils_url)};",
-            f"import {{ renderWorkflowDataWidget }} from {json.dumps(workflow_widgets_url)};",
-            f"import {{ isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell }} from {json.dumps((STATIC_DIR / 'js/typed-result-cells.js').as_uri())};",
-            "const workbenchTaskId = () => 'table-fixture';",
-            f"import {{ platformLabelSource }} from {json.dumps((STATIC_DIR / 'js/platform-labels.js').as_uri())};",
-            ("import {"
-            " columnFractions, parseNumeric, psiTier, psiTooltipText,"
-            f" }} from {json.dumps(render_metrics_url)};"),
-            kind_body,
-            _slice_function(app_js, "function driverIntegerText"),
-            cell_body,
-            align_body,
-            chart_html_body,
-            tables_body,
+            f"import {{ createDriverResultTables, driverTableChartHtml }} from {json.dumps((STATIC_DIR / 'js/driver-result-tables.js').as_uri())};",
+            "const { renderTables: agentMessageTablesHtml } = createDriverResultTables({ getTaskId: () => 'table-fixture' });",
             "const message = {",
             "  metadata: {",
             "    tables: [",
@@ -6249,40 +6161,10 @@ def test_driver_table_chart_html_mounts_above_table_and_skips_when_absent():
     enhancement above the table, not a replacement — the table always stays),
     and calling agentMessageTablesHtml with no chart field on a table must
     not error or inject an empty chart wrapper."""
-    app_js = _read_static("app.js")
-    metric_tables_js = _read_static("js/metric-tables.js")
-    tables_fn = _slice_function(app_js, "function agentMessageTablesHtml")
-
-    kind_body = _slice_function(app_js, "function driverColumnKindFromHeader")
-    cell_body = _slice_function(app_js, "function driverTableCellHtml")
-    align_body = _slice_function(metric_tables_js, "export function metricHeaderShouldRightAlign")
-    chart_html_body = _slice_function(app_js, "function driverTableChartHtml")
-    cal_body = _slice_function(metric_tables_js, "export function renderCalibrationCard(chart)")
-    band_body = _slice_function(metric_tables_js, "export function renderScoreBandCard(chart)")
-    tables_body = tables_fn
-
-    ui_utils_url = (STATIC_DIR / "js" / "ui-utils.js").as_uri()
-    render_metrics_url = (STATIC_DIR / "js" / "render-metrics.js").as_uri()
-    workflow_widgets_url = (STATIC_DIR / "js" / "v2" / "workflow_widgets.js").as_uri()
-
     script = "\n".join(
         [
-            f"import {{ escapeHtml }} from {json.dumps(ui_utils_url)};",
-            f"import {{ renderWorkflowDataWidget }} from {json.dumps(workflow_widgets_url)};",
-            f"import {{ isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell }} from {json.dumps((STATIC_DIR / 'js/typed-result-cells.js').as_uri())};",
-            "const workbenchTaskId = () => 'table-fixture';",
-            f"import {{ platformLabelSource }} from {json.dumps((STATIC_DIR / 'js/platform-labels.js').as_uri())};",
-            ("import {"
-            " columnFractions, parseNumeric, psiTier, psiTooltipText,"
-            f" }} from {json.dumps(render_metrics_url)};"),
-            kind_body,
-            _slice_function(app_js, "function driverIntegerText"),
-            cell_body,
-            align_body,
-            cal_body,
-            band_body,
-            chart_html_body,
-            tables_body,
+            f"import {{ createDriverResultTables, driverTableChartHtml }} from {json.dumps((STATIC_DIR / 'js/driver-result-tables.js').as_uri())};",
+            "const { renderTables: agentMessageTablesHtml } = createDriverResultTables({ getTaskId: () => 'table-fixture' });",
             "const messageNoChart = {",
             "  metadata: { tables: [ { title: '报告章节状态', columns: ['章节', '状态'], rows: [['汇总', '可生成']] } ] },",
             "};",

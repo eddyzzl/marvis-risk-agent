@@ -286,16 +286,18 @@ process.stdout.write(JSON.stringify({agent,manual}));
 def test_pet_state_and_restore_read_the_loaded_catalog_at_runtime():
     _node(r'''
 globalThis.MarvisPetCatalog={noneId:'no-pet',storageKeys:{preference:'pick-key',explicitNone:'none-key',position:'position-key'},
+  definitions:{'custom-pet':{name:'Custom',label:'Custom pet',kind:'image',asset:'fixture.png'}},normalizePreference:value=>value,
   resolveStoredPreference:(stored,explicit)=>explicit?'no-pet':stored||'no-pet'};
 const state=await import('./marvis/static/js/state.js');
 assert.equal(state.defaultPetPreference,'no-pet');
 assert.deepEqual([state.petPreferenceStorageKey,state.explicitPetNoneStorageKey,state.petPositionStorageKey],
   ['pick-key','none-key','position-key']);
-const {petPreferenceStorageKey,explicitPetNoneStorageKey,defaultPetPreference}=state;
-const petCatalog=globalThis.MarvisPetCatalog;let stored='custom-pet',explicit='';const reads=[],applied=[];
-const localStorage={getItem:key=>{reads.push(key);return key==='pick-key'?stored:explicit;}};
-const applyPetPreference=(...args)=>applied.push(args);
-restorePetPreference();assert.deepEqual(reads,['pick-key','none-key']);
-assert.deepEqual(applied.at(-1),['custom-pet',{persist:false}]);
-explicit='1';restorePetPreference();assert.deepEqual(applied.at(-1),['no-pet',{persist:true}]);
-''', 'function restorePetPreference(')
+const {createPetFixture}=await import('./tests/js/pet-controller-fixture.mjs');
+const {controller,storage,reads,writes,pet}=await createPetFixture(taskSession);
+storage.set('pick-key','custom-pet');
+controller.restorePetPreference();assert.deepEqual(reads,['pick-key','none-key']);
+assert.equal(controller.getPreference(),'custom-pet');assert.equal(pet.dataset.petId,'custom-pet');assert.deepEqual(writes,[]);
+storage.set('none-key','1');controller.restorePetPreference();
+assert.equal(controller.getPreference(),'no-pet');assert.equal(pet.classList.contains('hidden'),true);
+assert.deepEqual(writes,[['pick-key','no-pet']]);
+''')

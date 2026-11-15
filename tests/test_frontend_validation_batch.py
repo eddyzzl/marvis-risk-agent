@@ -1,9 +1,9 @@
+from tests.frontend_workbench_status import workbench_status_fixture
 from tests.javascript_source import session_projection_fixture
 import json
 import subprocess
 from pathlib import Path
 
-from tests.javascript_source import slice_function
 
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "marvis" / "static"
@@ -597,22 +597,11 @@ def test_validation_batch_uses_only_its_dedicated_progress_poll():
 
 
 def test_validation_batch_server_busy_state_has_independent_copy_and_blocks_delete():
-    app = _read_static("app.js")
-    busy_start = app.index("function taskBusyAction")
-    busy_end = app.index("function selectedTaskIsBusy", busy_start)
     script = "\n".join(
         [
             "const selectedTaskId = 'parent-1';",
             "const selectedTask = { id: 'parent-1', status: 'running', active_job_kind: 'validation_batch' };",
-            "const globalBusyAction = null;",
-            f"import {{ createTaskActivityOwner }} from {json.dumps((STATIC_DIR / 'js/task-activity.js').as_uri())};",
-            "const taskActivities = createTaskActivityOwner();",
-            "function taskStopped() { return false; }",
-            "function taskPlanWorkflowStatusSnapshot() { return null; }",
-            "function usesPmmlScoringWorkflow() { return false; }",
-            "function taskFailureStage() { return ''; }",
-            app[busy_start:busy_end],
-            slice_function(app, "function taskActionStatusSnapshot("),
+            workbench_status_fixture("taskBusyAction, taskServerBusyAction, taskActionStatusSnapshot"),
             "assert.equal(taskServerBusyAction(selectedTask), 'validation_batch');",
             "assert.equal(taskBusyAction('parent-1'), 'validation_batch');",
             # Batch 4 (2026-10-14 redesign): kind info so the pill resolves the batch's

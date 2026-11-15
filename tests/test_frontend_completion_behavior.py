@@ -144,15 +144,11 @@ assert.match(agentMessageHtml(draft,undefined,{isLatestReportDraft:true}),/data-
 
 def test_app_table_consumers_use_presented_cells_and_field_lists_without_relabeling_raw_names():
     _run(r'''
-import {presentedCellHtml,fieldListModel,fieldListHtml,displayNumberText} from './marvis/static/js/table-presentation.js';
-import {resultNumberText,typedResultCell,isRawResultTextColumn,tableDisplayColumns,tableCellSpec} from './marvis/static/js/typed-result-cells.js';
-import {renderWorkflowDataWidget} from './marvis/static/js/v2/workflow_widgets.js';
-import {resultSummaryHtml} from './marvis/static/js/result-summary.js';
-const workbenchTaskId=()=>'',openResultTableFolds=new Set();
-const metricHeaderShouldRightAlign=()=>false;const platformLabelSource=value=>value;
-const driverColumnKindFromHeader=()=> 'text';const driverTableChartHtml=()=>'';
-assert.match(driverTableCellHtml('candidate',0,1,'状态','text',new Map()).html,/候选/);
-assert.match(driverTableCellHtml('candidate',0,1,'字段名','text',new Map()).html,/translate="no">candidate<\/span>/);
+import {createDriverResultTables} from './marvis/static/js/driver-result-tables.js';
+const {renderTables:agentMessageTablesHtml}=createDriverResultTables({getTaskId:()=>''});
+const statusTable=agentMessageTablesHtml({metadata:{tables:[{title:'状态',columns:['字段名','状态'],rows:[['candidate','candidate']]}]}});
+assert.match(statusTable,/候选/);
+assert.match(statusTable,/translate="no">candidate<\/span>/);
 const html=agentMessageTablesHtml({id:'message',metadata:{tables:[{
   title:'验证字段候选',columns:['验证字段','候选值'],rows:[['algorithm','"lr"'],['model_params','{"algorithm":"lr","intercept":0}']],
   presentation:{version:1,cells:[
@@ -169,7 +165,7 @@ const result={id:'result',metadata:{tables:[{title:'策略回测摘要',columns:
 const summary=agentMessageTablesHtml(result);assert.match(summary,/result-headline/);assert.match(summary,/<details/);
 assert.ok(summary.indexOf('result-headline')<summary.indexOf('<details'));
 assert.doesNotMatch(agentMessageTablesHtml({...result,metadata:{...result.metadata,kind:'gate'}}),/<details/);
-''', 'function driverTableCellHtml(', 'function agentMessageTablesHtml(')
+''')
 
 
 def test_app_batch_poll_refreshes_shared_views_and_ready_copy_without_claiming_other_models():
@@ -264,6 +260,8 @@ taskSession.selectTask({id:'parent',task_type:'validation_batch',status:'created
 taskSession.selectModel('child');taskSession.projectModel(taskSession.requests.capture(),
  {id:'child',task_type:'validation',status:'succeeded',validation_workflow_version:2});
 const usesAgentValidationWorkbench=task=>task?.task_type==='validation_batch';
+const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
+const {usesPmmlScoringWorkflow}=await createWorkbenchStatusFixture(taskSession);
 const element=()=>({dataset:{},childNodes:[],scrollTop:0,innerHTML:'',classList:{remove(){}},
  setAttribute(){},getAttribute(){return '验证步骤';},appendChild(node){this.childNodes.push(node);this.innerHTML+=node.innerHTML;},
  replaceChildren(...nodes){this.childNodes=nodes;this.innerHTML=nodes.map(node=>node.innerHTML).join('');}});
@@ -287,7 +285,7 @@ const getUiLocale=()=> 'zh';const setActionStatus=()=>{};let opened=false;
 nodes.get('wordPreviewDialog').showModal=()=>{opened=true;};openWordPreviewDialog();
 assert.equal(opened,true);assert.match(nodes.get('wordPreviewFrame').src,/api\/tasks\/child\/report\/preview/);
 assert.match(nodes.get('wordPreviewTitle').textContent,/子模型/);
-''', 'function workbenchTask(', 'function workbenchTaskId(', 'function usesPmmlScoringWorkflow(',
+''', 'function workbenchTask(', 'function workbenchTaskId(',
          'function workflowStepForTask(', 'function renderWorkflowStepper(', 'function downloadWordReport(',
          'function downloadExcelAnalysis(', 'function openWordPreviewDialog(')
 

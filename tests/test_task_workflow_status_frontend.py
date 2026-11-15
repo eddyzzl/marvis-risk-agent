@@ -47,26 +47,26 @@ def test_workflow_status_snapshot_maps_backend_fallback_for_task_pills():
 
 
 def test_task_status_rendering_prefers_plan_then_workflow_then_task_status():
-    app_js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
-    helper_start = app_js.index("function taskPlanWorkflowStatusSnapshot")
-    label_start = app_js.index("function taskStatusLabel")
-    tone_start = app_js.index("function taskStatusTone")
-    helper = app_js[helper_start:label_start]
-    label = app_js[label_start:tone_start]
-    tone = app_js[tone_start:app_js.index("function notebookReproducibilityComplete")]
-
-    assert helper.index("planRailController.statusSnapshot") < helper.index(
-        "workflowStatusSnapshot(task?.workflow_status)"
-    )
-    # Batch 4 (2026-10-14 redesign): the row label/tone come from the shared resolver;
-    # the plan/workflow snapshot is its planStatus input, ahead of task.status.
-    context = app_js[app_js.index("function taskStatusContext"):label_start]
-    assert "planStatus: taskPlanWorkflowStatusSnapshot(task)" in context
-    assert "resolveTaskStatus(task, taskStatusContext(task))" in context
-    assert "taskResolvedStatus(task).label" in label
-    assert "taskResolvedStatus(task).tone" in tone
-    status_js = (STATIC_DIR / "js" / "task-status.js").read_text(encoding="utf-8")
-    resolver = status_js[status_js.index("export function resolveTaskStatus"):]
-    assert resolver.index("if (planKey) return statusPresentation(planKey);") < resolver.index(
-        "V1_TASK_KEYS[status]"
-    )
+    payload = _run_node("""
+import { createTaskSession } from './marvis/static/js/task-session.js';
+import { workflowStatusSnapshot } from './marvis/static/js/task-status.js';
+import { createWorkbenchStatusFixture } from './tests/js/workbench-status-fixture.mjs';
+const taskSession = createTaskSession();
+let plan = workflowStatusSnapshot('failed');
+const status = await createWorkbenchStatusFixture(taskSession, {planStatusSnapshot:() => plan});
+const task = {id:'model', task_type:'modeling', status:'succeeded', workflow_status:'running'};
+taskSession.selectTask(task);
+const read = task => [status.taskStatusLabel(task), status.taskStatusTone(task)];
+const planWins = read(task);
+plan = null;
+const workflowWins = read(task);
+const unprovenPlan = read({...task, workflow_status:null});
+const nativeStatus = read({...task, task_type:'validation', workflow_status:null});
+console.log(JSON.stringify({planWins, workflowWins, unprovenPlan, nativeStatus}));
+""")
+    assert payload == {
+        "planWins": ["失败", "fail"],
+        "workflowWins": ["执行中", "run"],
+        "unprovenPlan": ["待确认", "review"],
+        "nativeStatus": ["已完成", "ok"],
+    }

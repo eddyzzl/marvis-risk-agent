@@ -78,14 +78,14 @@ const html = agentMessageTablesHtml({id:'m',metadata:{tables:[
   {title:'普通明细',columns:['值'],rows:[[2]]},
   {title:'曲线证据',columns:['迁徙率'],column_specs:[{kind:'matrix-heat'}],rows:[[0.7]],chart}
 ]}});
-process.stdout.write(JSON.stringify({html,
-  low:driverTableCellHtml(-1,0,0,'迁徙率','matrix-heat',new Map()),
-  high:driverTableCellHtml(2,0,0,'迁徙率','matrix-heat',new Map()),
-  empty:driverTableCellHtml(null,0,0,'迁徙率','matrix-heat',new Map())}));
+const boundary=agentMessageTablesHtml({metadata:{tables:[{
+  title:'迁徙矩阵',columns:['迁徙率'],column_specs:[{kind:'matrix-heat'}],rows:[[-1],[2],[null]]
+}]}});
+process.stdout.write(JSON.stringify({html,boundary}));
 """)
     html = data['html']
     assert 'vintage-line' in html and '--heat:0.7000' in html
     assert html.index('曲线证据') < html.index('<details'), 'A chart remains open ahead of folded detail tables'
-    assert '--heat:0.0000' in data['low']['html']
-    assert '--heat:1.0000' in data['high']['html']
-    assert data['empty']['cls'] == 'cell-matrix-heat is-empty'
+    assert '--heat:0.0000' in data['boundary']
+    assert '--heat:1.0000' in data['boundary']
+    assert 'class="cell-matrix-heat is-empty"' in data['boundary']

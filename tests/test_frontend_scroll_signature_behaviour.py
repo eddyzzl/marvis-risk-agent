@@ -141,22 +141,21 @@ assert.equal(pill.textContent, "运行中");
 
 def test_pet_mood_treats_idle_writing_artifacts_as_complete():
     run_node('''
-let busy = false;
-const taskStopped = task => task?.stopped === true;
-const taskUsesPlanRail = () => false;
-const selectedTaskIsBusy = () => busy;
-const mood = status => { taskSession.selectTask({ id: "a", status }); return basePetMoodFromTask(); };
+const {createPetFixture}=await import('./tests/js/pet-controller-fixture.mjs');
+const {controller,view,pet}=await createPetFixture(taskSession);
+controller.applyPetPreference('naitang',{persist:false});
+const mood = status => { taskSession.selectTask({ id: "a", status }); controller.renderPetState(); return pet.dataset.petMood; };
 assert.equal(mood("writing_artifacts"), "complete", "no report job yet: stage 3 is done");
 assert.equal(mood("scanned"), "complete");
 assert.equal(mood("computing_metrics"), "running");
-busy = true;
+view.busy = true;
 assert.equal(mood("writing_artifacts"), "running", "an active job is what makes it run");
-busy = false;
+view.busy = false;
 assert.equal(mood("succeeded"), "success");
 assert.equal(mood("failed"), "failed");
 taskSession.selectTask({ id: "a", status: "running", stopped: true });
-assert.equal(basePetMoodFromTask(), "idle");
-''', "function basePetMoodFromTask(")
+controller.renderPetState();assert.equal(pet.dataset.petMood, "idle");
+''')
 
 
 def test_reproducibility_scores_render_missing_values_as_a_dash():
@@ -221,13 +220,12 @@ assert.ok(!html.includes("<b>x</b>"), "list items are still escaped");
 
 def test_computing_metrics_status_phrase_comes_from_the_snapshot():
     run_node('''
-const taskStopped = () => false;
-const taskUsesPlanRail = () => false;
-const taskPlanWorkflowStatusSnapshot = () => null;
+const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
+const {taskActionStatusSnapshot}=await createWorkbenchStatusFixture(taskSession);
 const snapshot = taskActionStatusSnapshot({ id: "a", status: "computing_metrics" });
 assert.ok(snapshot.message.includes("指标概览进行中"), snapshot.message);
 assert.equal(snapshot.kind, "busy");
-''', "function taskActionStatusSnapshot(")
+''')
 
 
 def test_step_checker_marks_by_state_and_stopped_has_no_square():

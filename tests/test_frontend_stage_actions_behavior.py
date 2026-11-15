@@ -121,8 +121,8 @@ def test_action_buttons_follow_completed_stages_busy_ownership_and_cancel_semant
 import {escapeHtml} from './marvis/static/js/ui-utils.js';
 const taskActivities=taskSession.activities;
 const workbenchTask=()=>taskSession.task;
-const taskStopped=()=>false,notebookStepStageFailure=()=>null;
-const failureStageRank=stage=>['scan','notebook','metrics','report'].indexOf(stage);
+const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
+const {taskBusyAction,taskServerBusyAction,selectedTaskIsBusy,recommendedAction,canRunStepAction}=await createWorkbenchStatusFixture(taskSession);
 let agent=false;const selectedTaskIsAgentMode=()=>agent;
 const completedReportReadyForDownloads=()=>false,stepActionBlockedReason=()=>'';
 const actions=['scan','notebook','metrics','report'];
@@ -147,11 +147,7 @@ for(const [status,action,job,cancel] of [['running','notebook','notebook','cance
   assert.equal(html.includes(' disabled'),false);assert.ok(html.includes('停止'));
 }
 agent=true;assert.equal(stepActionButtonHtml({action:'notebook'}),'');
-''', 'function taskBusyAction(', 'function taskServerBusyAction(', 'function selectedTaskIsBusy(',
-             'function taskFailedDuringScan(', 'function taskFailedDuringNotebook(', 'function taskFailedDuringMetrics(',
-             'function taskFailedDuringReport(', 'function taskFailureStage(', 'function normalizedFailureStage(',
-             'function earliestFailureStage(', 'function recommendedAction(', 'function canRunStepAction(',
-             'function stepStopAction(', 'function stepActionButtonHtml(')
+''', 'function stepStopAction(', 'function stepActionButtonHtml(')
 
 
 def test_evidence_renderer_dispatches_retained_scan_or_notebook_and_pmml_by_workflow():
