@@ -3331,13 +3331,15 @@ def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task
             "let llmSettings = { enabled_models: [] };",
             "let apiCalls = 0;",
             "let focusedModel = false;",
+            "let focusedConfiguration = false;",
             "const AGENT_NO_ENABLED_MODEL_MESSAGE = '请先在设置中配置并启用大模型，再发送 Agent 消息。';",
             "const AGENT_NO_SELECTED_MODEL_MESSAGE = '请先选择一个可用大模型，再发送 Agent 消息。';",
             "const statuses = [];",
             "const input = { value: '开始验证', style: {} };",
             "const modelSelect = { value: '', focus() { focusedModel = true; } };",
+            "const configureButton = { focus() { focusedConfiguration = true; } };",
             "const notice = { textContent: '', className: '', attrs: {}, setAttribute(name, value) { this.attrs[name] = value; } };",
-            "function $(id) { if (id === 'agentComposerInput') return input; if (id === 'agentModelSelect') return modelSelect; if (id === 'agentComposerNotice') return notice; return null; }",
+            "function $(id) { if (id === 'agentComposerInput') return input; if (id === 'agentModelSelect') return modelSelect; if (id === 'configureAgentModelButton') return configureButton; if (id === 'agentComposerNotice') return notice; return null; }",
             "function requestAnimationFrame(fn) { fn(); }",
             "function syncAgentComposerClearance() {}",
             "function setActionStatus(message, kind = 'info', detail = '') { statuses.push({ message, kind, detail }); }",
@@ -3349,7 +3351,7 @@ def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task
             app_js[helpers_start:helpers_end],
             app_js[send_start:send_end],
             "await startAgentValidation();",
-            "process.stdout.write(JSON.stringify({ apiCalls, focusedModel, inputValue: input.value, noticeText: notice.textContent, noticeClass: notice.className, status: statuses[statuses.length - 1] }));",
+            "process.stdout.write(JSON.stringify({ apiCalls, focusedModel, focusedConfiguration, inputValue: input.value, noticeText: notice.textContent, noticeClass: notice.className, status: statuses[statuses.length - 1] }));",
         ]
     )
     script = _with_workbench_context(script, app_js)
@@ -3364,7 +3366,8 @@ def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task
 
     assert payload["apiCalls"] == 0
     assert payload["inputValue"] == "开始验证"
-    assert payload["focusedModel"] is True
+    assert payload["focusedConfiguration"] is True
+    assert payload["focusedModel"] is False
     assert "配置并启用大模型" in payload["noticeText"]
     assert "error" in payload["noticeClass"]
     assert payload["status"]["kind"] == "error"
@@ -4666,11 +4669,14 @@ def test_driver_gate_tables_render_databar_psi_and_champion_row():
         [
             f"import {{ escapeHtml }} from {json.dumps(ui_utils_url)};",
             f"import {{ renderWorkflowDataWidget }} from {json.dumps(workflow_widgets_url)};",
+            f"import {{ isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell }} from {json.dumps((STATIC_DIR / 'js/typed-result-cells.js').as_uri())};",
+            "const workbenchTaskId = () => 'table-fixture';",
             f"import {{ platformLabelSource }} from {json.dumps((STATIC_DIR / 'js/platform-labels.js').as_uri())};",
             ("import {"
             " columnFractions, parseNumeric, psiTier, psiTooltipText,"
             f" }} from {json.dumps(render_metrics_url)};"),
             kind_body,
+            _slice_function(app_js, "function driverIntegerText"),
             cell_body,
             align_body,
             chart_html_body,
@@ -6263,11 +6269,14 @@ def test_driver_table_chart_html_mounts_above_table_and_skips_when_absent():
         [
             f"import {{ escapeHtml }} from {json.dumps(ui_utils_url)};",
             f"import {{ renderWorkflowDataWidget }} from {json.dumps(workflow_widgets_url)};",
+            f"import {{ isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell }} from {json.dumps((STATIC_DIR / 'js/typed-result-cells.js').as_uri())};",
+            "const workbenchTaskId = () => 'table-fixture';",
             f"import {{ platformLabelSource }} from {json.dumps((STATIC_DIR / 'js/platform-labels.js').as_uri())};",
             ("import {"
             " columnFractions, parseNumeric, psiTier, psiTooltipText,"
             f" }} from {json.dumps(render_metrics_url)};"),
             kind_body,
+            _slice_function(app_js, "function driverIntegerText"),
             cell_body,
             align_body,
             cal_body,
@@ -6494,14 +6503,15 @@ def test_task_list_reconciliation_preserves_hovered_row_node_across_poll_ticks()
     app_js = _prepare_app_module_for_node(app_js[: app_js.index(boot_marker)])
 
     stubs = _MINI_DOM_JS + r"""
+globalThis.HTMLTemplateElement = class {};
 const __doc = makeDocument();
 const __taskList = __doc.createElement("div");
 const __storage = new Map();
 globalThis.localStorage = { getItem: (k) => (__storage.has(k) ? __storage.get(k) : null), setItem: (k, v) => __storage.set(k, String(v)), removeItem: (k) => __storage.delete(k), clear: () => __storage.clear() };
-function __mockEl() { return new Proxy({ dataset: {}, className: '', innerHTML: '', textContent: '', value: '', checked: false, scrollTop: 0, scrollHeight: 0, clientHeight: 0, children: [], childNodes: [], style: new Proxy({}, { get: () => () => {}, set: () => true }), classList: { add() {}, remove() {}, toggle() { return false; }, contains() { return false; } } }, { get(t, p) { if (p in t) return t[p]; return (...a) => { if (p === 'querySelector' || p === 'closest') return null; if (p === 'querySelectorAll') return []; if (p === 'getBoundingClientRect') return { width: 0, height: 0, top: 0, left: 0 }; return undefined; }; }, set(t, p, v) { t[p] = v; return true; } }); }
+function __mockEl() { return new Proxy({ dataset: {}, className: '', innerHTML: '', textContent: '', value: '', checked: false, scrollTop: 0, scrollHeight: 0, clientHeight: 0, clientWidth: 0, children: [], childNodes: [], style: new Proxy({}, { get: () => () => {}, set: () => true }), classList: { add() {}, remove() {}, toggle() { return false; }, contains() { return false; } } }, { get(t, p) { if (p in t) return t[p]; return (...a) => { if (p === 'querySelector' || p === 'closest') return null; if (p === 'querySelectorAll') return []; if (p === 'getBoundingClientRect') return { width: 0, height: 0, top: 0, left: 0 }; return undefined; }; }, set(t, p, v) { t[p] = v; return true; } }); }
 const __els = new Map();
-function __get(id) { if (id === 'taskList') return __taskList; if (!__els.has(id)) __els.set(id, __mockEl()); return __els.get(id); }
-globalThis.document = new Proxy({ getElementById: __get, createElement: (t) => __doc.createElement(t), querySelector(s) { if (s && s.startsWith('#')) return __get(s.slice(1)); return null; }, querySelectorAll() { return []; }, addEventListener() {}, removeEventListener() {}, body: __mockEl(), activeElement: null }, { get(t, p) { if (p in t) return t[p]; return () => undefined; } });
+function __get(id) { if (id === 'taskList') return __taskList; if (!__els.has(id)) { const node = __mockEl(); if (id === 'composerControlsTemplate') Object.setPrototypeOf(node, HTMLTemplateElement.prototype); __els.set(id, node); } return __els.get(id); }
+globalThis.document = new Proxy({ defaultView: { getComputedStyle: () => ({ columnGap: '8px' }) }, getElementById: __get, createElement: (t) => __doc.createElement(t), querySelector(s) { if (s && s.startsWith('#')) return __get(s.slice(1)); return null; }, querySelectorAll() { return []; }, addEventListener() {}, removeEventListener() {}, body: __mockEl(), activeElement: null }, { get(t, p) { if (p in t) return t[p]; return () => undefined; } });
 globalThis.window = new Proxy({ addEventListener() {}, removeEventListener() {}, matchMedia() { return { matches: false, addEventListener() {}, removeEventListener() {} }; } }, { get(t, p) { return p in t ? t[p] : () => undefined; } });
 globalThis.requestAnimationFrame = () => 0;
 globalThis.cancelAnimationFrame = () => {};

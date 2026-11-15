@@ -866,3 +866,96 @@ body[data-theme="dark"] .agent-frozen-snapshot .summary-item {
 .empty-conversation-card .result-card-head {
   margin: 0;
 }
+
+/* U7: old completed result cards occupy one row; Agent prose stays outside. */
+.conversation-result-fold {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  border-radius: var(--radius, 12px);
+  background: var(--card, #f4f4f6);
+}
+
+.conversation-result-fold > summary {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 42px;
+  padding: 10px 14px;
+  cursor: pointer;
+  list-style: none;
+  color: var(--text);
+  font-size: var(--fs-md, 13px);
+  line-height: 1.5;
+}
+
+.conversation-result-fold > summary::-webkit-details-marker {
+  display: none;
+}
+
+.conversation-result-fold > summary::before {
+  display: none;
+}
+
+.conversation-result-fold > summary::after {
+  content: "";
+  flex: 0 0 6px;
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.conversation-result-fold[open] > summary::after {
+  transform: rotate(225deg);
+}
+
+.conversation-result-fold > summary:focus-visible {
+  outline: 2px solid var(--text-secondary);
+  outline-offset: 2px;
+}
+
+.conversation-result-fold-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.conversation-result-fold-summary {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: baseline;
+  gap: 12px;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.conversation-result-fold-summary > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.conversation-result-fold-summary strong {
+  color: var(--text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.conversation-result-fold[open] > .result-tables-card {
+  margin: 0;
+}
+
+.conversation-result-fold.is-locked-open {
+  border-radius: 0;
+  background: transparent;
+}
+
+.conversation-result-fold.is-locked-open > summary {
+  display: none;
+}

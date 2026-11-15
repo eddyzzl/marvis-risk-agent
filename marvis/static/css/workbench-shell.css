@@ -2018,6 +2018,41 @@ body.search-active .task-row-preview {
   overflow-wrap: anywhere;
 }
 
+.result-field-wide { grid-column: 1 / -1; }
+.result-field-wide > dd { min-width: 0; }
+.result-cell-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 5px 18px;
+  margin: 0;
+  text-align: left;
+}
+.result-cell-values > div { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.result-cell-values dt { color: var(--text-muted); font-size: var(--fs-sm); min-width: 0; max-width: 72%; overflow-wrap: anywhere; }
+.result-cell-values dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.result-cell-values .result-cell-values { grid-template-columns: minmax(0, 1fr); }
+.result-tables-more { grid-template-columns: minmax(0, 1fr); }
+.result-tables-more > [role="listitem"] { min-width: 0; }
+.result-cell-detail { text-align: left; }
+.result-cell-detail > summary { cursor: pointer; color: var(--text-muted); }
+.result-cell-detail pre { max-width: 100%; max-height: 280px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-sm); }
+.result-identifier { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.result-copy { padding: 2px 6px; border: 0; border-radius: 5px; background: var(--surface); color: var(--text-secondary); cursor: pointer; font-size: var(--fs-sm); }
+.result-copy:hover { background: var(--hover); }
+.result-copy-status { color: var(--text-muted); font-size: var(--fs-sm); }
+.result-file-link, .result-file-name { overflow-wrap: anywhere; }
+.result-workspace.agent-composer-active #resultScrollContent > .conversation-result-fold[data-result-fold-key^="validation:"] {
+  align-self: stretch;
+  width: auto;
+  margin-inline: calc(var(--agent-gutter) + 2px);
+}
+.conversation-result-fold > .agent-evidence-card {
+  padding: 16px 18px 14px;
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: none;
+}
+
 /* Screen-reader-only text (the widget filters' labels used it undefined). */
 .sr-only {
   position: absolute;

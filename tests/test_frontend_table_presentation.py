@@ -58,11 +58,15 @@ def test_long_decimals_trim_and_field_tables_become_lists():
         "}));"
     )
     assert data["trim"] == ["0.4010", "480", "0.5", "abc"]
-    assert data["list"]["items"] == [
+    assert [{key: item[key] for key in ("key", "label", "value")} for item in data["list"]["items"]] == [
         {"key": "algorithm", "label": "算法", "value": "lr"},
         {"key": "feature_metadata_selection", "label": "特征元数据列", "value": "类别列 类别 · 特征列 feature · 重要性列 importance"},
         {"key": "model_params", "label": "模型参数", "value": "算法 lr · 截距 0"},
     ]
+    for item in data["list"]["items"][1:]:
+        assert item["wide"] is True
+        assert "<summary>查看明细</summary>" in item["valueHtml"]
+        assert "<details" in item["valueHtml"] and " open" not in item["valueHtml"]
     assert data["notList"] is None
 
 

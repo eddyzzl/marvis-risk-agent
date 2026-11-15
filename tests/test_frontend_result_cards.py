@@ -310,9 +310,13 @@ def _tables_harness(cases: str) -> dict:
         f"import {{ escapeHtml }} from {json.dumps((STATIC / 'js' / 'ui-utils.js').as_uri())};",
         f"import {{ platformLabelSource }} from {json.dumps((STATIC / 'js' / 'platform-labels.js').as_uri())};",
         f"import {{ renderWorkflowDataWidget }} from {json.dumps((STATIC / 'js' / 'v2' / 'workflow_widgets.js').as_uri())};",
+        f"import {{ isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell }} from {json.dumps((STATIC / 'js' / 'typed-result-cells.js').as_uri())};",
+        "const taskSession = { taskId: 'table-fixture' };",
+        "const workbenchTaskId = () => taskSession.taskId;",
         "import { columnFractions, parseNumeric, psiTier, psiTooltipText } from "
         + json.dumps((STATIC / "js" / "render-metrics.js").as_uri()) + ";",
         _slice(app_js, "function driverColumnKindFromHeader"),
+        _slice(app_js, "function driverIntegerText"),
         _slice(app_js, "function driverTableCellHtml"),
         _slice(metric_tables_js, "export function metricHeaderShouldRightAlign"),
         _slice(metric_tables_js, "export function renderCalibrationCard(chart)"),
@@ -322,6 +326,23 @@ def _tables_harness(cases: str) -> dict:
         cases,
     ]
     return _run_module("\n".join(parts))
+
+
+def test_typed_driver_display_preserves_risk_boundaries_and_user_stars():
+    result = _tables_harness("""
+const psi=agentMessageTablesHtml({metadata:{tables:[{title:'边界',columns:['名称','PSI'],
+  rows:[['a',0.0199999],['b',0.0999999],['c',0.1000001]]}]}});
+const names=agentMessageTablesHtml({metadata:{tables:[{title:'名称',columns:['特征','IV'],
+  rows:[['balance ★',0.5]]}]}});
+const group=agentMessageTablesHtml({metadata:{tables:[{title:'聚合结果',columns:['算法','数量'],
+  rows:[['用户算法 ★',5]],presentation:{version:1,columns:['算法','数量'],raw_headers:[0],cells:[[{type:'text'},{type:'number'}]]}}]}});
+console.log(JSON.stringify({psi,names,group}));
+""")
+    import re
+
+    assert re.findall(r'data-tier="([^"]+)"', result["psi"]) == ["stable", "warn", "critical"]
+    assert "balance ★" in result["names"] and "champion-badge" not in result["names"]
+    assert "用户算法 ★" in result["group"] and "champion-badge" not in result["group"]
 
 
 def test_result_tables_become_one_card_with_the_first_table_open():
@@ -338,7 +359,8 @@ process.stdout.write(JSON.stringify({ many: agentMessageTablesHtml(many), one: a
 """
     )
     many = data["many"]
-    assert many.startswith('<div class="agent-message-tables result-tables-card">')
+    assert many.startswith('<div class="agent-message-tables result-tables-card"')
+    assert 'data-result-message-id=""' in many
     # The first (platform-ordered) table is open; the others fold into one line each.
     assert many.index("特征指标") < many.index('<div class="result-tables-more"')
     assert many.count('<details class="result-more result-table-more"') == 2

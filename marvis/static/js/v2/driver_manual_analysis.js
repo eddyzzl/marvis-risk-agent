@@ -230,7 +230,8 @@ export function driverManualAnalysisHtml(messages, renderers = {}) {
       ? ` data-driver-gate-section="${escapeAttr(stepId)}"`
       : "")
       + (jumpStepId ? ` data-plan-step-message="${escapeAttr(jumpStepId)}"` : "")
-      + (jumpPlanId ? ` data-plan-message="${escapeAttr(jumpPlanId)}"` : "");
+      + (jumpPlanId ? ` data-plan-message="${escapeAttr(jumpPlanId)}"` : "")
+      + (message.id ? ` data-result-owner-id="${escapeAttr(String(message.id))}"` : "");
     const sectionClass = isPendingGate ? "driver-analysis-section is-gate-pending" : "driver-analysis-section";
     if (hasWorkflowErrorDiagnostic(meta)) {
       const diagnostic = workflowMessageContentHtml(

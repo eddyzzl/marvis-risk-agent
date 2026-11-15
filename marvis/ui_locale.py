@@ -202,6 +202,53 @@ _SKIP_KEYS = frozenset({
 })
 
 
+def _localize_typed_cell(spec: Any, depth: int = 0) -> Any:
+    """Translate only the display labels of a versioned cell contract."""
+    if not isinstance(spec, dict) or depth > 12:
+        return spec
+    out = dict(spec)
+    if "label" in spec and not spec.get("raw_label") and spec.get("type") != "file":
+        out["label"] = ui_label(_cell_label(spec["label"]) if spec.get("type") == "status" else spec["label"])
+    if spec.get("type") == "key_values" and isinstance(spec.get("entries"), list):
+        entries = []
+        for entry in spec["entries"]:
+            if not isinstance(entry, dict):
+                entries.append(entry)
+                continue
+            shown = dict(entry)
+            if "label" in entry and not entry.get("raw_label"):
+                shown["label"] = ui_label(entry["label"])
+            # The entry value is evidence, including any dict keys named label,
+            # title or columns. Only its separate nested spec may be localized.
+            if "spec" in entry:
+                shown["spec"] = _localize_typed_cell(entry["spec"], depth + 1)
+            entries.append(shown)
+        out["entries"] = entries
+    return out
+
+
+def _localize_table_presentation(presentation: dict) -> dict:
+    out = dict(presentation)
+    raw_headers = presentation.get("raw_headers")
+    raw_headers = {index for index in raw_headers if type(index) is int} if isinstance(raw_headers, list) else set()
+    columns = presentation.get("columns")
+    if isinstance(columns, list):
+        out["columns"] = [column if index in raw_headers else ui_label(column)
+                          for index, column in enumerate(columns)]
+    cells = presentation.get("cells")
+    if isinstance(cells, list):
+        out["cells"] = [[_localize_typed_cell(spec) for spec in row] if isinstance(row, list) else row
+                        for row in cells]
+    summary = presentation.get("summary")
+    if isinstance(summary, list):
+        out["summary"] = [
+            {**entry, "label": ui_label(entry["label"])}
+            if isinstance(entry, dict) and "label" in entry and not entry.get("raw_label") else entry
+            for entry in summary
+        ]
+    return out
+
+
 def _localize_metadata(value: Any, depth: int = 0) -> Any:
     if depth > 12:
         return value
@@ -209,10 +256,18 @@ def _localize_metadata(value: Any, depth: int = 0) -> Any:
         return [_localize_metadata(item, depth + 1) for item in value]
     if not isinstance(value, dict):
         return value
+    presentation = value.get("presentation")
+    typed_table = isinstance(presentation, dict) and presentation.get("version") == 1
     out: dict[str, Any] = {}
     for key, item in value.items():
         if key in _SKIP_KEYS:
             out[key] = item
+        elif typed_table and key in {"rows", "columns"}:
+            # Versioned tables carry raw evidence and an independent display
+            # contract. A locale must never rewrite the source used for copying.
+            out[key] = item
+        elif typed_table and key == "presentation":
+            out[key] = _localize_table_presentation(item)
         elif key == "rows" and isinstance(item, list):
             out[key] = _localize_table_rows(item, value)
         elif key == "columns" and isinstance(item, list):

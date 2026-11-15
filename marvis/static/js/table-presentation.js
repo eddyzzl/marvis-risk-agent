@@ -7,6 +7,7 @@
 // Pure module: no DOM access, so node test harnesses load it.
 import { escapeHtml } from "./ui-utils.js";
 import { localizeText } from "./i18n.js";
+import { isRawResultTextColumn, tableCellSpec, typedResultCell } from "./typed-result-cells.js";
 
 // value -> [label, tone]; tones: good | warn | bad | info | muted.
 const ENUM_TAGS = Object.freeze({
@@ -181,13 +182,14 @@ export function readableValueText(value) {
 
 // A two-column name/value table reads as a field list: business names,
 // readable values, identical rows once.
-export function fieldListModel(table) {
+export function fieldListModel(table, context = {}) {
+  if (table?.presentation?.raw_headers?.includes(0)) return null;
   const columns = Array.isArray(table?.columns) ? table.columns.map(text) : [];
   const rows = Array.isArray(table?.rows) ? table.rows : [];
   if (columns.length !== 2 || rows.length < 2 || !KV_FIRST_HEADER.test(columns[0].trim())) return null;
   const seen = new Set();
   const items = [];
-  for (const row of rows) {
+  for (const [rowIndex, row] of rows.entries()) {
     const cells = Array.isArray(row) ? row : [row];
     const key = text(cells[0]).trim();
     const value = fieldValueText(cells[1]);
@@ -196,18 +198,24 @@ export function fieldListModel(table) {
     seen.add(identity);
     const sourceLabel = FIELD_LABELS[key] || key;
     const platformLabel = Boolean(FIELD_LABELS[key]) || PLATFORM_KEY_HEADER.test(columns[0].trim());
-    items.push({ key, label: platformLabel ? localizeText(sourceLabel) : sourceLabel, value });
+    const item = { key, label: platformLabel ? localizeText(sourceLabel) : sourceLabel, value };
+    const labelCell = typedResultCell(cells[0], tableCellSpec(table, rowIndex, 0), { ...context, rawColumn: isRawResultTextColumn(columns[0]) });
+    const valueCell = typedResultCell(cells[1], tableCellSpec(table, rowIndex, 1), context);
+    if (labelCell) item.labelHtml = labelCell.html;
+    if (valueCell) item.valueHtml = valueCell.html;
+    if (value.length > 40 || valueCell?.cls === "cell-key-values" || valueCell?.cls === "cell-detail") item.wide = true;
+    items.push(item);
   }
   return items.length ? { items } : null;
 }
 
 export function fieldListHtml(model) {
   return [
-    '<dl class="result-field-list" translate="no">',
+    '<dl class="result-field-list">',
     ...model.items.map((item) => [
-      `<div class="result-field" title="${escapeHtml(item.key)}">`,
-      `<dt>${escapeHtml(item.label)}</dt>`,
-      `<dd>${escapeHtml(item.value)}</dd>`,
+      `<div class="result-field${item.wide ? " result-field-wide" : ""}">`,
+      `<dt>${item.labelHtml || `<span translate="no">${escapeHtml(item.label)}</span>`}</dt>`,
+      `<dd>${item.valueHtml || `<span translate="no">${escapeHtml(item.value)}</span>`}</dd>`,
       "</div>",
     ].join("")),
     "</dl>",

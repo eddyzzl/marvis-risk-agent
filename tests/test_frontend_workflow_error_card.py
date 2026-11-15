@@ -197,9 +197,12 @@ def test_manual_driver_reuses_structured_cards_and_agent_mode_is_wired() -> None
         import assert from "node:assert/strict";
         import { escapeHtml } from "./marvis/static/js/ui-utils.js";
         import { createTaskSession } from "./marvis/static/js/task-session.js";
+        import { createAgentMessageDisplay } from "./marvis/static/js/agent-message-display.js";
+        import { memoryCitationContent } from "./marvis/static/js/agent-memory-references.js";
         import { hasWorkflowErrorDiagnostic, workflowMessageContentHtml }
           from "./marvis/static/js/v2/workflow_error_card.js";
         const taskSession = createTaskSession();
+        const agentMessageDisplay = createAgentMessageDisplay();
         const gateMessageForCurrentTool = message => message;
         const isStrategyClarificationMessageController = () => false;
         const agentGateUsesConversationOnly = () => false;

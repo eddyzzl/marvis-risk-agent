@@ -17,6 +17,7 @@ from marvis.agent.presenters.modeling_evidence import (
     MODELING_EVIDENCE_PRESENTERS,
 )
 from marvis.agent.presenters.runtime import build_trusted_presenter_runtime
+from marvis.agent.presenters.table_presentation import present_tables
 from marvis.agent.presenters.strategy_exploration import (
     STRATEGY_EXPLORATION_PRESENTERS,
 )
@@ -1740,9 +1741,18 @@ def _render_slice_aggregate(o: dict):
         {
             "title": "聚合结果",
             "columns": columns,
+            "presentation_hints": {
+                "raw_headers": list(range(len(columns))),
+                "raw_columns": [index for index, column in enumerate(columns)
+                                if column in group_by or "group_by" not in spec],
+                "number_columns": [index for index, column in enumerate(columns)
+                                   if column not in group_by and "group_by" in spec],
+            },
             "rows": [
                 [
-                    "n/a" if row.get(col) is None else _fmt(row.get(col))
+                    "n/a" if row.get(col) is None else (
+                        str(row.get(col)) if col in group_by else _fmt(row.get(col))
+                    )
                     for col in columns
                 ]
                 for row in rows
@@ -2000,6 +2010,11 @@ def _render_profile_dataset(o: dict):
                     "字段",
                     *[_profile_field_label(name, business_names) for name in columns],
                 ],
+                "presentation_hints": {
+                    "raw_headers": list(range(1, len(columns) + 1)),
+                    "raw_columns": [0],
+                    "number_columns": list(range(1, len(columns) + 1)),
+                },
                 "rows": rows,
             }
         )
@@ -2745,6 +2760,10 @@ def _render_make_split(o: dict, *, presentation_state: str = "preview"):
                 {
                     "title": f"按「{group_col}」分布（逐划分）",
                     "columns": ["划分", *[str(gv) for gv in group_values]],
+                    "presentation_hints": {
+                        "raw_headers": list(range(1, len(group_values) + 1)),
+                        "number_columns": list(range(1, len(group_values) + 1)),
+                    },
                     "rows": grows,
                 }
             )
@@ -2913,6 +2932,11 @@ def _render_bucket_migration(o: dict):
             {
                 "title": "平均迁徙率矩阵",
                 "columns": columns,
+                "presentation_hints": {
+                    "raw_headers": list(range(1, len(columns))),
+                    "raw_columns": [0],
+                    "number_columns": list(range(1, len(columns))),
+                },
                 "rows": rows,
                 "column_specs": column_specs,
             }
@@ -3379,7 +3403,7 @@ def has_tool_presenter(tool: str) -> bool:
     )
 
 
-def render_tool_output(
+def _render_tool_output(
     tool: str,
     output: dict,
     *,
@@ -3454,6 +3478,32 @@ def render_tool_output(
         if integrity_failure is not None:
             return integrity_failure
         return _render_generic(output or {})
+
+
+def render_tool_output(
+    tool: str,
+    output: dict,
+    *,
+    trusted_task_id: str | None = None,
+    trusted_workspace: Path | str | None = None,
+    trusted_output_ref: str | None = None,
+    trusted_step_evidence: Mapping[str, Any] | None = None,
+    trusted_inputs: Mapping[str, Any] | None = None,
+    trusted_artifacts: Mapping[str, Any] | None = None,
+    presentation_state: str | None = None,
+):
+    """Attach display metadata only after the existing evidence checks finish."""
+    text, tables = _render_tool_output(
+        tool, output,
+        trusted_task_id=trusted_task_id,
+        trusted_workspace=trusted_workspace,
+        trusted_output_ref=trusted_output_ref,
+        trusted_step_evidence=trusted_step_evidence,
+        trusted_inputs=trusted_inputs,
+        trusted_artifacts=trusted_artifacts,
+        presentation_state=presentation_state,
+    )
+    return text, present_tables(tables, workspace=trusted_workspace, task_id=trusted_task_id)
 
 
 def __getattr__(name: str):

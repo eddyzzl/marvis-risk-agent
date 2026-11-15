@@ -1,6 +1,7 @@
 import { escapeHtml } from "./ui-utils.js";
 import { platformLabelSource } from "./platform-labels.js";
 import { isRawColumnHeader } from "./raw-columns.js";
+import { isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell } from "./typed-result-cells.js";
 import {
   columnFractions,
   columnHeatColors,
@@ -41,6 +42,10 @@ export function renderCellByKind(spec, value, context) {
     return { cls: "cell-sparkline", html: String(value ?? "") };  // value is raw <svg>
   }
   const headerLabel = context.headerLabel ?? "";
+  const rawColumn = isRawResultTextColumn(headerLabel);
+  const typed = typedResultCell(value, context.presentation || spec, { ...context, rawColumn });
+  if (typed && typed.cls !== "cell-number") return typed;
+  const displayValue = resultNumberText(value, context.presentation?.decimals ?? spec?.decimals);
   switch (kind) {
     case "split-badge":
       return {
@@ -56,7 +61,7 @@ export function renderCellByKind(spec, value, context) {
     case "databar-primary": {
       const fraction = context.fractions.get(context.rowIndex);
       if (fraction === undefined) {
-        return { cls: "cell-text", html: escapeHtml(String(value ?? "")) };
+        return { cls: "cell-text", html: escapeHtml(displayValue) };
       }
       const color = (spec && spec.color) || "primary";
       const emphasize = kind === "databar-primary" ? "primary" : "normal";
@@ -66,19 +71,19 @@ export function renderCellByKind(spec, value, context) {
         cls: "cell-databar",
         html: `<span class="databar" data-color="${color}" data-emphasize="${emphasize}" data-tip="${escapeHtml(tip)}" style="--fraction:${fraction.toFixed(4)};--bar-index:${context.rowIndex ?? 0}">`
           + `<span class="databar-fill"></span>`
-          + `<span class="databar-label">${escapeHtml(String(value ?? ""))}</span>`
+          + `<span class="databar-label">${escapeHtml(displayValue)}</span>`
           + `</span>`,
       };
     }
     case "percent-heat": {
       const heat = context.heatColors.get(context.rowIndex);
       if (heat === undefined) {
-        return { cls: "cell-text", html: escapeHtml(String(value ?? "")) };
+        return { cls: "cell-text", html: escapeHtml(displayValue) };
       }
       const tip = `${headerLabel} ${value}`;
       return {
         cls: "cell-heat",
-        html: `<span class="heat-chip" data-tip="${escapeHtml(tip)}" style="--heat:${heat}">${escapeHtml(String(value ?? ""))}</span>`,
+        html: `<span class="heat-chip" data-tip="${escapeHtml(tip)}" style="--heat:${heat}">${escapeHtml(displayValue)}</span>`,
       };
     }
     case "matrix-heat": {
@@ -104,7 +109,7 @@ export function renderCellByKind(spec, value, context) {
       const tier = psiTier(numeric, thresholds);
       const displayText = value === "BASE" || value === "-" || numeric === null
         ? String(value ?? "")
-        : String(value);
+        : displayValue;
       const stripMarker = numeric === null
         ? ""
         : `<i class="psi-marker" style="left:${Math.min(Math.abs(numeric) / 0.20, 1) * 100}%"></i>`;
@@ -120,9 +125,9 @@ export function renderCellByKind(spec, value, context) {
     case "text":
     default:
       if (metricHeaderShouldRightAlign(headerLabel) && parseNumeric(value) !== null) {
-        return { cls: "cell-number", html: escapeHtml(String(value ?? "")) };
+        return { cls: "cell-number", html: escapeHtml(displayValue) };
       }
-      return { cls: "cell-text", html: escapeHtml(String(value ?? "")) };
+      return { cls: "cell-text", html: escapeHtml(displayValue) };
   }
 }
 
@@ -151,7 +156,7 @@ export function renderMetricTable(table = {}, options = {}) {
 }
 
 export function renderKpiCards(table = {}, options = {}) {
-  const headers = Array.isArray(table.headers) ? table.headers : [];
+  const headers = Array.isArray(table.headers) ? tableDisplayColumns(table) : [];
   const rows = Array.isArray(table.rows) ? table.rows : [];
   const specs = Array.isArray(table.column_specs) ? table.column_specs : [];
   const curves = (options && options.curves) || null;
@@ -690,7 +695,7 @@ export function renderEnhancedTable(table = {}, options = {}) {
 }
 
 export function renderEnhancedTableExplicit(table, options = {}) {
-  const headers = Array.isArray(table.headers) ? table.headers : [];
+  const headers = Array.isArray(table.headers) ? tableDisplayColumns(table) : [];
   const rows = Array.isArray(table.rows) ? table.rows : [];
   const specs = Array.isArray(table.column_specs) ? table.column_specs : [];
   const columnCount = headers.length;
@@ -732,12 +737,14 @@ export function renderEnhancedTableExplicit(table, options = {}) {
             fractions: fractionsByColumn.get(columnIndex) || new Map(),
             heatColors: heatByColumn.get(columnIndex) || new Map(),
             ranks: ranksByColumn.get(columnIndex) || new Map(),
+            presentation: tableCellSpec(table, rowIndex, columnIndex),
+            taskId: options.taskId,
           });
           const alignAttr = leftAlignCols.has(columnIndex) && (spec.kind || "text") === "text"
             ? ' data-align="left"'
             : "";
           const rawColumn = isRawColumnHeader(headers[columnIndex]);
-          cells.push(`<td class="${cell.cls}"${alignAttr}${rawColumn ? ' translate="no"' : ""}>${cell.html}</td>`);
+          cells.push(`<td class="${cell.cls}"${alignAttr}${rawColumn && !cell.platform ? ' translate="no"' : ""}>${cell.html}</td>`);
         }
         return `<tr>${cells.join("")}</tr>`;
       }).join("");
@@ -749,7 +756,8 @@ export function renderEnhancedTableExplicit(table, options = {}) {
     '<thead><tr>',
     ...headers.map((header, i) => {
       const alignAttr = leftAlignCols.has(i) ? ' data-align="left"' : "";
-      return `<th${alignAttr}>${escapeHtml(platformLabelSource(header))}</th>`;
+      const raw = table.presentation?.raw_headers?.includes(i);
+      return `<th${alignAttr}${raw ? ' translate="no"' : ""}>${escapeHtml(raw ? String(header) : platformLabelSource(header))}</th>`;
     }),
     '</tr></thead>',
     `<tbody>${bodyRows}</tbody>`,

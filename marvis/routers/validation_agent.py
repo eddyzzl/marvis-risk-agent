@@ -415,6 +415,11 @@ def get_agent_messages(
     enrich_message_memory_references(
         repo, AgentMemoryStore(request.app.state.settings.db_path), messages
     )
+    from marvis.agent.presenters.table_presentation import enrich_message_tables
+
+    enrich_message_tables(
+        messages, workspace=request.app.state.settings.workspace, task_id=task_id
+    )
     return {
         "messages": messages,
         "incremental": cursor_found,

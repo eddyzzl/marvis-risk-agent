@@ -55,13 +55,16 @@ def test_model_score_comparison_has_a_nonselecting_evidence_presenter() -> None:
     assert "未选择冠军" in text
     assert "未采纳、未部署" in text
     assert "[comparison.json](/api/tasks/task-1/task-artifacts/a/download)" in text
-    assert tables == [
+    assert [{key: value for key, value in table.items()
+             if key not in {"presentation", "presentation_hints"}} for table in tables] == [
         {
             "title": "同样本模型评分指标",
             "columns": ["指标", "期间", "单位", "model-a", "model-b", "差值"],
             "rows": [["auc", "整体", "ratio", "0.7100", "0.7400", "0.0300"]],
         }
     ]
+    assert tables[0]["presentation"]["raw_headers"] == [3, 4]
+    assert [spec["type"] for spec in tables[0]["presentation"]["cells"][0][3:]] == ["number"] * 3
 
 
 def test_model_score_comparison_fails_closed_when_payload_claims_a_winner() -> None:

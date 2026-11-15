@@ -1,0 +1,190 @@
+{
+  "provenance": {
+    "task": "UIE2E-20260729-MODEL-MULTI-SPLIT",
+    "generator": "workspace/e2e_ui_20260729/generate_inputs.py",
+    "seed": 20260729,
+    "normalization": "Only absolute workspace/task prefix; no measured values changed."
+  },
+  "tables": [
+    {
+      "title": "最优 trial 指标",
+      "columns": [
+        "指标",
+        "值"
+      ],
+      "rows": [
+        [
+          "lr",
+          "{'train_ks': 0.3255071499833721, 'test_ks': 0.3285714285714286, 'oot_ks': 0.2797159617165792, 'overfit_gap': -0.0030642785880565238, 'overfit_gap_oot': 0.045791188266792904, 'oot_stability_gap': 0.04885546685484943, 'train_auc': 0.7059527768540074, 'test_auc': 0.6638392857142857, 'oot_auc': 0.6211793763507255, 'deterministic': True}"
+        ],
+        [
+          "xgb",
+          "{'train_ks': 0.49597605586963756, 'test_ks': 0.28928571428571426, 'oot_ks': 0.2985489348564372, 'overfit_gap': 0.2066903415839233, 'overfit_gap_oot': 0.19742712101320037, 'oot_stability_gap': 0.00926322057072293, 'train_auc': 0.824210176255404, 'test_auc': 0.6560267857142857, 'oot_auc': 0.6699598641556036, 'best_iteration': 6, 'deterministic': True}"
+        ],
+        [
+          "lgb",
+          "{'train_ks': 0.0, 'test_ks': 0.0, 'oot_ks': 0.0, 'overfit_gap': 0.0, 'overfit_gap_oot': 0.0, 'oot_stability_gap': 0.0, 'train_auc': 0.5, 'test_auc': 0.5, 'oot_auc': 0.5, 'best_iteration': 1, 'deterministic': False}"
+        ],
+        [
+          "catboost",
+          "{'train_ks': 0.36701030927835054, 'test_ks': 0.3821428571428572, 'oot_ks': 0.23093547391170116, 'overfit_gap': -0.01513254786450663, 'overfit_gap_oot': 0.13607483536664938, 'oot_stability_gap': 0.151207383231156, 'train_auc': 0.7474226804123711, 'test_auc': 0.7185267857142857, 'oot_auc': 0.6048163013275702, 'best_iteration': 6, 'deterministic': True}"
+        ],
+        [
+          "scorecard",
+          "{'train_ks': 0.4069171932158297, 'test_ks': 0.3857142857142857, 'oot_ks': 0.2587218277246064, 'overfit_gap': 0.02120290750154402, 'overfit_gap_oot': 0.1481953654912233, 'oot_stability_gap': 0.12699245798967929, 'train_auc': 0.7597605586963752, 'test_auc': 0.7191964285714286, 'oot_auc': 0.6494288360605125, 'deterministic': True}"
+        ],
+        [
+          "mlp",
+          "{'train_ks': 1.0, 'test_ks': 0.33571428571428574, 'oot_ks': 0.23741895646804578, 'overfit_gap': 0.6642857142857143, 'overfit_gap_oot': 0.7625810435319542, 'oot_stability_gap': 0.09829532924623996, 'train_auc': 1.0, 'test_auc': 0.6727678571428571, 'oot_auc': 0.5926211793763507, 'deterministic': True}"
+        ]
+      ]
+    },
+    {
+      "title": "最优超参",
+      "columns": [
+        "参数",
+        "值"
+      ],
+      "rows": [
+        [
+          "lr",
+          "{'max_iter': 1000, 'solver': 'lbfgs', 'C': 0.06346758, 'random_state': 1180580440}"
+        ],
+        [
+          "xgb",
+          "{'objective': 'binary:logistic', 'eval_metric': 'auc', 'random_state': 1764584653, 'n_jobs': 1, 'scale_pos_weight': 5.0, 'eta': 0.08329487, 'reg_lambda': 5.8e-07, 'reg_alpha': 5.74e-06, 'subsample': 0.544, 'colsample_bytree': 0.687, 'max_depth': 8, 'min_child_weight': 5, 'num_boost_round': 6}"
+        ],
+        [
+          "lgb",
+          "{'objective': 'binary', 'metric': 'auc', 'verbosity': -1, 'max_depth': 6, 'bagging_freq': 1, 'scale_pos_weight': 3.0, 'learning_rate': 0.04284812, 'lambda_l1': 8.439e-05, 'lambda_l2': 4.043e-05, 'feature_fraction': 0.537, 'bagging_fraction': 0.79, 'min_gain_to_split': 0.832, 'num_leaves': 48, 'min_child_samples': 300, 'seed': 861003911, 'num_threads': 0, 'deterministic': True, 'force_col_wise': True, 'feature_pre_filter': False, 'num_boost_round': 1}"
+        ],
+        [
+          "catboost",
+          "{'loss_function': 'Logloss', 'eval_metric': 'AUC', 'random_seed': 1626486185, 'thread_count': 1, 'allow_writing_files': False, 'od_type': 'Iter', 'scale_pos_weight': 5.0, 'learning_rate': 0.12462205, 'l2_leaf_reg': 0.06612135, 'depth': 3, 'iterations': 6, 'od_wait': 100, 'cat_features': []}"
+        ],
+        [
+          "scorecard",
+          "{'max_iter': 1000, 'solver': 'lbfgs', 'C': 3.70376256, 'random_state': 621001553, 'scorecard_max_bins': 4}"
+        ],
+        [
+          "mlp",
+          "{'max_iter': 300, 'early_stopping': False, 'alpha': 2.52e-06, 'learning_rate_init': 0.0070017, 'hidden_layer_sizes': [64, 32], 'random_state': 720851575}"
+        ]
+      ]
+    },
+    {
+      "title": "候选模型对比",
+      "columns": [
+        "算法",
+        "train_ks",
+        "test_ks",
+        "oot_ks",
+        "test_auc",
+        "oot_auc"
+      ],
+      "rows": [
+        [
+          "lr ★",
+          "0.3618",
+          "0.3821",
+          "0.2553",
+          "0.6982",
+          "0.6372"
+        ],
+        [
+          "xgb",
+          "0.4171",
+          "0.3375",
+          "0.1822",
+          "0.6962",
+          "0.5793"
+        ],
+        [
+          "lgb",
+          "0.0000",
+          "0.0000",
+          "0.0000",
+          "0.5000",
+          "0.5000"
+        ],
+        [
+          "catboost",
+          "0.3306",
+          "0.3768",
+          "0.2479",
+          "0.7011",
+          "0.6317"
+        ],
+        [
+          "scorecard",
+          "0.4069",
+          "0.3857",
+          "0.2587",
+          "0.7192",
+          "0.6494"
+        ],
+        [
+          "mlp",
+          "1.0000",
+          "0.3625",
+          "0.2402",
+          "0.6786",
+          "0.6267"
+        ]
+      ]
+    },
+    {
+      "title": "训练后交付状态",
+      "columns": [
+        "动作",
+        "状态",
+        "产物/任务",
+        "说明"
+      ],
+      "rows": [
+        [
+          "原生模型",
+          "succeeded",
+          "artifact_82ef0898328940bda639feb53c087011.joblib",
+          ""
+        ],
+        [
+          "审批包",
+          "succeeded",
+          "/synthetic-workspace/tasks/visual-task/modeling_artifacts/artifact_82ef0898328940bda639feb53c087011.approval_package.md",
+          "模型审批与交付证据包"
+        ],
+        [
+          "模型卡",
+          "succeeded",
+          "/synthetic-workspace/tasks/visual-task/modeling_artifacts/artifact_82ef0898328940bda639feb53c087011.model_card.md",
+          "最终模型卡"
+        ],
+        [
+          "监控策略",
+          "fail",
+          "/synthetic-workspace/tasks/visual-task/modeling_artifacts/artifact_82ef0898328940bda639feb53c087011.monitoring_policy.md",
+          "需模型风险复核后再交付"
+        ],
+        [
+          "export_pmml",
+          "succeeded",
+          "/synthetic-workspace/tasks/visual-task/modeling_artifacts/artifact_82ef0898328940bda639feb53c087011.pmml",
+          "预处理链不可追溯：训练数据集无预处理血缘记录，无法确认打分重放是否完整。"
+        ],
+        [
+          "handoff_to_validation",
+          "succeeded",
+          "4a5163520dc84df28dde5177736e162b",
+          ""
+        ],
+        [
+          "create_challenger_backtest",
+          "succeeded",
+          "6c77afb7e5ad441ea437e2f387a90fb8",
+          ""
+        ]
+      ]
+    }
+  ]
+}

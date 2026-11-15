@@ -1,4 +1,5 @@
 import { escapeHtml } from "../ui-utils.js";
+import { copyResultIdentifier, isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell } from "../typed-result-cells.js";
 
 const MOUNTED = new WeakSet();
 
@@ -6,9 +7,15 @@ export function renderWorkflowDataWidget({
   title = "数据结果",
   chartHtml = "",
   tableHtml = "",
+  table = null,
+  taskId = "",
   rowCount = 0,
   index = 0,
 } = {}) {
+  if (table) {
+    tableHtml = renderWorkflowTable(table, { taskId });
+    rowCount = Array.isArray(table.rows) ? table.rows.length : 0;
+  }
   const filter = Number(rowCount) > 20
     ? `<button type="button" class="workflow-widget-toggle workflow-widget-filter-toggle" data-workflow-widget-filter-toggle data-gate-passive-control aria-expanded="false" aria-label="筛选当前表格">
         <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4 4"/></svg>
@@ -39,6 +46,15 @@ export function renderWorkflowDataWidget({
   </section>`;
 }
 
+export function renderWorkflowTable(table, context = {}) {
+  const columns = tableDisplayColumns(table);
+  const rows = Array.isArray(table?.rows) ? table.rows : [];
+  return `<table><thead><tr>${columns.map((label, index) => `<th${table.presentation?.raw_headers?.includes(index) ? ' translate="no"' : ""}>${escapeHtml(String(label))}</th>`).join("")}</tr></thead><tbody>${rows.map((row, r) => `<tr>${(Array.isArray(row) ? row : [row]).map((value, c) => {
+    const cell = typedResultCell(value, tableCellSpec(table, r, c), { ...context, rawColumn: isRawResultTextColumn(columns[c]) });
+    return `<td class="${cell?.cls || "cell-text"}">${cell?.html || `<span translate="no">${escapeHtml(resultNumberText(value))}</span>`}</td>`;
+  }).join("")}</tr>`).join("")}</tbody></table>`;
+}
+
 export function mountWorkflowWidgetInteractions(root = document) {
   if (!root || MOUNTED.has(root) || typeof root.addEventListener !== "function") return;
   MOUNTED.add(root);
@@ -47,6 +63,8 @@ export function mountWorkflowWidgetInteractions(root = document) {
 }
 
 export function handleWorkflowWidgetClick(event) {
+  const copy = event.target?.closest?.("[data-result-copy]");
+  if (copy) { void copyResultIdentifier(copy); return; }
   const filterToggle = event.target?.closest?.("[data-workflow-widget-filter-toggle]");
   if (filterToggle) {
     const widget = filterToggle.closest("[data-workflow-widget]");

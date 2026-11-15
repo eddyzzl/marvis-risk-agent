@@ -164,6 +164,8 @@ import {
 import { resultSummaryHtml } from "./js/result-summary.js";
 import { emptyConversationAction, emptyConversationActionHtml, conversationActionCardHtml, handleConversationActionChange, handleConversationActionClick, settledConversationActionIds } from "./js/conversation-action-cards.js";
 import { displayNumberText, fieldListHtml, fieldListModel, presentedCellHtml, readableValueText } from "./js/table-presentation.js";
+import { isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell } from "./js/typed-result-cells.js";
+import { createConversationResultFolds } from "./js/conversation-result-folds.js";
 import {
   hasWorkflowErrorDiagnostic,
   workflowMessageContentHtml,
@@ -311,6 +313,9 @@ const taskActivities = taskSession.activities;
 let createTaskInFlight = false;
 const progressPolls = createProgressPollRegistry();
 const resultScrollPositionsByTask = new Map();
+const conversationResultFolds = createConversationResultFolds({
+  onChange: () => { scheduleTaskHeroGlassState(); },
+});
 let actionStatusOverride = null;
 // D6: expression of the newest Agent avatar and the title face, from the
 // resolved task status (js/task-status.js face field).
@@ -3591,6 +3596,15 @@ function prepareResultScrollRestoreForTask(taskId) {
 function applyResultScrollPosition(taskId = taskSession.taskId) {
   const scrollContent = $("resultScrollContent");
   if (!scrollContent || !taskId) return;
+  if (!resultScrollPositionsByTask.has(taskId) && taskResolvedStatus(taskSession.task).key === "done") {
+    const delivery = conversationResultFolds.lastDeliveryTarget(scrollContent);
+    if (delivery) {
+      conversationResultFolds.revealTarget(delivery);
+      scrollContent.scrollTop += delivery.getBoundingClientRect().top - scrollContent.getBoundingClientRect().top;
+      updateTaskHeroGlassState({ measureScroll: true });
+      return;
+    }
+  }
   const savedTop = resultScrollPositionsByTask.get(taskId) || 0;
   const maxTop = Math.max(0, scrollContent.scrollHeight - scrollContent.clientHeight);
   scrollContent.scrollTop = Math.min(savedTop, maxTop);
@@ -6550,6 +6564,50 @@ async function handleEmptyConversationAction(event) {
   finally { control.disabled = false; renderEmptyConversationAction(); }
 }
 
+function validationConversationFoldCards() {
+  if (!selectedTaskIsAgentMode() || taskUsesPlanRail(taskSession.task)) return [];
+  const stages = [
+    { stage: "scan", id: "scanSection", step: "scan", title: "材料识别" },
+    { stage: "reproducibility", id: "notebookSection", step: "notebook", title: usesPmmlScoringWorkflow() ? "PMML打分测试" : "分数一致性" },
+    { stage: "metrics", id: "metricSection", step: "metrics", title: "指标概览" },
+  ];
+  const receipts = taskSession.messages.filter(message => message?.role === "assistant"
+    && !message.metadata?.tool_call && !message.metadata?.streaming
+    && (stages.some(item => item.stage === message.stage) || ["word_conclusion_draft", "word_conclusion_generated", "report"].includes(message.stage)));
+  const latestStage = receipts.at(-1)?.stage;
+  const task = workbenchTask();
+  const activeIndex = workflowIndex(task?.status, task);
+  return stages.flatMap(item => {
+    const element = $(item.id);
+    if (!element || element.classList.contains("hidden") || element.classList.contains("agent-evidence-awaiting-only")
+        || !receipts.some(message => message.stage === item.stage)) return [];
+    const index = workflowSteps.findIndex(step => step.id === item.step);
+    const completed = workflowStepStatus(index, activeIndex, task) === "succeeded";
+    const controls = item.stage === "scan" && ["notebookTrustPanel", "validationContractPanel"].some(id => {
+      const panel = $(id);
+      return panel && !panel.hidden && !panel.classList.contains("hidden")
+        && Boolean(panel.querySelector("button,input,select,textarea"));
+    });
+    return [{
+      element, key: `validation:${workbenchTaskId()}:${item.stage}`, title: item.title,
+      rowCount: element.querySelector("table") ? element.querySelectorAll("tbody tr").length : null,
+      summary: [], completed, keepOpen: controls || latestStage === item.stage,
+    }];
+  });
+}
+
+function syncConversationResultFolds() {
+  const root = $("resultScrollContent");
+  conversationResultFolds.sync({
+    root,
+    taskId: taskSession.taskId,
+    messages: taskSession.messages,
+    stepStatus: driverManualMessageStepStatus,
+    isGateActionable: driverGateMessageIsActionable,
+    cards: validationConversationFoldCards(),
+  });
+}
+
 function renderAgentConversation() {
   renderEmptyConversationAction();
   renderReportDraftWorkspace();
@@ -6619,6 +6677,7 @@ function renderAgentConversation() {
     resetAgentTypingState();
     clearAgentStageMessages();
     restoreResultScrollDefaultOrder();
+    syncConversationResultFolds();
     return;
   }
   // Resource refreshes and typing ticks share this renderer. Keep receipt
@@ -6647,7 +6706,7 @@ function renderAgentConversation() {
   const structuralSignature = `${agentStructuralSignature(displayedMessages, visibleStages)}|${contextSignature}`;
   const typingSignature = [...agentTypingState].map(([id, state]) => [id, state.visible.length]);
   const signature = JSON.stringify([taskSession.messagesRevision, structuralSignature, typingSignature]);
-  if (signature === lastAgentRenderSignature) return;
+  if (signature === lastAgentRenderSignature) { syncConversationResultFolds(); return; }
   if (
     lastAgentStructuralSignature !== null
     && structuralSignature === lastAgentStructuralSignature
@@ -6659,6 +6718,7 @@ function renderAgentConversation() {
     // re-rendered, which avoids the flicker observed during agent streaming.
     lastAgentRenderSignature = signature;
     lastAgentTimelineMessages = displayedMessages;
+    syncConversationResultFolds();
     requestAgentConversationScrollToLatest();
     return;
   }
@@ -6677,6 +6737,7 @@ function renderAgentConversation() {
     lastAgentTimelineMessages = displayedMessages;
     syncLiveAgentFaces($("resultScrollContent"), liveAgentFace);
     attachCalibrationInteractions($("agentMessages"));
+    syncConversationResultFolds();
     requestAgentConversationScrollToLatest();
     if (taskUsesPlanRail(taskSession.task)) {
       planRailController.resetFetchThrottle(taskSession.taskId, { invalidate: false });
@@ -6691,6 +6752,7 @@ function renderAgentConversation() {
   placeReportDraftCard();
   syncLiveAgentFaces($("resultScrollContent"), liveAgentFace);
   attachCalibrationInteractions($("agentMessages"));
+  syncConversationResultFolds();
   requestAgentConversationScrollToLatest();
   // The conversation just changed (a driver turn likely created/advanced the
   // plan). Plan-rail tasks have no validation poll tick to refresh the right
@@ -7108,7 +7170,7 @@ function renderDriverManualAnalysis(messages) {
     currentPlanId,
     planStepStatuses,
   });
-  if (signature === lastDriverManualAnalysisSignature) return;
+  if (signature === lastDriverManualAnalysisSignature) { syncConversationResultFolds(); return; }
   removeAgentTimelineBuckets();
   resetAgentTypingState();
   panel.classList.remove("hidden");
@@ -7118,6 +7180,7 @@ function renderDriverManualAnalysis(messages) {
   container.innerHTML = driverManualAnalysisHtml(messages);
   lastDriverManualAnalysisSignature = signature;
   attachCalibrationInteractions(container);
+  syncConversationResultFolds();
   // Keep the (hidden-for-driver) validation sections ordered after the analysis
   // panel so a later switch to a validation task restores cleanly.
   const scrollContent = $("resultScrollContent");
@@ -7248,10 +7311,12 @@ function driverIntegerText(value) {
 // Champion / winning candidate rows in comparison tables (候选模型对比 etc.) are
 // marked by the backend appending " ★" to the first cell (marvis/agent/
 // renderers.py:350); render that as a highlighted row instead of a literal star.
-function driverTableCellHtml(value, rowIndex, columnIndex, headerLabel, kind, fractionsForColumn) {
+function driverTableCellHtml(value, rowIndex, columnIndex, headerLabel, kind, fractionsForColumn, presentation, rawColumn = false) {
   const raw = value ?? "";
+  const displayRaw = resultNumberText(raw, presentation?.decimals);
   const platformValue = /^(状态|结果|检查结果|校验结果|判断|结论|建议|Agent建议|Agent 建议|风险等级|Status|Result|Check result|Validation result|Verdict|Conclusion|Recommendation|Suggestion|Agent suggestion|Risk level)$/i.test(String(headerLabel || "").trim());
-  if (columnIndex === 0 && typeof value === "string" && /\s★$/.test(value)) {
+  if (!rawColumn && columnIndex === 0 && /^(算法|algorithm|recipe)$/i.test(String(headerLabel).trim())
+      && typeof value === "string" && /\s★$/.test(value)) {
     const label = String(raw).replace(/\s★$/, "");
     return {
       cls: "cell-text cell-champion",
@@ -7259,6 +7324,10 @@ function driverTableCellHtml(value, rowIndex, columnIndex, headerLabel, kind, fr
       platform: true,
     };
   }
+  const typed = typedResultCell(value, presentation, {
+    taskId: workbenchTaskId(), rawColumn: rawColumn || isRawResultTextColumn(headerLabel),
+  });
+  if (typed && typed.cls !== "cell-number") return typed;
   // Status codes read as tags and evidence strings as metric chips
   // (js/table-presentation.js); the raw text stays in the tooltip.
   const identifierColumn = /特征|变量|字段|名称|文件|路径|列名|类别|分类|数据源|feature|variable|field|name|file|path|column|category|source|^id$/i.test(String(headerLabel || ""));
@@ -7277,7 +7346,7 @@ function driverTableCellHtml(value, rowIndex, columnIndex, headerLabel, kind, fr
       cls: "cell-psi",
       platform: true,
       html: `<span class="psi-cell" data-tip="${escapeHtml(tip)}">`
-        + `<span class="psi-value" data-tier="${tier}">${escapeHtml(String(raw))}</span>`
+        + `<span class="psi-value" data-tier="${tier}">${escapeHtml(displayRaw)}</span>`
         + `<span class="psi-strip"><span></span><span></span><span></span>${stripMarker}</span>`
         + `</span>`,
     };
@@ -7289,13 +7358,13 @@ function driverTableCellHtml(value, rowIndex, columnIndex, headerLabel, kind, fr
     // Migration matrix: each cell is shaded by its own 0..1 rate (U13). The
     // printed value stays the platform's; 无观测 cells stay plain.
     const numeric = parseNumeric(raw);
-    if (numeric === null) return { cls: "cell-matrix-heat is-empty", html: escapeHtml(String(raw)), platform: raw === "无观测" };
+    if (numeric === null) return { cls: "cell-matrix-heat is-empty", html: escapeHtml(displayRaw), platform: raw === "无观测" };
     const heat = Math.max(0, Math.min(1, numeric));
     const strong = heat >= 0.65 ? " data-strong" : "";
     return {
       cls: "cell-matrix-heat",
       platform: true,
-      html: `<span class="matrix-heat" style="--heat:${heat.toFixed(4)}"${strong} title="${escapeHtml(`${headerLabel} ${raw}`)}">${escapeHtml(String(raw))}</span>`,
+      html: `<span class="matrix-heat" style="--heat:${heat.toFixed(4)}"${strong} title="${escapeHtml(`${headerLabel} ${raw}`)}">${escapeHtml(displayRaw)}</span>`,
     };
   }
   if (kind === "databar" || kind === "databar-percent") {
@@ -7311,19 +7380,19 @@ function driverTableCellHtml(value, rowIndex, columnIndex, headerLabel, kind, fr
         // needed, unlike the polled validation metric preview above.
         html: `<span class="databar" data-color="primary" data-tip="${escapeHtml(tip)}" style="--fraction:${fraction.toFixed(4)};--bar-index:${rowIndex}">`
           + `<span class="databar-fill"></span>`
-          + `<span class="databar-label">${escapeHtml(String(raw))}</span>`
+          + `<span class="databar-label">${escapeHtml(displayRaw)}</span>`
           + `</span>`,
       };
     }
     if (metricHeaderShouldRightAlign(headerLabel) && parseNumeric(raw) !== null) {
-      return { cls: "cell-number", html: escapeHtml(String(raw)) };
+      return { cls: "cell-number", html: escapeHtml(displayRaw) };
     }
-    return { cls: "cell-text", html: escapeHtml(String(raw)) };
+    return { cls: "cell-text", html: escapeHtml(displayRaw) };
   }
   if (metricHeaderShouldRightAlign(headerLabel) && parseNumeric(raw) !== null) {
-    return { cls: "cell-number", html: escapeHtml(String(raw)) };
+    return { cls: "cell-number", html: escapeHtml(displayRaw) };
   }
-  return { cls: "cell-text", html: escapeHtml(String(raw)), platform: platformValue };
+  return { cls: "cell-text", html: escapeHtml(displayRaw), platform: platformValue };
 }
 
 // Inline rich tables carried by the generic plan driver (data_join / future
@@ -7345,14 +7414,9 @@ function agentMessageTablesHtml(message) {
     // the per-feature join-key picker is now the single authoritative surface.
     .filter((table) => !String(table?.title || "").startsWith("择键建议"))
     .map((table, tableIndex) => {
-      const columns = Array.isArray(table?.columns) ? table.columns : [];
-      // Over-long decimals are trimmed for reading; the values stay the
-      // platform's own (js/table-presentation.js).
-      const trim = typeof displayNumberText === "function" ? displayNumberText : (cell) => cell;
+      const columns = Array.isArray(table?.columns) ? tableDisplayColumns(table) : [];
       const rows = Array.isArray(table?.rows)
-        ? table.rows.map((row) => (Array.isArray(row) ? row : [row]).map((cell) => (
-          typeof cell === "number" || typeof cell === "string" ? trim(cell) : cell
-        )))
+        ? table.rows.map((row) => (Array.isArray(row) ? row : [row]))
         : [];
       if (!columns.length && !rows.length) return "";
       // A table may declare matrix-heat cells (the migration matrix); other
@@ -7369,7 +7433,9 @@ function agentMessageTablesHtml(message) {
         }
       });
       const head = columns.length
-        ? `<thead><tr>${columns.map((col) => `<th>${escapeHtml(platformLabelSource(col))}</th>`).join("")}</tr></thead>`
+        ? `<thead><tr>${columns.map((col, index) => table.presentation?.raw_headers?.includes(index)
+          ? `<th translate="no">${escapeHtml(String(col))}</th>`
+          : `<th>${escapeHtml(platformLabelSource(col))}</th>`).join("")}</tr></thead>`
         : "";
       const body = `<tbody>${rows
         .map((cells, rowIndex) => {
@@ -7381,6 +7447,8 @@ function agentMessageTablesHtml(message) {
               columns[columnIndex] ?? "",
               kinds[columnIndex] || "text",
               fractionsByColumn.get(columnIndex) || new Map(),
+              tableCellSpec(table, rowIndex, columnIndex),
+              Boolean(table.presentation?.raw_headers?.includes(columnIndex)),
             );
             const explicitPlatformValue = ["enum", "status", "tag", "platform-label", "split-badge"].includes(specs[columnIndex]?.kind);
             const rawLabel = /^(特征|特征名|字段|字段名|名称|文件名|路径|类别|数据源|feature|feature name|field|field name|name|file name|path|category|source)$/i.test(String(columns[columnIndex] || "").trim());
@@ -7399,7 +7467,7 @@ function agentMessageTablesHtml(message) {
       const chartHtml = driverTableChartHtml(table?.chart);
       const title = String(table?.title || `结果组件 ${tableIndex + 1}`);
       // A field/value table (验证字段候选, 最优 trial 指标 …) reads as a list.
-      const fieldList = typeof fieldListModel === "function" ? fieldListModel(table) : null;
+      const fieldList = typeof fieldListModel === "function" ? fieldListModel(table, { taskId: workbenchTaskId() }) : null;
       return {
         title,
         rows: rows.length,
@@ -7458,7 +7526,7 @@ function agentMessageTablesHtml(message) {
       "</div>",
     ].join("")
     : "";
-  return `<div class="agent-message-tables result-tables-card">${summaryHtml}${openHtml}${folded}</div>`;
+  return `<div class="agent-message-tables result-tables-card" data-result-message-id="${escapeHtml(messageKey)}">${summaryHtml}${openHtml}${folded}</div>`;
 }
 
 // Folds the user opened survive conversation rebuilds (new messages redraw it).
@@ -7607,8 +7675,30 @@ function agentAcceptanceControllerContext() {
 function modelingSetupControllerContext() {
   return agentAcceptanceControllerContext();
 }
+
+async function handleTypedResultDownload(event) {
+  const link = event.target?.closest?.("[data-result-file-download]");
+  if (!link) return;
+  event.preventDefault();
+  if (link.dataset.downloading === "true") return;
+  link.dataset.downloading = "true";
+  try {
+    const blob = await api(link.getAttribute("href"), { responseType: "blob" });
+    const href = URL.createObjectURL(blob);
+    const download = document.createElement("a");
+    download.href = href;
+    download.download = link.getAttribute("download") || "";
+    download.click();
+    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
+  } catch (error) {
+    reportUiError(error);
+  } finally {
+    delete link.dataset.downloading;
+  }
+}
 if (typeof document !== "undefined") {
   mountWorkflowWidgetInteractions(document);
+  document.addEventListener("click", handleTypedResultDownload);
   document.addEventListener("click", handleEmptyConversationAction);
   document.addEventListener("click", handleModelingSetupInteraction);
   document.addEventListener("input", handleModelingSetupInteraction);
@@ -9984,6 +10074,7 @@ function flashLocated(element) {
 function scrollStepTarget(targetId) {
   if (!targetId) return;
   const target = $(targetId);
+  conversationResultFolds.revealTarget(target);
   target?.scrollIntoView({ behavior: "smooth", block: "start" });
   flashLocated(target);
 }
@@ -10012,6 +10103,7 @@ function locatePlanStepMessage(stepId) {
   }
   const target = matches[matches.length - 1];
   if (!target) return false;
+  conversationResultFolds.revealTarget(target);
   target.scrollIntoView({ behavior: "smooth", block: "start" });
   flashLocated(target);
   return true;

@@ -46,6 +46,8 @@ def test_gate_signature_preserves_question_gate_and_revokes_acknowledged_gate():
     app_node('''
 import { lastGateMessageId } from './marvis/static/js/agent-conversation-mount.js';
 import { latestPendingReportDraftMessageId, latestReportDraftMessageId } from './marvis/static/js/report-draft-table.js';
+import { createAgentMessageDisplay } from './marvis/static/js/agent-message-display.js';
+const agentMessageDisplay=createAgentMessageDisplay();
 const taskSession={messages:[],messageRevision:()=>({})};
 const settledConversationActionIds=()=>new Set(), lastAssistantMessageIdController=()=>'';
 const driverGateMessageInteractionState=()=>({actionable:true});
@@ -200,6 +202,9 @@ assert.deepEqual(calls.map(row=>row[0]),['put','contract','refresh']);
 
 def test_reply_hint_is_escaped_assistant_metadata_and_hidden_during_thinking():
     app_node('''
+import { createAgentMessageDisplay } from './marvis/static/js/agent-message-display.js';
+import { memoryCitationContent } from './marvis/static/js/agent-memory-references.js';
+const agentMessageDisplay=createAgentMessageDisplay();
 const gateMessageForCurrentTool=message=>message;
 const hasWorkflowErrorDiagnostic=()=>false,isStrategyClarificationMessageController=()=>false,agentGateUsesConversationOnly=()=>false;
 const agentMessageIsStreaming=()=>false,agentMessageIsThinking=message=>Boolean(message.metadata?.thinking);

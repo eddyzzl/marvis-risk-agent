@@ -967,6 +967,11 @@ def _render_roll_rate_matrix(o: dict):
         {
             "title": "相邻观测状态转移率",
             "columns": ["期初状态", "基数", *states],
+            "presentation_hints": {
+                "raw_headers": list(range(2, 2 + len(states))),
+                "raw_columns": [0],
+                "number_columns": list(range(1, 2 + len(states))),
+            },
             "rows": rows,
         }
     ]

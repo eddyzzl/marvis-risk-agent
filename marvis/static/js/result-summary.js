@@ -10,6 +10,7 @@
 //   full tables stay below the summary.
 
 import { escapeHtml } from "./ui-utils.js";
+import { resultNumberText } from "./typed-result-cells.js";
 
 const MAX_TILES = 4;
 const MAX_BARS = 10;
@@ -193,7 +194,7 @@ export function resultSummaryHtml(tables = []) {
       ...tiles.map((tile) => [
         '<div class="result-headline-tile" role="listitem">',
         `<span title="${escapeHtml(tile.label)}">${escapeHtml(tile.label)}</span>`,
-        `<b class="num" title="${escapeHtml(tile.value)}">${escapeHtml(tile.value)}</b>`,
+        `<b class="num" title="${escapeHtml(tile.value)}">${escapeHtml(resultNumberText(tile.value))}</b>`,
         "</div>",
       ].join("")),
       "</div>",
@@ -208,8 +209,8 @@ export function resultSummaryHtml(tables = []) {
         `<div class="result-headline-bar" role="listitem" aria-label="${escapeHtml(`${item.label}：${item.text}${item.note ? `，${bars.noteLabel} ${item.note}` : ""}`)}">`,
         `<span class="result-headline-bar-label" title="${escapeHtml(item.alias ? `${item.label} · ${item.alias}` : item.label)}">${escapeHtml(item.label)}${item.alias ? `<small class="field-alias">${escapeHtml(item.alias)}</small>` : ""}</span>`,
         `<i aria-hidden="true" style="--w:${(item.ratio * 100).toFixed(1)}%"></i>`,
-        `<b class="num">${escapeHtml(item.text)}</b>`,
-        item.note ? `<small class="num">${escapeHtml(item.note)}</small>` : "",
+        `<b class="num">${escapeHtml(resultNumberText(item.text))}</b>`,
+        item.note ? `<small class="num">${escapeHtml(resultNumberText(item.note))}</small>` : "",
         "</div>",
       ].join("")),
       "</div>",

@@ -694,6 +694,10 @@ def _render_materialize_model_score_comparison_v2(o: dict):
             {
                 "title": "同样本模型评分指标",
                 "columns": ["指标", "期间", "单位", *model_ids, "差值"],
+                "presentation_hints": {
+                    "raw_headers": list(range(3, 3 + len(model_ids))),
+                    "number_columns": list(range(3, 4 + len(model_ids))),
+                },
                 "rows": rows,
             }
         )
