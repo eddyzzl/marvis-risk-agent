@@ -2152,7 +2152,8 @@ def test_driver_pmml_environment_failure_asks_for_environment_fix_before_retry(t
     # Recovery chat only accepts known diagnostic codes, so the code stays generic.
     assert diagnostic["code"] == "workflow_step_failed"
     assert diagnostic["title"] == "PMML 导出环境不兼容"
-    assert "Scikit-Learn 1.9.1" in diagnostic["cause"]
+    assert "模型库、转换器或 Java 环境" in diagnostic["cause"]
+    assert "Scikit-Learn 1.9.1" in diagnostic["technical_detail"]
     assert "uv.lock" in diagnostic["actions"][0]
     assert diagnostic["retryable"] is True
     assert diagnostic["auto_recoverable"] is False

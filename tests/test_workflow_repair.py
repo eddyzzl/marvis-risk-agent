@@ -9,11 +9,13 @@ step error because a real timeout takes the tool's 36-hour ceiling.
 
 from __future__ import annotations
 
+from dataclasses import replace
 import os
 from pathlib import Path
 import stat
 import sys
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -27,7 +29,6 @@ from marvis.agent.validation_repair import UNDO_COMMAND
 from marvis.data.backend import DataBackend
 from marvis.data.registry import DatasetRegistry
 from marvis.db import DatasetRepository, PlanRepository, PluginRepository, TaskRepository, init_db
-from marvis.db_schema import connect
 from marvis.domain import TaskCreate
 from marvis.governance.repository import GovernanceRepository
 from marvis.governance.service import GovernanceService
@@ -42,6 +43,7 @@ from marvis.plugins.loader import load_builtin_packs
 from marvis.plugins.registry import PluginRegistry, ToolRegistry
 from marvis.plugins.runner import ToolRunner
 from marvis.repositories.strategy import StrategyRepository
+from marvis.repositories.tasks import _task_record_from_create
 from marvis.settings import build_settings
 from marvis.task_environment import load_task_environment, task_python_resolver
 
@@ -64,12 +66,14 @@ def _harness(tmp_path, *, task_type="feature_analysis", run_mode="agent", tier="
     settings = build_settings(tmp_path / "workspace")
     init_db(settings.db_path)
     tasks = TaskRepository(settings.db_path)
-    task = tasks.create_task(TaskCreate(
-        model_name="repair", model_version="v1", validator="test",
-        source_dir=str(tmp_path), task_type=task_type, run_mode=run_mode, capability_tier=tier,
-    ))
-    with connect(settings.db_path) as conn:
-        conn.execute("UPDATE tasks SET id=? WHERE id=?", (TASK_ID, task.id))
+    # Create the fixed fixture identity before its related rows are inserted;
+    # renaming an existing task breaks the repository's foreign-key contract.
+    with patch("marvis.repositories.tasks._task_record_from_create",
+               side_effect=lambda payload: replace(_task_record_from_create(payload), id=TASK_ID)):
+        tasks.create_task(TaskCreate(
+            model_name="repair", model_version="v1", validator="test",
+            source_dir=str(tmp_path), task_type=task_type, run_mode=run_mode, capability_tier=tier,
+        ))
     plugin_repo = PluginRepository(settings.db_path)
     plugin_registry = PluginRegistry(plugin_repo)
     load_builtin_packs(plugin_registry, Path(__file__).parents[1] / "marvis" / "packs")

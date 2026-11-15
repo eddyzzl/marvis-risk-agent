@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 from marvis.agent.join_setup import AuthenticatedJoinSelection
 from marvis.agent.join_setup import C1TargetValidationError
 from marvis.agent.plan_driver import DriverError
@@ -398,15 +400,29 @@ _MANUAL_STRATEGY_WORKFLOWS = frozenset(MANUAL_STANDARD_STRATEGY_WORKFLOWS)
 def _auto_decision_content(decision: dict) -> str:
     reason = str(decision.get("reason") or "").strip() or "自动决策已生成。"
     action = decision.get("action")
+    policy_copy = decision.get("platform_policy_reason")
+    if (
+        action == "halt"
+        and isinstance(policy_copy, dict)
+        and policy_copy.get("schema_version") == "auto-policy-copy.v1"
+        and policy_copy.get("source") == "auto_drive.policy"
+        and policy_copy.get("reason") == reason
+        and isinstance(policy_copy.get("summary"), str)
+        and policy_copy["summary"].strip()
+    ):
+        # A single JSON line escapes embedded newlines: raw risk identifiers or
+        # exception text cannot terminate the fenced technical details block.
+        details = json.dumps({"reason": reason}, ensure_ascii=False)
+        return f"{policy_copy['summary']}\n\n技术明细：\n```json\n{details}\n```"
     if action == "clarify" and decision.get("clarifying_question"):
-        return f"🤖 {reason}\n\n需要确认:{decision['clarifying_question']}"
+        return f"{reason}\n\n需要确认:{decision['clarifying_question']}"
     if action == "replan" and decision.get("replan_goal"):
-        return f"🤖 {reason}\n\n重规划目标:{decision['replan_goal']}"
+        return f"{reason}\n\n重规划目标:{decision['replan_goal']}"
     # LT-11 (B.3): when AUTO auto-confirms a low-risk gate, append the "why safe"
     # rationale (_apply_safety_policy attached it because no risk flag / wide reset
-    # fired) so the auto-confirm explains itself. A halt already cites the specific
-    # risk_flag code in its reason (from _gate_risk_reason), so no extra line there.
+    # fired) so the auto-confirm explains itself. Policy halts show their original
+    # reason in the technical details above; model-authored reasons stay intact.
     rationale = str(decision.get("safety_rationale") or "").strip()
     if action == "confirm" and rationale:
-        return f"🤖 {reason}\n\n为何可自动确认:{rationale}"
-    return f"🤖 {reason}"
+        return f"{reason}\n\n为何可自动确认:{rationale}"
+    return reason

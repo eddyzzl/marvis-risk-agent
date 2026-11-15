@@ -56,6 +56,14 @@ GREETING_CHAT_FALLBACK = (
     "你好，我在。你可以直接问我验证结果、指标含义、PMML 或报告结论，"
     "也可以告诉我下一步想处理什么。"
 )
+_WORKFLOW_GREETING_TOPICS = {
+    "modeling": "建模进展、候选模型、训练指标或交付结果",
+    "feature_analysis": "特征分析结果、筛选依据或分箱表现",
+    "data_join": "数据拼接进展、字段匹配或拼接结果",
+    "strategy": "策略分析结果、候选方案或策略池",
+    "vintage": "风险分析结果、账龄表现或收益测算",
+    "portfolio": "组合分析结果、风险分布或集中度",
+}
 STAGE_SUMMARY_MAX_TOKENS = {
     "metrics": 4096,
 }
@@ -760,9 +768,12 @@ def _is_greeting_message(content: str) -> bool:
     }
 
 
-def _chat_fallback_for_message(user_message: str) -> str:
+def _chat_fallback_for_message(user_message: str, *, task_type: str = "validation") -> str:
     if _is_greeting_message(user_message):
-        return GREETING_CHAT_FALLBACK
+        if task_type in {"validation", "validation_batch"}:
+            return GREETING_CHAT_FALLBACK
+        topics = _WORKFLOW_GREETING_TOPICS.get(task_type, "任务进展、已有结果或下一步安排")
+        return f"你好，我在。你可以直接问我{topics}，也可以告诉我下一步想处理什么。"
     return "我现在无法调用大模型完成这次回答。请检查大模型 API 配置、网络连通性或稍后重试。"
 
 
@@ -1011,8 +1022,9 @@ def compose_agent_start_message(
     from marvis.llm_outbound_validation import validation_start_prompt
     prompt = validation_start_prompt(workflow_version=task.validation_workflow_version)
     fallback = (
-        "我将先以信贷风控模型验证专家身份检查本次验证材料的完备性，"
-        "随后调用材料识别工具读取目录、识别关键文件并检查 Notebook RMC 契约。"
+        "先检查本次模型验证的材料是否齐全，识别样本、PMML 和数据字典。"
+        if task.validation_workflow_version == 2
+        else "先检查本次模型验证的材料是否齐全，识别关键文件并检查 Notebook 提交要求。"
     )
     try:
         content = _client(model_profile).complete(
@@ -1103,7 +1115,7 @@ def answer_chat_message(
             on_delta(dictionary_answer)
         return dictionary_answer, {"fallback": False, "deterministic_answer": "dictionary_requirements",
                                    "history_comparison_available": False}
-    fallback = _chat_fallback_for_message(user_message)
+    fallback = _chat_fallback_for_message(user_message, task_type=task.task_type)
     # LLM-5: memory injection is one of the three named highest-volume prompt
     # touch points; surface the truncation flag on this call's audit record.
     try:
@@ -1847,8 +1859,8 @@ def _stage_instructions(
     if stage == "agent_start":
         return (
             reference_instruction
-            + "最多 2 句。先说明你将以信贷风控模型验证专家身份启动任务，"
-            "再说明下一步会调用材料识别工具；不要声称材料已经完成识别。"
+            + "最多 2 句。直接说明将检查本次模型验证的材料是否齐全并识别关键文件，"
+            "不要介绍角色身份或内部工具名称，也不要声称材料已经完成识别。"
         )
     if stage == "scan":
         return (

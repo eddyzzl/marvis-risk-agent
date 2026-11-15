@@ -2398,22 +2398,22 @@ def _render_propose_join(o: dict):
         )
     if any_conflict:
         text += (
-            "\n\n⚠️ 检测到**同键值冲突**（同一键多行但特征值不一致）：这类**不会自动删除**，"
+            "\n\n检测到**同键值冲突**（同一键多行但特征值不一致）：这类**不会自动删除**，"
             "请先确认去重策略或清洗数据后再拼接。"
         )
     if any_fp_mismatch:
         text += (
-            "\n\n⚠️ 检测到**键指纹不一致**（`✗ raw≠md5`:锚/特征侧一为原文、一为 md5）："
+            "\n\n检测到**键指纹不一致**（`✗ raw≠md5`:锚/特征侧一为原文、一为 md5）："
             "系统会自动对齐哈希后再连接，但请确认这是同一标识（避免误配）。"
         )
     if any_dtype_mismatch:
         text += (
-            "\n\n⚠️ 检测到**键类型不一致**（一侧文本、一侧浮点/整型）：可能已发生精度丢失/前导零丢失"
+            "\n\n检测到**键类型不一致**（一侧文本、一侧浮点/整型）：可能已发生精度丢失/前导零丢失"
             "导致静默漏配，请确认是否为同一标识后再拼接（需先确认才能执行）。"
         )
     if has_key_alternatives:
         text += (
-            "\n\n💡 检测到拼接键存在多种候选。下方按**每张特征表**分别展示可选键；"
+            "\n\n检测到拼接键存在多种候选。下方按**每张特征表**分别展示可选键；"
             "选择后系统会回到当前步骤重新计算命中率、唯一性和膨胀，不会直接执行拼接。"
         )
     # T3-1: dual-path reconciliation red flags. Each feature's match count is computed two
@@ -2427,7 +2427,7 @@ def _render_propose_join(o: dict):
     )
     for flag in reconcile_summary.get("red_flags") or []:
         if isinstance(flag, dict) and flag.get("message"):
-            text += f"\n\n🚩 {str(flag.get('message'))}"
+            text += f"\n\n{str(flag.get('message'))}"
     tables = []
     if rows:
         tables.append(
@@ -2444,6 +2444,20 @@ def _render_propose_join(o: dict):
                     "去重（安全/冲突键）",
                 ],
                 "rows": rows,
+                # These three exact branches historically triggered AUTO's
+                # broad "膨胀 + warning emoji" safety halt. Carry their meaning
+                # explicitly before changing presentation; table rows stay raw.
+                "join_warning_contract": {
+                    "schema_version": "join-warning.v1",
+                    "source_tool": "propose_join",
+                    "codes": [
+                        code for code, present in (
+                            ("same_key_conflict", any_conflict),
+                            ("key_fingerprint_mismatch", any_fp_mismatch),
+                            ("key_type_mismatch", any_dtype_mismatch),
+                        ) if present
+                    ],
+                },
             }
         )
     # T3: expandable "数字溯源" detail — the two-path match count + the provenance tuple
@@ -2538,8 +2552,9 @@ def _render_confirm_join(o: dict):
         labels = o.get("needs_dtype_ack_labels") or {}
         listed = "、".join(f"`{labels.get(f, f)}`" for f in needs_dtype)
         return (
-            f"⚠️ 特征 {listed} 的**拼接键类型不一致**（一侧文本、一侧浮点：可能已丢失精度/前导零，"
-            "导致静默漏配）。请确认这是同一标识后回复「确认键类型」继续；或以字符串重导入该列后重试。"
+            f"特征 {listed} 的**拼接键类型不一致**（一侧文本、一侧浮点：可能已丢失精度/前导零，"
+            "导致静默漏配）。请查看下方可用的修复操作；无法安全确认两侧是同一标识时，"
+            "请将该列按字符串重新导入后重试。"
         ), []
     needs = o.get("needs_dedup") or []
     if needs:
@@ -2548,9 +2563,9 @@ def _render_confirm_join(o: dict):
         labels = o.get("needs_dedup_labels") or {}
         listed = "、".join(f"`{labels.get(f, f)}`" for f in needs)
         return (
-            f"⚠️ 特征 {listed} 存在**同键冲突**（同一键多行、特征值不一致），"
-            "需先定去重策略才能拼接。回复「去重 first」（保留首条）或「去重 last」（保留末条）解决；"
-            "或排除这些特征后重试。"
+            f"特征 {listed} 存在**同键冲突**（同一键多行、特征值不一致），"
+            "请在下方为每张特征表选择去重策略，再点击「应用去重并确认」；"
+            "也可排除相应特征表后重试。"
         ), []
     return "", []
 
@@ -2562,7 +2577,7 @@ def _render_execute_join(o: dict):
     text = (
         "**拼接执行完成**:已生成拼接结果数据集，"
         f"锚行 {anchor_rows} → 拼接后 {joined_rows} 行"
-        + ("（1:1 保持 ✓）" if ok else "（⚠️ 行数发生变化，请检查膨胀）")
+        + ("（保持 1:1）" if ok else "（行数发生变化，请检查膨胀）")
     )
     warnings = o.get("warnings") or []
     if warnings:

@@ -86,6 +86,7 @@ def _stability(
     *,
     pool_entry: bool = False,
     task_id: str = "task-1",
+    sample_repeats: int = 1,
 ) -> dict:
     frame = pd.DataFrame(
         {
@@ -105,7 +106,7 @@ def _stability(
         }
     )
     return build_candidate_stability_artifact(
-        frame=frame,
+        frame=pd.concat([frame] * sample_repeats, ignore_index=True),
         month_col="month",
         target_col="bad",
         hit_mask=[
@@ -119,7 +120,7 @@ def _stability(
             True,
             False,
             False,
-        ],
+        ] * sample_repeats,
         basis=(
             "pool_entry_incremental_first_match"
             if pool_entry
@@ -157,8 +158,11 @@ def _output(
     *,
     pool_entry: bool = False,
     task_id: str = "task-1",
+    sample_repeats: int = 1,
 ) -> dict:
-    stability = _stability(pool_entry=pool_entry, task_id=task_id)
+    stability = _stability(
+        pool_entry=pool_entry, task_id=task_id, sample_repeats=sample_repeats,
+    )
     artifact_hash = hashlib.sha256(
         canonical_candidate_stability_artifact_json(stability).encode("utf-8")
     ).hexdigest()
@@ -310,7 +314,7 @@ def test_renderer_surfaces_authenticated_asset_metrics_low_sample_and_download()
     assert f"**{stability['summary']['max_psi']:.4f}**" in text
     assert f"`{stability['summary']['max_psi_month']}`" in text
     assert "**低样本提醒**" in text
-    assert "`202601` 4 行 < minimum_rows=30" in text
+    assert "`202601` 4 行 < 最低要求 30 行" in text
     assert "低样本只标记证据强度" in text
     assert "高风险" not in text
     assert "development / backtested / unvalidated" in text

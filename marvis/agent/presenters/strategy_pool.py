@@ -22,26 +22,23 @@ def _render_strategy_pool_mutation(o: dict):
     entries = [entry for entry in (o.get("entries") or []) if isinstance(entry, dict)]
     artifacts = [item for item in (o.get("artifacts") or []) if isinstance(item, dict)]
     revision = o.get("revision")
-    snapshot_hash = str(o.get("snapshot_hash") or "")
     operation = str(o.get("operation") or "update")
     text = (
-        f"**Strategy Pool 已更新**：操作 `{operation}`，Pool `{o.get('pool_id', '')}`，"
-        f"revision {revision}，snapshot hash `{snapshot_hash}`。"
-        f"当前完整有序条目 **{len(entries)}** 条；所有候选证据保持 "
-        "`development / unvalidated`。这是 task 内 draft Pool，**未采纳、未部署**。"
+        f"**策略池已更新**：第 {revision} 版，共 **{len(entries)}** 条规则。"
+        "候选证据仍处于开发阶段，尚未独立验证。当前为本任务的草案，**未采纳、未部署**。"
     )
     if operation == "insert_candidate_before_entries":
-        text += " Voting 已放在所选成员中最早位置之前，原成员保留为后续规则。"
+        text += " 投票规则已放在所选成员中最早位置之前，原成员保留为后续规则。"
     elif operation == "replace_entries_with_candidate":
-        text += " Voting 已在一个原子 revision 中替代所选成员。"
+        text += " 投票规则已在同一次版本更新中替代所选成员。"
     links = [
-        f"[{str(item.get('filename') or item.get('kind') or '下载')}]"
+        "[下载版本文件]"
         f"({str(item.get('download_url'))})"
         for item in artifacts
         if item.get("download_url")
     ]
     if links:
-        text += "\n\n**Pool revision artifact**：" + "；".join(links)
+        text += "\n\n" + "；".join(links)
 
     rows = []
     for index, entry in enumerate(entries, start=1):
@@ -83,7 +80,7 @@ def _render_strategy_pool_mutation(o: dict):
         )
     tables = [
         {
-            "title": "Strategy Pool 完整顺序",
+            "title": "策略池完整顺序",
             "columns": [
                 "#",
                 "rule_id",
@@ -96,7 +93,15 @@ def _render_strategy_pool_mutation(o: dict):
                 "evidence status",
             ],
             "rows": rows,
-        }
+        },
+        {
+            "title": "策略池版本明细",
+            "columns": ["字段", "值"],
+            "rows": [
+                ["pool_id", str(o.get("pool_id") or "")],
+                ["snapshot_hash", str(o.get("snapshot_hash") or "")],
+            ],
+        },
     ]
     return text, tables
 
@@ -106,31 +111,23 @@ def _render_compile_strategy_pool(o: dict):
     rules = [rule for rule in (spec.get("rules") or []) if isinstance(rule, dict)]
     artifacts = [item for item in (o.get("artifacts") or []) if isinstance(item, dict)]
     text = (
-        f"**Strategy Pool 编译完成**：Pool `{o.get('pool_id', '')}` revision "
-        f"{o.get('revision')} 已只读编译为 canonical `StrategySpec`；design hash "
-        f"`{o.get('design_hash', '')}`，snapshot hash `{o.get('snapshot_hash', '')}`。"
+        f"**策略池编译完成**：已将第 {o.get('revision')} 版转换为标准策略定义。"
         "该结果只是**只读草案**，未创建已采纳策略，**未采纳、未部署**。"
     )
     requirements = o.get("requirements") or []
     if requirements:
-        rendered_requirements = "；".join(
-            str(item.get("message") or item.get("code") or item)
-            if isinstance(item, dict)
-            else str(item)
-            for item in requirements
-        )
-        text += f"\n\n**尚待满足的要求**：{rendered_requirements}"
+        text += f"\n\n**尚待满足的要求**：{len(requirements)} 项，详见依赖明细。"
     links = [
-        f"[{str(item.get('filename') or item.get('kind') or '下载')}]"
+        "[下载来源版本]"
         f"({str(item.get('download_url'))})"
         for item in artifacts
         if item.get("download_url")
     ]
     if links:
-        text += "\n\n**来源 Pool artifact**：" + "；".join(links)
-    return text, [
+        text += "\n\n" + "；".join(links)
+    tables = [
         {
-            "title": "编译后的 StrategySpec 规则",
+            "title": "编译后的策略规则",
             "columns": ["#", "rule_id", "priority", "action", "condition"],
             "rows": [
                 [
@@ -146,8 +143,36 @@ def _render_compile_strategy_pool(o: dict):
                 ]
                 for index, rule in enumerate(rules, start=1)
             ],
-        }
+        },
+        {
+            "title": "策略定义来源明细",
+            "columns": ["字段", "值"],
+            "rows": [
+                ["pool_id", str(o.get("pool_id") or "")],
+                ["design_hash", str(o.get("design_hash") or "")],
+                ["snapshot_hash", str(o.get("snapshot_hash") or "")],
+            ],
+        },
     ]
+    if requirements:
+        tables.append({
+            "title": "策略依赖明细", "columns": ["要求"],
+            "rows": [[item] for item in requirements],
+        })
+    return text, tables
+
+
+_LIFECYCLE_LABELS = {
+    "draft": "草案", "development": "开发中", "backtested": "已回测",
+    "validated": "已验证", "unvalidated": "未验证", "adopted": "已采纳",
+    "adopted_local": "已在本地采纳", "deployed": "已部署", "archived": "已归档",
+    "retired": "已退役", "rejected": "未通过", "unknown": "待核对",
+}
+_IMPACT_ACTION_LABELS = {"approve": "通过", "reject": "拒绝", "review": "人工复核"}
+
+
+def _pool_lifecycle_label(value: str) -> str:
+    return _LIFECYCLE_LABELS.get(value, "待核对")
 
 
 def _render_materialize_strategy_from_pool(o: dict):
@@ -167,44 +192,37 @@ def _render_materialize_strategy_from_pool(o: dict):
     blocker_code = str(requirements.get("blocker_code") or "")
 
     text = (
-        "**Strategy Pool 已物化为 canonical Strategy**："
-        f"`{strategy_ref.get('strategy_id', '')}`（"
-        f"{strategy_ref.get('strategy_type', '')} v"
-        f"{strategy_ref.get('version', '')}）。"
-        f"来源：Pool revision {pool_ref.get('revision', '')}，"
-        f"revision id `{pool_ref.get('revision_id', '')}`。\n\n"
-        f"**生命周期**：创建时 {created_status} / {created_asset_status}；"
-        f"当前 lifecycle：{current_status} / {current_asset_status}。"
-        "**本 Tool 未采纳、未部署**。"
+        "**已从策略池生成策略**："
+        f"策略版本 {strategy_ref.get('version', '')}，来源为策略池第 {pool_ref.get('revision', '')} 版。\n\n"
+        f"**生命周期**：创建时为{_pool_lifecycle_label(created_status)} / {_pool_lifecycle_label(created_asset_status)}；"
+        f"当前为{_pool_lifecycle_label(current_status)} / {_pool_lifecycle_label(current_asset_status)}。"
+        "**本次操作未采纳、未部署**。"
     )
 
     if blocker_code:
         text += (
-            f"\n\n**requirements blocker**：`{blocker_code}`。"
-            "当前 Pool 依赖尚不能由 canonical Strategy runtime 安全承载，"
-            "因此 DSL 交付、回测和监控 readiness 均为 **blocked**。"
+            "\n\n**依赖要求未通过**：当前执行环境尚不支持策略池所需的依赖，"
+            "策略定义交付、回测和监控均**暂不可用**，详见依赖明细。"
         )
     else:
         text += (
-            "\n\n**requirements compatibility**：未发现 runtime blocker。"
-            "这只说明当前 requirements 可被持久化，并不替代下游数据、"
-            "独立证据或 lifecycle 检查。"
+            "\n\n**依赖兼容性**：当前依赖可以保存。"
+            "下游仍需检查数据、独立证据和生命周期条件。"
         )
 
     if current_asset_status == "adopted_local":
         text += (
-            "\n\n当前已进入 adopted_local，但这是既有 lifecycle 状态，"
-            "不是本 Tool 的动作；监控仍需有效 monitoring plan 和独立执行检查。"
+            "\n\n当前已在本地采纳；这是此前已有的状态，本次操作没有执行采纳。"
+            "监控仍需有效的监控计划和独立执行检查。"
         )
     elif current_status == "draft" and current_asset_status == "draft":
         text += (
-            "\n\n当前仍是 draft；进入 adopted_local 前必须完成独立回测证据"
+            "\n\n当前仍是草案；在本地采纳前必须完成独立回测证据"
             "和**人工采纳**。监控不能仅凭本次物化结果启动。"
         )
     else:
         text += (
-            f"\n\n当前已进入 {current_status} / {current_asset_status}，"
-            "但这是既有 lifecycle 状态，不是本 Tool 的动作。后续采纳或监控"
+            "\n\n当前生命周期是此前已有的状态，本次操作没有改变它。后续采纳或监控"
             "必须继续通过各自的人工决策、证据与执行检查。"
         )
 
@@ -215,7 +233,7 @@ def _render_materialize_strategy_from_pool(o: dict):
     )
     tables = [
         {
-            "title": "Strategy 物化身份",
+            "title": "策略来源明细",
             "columns": ["字段", "值"],
             "rows": [
                 ["strategy_id", str(strategy_ref.get("strategy_id") or "")],
@@ -224,16 +242,26 @@ def _render_materialize_strategy_from_pool(o: dict):
                     str(strategy_ref.get("strategy_spec_hash") or ""),
                 ],
                 ["pool_id", str(pool_ref.get("pool_id") or "")],
+                ["revision_id", str(pool_ref.get("revision_id") or "")],
                 ["pool revision", _fmt(pool_ref.get("revision"))],
                 ["design_hash", str(o.get("design_hash") or "")],
+                ["created_status", created_status],
+                ["created_asset_status", created_asset_status],
+                ["current_status", current_status],
+                ["current_asset_status", current_asset_status],
             ],
         },
         {
-            "title": "运行时 requirements 兼容性（非 lifecycle readiness）",
+            "title": "运行依赖兼容性（不代表生命周期条件已满足）",
             "columns": ["检查范围", "状态"],
-            "rows": [["Strategy runtime requirements", requirement_support]],
+            "rows": [["策略运行依赖", requirement_support]],
         },
     ]
+    if blocker_code:
+        tables.insert(1, {
+            "title": "策略依赖明细", "columns": ["字段", "值"],
+            "rows": [["blocker_code", blocker_code]],
+        })
     return text, tables
 
 
@@ -1277,15 +1305,15 @@ def _render_measure_candidate_monthly_stability(
             "\n- **低样本提醒**："
             + "；".join(
                 f"`{flag['month']}` {flag['observed_rows']} 行 < "
-                f"minimum_rows={flag['minimum_rows']}"
+                f"最低要求 {flag['minimum_rows']} 行"
                 for flag in red_flags
             )
             + "。低样本只标记证据强度，不夸大为业务风险结论。"
         )
     else:
         text += (
-            "\n- **低样本提醒**：无；各月样本数均达到 "
-            f"minimum_rows={bindings['minimum_month_rows']}。"
+            "\n- **低样本提醒**：无；各月样本数均达到"
+            f"最低要求 {bindings['minimum_month_rows']} 行。"
         )
 
     lifecycle = stability["lifecycle"]
@@ -1294,8 +1322,7 @@ def _render_measure_candidate_monthly_stability(
         f"{lifecycle['observation_stage']} / "
         f"{lifecycle['validation_status']}` 证据；**未创建策略、未修改 "
         "Strategy Pool、未采纳、未部署。**\n\n"
-        f"**候选稳定性 artifact**："
-        f"[{artifact['filename']}]({artifact['download_url']})"
+        f"[下载候选稳定性证据]({artifact['download_url']})"
         f"（registry SHA-256 `{artifact['content_hash']}`）"
     )
 
@@ -1383,18 +1410,16 @@ def _render_measure_pool_impact(o: dict):
     ]
     warnings = [str(item) for item in (o.get("warnings") or []) if str(item)]
     text = (
-        f"**Strategy Pool 影响测算完成**：`{identity.get('strategy_type', '')}` Pool "
-        f"`{identity.get('pool_id', '')}` revision {identity.get('revision')}，"
-        f"assessment `{assessment.get('assessment_id', '')}`。"
+        f"**策略池影响测算完成**：第 {identity.get('revision')} 版。"
         f"总体样本 **{_num(population.get('population_count'))}**，"
-        f"`unlabeled_rows` **{_num(population.get('unlabelled_count'))}**，"
-        f"`nan_labels_excluded` **{_num(o.get('nan_labels_excluded'))}**，"
+        f"无标签样本 **{_num(population.get('unlabelled_count'))}**，"
+        f"已排除的空标签样本 **{_num(o.get('nan_labels_excluded'))}**，"
         f"标签覆盖率 **{_pct(population.get('label_coverage'))}**，"
         f"观测坏账率 **{_pct((actions.get('metrics') or {}).get('overall_bad_rate'))}**。"
     )
     if action_rows:
         text += "\n\n**动作影响**：" + "；".join(
-            f"{row.get('action', '')} {_num(row.get('count'))} 笔 / "
+            f"{_IMPACT_ACTION_LABELS.get(row.get('action'), '其他动作')} {_num(row.get('count'))} 笔 / "
             f"{_pct(row.get('rate'))}，坏账率 {_pct(row.get('bad_rate'))}"
             for row in action_rows
         )
@@ -1409,7 +1434,7 @@ def _render_measure_pool_impact(o: dict):
     ):
         item = amounts.get(key)
         if isinstance(item, dict) and item.get("status") == "unavailable":
-            unavailable.append(f"{label} unavailable（未绑定对应确认语义列）")
+            unavailable.append(f"{label}不可用（未绑定对应确认语义列）")
         elif isinstance(item, dict) and item.get("status") == "available":
             amount_rows.append(
                 [
@@ -1428,22 +1453,13 @@ def _render_measure_pool_impact(o: dict):
         assessment.get("monthly") if isinstance(assessment.get("monthly"), dict) else {}
     )
     if monthly.get("status") != "available":
-        unavailable.append(
-            "逐月结果 unavailable（"
-            + str(monthly.get("reason") or "month column unavailable")
-            + "）"
-        )
+        unavailable.append("逐月结果不可用，原因见来源明细")
     if unavailable:
         text += "\n\n**不可用项**：" + "；".join(unavailable) + "。"
     if red_flags:
-        text += "\n\n**Assessment red flags**：" + "；".join(
-            f"[{str(item.get('level') or '')}/{str(item.get('code') or '')}] "
-            f"{str(item.get('message') or '')}"
-            for item in red_flags
-        )
-        text += "。"
+        text += f"\n\n**风险提示**：{len(red_flags)} 项，见下方风险明细。"
     if warnings:
-        text += "\n\n**Tool warnings**：" + "；".join(warnings) + "。"
+        text += f"\n\n**执行提示**：{len(warnings)} 项，见下方提示明细。"
 
     baseline = (
         assessment.get("baseline")
@@ -1452,21 +1468,13 @@ def _render_measure_pool_impact(o: dict):
     )
     baseline_status = str(baseline.get("status") or "unavailable")
     if baseline_status == "available":
-        binding = (
-            baseline.get("binding") if isinstance(baseline.get("binding"), dict) else {}
-        )
         text += (
-            f"\n\n**基线对比 available**：`{binding.get('strategy_id', '')}`；"
-            "下表中的 delta 均为 Tool 已计算的当前 Pool 减基线值。"
+            "\n\n**基线对比可用**：下表差值均为平台已计算的当前策略池减基线值。"
         )
     elif baseline_status == "not_requested":
-        text += "\n\n**基线对比**：未请求（absolute）。"
+        text += "\n\n**基线对比**：未请求，仅展示当前策略池的测算结果。"
     else:
-        text += (
-            "\n\n**基线对比 unavailable**："
-            + str(baseline.get("reason") or "baseline evidence unavailable")
-            + "。"
-        )
+        text += "\n\n**基线对比不可用**：原因见来源明细。"
 
     lifecycle = (
         assessment.get("lifecycle")
@@ -1474,10 +1482,7 @@ def _render_measure_pool_impact(o: dict):
         else {}
     )
     text += (
-        "\n\n这是只读 `development / backtested / unvalidated` 影响证据；"
-        f"creates_strategy={lifecycle.get('creates_strategy', False)}，"
-        f"adopted={lifecycle.get('adopted', False)}，"
-        f"deployed={lifecycle.get('deployed', False)}。"
+        "\n\n这是开发阶段的只读回测证据，尚未完成独立验证。"
         "**未创建或修改策略、未采纳、未部署。**"
     )
 
@@ -1486,13 +1491,13 @@ def _render_measure_pool_impact(o: dict):
     if artifact is not None:
         artifacts.insert(0, artifact)
     links = [
-        f"[{str(item.get('filename') or item.get('kind') or '影响测算 JSON')}]"
+        "[下载影响测算证据]"
         f"({str(item.get('download_url'))})"
         for item in artifacts
         if item.get("download_url")
     ]
     if links:
-        text += "\n\n**影响测算 artifact**：" + "；".join(links)
+        text += "\n\n" + "；".join(links)
 
     tables: list[dict] = []
     if red_flags:
@@ -1806,6 +1811,17 @@ def _render_measure_pool_impact(o: dict):
                 "rows": baseline_monthly_amount_deltas,
             }
         )
+    tables.append({
+        "title": "影响测算来源明细", "columns": ["字段", "值"],
+        "rows": [
+            ["pool_id", str(identity.get("pool_id") or "")],
+            ["assessment_id", str(assessment.get("assessment_id") or "")],
+            ["content_hash", str(assessment.get("content_hash") or "")],
+            ["lifecycle", lifecycle],
+            ["monthly_reason", str(monthly.get("reason") or "")],
+            ["baseline", {key: baseline[key] for key in ("status", "binding", "reason") if key in baseline}],
+        ],
+    })
     return text, tables
 
 

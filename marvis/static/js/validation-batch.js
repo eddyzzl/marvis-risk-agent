@@ -618,11 +618,10 @@ export function renderValidationBatchOverview(
     ? `<p class="validation-batch-banner-error" role="alert">${escapeHtml(batch.errorMessage)}</p>`
     : "";
   const headStatus = batchStatus(batch);
-  const contractGuidance = batch.status === "awaiting_confirmation"
+  const contractGuidance = batch.status === "awaiting_confirmation" && awaitingConfirmationCount > 0
     ? [
       '<p class="validation-batch-contract-guidance">',
-      "无冲突时请在对话里回复「都按这个」按识别结果确认；某个模型要改列时指出模型名和字段。",
-      "表单仍可展开核对，但不必逐项点选才能继续。",
+      "可点击对话中的「都按识别结果确认」，或打开对应模型核对并确认字段。",
       "</p>",
     ].join("")
     : "";

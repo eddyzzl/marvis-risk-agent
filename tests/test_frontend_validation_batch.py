@@ -162,7 +162,8 @@ const awaiting = batch.renderValidationBatchOverview(
 );
 assert.match(awaiting, />确认合同后继续</);
 assert.match(awaiting, /data-batch-start="true"[^>]*disabled/);
-assert.match(awaiting, /都按这个/);
+assert.match(awaiting, /都按识别结果确认/);
+assert.doesNotMatch(awaiting, /请在对话里回复|都按这个/);
 
 const awaitingWithReadyContract = batch.renderValidationBatchOverview(
   batch.normalizeValidationBatchPayload({
@@ -178,6 +179,7 @@ const awaitingWithReadyContract = batch.renderValidationBatchOverview(
 assert.doesNotMatch(awaitingWithReadyContract, /data-batch-start="true"[^>]*disabled/);
 assert.match(awaitingWithReadyContract, /合同已确认/);
 assert.doesNotMatch(awaitingWithReadyContract, /data-batch-contract-task-id="child"/);
+assert.doesNotMatch(awaitingWithReadyContract, /validation-batch-contract-guidance/);
 
 const running = batch.renderValidationBatchOverview(
   batch.normalizeValidationBatchPayload({ batch: { parent_task_id: "p", status: "running", item_count: 1 }, items: [] }),

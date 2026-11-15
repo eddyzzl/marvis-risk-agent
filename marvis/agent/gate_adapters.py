@@ -38,6 +38,7 @@ class GateRenderResult:
     screen: dict | None = None
     dedup: dict | None = None
     join_keys: dict | None = None
+    join_warning_contract: dict | None = None
     modeling_setup: dict | None = None
     model_delivery: dict | None = None
     feature_binning: dict | None = None
@@ -130,6 +131,21 @@ def render_gate_dependencies(
             confirm_join_o = output
         elif dep.tool_ref.tool == "propose_join":
             propose_join_o = output
+            # Only the actual successful JOIN presenter emits this marker.
+            # Never derive it from cached tool-output keys or failed rendering.
+            for table in dep_tables:
+                contract = table.get("join_warning_contract") if isinstance(table, dict) else None
+                if (not isinstance(contract, dict)
+                        or contract.get("schema_version") != "join-warning.v1"
+                        or contract.get("source_tool") != "propose_join"
+                        or not isinstance(contract.get("codes"), list)
+                        or any(not isinstance(code, str) for code in contract["codes"])):
+                    continue
+                prior = (result.join_warning_contract or {}).get("codes", [])
+                result.join_warning_contract = {
+                    "schema_version": "join-warning.v1", "source_tool": "propose_join",
+                    "codes": list(dict.fromkeys([*prior, *contract["codes"]])),
+                }
         elif dep.tool_ref.tool == "make_split" and isinstance(output, dict):
             split_o = output
             split_step = dep

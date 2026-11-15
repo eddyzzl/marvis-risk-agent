@@ -5458,7 +5458,7 @@ function renderValidationInputContract(record, options = {}) {
     `<form id="validationContractForm"${formContextAttributes}>`,
     batchHead,
     batchMode
-      ? `<p>已从此模型的 Notebook、PMML、样本和数据字典识别候选。算法：${escapeHtml(algorithm)}。无冲突时请在对话里回复「都按这个」；某个模型要改列时指出模型名和字段。表单可展开核对。</p>`
+      ? `<p>已识别此模型的字段，算法：${escapeHtml(algorithm)}。核对或调整下方字段后，点击「确认此模型字段」。</p>`
       : `<p>已从 Notebook、PMML、样本和数据字典识别候选。算法：${escapeHtml(algorithm)}。请确认后继续。</p>`,
     '<div class="validation-contract-grid">',
     validationContractSelectHtml(contract, "target_col", "目标字段", explicitChoice),

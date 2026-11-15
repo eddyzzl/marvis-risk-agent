@@ -54,13 +54,14 @@ def _mutation_output() -> dict:
 def test_mutation_renderer_shows_complete_order_and_draft_governance_state() -> None:
     text, tables = render_tool_output("reorder_strategy_pool", _mutation_output())
 
-    assert "revision 4" in text
-    assert "a" * 64 in text
-    assert "development / unvalidated" in text
+    assert "第 4 版" in text
+    assert "a" * 64 not in text
+    assert "尚未独立验证" in text
     assert "未采纳" in text
     assert "未部署" in text
     assert "/api/tasks/t/task-artifacts/a/download" in text
-    ordered = next(table for table in tables if table["title"] == "Strategy Pool 完整顺序")
+    ordered = next(table for table in tables if table["title"] == "策略池完整顺序")
+    assert ["snapshot_hash", "a" * 64] in tables[-1]["rows"]
     assert [row[1] for row in ordered["rows"]] == [
         "candidate-rule-2",
         "candidate-rule-1",
@@ -76,7 +77,7 @@ def test_all_pool_mutations_share_the_governed_renderer() -> None:
         "reorder_strategy_pool",
     ):
         text, tables = render_tool_output(tool, _mutation_output())
-        assert "Strategy Pool" in text
+        assert "策略池" in text
         assert tables
 
 
@@ -90,7 +91,7 @@ def test_voting_pool_placement_operation_is_explained() -> None:
     replaced = _mutation_output()
     replaced["operation"] = "replace_entries_with_candidate"
     text, _ = render_tool_output("add_candidate_to_pool", replaced)
-    assert "原子 revision" in text
+    assert "同一次版本更新" in text
     assert "替代所选成员" in text
 
 
@@ -159,9 +160,10 @@ def test_compile_renderer_labels_spec_as_unadopted_design_only() -> None:
 
     text, tables = render_tool_output("compile_strategy_pool", output)
 
-    assert "StrategySpec" in text
-    assert "c" * 64 in text
+    assert "标准策略定义" in text
+    assert "c" * 64 not in text
+    assert ["design_hash", "c" * 64] in tables[-1]["rows"]
     assert "只读草案" in text
     assert "未采纳" in text
     assert "未部署" in text
-    assert any(table["title"] == "编译后的 StrategySpec 规则" for table in tables)
+    assert any(table["title"] == "编译后的策略规则" for table in tables)

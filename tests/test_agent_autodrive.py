@@ -275,6 +275,11 @@ def test_agent_mode_autodrives_join_to_completion(client: TestClient, tmp_path: 
     done = _last_assistant(msgs)
     assert "irreversible_dedup_merge" in done["content"]
     assert "已转人工确认" in done["content"]
+    policy_copy = done["metadata"]["platform_policy_reason"]
+    assert policy_copy["source"] == "auto_drive.policy"
+    assert "irreversible_dedup_merge" in policy_copy["reason"]
+    assert "irreversible_dedup_merge" not in policy_copy["summary"]
+    assert done["content"].startswith(policy_copy["summary"])
     # The LLM was still consulted at each gate before AUTO halted on the forced gate.
     assert len(fake.calls) >= 2
     assert any(m["metadata"].get("intent") == "agent_decision" for m in msgs if m["role"] == "assistant")
@@ -643,10 +648,14 @@ def test_agent_mode_vintage_halts_on_undeclared_label_semantics(client: TestClie
     # The curve is NOT trusted/completed; the run halts at the semantics gate instead.
     assert not any("Vintage 曲线完成" in m["content"] for m in msgs)
     done = _last_assistant(msgs)
-    assert "label_semantics" in done["content"]
+    assert "标签口径" in done["content"]
     # Both concrete choices are offered so the user can pick incremental vs snapshot.
-    assert "incremental" in done["content"]
-    assert "snapshot" in done["content"]
+    assert "当期新增坏账" in done["content"]
+    assert "截至当前账龄的累计坏账" in done["content"]
+    diagnostic = done["metadata"]["error_diagnostic"]
+    assert "label_semantics" in diagnostic["technical_detail"]
+    assert "incremental" in diagnostic["technical_detail"]
+    assert "snapshot" in diagnostic["technical_detail"]
     # The failure envelope carries the structured error kind (never parsed from text).
     error_msgs = [m for m in msgs if m.get("metadata", {}).get("failure_envelope")]
     assert any(
@@ -1636,7 +1645,7 @@ def test_decide_gate_blocks_undeclared_adjust_when_dictionary_prose_is_withheld(
 # -- LT-11 (B.3): AUTO decisions are explainable ------------------------------
 def test_auto_confirm_decision_carries_safety_rationale():
     """A surviving AUTO confirm on a low-risk gate carries a safety_rationale
-    explaining WHY it was safe to auto-confirm (no risk flag + gate kind), and the
+    explaining WHY it was safe to auto-confirm (no human-review risk or broad reset), and the
     rendered decision message surfaces it."""
     from marvis.agent.turn_handlers import _auto_decision_content
 
@@ -1647,10 +1656,11 @@ def test_auto_confirm_decision_carries_safety_rationale():
 
     assert decision["action"] == "confirm"
     assert "可自动确认" in decision["safety_rationale"]
-    assert "gate 类型 screen" in decision["safety_rationale"]
+    assert "gate 类型" not in decision["safety_rationale"]
+    assert "screen" not in decision["safety_rationale"]
     content = _auto_decision_content(decision)
     assert "为何可自动确认" in content
-    assert "无风险标记" in content
+    assert "未触发需人工复核的风险标记" in content
 
 
 def test_auto_halt_decision_content_cites_specific_risk_flag_code():
@@ -1730,7 +1740,8 @@ def test_agent_autodrive_reports_driver_rejection_instead_of_raising(monkeypatch
     )
 
     assert _auto_halt_codes(repo) == ["auto_confirm_rejected"]
-    assert "gate token is stale" in repo.messages[-1]["content"]
+    assert "gate token is stale" not in repo.messages[-1]["content"]
+    assert "gate token is stale" in repo.messages[-1]["metadata"]["error_diagnostic"]["technical_detail"]
 
 
 def test_agent_autodrive_reports_replan_without_a_plan(monkeypatch):

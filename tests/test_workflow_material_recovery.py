@@ -827,13 +827,18 @@ def test_cancelled_plan_continue_resumes_same_step_without_rebuilding_setup(
     assert (question_messages[-1].get("metadata") or {}).get("intent") == (
         "workflow_cancelled_chat"
     )
+    assert question_messages[-1]["metadata"]["quick_replies"] == [
+        {"label": "继续当前步骤", "command": "继续当前步骤"}
+    ]
+    assert "请输入" not in question_messages[-1]["content"]
+    assert "明确输入" not in question_messages[-1]["content"]
     assert not any(
         (item.get("metadata") or {}).get("join_c1") for item in question_messages
     )
 
     response = client.post(
         f"/api/tasks/{task_id}/agent/messages",
-        json={"content": "继续"},
+        json={"content": question_messages[-1]["metadata"]["quick_replies"][0]["command"]},
     )
 
     assert response.status_code == 202, response.text

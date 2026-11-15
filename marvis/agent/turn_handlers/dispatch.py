@@ -868,17 +868,27 @@ def _agent_autodrive_turn(
     processed_gates = 0
     from marvis.llm_outbound import OutboundContextError
 
-    def halt_for_human(code: str, detail: str) -> None:
+    def halt_for_human(code: str, detail: str, *, technical_detail: str | None = None) -> None:
         # Every exit that leaves a gate open says so in the conversation. A
         # silent return reads as the agent having stopped responding, and the
         # preceding "AUTO decided ..." message would otherwise stand as the
         # last word on a step that did not actually move.
+        content = f"自动决定没有执行：{detail}当前节点仍在等待，请手动确认或调整。"
+        metadata = {"intent": "agent_error", "kind": "auto_halt", "code": code}
+        if technical_detail is not None:
+            # Existing diagnostic cards put raw exceptions in a code disclosure;
+            # no tool status or identifier is interpolated into normal prose.
+            metadata["error_diagnostic"] = {
+                "schema_version": "workflow_error.v1", "code": code,
+                "title": "自动决定没有执行", "summary": content,
+                "technical_detail": technical_detail,
+            }
         repo.add_agent_message(
             task.id,
             role="assistant",
             stage="chat",
-            content=f"⚠️ AUTO 的决定没有生效：{detail}当前节点仍在等待，请手动确认或调整。",
-            metadata={"intent": "agent_error", "kind": "auto_halt", "code": code},
+            content=content,
+            metadata=metadata,
         )
 
     acted_gate_key = None
@@ -977,8 +987,15 @@ def _agent_autodrive_turn(
                 task.id,
                 role="assistant",
                 stage="chat",
-                content=f"⚠️ 自动决策失败（{exc}），请手动确认或重试。",
-                metadata={"intent": "agent_error"},
+                content="自动决策未完成，请手动确认或重试。",
+                metadata={
+                    "intent": "agent_error",
+                    "error_diagnostic": {
+                        "schema_version": "workflow_error.v1", "code": "auto_decision_failed",
+                        "title": "自动决策未完成", "summary": "当前节点仍在等待，请手动确认或重试。",
+                        "technical_detail": str(exc),
+                    },
+                },
             )
             return
         action = decision["action"]
@@ -991,6 +1008,7 @@ def _agent_autodrive_turn(
             "clarifying_question",
             "confidence",
             "safety_rationale",
+            "platform_policy_reason",
         ):
             if key in decision:
                 decision_meta[key] = decision[key]
@@ -1016,7 +1034,7 @@ def _agent_autodrive_turn(
                     role="assistant",
                     stage="chat",
                     content=(
-                        "⚠️ 自动决策引用的历史记忆未能写入审计记录；"
+                        "自动决策引用的历史记忆未能写入审计记录；"
                         "为避免无审计执行，本次已停止。请重试或手动确认当前步骤。"
                     ),
                     metadata={
@@ -1048,7 +1066,7 @@ def _agent_autodrive_turn(
                     confirmation_source=CONFIRMATION_SOURCE_AUTO,
                 )
             except DriverError as exc:
-                halt_for_human("auto_confirm_rejected", f"平台拒绝了自动确认（{exc}）。")
+                halt_for_human("auto_confirm_rejected", "平台拒绝了自动确认。", technical_detail=str(exc))
                 return
             continue
         if action == "adjust":
@@ -1086,7 +1104,7 @@ def _agent_autodrive_turn(
                     confirmation_source=CONFIRMATION_SOURCE_AUTO,
                 )
             except DriverError as exc:
-                halt_for_human("auto_adjust_rejected", f"平台拒绝了自动调整（{exc}）。")
+                halt_for_human("auto_adjust_rejected", "平台拒绝了自动调整。", technical_detail=str(exc))
                 return
             continue
         if action == "replan":
@@ -1114,7 +1132,7 @@ def _agent_autodrive_turn(
                     confirmation_source=CONFIRMATION_SOURCE_AUTO,
                 )
             except DriverError as exc:
-                halt_for_human("auto_replan_rejected", f"平台拒绝了自动重规划（{exc}）。")
+                halt_for_human("auto_replan_rejected", "平台拒绝了自动重规划。", technical_detail=str(exc))
                 return
             shared_lane.append_driver_messages(repo, task, turn, runtime=runtime)
             continue

@@ -55,24 +55,26 @@ def test_materialize_renderer_states_draft_lifecycle_and_human_adoption_gate() -
         _output(),
     )
 
-    assert "strategy-pool-" + "2" * 24 in text
-    assert "Pool revision 7" in text
-    assert "draft / draft" in text
-    assert "本 Tool 未采纳、未部署" in text
+    assert "strategy-pool-" + "2" * 24 not in text
+    assert ["strategy_id", "strategy-pool-" + "2" * 24] in tables[0]["rows"]
+    assert "策略池第 7 版" in text
+    assert "草案 / 草案" in text
+    assert "本次操作未采纳、未部署" in text
     assert "人工采纳" in text
     assert "监控" in text
     assert tables
-    assert "非 lifecycle readiness" in tables[-1]["title"]
+    assert "不代表生命周期条件已满足" in tables[-1]["title"]
 
 
 def test_materialize_renderer_surfaces_requirement_blocker_without_private_fields() -> None:
     output = _output(blocked=True)
 
-    text, _ = render_tool_output("materialize_strategy_from_pool", output)
+    text, tables = render_tool_output("materialize_strategy_from_pool", output)
 
-    assert "strategy_pool_runtime_requirements_not_supported" in text
-    assert "DSL 交付、回测和监控" in text
-    assert "blocked" in text
+    assert "strategy_pool_runtime_requirements_not_supported" not in text
+    assert ["blocker_code", "strategy_pool_runtime_requirements_not_supported"] in tables[1]["rows"]
+    assert "策略定义交付、回测和监控" in text
+    assert "暂不可用" in text
     assert "__marvis_model_pd_0123456789abcdef" not in text
 
 
@@ -82,6 +84,6 @@ def test_materialize_renderer_never_attributes_preexisting_adoption_to_this_tool
         _output(adopted=True),
     )
 
-    assert "adopted / adopted_local" in text
-    assert "本 Tool 未采纳、未部署" in text
-    assert "当前已进入 adopted_local" in text
+    assert "已采纳 / 已在本地采纳" in text
+    assert "本次操作未采纳、未部署" in text
+    assert "当前已在本地采纳" in text

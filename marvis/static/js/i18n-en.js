@@ -1533,6 +1533,8 @@ export const EN_UI = Object.freeze({
   "全部满足（且）": "All (and)",
   "全部登记完成": "All registered",
   "全部确认": "Confirm all",
+  "已识别此模型的字段，算法：{0}。核对或调整下方字段后，点击「确认此模型字段」。": "Model fields detected. Algorithm: {0}. Review or adjust the fields below, then click “Confirm this model's fields”.",
+  "可点击对话中的「都按识别结果确认」，或打开对应模型核对并确认字段。": "Click “Accept all detected fields” in the conversation, or open a model to review and confirm its fields.",
   "全部确认失败": "Confirm all failed",
   "全部确认失败，请稍后重试。": "Confirm all failed; try again later.",
   "全部阶段已完成": "All stages done",

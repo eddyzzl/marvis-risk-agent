@@ -289,10 +289,31 @@ def _dictionary_context_lines(meta: dict) -> list[str]:
     return lines
 
 
+def _has_join_warning(gate: dict) -> bool:
+    """Preserve the old halt while decoupling new JOIN prose from its emoji.
+
+    Keep the legacy predicate as an OR even for new messages: a mixed dependency
+    can still carry a different historic warning. Unknown contracts never
+    suppress the original content-based check.
+    """
+    content = str(gate.get("content") or "")
+    if "行数发生变化" in content or ("膨胀" in content and "⚠" in content):
+        return True
+    meta = gate.get("metadata") if isinstance(gate.get("metadata"), dict) else {}
+    contract = meta.get("join_warning_contract")
+    if (not isinstance(contract, dict)
+            or contract.get("schema_version") != "join-warning.v1"
+            or contract.get("source_tool") != "propose_join"):
+        return False
+    codes = contract.get("codes")
+    known = {"same_key_conflict", "key_fingerprint_mismatch", "key_type_mismatch"}
+    return (isinstance(codes, list) and bool(codes)
+            and all(isinstance(code, str) and code in known for code in codes))
+
+
 def _extract_red_flags(gate: dict) -> list[str]:
     flags: list[str] = []
     meta = gate.get("metadata") if isinstance(gate.get("metadata"), dict) else {}
-    content = str(gate.get("content") or "")
 
     # AGT-9: prefer the composer-computed deterministic red flags (modeling
     # tuning-config / select-experiment gates, and any future gate that starts
@@ -301,7 +322,7 @@ def _extract_red_flags(gate: dict) -> list[str]:
     structured = [str(item) for item in meta.get("red_flags") or [] if str(item).strip()]
     flags.extend(structured)
 
-    if "行数发生变化" in content or ("膨胀" in content and "⚠" in content):
+    if _has_join_warning(gate):
         flags.append("拼接执行后行数发生变化或存在膨胀提示")
 
     screen = meta.get("screen") if isinstance(meta.get("screen"), dict) else {}
@@ -335,13 +356,12 @@ def _severe_red_flags(gate: dict) -> list[str]:
     advisory, otherwise AUTO would stop at nearly every screening gate.
     """
     meta = gate.get("metadata") if isinstance(gate.get("metadata"), dict) else {}
-    content = str(gate.get("content") or "")
     flags: list[str] = []
     screen = meta.get("screen") if isinstance(meta.get("screen"), dict) else {}
     leakage = screen.get("leakage") or []
     if leakage:
         flags.append(f"筛选发现 {len(leakage)} 个疑似硬泄漏特征")
-    if "行数发生变化" in content or ("膨胀" in content and "⚠" in content):
+    if _has_join_warning(gate):
         flags.append("拼接执行后行数发生变化或存在膨胀提示")
     dedup = meta.get("dedup") if isinstance(meta.get("dedup"), dict) else {}
     needs_dedup = dedup.get("needs_dedup") or []
@@ -368,7 +388,10 @@ def _halt_confirm_on_severe_red_flags(decision: dict, gate: dict) -> dict:
     severe = _severe_red_flags(gate)
     if not severe:
         return decision
-    return _policy_halt("当前节点存在需人工核对的严重异常:" + "；".join(severe[:5]) + "。")
+    return _policy_halt(
+        "当前节点存在需人工核对的严重异常:" + "；".join(severe[:5]) + "。",
+        summary="当前节点存在需人工核对的严重异常，已转人工确认。",
+    )
 
 
 def _table_red_flags(table: dict) -> list[str]:
@@ -508,15 +531,23 @@ def _apply_safety_policy(decision: dict, envelope) -> dict:
     # business decision or signed a side-effect authorization.
     mandatory_human_reason = _mandatory_human_gate_reason(envelope)
     if mandatory_human_reason:
-        return _policy_halt(mandatory_human_reason)
+        return _policy_halt(
+            mandatory_human_reason,
+            summary="当前节点必须由人工确认或授权，已转人工确认。",
+        )
     if action in {"confirm", "adjust", "replan"}:
         gate_risk = _gate_risk_reason(envelope)
         if gate_risk:
-            return _policy_halt(gate_risk)
+            return _policy_halt(
+                gate_risk,
+                summary="当前节点触发人工复核要求，已转人工确认。",
+            )
         confidence = decision.get("confidence")
         if isinstance(confidence, (int, float)) and confidence < AUTO_MIN_CONFIDENCE:
             return _policy_halt(
-                f"AUTO 决策置信度 {confidence:.2f} 低于阈值 {AUTO_MIN_CONFIDENCE}，不足以自动{action}。"
+                f"AUTO 决策置信度 {confidence:.2f} 低于阈值 {AUTO_MIN_CONFIDENCE}，不足以自动{action}。",
+                summary=(f"自动决策置信度 {confidence:.2f} 低于阈值 {AUTO_MIN_CONFIDENCE}，"
+                         "已转人工确认。"),
             )
     if action == "adjust":
         allowed_controls = {str(control.id) for control in getattr(envelope, "controls", ())}
@@ -524,12 +555,19 @@ def _apply_safety_policy(decision: dict, envelope) -> dict:
         unknown_params = sorted(str(key) for key in params if str(key) not in allowed_controls)
         if unknown_params:
             return _policy_halt(
-                f"AUTO 返回了当前节点未声明的调整参数:{', '.join(unknown_params)}。"
+                f"AUTO 返回了当前节点未声明的调整参数:{', '.join(unknown_params)}。",
+                summary="自动决策尝试调整当前节点不支持的参数，已转人工确认。",
             )
         if decision.get("selection") and "selection" not in allowed_controls:
-            return _policy_halt("AUTO 试图调整特征选择，但当前节点没有声明 selection 控件。")
+            return _policy_halt(
+                "AUTO 试图调整特征选择，但当前节点没有声明 selection 控件。",
+                summary="当前节点不支持自动调整特征选择，已转人工确认。",
+            )
         if decision.get("dedup_strategies") and "dedup_strategies" not in allowed_controls:
-            return _policy_halt("AUTO 试图设置去重策略，但当前节点没有声明 dedup_strategies 控件。")
+            return _policy_halt(
+                "AUTO 试图设置去重策略，但当前节点没有声明 dedup_strategies 控件。",
+                summary="当前节点不支持自动设置去重策略，已转人工确认。",
+            )
         requested_controls = set(str(key) for key in params)
         if decision.get("selection"):
             requested_controls.add("selection")
@@ -538,10 +576,14 @@ def _apply_safety_policy(decision: dict, envelope) -> dict:
         unsafe_controls = sorted(control for control in requested_controls if control not in AUTO_SAFE_ADJUST_CONTROLS)
         if unsafe_controls:
             return _policy_halt(
-                f"AUTO 请求了需人工确认的高风险控件:{', '.join(unsafe_controls)}。"
+                f"AUTO 请求了需人工确认的高风险控件:{', '.join(unsafe_controls)}。",
+                summary="自动决策请求了需要人工确认的高风险调整，已转人工确认。",
             )
     if action == "replan" and not str(decision.get("replan_goal") or "").strip():
-        return _policy_halt("AUTO 请求重规划但没有提供明确 replan_goal。")
+        return _policy_halt(
+            "AUTO 请求重规划但没有提供明确 replan_goal。",
+            summary="自动决策没有提供明确的重规划目标，已转人工确认。",
+        )
     if action == "confirm":
         # LT-11 (B.3): a surviving AUTO confirm reached here precisely because the
         # gate declared NO human-review risk flag and no wide downstream reset --
@@ -556,10 +598,9 @@ def _apply_safety_policy(decision: dict, envelope) -> dict:
 def _auto_confirm_rationale(envelope) -> str:
     """The one-line "why safe" explanation for an AUTO auto-confirm (LT-11 B.3): the
     gate carries no human-review risk flag and no wide downstream reset, so it is a
-    low-risk gate AUTO may confirm. Names the gate kind for context. Purely a
-    restatement of the envelope fields _gate_risk_reason inspected -- no new logic."""
-    kind = str(getattr(envelope, "kind", "") or "gate")
-    return f"无风险标记且无大范围下游重置，属低风险节点（gate 类型 {kind}），可自动确认。"
+    low-risk gate AUTO may confirm. Purely a restatement of the envelope fields
+    _gate_risk_reason inspected -- no new logic or internal kind in the prose."""
+    return "当前节点未触发需人工复核的风险标记，也没有大范围下游重置，可自动确认。"
 
 
 def _gate_risk_reason(envelope) -> str:
@@ -633,8 +674,17 @@ def _reset_step_count(reset_policy: dict[str, Any]) -> int | None:
     return None
 
 
-def _policy_halt(reason: str) -> dict:
-    return {"action": "halt", "reason": f"{reason} 已转人工确认。"}
+def _policy_halt(reason: str, *, summary: str) -> dict:
+    reason = f"{reason} 已转人工确认。"
+    # Presentation provenance is created only after the LLM reply is parsed.
+    # The parser's whitelist never accepts this field from model output.
+    return {
+        "action": "halt", "reason": reason,
+        "platform_policy_reason": {
+            "schema_version": "auto-policy-copy.v1",
+            "source": "auto_drive.policy", "summary": summary, "reason": reason,
+        },
+    }
 
 
 def _normalize_allowed_actions(actions: tuple[str, ...]) -> tuple[str, ...]:

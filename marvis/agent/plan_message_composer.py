@@ -20,7 +20,7 @@ from marvis.agent.gate_payloads import build_model_delivery_payload
 from marvis.agent.gates import build_failure_envelope, extract_gate_envelope
 from marvis.agent.gates.adapters import gate_editable_input_schema
 from marvis.agent.plan_utils import downstream_step_ids, find_step
-from marvis.agent.quick_replies import REPLY_HINT_KEY
+from marvis.agent.quick_replies import REPLY_HINT_KEY, quick_reply, with_quick_replies
 from marvis.agent.semantic_diagnostics import sanitize_diagnostics
 from marvis.agent.renderers import render_tool_output
 from marvis.orchestrator.contracts import (
@@ -244,6 +244,8 @@ class PlanMessageComposer:
             meta["dedup"] = rendered.dedup
         if rendered.join_keys is not None:
             meta["join_keys"] = rendered.join_keys
+        if rendered.join_warning_contract is not None:
+            meta["join_warning_contract"] = rendered.join_warning_contract
         if rendered.modeling_setup is not None and not full_fit_confirmation:
             meta["modeling_setup"] = rendered.modeling_setup
         if rendered.model_delivery is not None:
@@ -301,7 +303,7 @@ class PlanMessageComposer:
             key=lambda step: step.index,
             default=None,
         )
-        parts = ["✅ 计划已全部完成。"]
+        parts = ["计划已全部完成。"]
         tables: list[dict] = []
         output = None
         if terminal is not None:
@@ -577,14 +579,14 @@ class PlanMessageComposer:
             "chat",
             detail
             + "已完成步骤、中间结果、调参检查点和最后进度均已保留。"
-            + "需要恢复时，请输入“继续当前步骤”。",
-            {
+            + ("可以从当前步骤继续。" if interrupted is not None else ""),
+            with_quick_replies({
                 "plan_id": plan.id,
                 "step_id": interrupted.id if interrupted is not None else None,
                 "run_seq": run_seq,
                 "intent": "execution_cancelled",
                 "cancelled": True,
-            },
+            }, *([quick_reply("继续当前步骤")] if interrupted is not None else [])),
         )
 
     def instruction_message(
@@ -750,7 +752,7 @@ class PlanMessageComposer:
                 "code": "workflow_reconciliation_required",
                 "title": "执行结果需要核对",
                 "summary": "已有结果和执行凭据已保留，完成动作尚未核对。",
-                "cause": detail,
+                "cause": "已有动作尚未完成执行结果核对。",
                 "actions": ["核对该动作的实际执行记录和凭据，再恢复当前流程。"],
                 "agent_prompt": "请核对当前动作的执行证据，不要重试或重新规划此动作。",
                 "recovery_actions": [],
@@ -762,10 +764,10 @@ class PlanMessageComposer:
         return DriverMessage(
             "error",
             (
-                f"❌ {detail}\n\n已有结果和执行凭据已保留。请先核对动作的实际结果；当前流程暂停，不能直接重跑。"
+                "执行结果需要核对。\n\n已有结果和执行凭据已保留。请先核对动作的实际结果；当前流程暂停，不能直接重跑。"
                 if reconciliation_required
                 else detail if native_halt
-                else f"❌ {detail}\n\n已完成步骤和中间结果均已保留。是否由 Agent 从当前失败步骤继续处理？"
+                else diagnostic["summary"] + "\n\n" + diagnostic["agent_prompt"]
             ),
             meta,
         )
@@ -1203,7 +1205,9 @@ def _step_failure_diagnostic(
             "这不是数据内容或拼接规则本身的问题。"
         )
     else:
-        cause = raw_error or "当前步骤返回了执行错误，后续依赖步骤已暂停。"
+        # Keep unclassified tool errors in technical_detail, whose consumer uses
+        # a code-styled disclosure. The normal card body uses platform copy.
+        cause = "当前步骤返回了执行错误，后续依赖步骤已暂停。"
     step_title = failed.title if failed is not None else "当前步骤"
     diagnostic = {
         "schema_version": "workflow_error.v1",
@@ -1214,7 +1218,7 @@ def _step_failure_diagnostic(
         "summary": f"「{step_title}」未完成；已完成步骤和中间结果均已保留。",
         "cause": cause,
         "location": step_title,
-        "evidence": [{"label": "错误类型", "value": str(error_kind or "execution")}],
+        "evidence": [{"label": "错误类型", "value": "步骤执行错误"}],
         "actions": [
             "由 Agent 从当前失败步骤重试，不会从头重跑已完成步骤。",
             "如输入参数需要调整，可在中间信息流的失败步骤卡片中编辑后重试。",
@@ -1232,15 +1236,30 @@ def _step_failure_diagnostic(
         # Retrying cannot succeed until the runtime is repaired, so the card must
         # say "fix the environment first" instead of offering a blind retry. The
         # code/phase stay generic: recovery chat only accepts known codes.
+        environment_cause = "模型库、转换器或 Java 环境不满足 PMML 导出要求，需修复运行环境后再重试。"
+        if "java" in lowered and "找不到" in lowered:
+            environment_cause = "当前运行进程找不到可用的 Java，需完成安装和路径配置后再重试。"
+        elif "java" in lowered and "版本过旧" in lowered:
+            environment_cause = "当前 Java 版本过旧，无法运行 PMML 转换器，需更新运行环境后再重试。"
         diagnostic.update({
             "title": "PMML 导出环境不兼容",
             "summary": f"「{step_title}」未完成：运行环境不满足 PMML 转换器要求；已完成步骤和中间结果均已保留。",
+            "cause": environment_cause,
+            "evidence": [{"label": "错误类型", "value": "PMML 导出环境不兼容"}],
             "actions": [
                 "按错误原因修复运行环境（依赖版本恢复到 pyproject.toml / uv.lock 锁定版本，或安装/配置 Java）。",
                 "修复并重启 MARVIS 后，再由 Agent 从当前失败步骤重试。",
             ],
             "agent_prompt": "运行环境修复后，是否由 Agent 从当前失败步骤重试？",
             "auto_recoverable": False,
+        })
+    elif error_kind == ErrorKind.LABEL_SEMANTICS_NOT_DECLARED:
+        diagnostic.update({
+            "title": "需确认坏账标签口径",
+            "summary": f"「{step_title}」未完成：坏账标签口径尚未确认。",
+            "cause": "当期新增坏账需要按账龄累加；截至当前账龄的累计坏账不能重复累加。",
+            "evidence": [{"label": "错误类型", "value": "坏账标签口径未确认"}],
+            "agent_prompt": "请先选择标签口径：当期新增坏账，或截至当前账龄的累计坏账，再继续生成 Vintage 曲线。",
         })
     from marvis.agent.workflow_error_diagnostics import (  # noqa: PLC0415
         enrich_workflow_error_diagnostic,

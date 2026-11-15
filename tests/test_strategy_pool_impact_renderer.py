@@ -191,8 +191,9 @@ def test_pool_impact_renderer_distinguishes_zero_from_unavailable_and_no_deploy(
     _accept_shape_fixture(monkeypatch)
     text, tables = render_tool_output("measure_pool_impact", _envelope(_assessment()))
 
-    assert "放款金额 unavailable" in text
-    assert "逐月结果 unavailable（month_column_not_provided）" in text
+    assert "放款金额不可用" in text
+    assert "逐月结果不可用" in text
+    assert ["monthly_reason", "month_column_not_provided"] in tables[-1]["rows"]
     assert "未创建或修改策略、未采纳、未部署" in text
     assert "/api/tasks/t/task-artifacts/a/download" in text
     waterfall = next(
@@ -256,9 +257,9 @@ def test_pool_impact_renderer_surfaces_label_exclusions_flags_and_warnings(
 
     text, tables = render_tool_output("measure_pool_impact", envelope)
 
-    assert "`unlabeled_rows` **2**" in text
-    assert "`nan_labels_excluded` **3**" in text
-    assert "Tool envelope warning" in text
+    assert "无标签样本 **2**" in text
+    assert "已排除的空标签样本 **3**" in text
+    assert "执行提示" in text
     flags = next(table for table in tables if table["title"] == "Pool Impact 红旗")
     assert flags["rows"] == [
         [
@@ -327,8 +328,8 @@ def test_pool_impact_renderer_shows_tool_owned_monthly_and_baseline_deltas(
 
     text, tables = render_tool_output("measure_pool_impact", _envelope(assessment))
 
-    assert "基线对比 available" in text
-    assert "strategy-baseline-1" in text
+    assert "基线对比可用" in text
+    assert "strategy-baseline-1" in str(tables[-1]["rows"])
     monthly = next(table for table in tables if table["title"] == "逐月影响")
     assert monthly["rows"] == [
         ["2026-01", "10", "100.0%", "20.0%", "40.0%", "60.0%", "0.0%"]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from marvis.agent.plan_driver import DriverError
+from marvis.agent.quick_replies import quick_reply, with_quick_replies
 from marvis.agent.workflow_recovery import WorkflowFailureContext
 from marvis.agent.workflow_recovery import deterministic_workflow_recovery_reply
 from marvis.agent.workflow_recovery import is_explicit_cancelled_workflow_resume
@@ -547,14 +548,14 @@ def _maybe_resume_cancelled_plan(
         stage="chat",
         content=(
             f"当前计划仍停在“{interrupted.title}”，本轮没有执行新步骤。"
-            "已完成结果和检查点都在；要从这里恢复，请明确输入“继续当前步骤”。"
+            "已完成结果和检查点都在，可以从当前步骤继续。"
         ),
-        metadata={
+        metadata=with_quick_replies({
             "intent": "workflow_cancelled_chat",
             "recovery_of_message_id": recovery_of_message_id,
             "plan_id": plan.id,
             "step_id": interrupted.id,
-        },
+        }, quick_reply("继续当前步骤")),
     )
     return {
         "task_id": task.id,
