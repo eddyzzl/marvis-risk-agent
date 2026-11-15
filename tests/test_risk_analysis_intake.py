@@ -994,7 +994,7 @@ def test_attached_vintage_panel_asks_only_for_label_basis_then_plans(monkeypatch
     assert direct.template_id == "vintage_analysis"
 
 
-def test_label_chip_answers_the_intake_without_semantic_routing():
+def test_label_chip_answers_the_intake_without_semantic_routing(monkeypatch):
     """Eval regression: the 「当期新增」 chip went to the LLM router, which
     refused it at medium confidence. A short, non-question reply naming one
     reading answers the intake's own question; anything else still routes."""
@@ -1041,12 +1041,45 @@ def test_label_chip_answers_the_intake_without_semantic_routing():
     running = SimpleNamespace(status="awaiting_confirm")
     assert not answers("bad 是当期新增", runtime=SimpleNamespace(plan_repo=_Plans([running])))
 
-    dispatch_source = (
-        Path(__file__).resolve().parents[1] / "marvis/agent/turn_handlers/dispatch.py"
-    ).read_text(encoding="utf-8")
-    assert dispatch_source.index("vintage_lane.is_pending_label_answer(") < dispatch_source.index(
-        "semantic_decision = route_semantic_intent("
+    from marvis.agent.turn_handlers import dispatch, workflow_repair_turn
+    from marvis.agent.turn_handlers.contracts import DriverTurnRuntime
+
+    routed = []
+    response = {"status": "clarification_required", "exact": "vintage intake"}
+
+    def handle_vintage(bound, repo, selected_task, **kwargs):
+        routed.append((bound.semantic_intent, selected_task.id, kwargs["user_text"]))
+        return response
+
+    def unexpected_route(*args, **kwargs):
+        pytest.fail("an answer to the live label question must stay with Vintage intake")
+
+    monkeypatch.setattr(
+        dispatch.labeling_lane, "_maybe_handle_labeling_preplan_confirmation_turn",
+        lambda *args, **kwargs: None,
     )
+    monkeypatch.setattr(workflow_repair_turn, "maybe_handle_command", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        dispatch.recovery_lane, "_maybe_handle_workflow_recovery_turn",
+        lambda *args, **kwargs: None,
+    )
+    monkeypatch.setattr(dispatch, "route_semantic_intent", unexpected_route)
+    monkeypatch.setattr(
+        dispatch.strategy_request_lane, "_maybe_handle_strategy_development_answer", unexpected_route,
+    )
+    monkeypatch.setitem(dispatch._registry_lane.DRIVER_TURN_FUNCS, "vintage", handle_vintage)
+    turn_runtime = DriverTurnRuntime(
+        settings=None, plan_repo=_Plans(), plan_executor=None, planner=None,
+        plan_validator=None, llm_client=None, tier="test",
+        require_semantic_text_authorization=True,
+    )
+    repo = SimpleNamespace(list_agent_messages=lambda task_id: [asked])
+    result = dispatch._dispatch_driver_turn(
+        turn_runtime, repo, task, user_text="当期新增", agent_client=None,
+    )
+    assert result is response
+    assert routed == [("risk_standard_vintage", "t", "当期新增")]
+    assert turn_runtime.semantic_intent is None
 
 
 @pytest.mark.parametrize(

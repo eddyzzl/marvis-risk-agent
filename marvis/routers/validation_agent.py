@@ -789,15 +789,273 @@ def post_agent_message(
     )
 
 
-def _post_agent_message_once(
-    task_id: str,
-    payload: AgentMessageRequest,
+def _dispatch_agent_driver_message(
     request: Request,
-    background_tasks: BackgroundTasks,
-    *,
     repo,
+    task,
+    *,
+    payload: AgentMessageRequest,
+    content: str,
+    strategy_input: StrategyTaskInput | None,
+    business_objective,
+    business_objective_provided: bool,
 ) -> dict:
-    task = get_task_or_404(repo, task_id)
+    """Forward one validated turn; driver services own its messages and job lease."""
+    # A typed UI or Candidate Lab request is already executable user input.
+    # It must remain usable in agent mode without resolving or calling an LLM.
+    agent_client = (
+        None
+        if (
+            payload.ui_action is not None
+            or payload.strategy_request is not None
+            or payload.portfolio_request is not None
+            or payload.labeling_request is not None
+            or payload.model_monitoring_request is not None
+            or is_labeling_deterministic_turn(
+                repo,
+                request.app.state.plan_repo,
+                task,
+                content,
+            )
+            or is_portfolio_deterministic_turn(
+                repo,
+                request.app.state.plan_repo,
+                task,
+                content,
+            )
+        )
+        else resolve_driver_agent_client(request, task, payload)
+    )
+    return dispatch_driver_turn(
+        request,
+        repo,
+        task,
+        user_text=content,
+        agent_client=agent_client,
+        acceptance_mode=payload.acceptance_mode,
+        selection=payload.selection,
+        dedup_strategies=payload.dedup_strategies,
+        adjust_params=payload.adjust_params,
+        expected_step_id=payload.expected_step_id,
+        expected_plan_id=payload.expected_plan_id,
+        expected_plan_status=payload.expected_plan_status,
+        expected_plan_revision=payload.expected_plan_revision,
+        expected_plan_fingerprint=payload.expected_plan_fingerprint,
+        expected_step_fingerprint=payload.expected_step_fingerprint,
+        ui_action=payload.ui_action,
+        strategy_input=strategy_input,
+        business_objective=business_objective,
+        business_objective_provided=business_objective_provided,
+        strategy_request=(
+            None
+            if payload.strategy_request is None
+            else payload.strategy_request.model_dump(
+                mode="python",
+                exclude_none=True,
+            )
+        ),
+        portfolio_request=(
+            None
+            if payload.portfolio_request is None
+            else payload.portfolio_request.model_dump(
+                mode="python",
+                exclude_none=True,
+            )
+        ),
+        labeling_request=(
+            None
+            if payload.labeling_request is None
+            else payload.labeling_request.model_dump(
+                mode="python",
+                exclude_none=True,
+            )
+        ),
+        model_monitoring_request=(
+            None if payload.model_monitoring_request is None
+            else payload.model_monitoring_request.model_dump(exclude_none=True)
+        ),
+        recovery_model_id=payload.model_id,
+        recovery_effort=payload.effort,
+    )
+
+
+def _validate_strategy_message_controls(payload: AgentMessageRequest, content: str) -> None:
+    if payload.strategy_request is not None:
+        mixed_fields = [
+            name
+            for name, value in (
+                ("strategy_input", payload.strategy_input),
+                ("selection", payload.selection),
+                ("dedup_strategies", payload.dedup_strategies),
+                ("adjust_params", payload.adjust_params),
+                ("expected_step_id", payload.expected_step_id),
+                ("expected_plan_id", payload.expected_plan_id),
+                ("expected_plan_status", payload.expected_plan_status),
+                ("expected_plan_revision", payload.expected_plan_revision),
+                ("expected_plan_fingerprint", payload.expected_plan_fingerprint),
+                ("expected_step_fingerprint", payload.expected_step_fingerprint),
+                ("ui_action", payload.ui_action),
+                ("portfolio_request", payload.portfolio_request),
+                ("labeling_request", payload.labeling_request),
+            )
+            if value is not None
+        ]
+        if mixed_fields:
+            raise unprocessable(
+                "strategy_request 不能与以下结构化输入同时提交："
+                + "、".join(mixed_fields)
+                + "。"
+            )
+        if is_stop_validation_intent(content):
+            raise unprocessable("停止指令不能与 strategy_request 同时提交。")
+
+
+def _validate_portfolio_message_controls(payload: AgentMessageRequest, content: str) -> None:
+    if payload.portfolio_request is not None:
+        mixed_fields = [
+            name
+            for name, value in (
+                ("strategy_input", payload.strategy_input),
+                ("strategy_request", payload.strategy_request),
+                ("selection", payload.selection),
+                ("dedup_strategies", payload.dedup_strategies),
+                ("adjust_params", payload.adjust_params),
+                ("expected_step_id", payload.expected_step_id),
+                ("expected_plan_id", payload.expected_plan_id),
+                ("expected_plan_status", payload.expected_plan_status),
+                ("expected_plan_revision", payload.expected_plan_revision),
+                ("expected_plan_fingerprint", payload.expected_plan_fingerprint),
+                ("expected_step_fingerprint", payload.expected_step_fingerprint),
+                ("ui_action", payload.ui_action),
+                ("labeling_request", payload.labeling_request),
+            )
+            if value is not None
+        ]
+        if mixed_fields:
+            raise unprocessable(
+                "portfolio_request 不能与以下结构化输入同时提交："
+                + "、".join(mixed_fields)
+                + "。"
+            )
+        if is_stop_validation_intent(content):
+            raise unprocessable("停止指令不能与 portfolio_request 同时提交。")
+
+
+def _validate_labeling_message_controls(payload: AgentMessageRequest, content: str) -> None:
+    if payload.labeling_request is not None:
+        mixed_fields = [
+            name
+            for name, value in (
+                ("strategy_input", payload.strategy_input),
+                ("strategy_request", payload.strategy_request),
+                ("portfolio_request", payload.portfolio_request),
+                ("selection", payload.selection),
+                ("dedup_strategies", payload.dedup_strategies),
+                ("adjust_params", payload.adjust_params),
+                ("expected_step_id", payload.expected_step_id),
+                ("expected_plan_id", payload.expected_plan_id),
+                ("expected_plan_status", payload.expected_plan_status),
+                ("expected_plan_revision", payload.expected_plan_revision),
+                ("expected_plan_fingerprint", payload.expected_plan_fingerprint),
+                ("expected_step_fingerprint", payload.expected_step_fingerprint),
+                ("ui_action", payload.ui_action),
+            )
+            if value is not None
+        ]
+        if mixed_fields:
+            raise unprocessable(
+                "labeling_request 不能与以下结构化输入同时提交："
+                + "、".join(mixed_fields)
+                + "。"
+            )
+        if is_stop_validation_intent(content):
+            raise unprocessable("停止指令不能与 labeling_request 同时提交。")
+
+
+def _validate_monitoring_message_controls(payload: AgentMessageRequest, content: str) -> None:
+    if payload.model_monitoring_request is not None:
+        mixed = [name for name in (
+            "strategy_input", "strategy_request", "portfolio_request", "labeling_request",
+            "selection", "dedup_strategies", "adjust_params", "expected_step_id", "expected_plan_id",
+            "expected_plan_status", "expected_plan_revision", "expected_plan_fingerprint",
+            "expected_step_fingerprint", "ui_action",
+        ) if getattr(payload, name) is not None]
+        if mixed or is_stop_validation_intent(content):
+            raise unprocessable("模型监控请求不能与其他动作或停止指令同时提交。")
+
+
+def _validate_agent_message_controls(
+    payload: AgentMessageRequest,
+    content: str,
+) -> StrategyTaskInput | None:
+    """Validate snapshots, typed controls and business actions in their original order."""
+    _validate_confirmation_snapshot(payload)
+    _validate_ui_action_contract(payload)
+    _validate_strategy_message_controls(payload, content)
+    _validate_portfolio_message_controls(payload, content)
+    _validate_labeling_message_controls(payload, content)
+    _validate_monitoring_message_controls(payload, content)
+    allowed_ui_actions = {
+        "confirm_roles",
+        "confirm_dedup",
+        "apply_join_keys",
+        "exclude_join_feature",
+        "confirm_features",
+        "adjust_screen_thresholds",
+        "confirm_feature_binning",
+        "apply_modeling_setup",
+        "confirm_adoption",
+        "confirm_gate",
+        "start_plan",
+    }
+    if payload.ui_action is not None and payload.ui_action not in allowed_ui_actions:
+        raise unprocessable("invalid ui_action")
+    if payload.ui_action is not None and (
+        is_stop_validation_intent(content)
+        or confirmation_is_explicitly_withheld(content)
+    ):
+        raise conflict("界面操作与停止指令冲突，请刷新页面后重新选择。")
+    if payload.strategy_input is not None:
+        mixed_fields = [
+            name
+            for name, value in (
+                ("strategy_request", payload.strategy_request),
+                ("portfolio_request", payload.portfolio_request),
+                ("labeling_request", payload.labeling_request),
+                ("selection", payload.selection),
+                ("dedup_strategies", payload.dedup_strategies),
+                ("adjust_params", payload.adjust_params),
+                ("expected_step_id", payload.expected_step_id),
+                ("expected_plan_id", payload.expected_plan_id),
+                ("expected_plan_status", payload.expected_plan_status),
+                ("expected_plan_revision", payload.expected_plan_revision),
+                ("expected_plan_fingerprint", payload.expected_plan_fingerprint),
+                ("expected_step_fingerprint", payload.expected_step_fingerprint),
+                ("ui_action", payload.ui_action),
+            )
+            if value is not None
+        ]
+        if mixed_fields:
+            raise unprocessable(
+                "strategy_input 不能与以下结构化输入同时提交："
+                + "、".join(mixed_fields)
+                + "。"
+            )
+    strategy_input = _domain_strategy_input(payload.strategy_input)
+    if strategy_input is not None and is_stop_validation_intent(content):
+        raise unprocessable("停止指令不能与 strategy_input 同时提交。")
+    if (
+        strategy_input is not None
+        and strategy_input.entry_mode == "strategy_development"
+    ):
+        clarification = strategy_development_clarification(strategy_input)
+        if clarification is not None:
+            raise unprocessable(clarification)
+    return strategy_input
+
+
+def _prepare_agent_message_input(task, payload: AgentMessageRequest) -> tuple:
+    """Keep task-type, objective-presence and content errors ahead of action routing."""
     if payload.strategy_input is not None and task.task_type != TASK_TYPE_STRATEGY:
         raise unprocessable("strategy_input 只能用于 strategy 类型任务。")
     if payload.strategy_request is not None and task.task_type != TASK_TYPE_STRATEGY:
@@ -823,6 +1081,11 @@ def _post_agent_message_once(
         raise unprocessable("停止指令不能与 business_objective 同时提交。")
     if not content:
         raise unprocessable("message content is required")
+    return content, business_objective_provided, business_objective
+
+
+def _handle_early_validation_message(request: Request, repo, task, task_id: str, content: str) -> dict | None:
+    """Handle deterministic validation replies before confirmation-control checks."""
     if looks_like_metric_rewrite_request(content) and task.task_type in {
         TASK_TYPE_VALIDATION,
         TASK_TYPE_VALIDATION_BATCH,
@@ -898,292 +1161,212 @@ def _post_agent_message_once(
             "status": "message_saved",
             "messages": repo.list_agent_messages(task_id),
         }
-    _validate_confirmation_snapshot(payload)
-    _validate_ui_action_contract(payload)
-    if payload.strategy_request is not None:
-        mixed_fields = [
-            name
-            for name, value in (
-                ("strategy_input", payload.strategy_input),
-                ("selection", payload.selection),
-                ("dedup_strategies", payload.dedup_strategies),
-                ("adjust_params", payload.adjust_params),
-                ("expected_step_id", payload.expected_step_id),
-                ("expected_plan_id", payload.expected_plan_id),
-                ("expected_plan_status", payload.expected_plan_status),
-                ("expected_plan_revision", payload.expected_plan_revision),
-                ("expected_plan_fingerprint", payload.expected_plan_fingerprint),
-                ("expected_step_fingerprint", payload.expected_step_fingerprint),
-                ("ui_action", payload.ui_action),
-                ("portfolio_request", payload.portfolio_request),
-                ("labeling_request", payload.labeling_request),
-            )
-            if value is not None
-        ]
-        if mixed_fields:
-            raise unprocessable(
-                "strategy_request 不能与以下结构化输入同时提交："
-                + "、".join(mixed_fields)
-                + "。"
-            )
-        if is_stop_validation_intent(content):
-            raise unprocessable("停止指令不能与 strategy_request 同时提交。")
-    if payload.portfolio_request is not None:
-        mixed_fields = [
-            name
-            for name, value in (
-                ("strategy_input", payload.strategy_input),
-                ("strategy_request", payload.strategy_request),
-                ("selection", payload.selection),
-                ("dedup_strategies", payload.dedup_strategies),
-                ("adjust_params", payload.adjust_params),
-                ("expected_step_id", payload.expected_step_id),
-                ("expected_plan_id", payload.expected_plan_id),
-                ("expected_plan_status", payload.expected_plan_status),
-                ("expected_plan_revision", payload.expected_plan_revision),
-                ("expected_plan_fingerprint", payload.expected_plan_fingerprint),
-                ("expected_step_fingerprint", payload.expected_step_fingerprint),
-                ("ui_action", payload.ui_action),
-                ("labeling_request", payload.labeling_request),
-            )
-            if value is not None
-        ]
-        if mixed_fields:
-            raise unprocessable(
-                "portfolio_request 不能与以下结构化输入同时提交："
-                + "、".join(mixed_fields)
-                + "。"
-            )
-        if is_stop_validation_intent(content):
-            raise unprocessable("停止指令不能与 portfolio_request 同时提交。")
-    if payload.labeling_request is not None:
-        mixed_fields = [
-            name
-            for name, value in (
-                ("strategy_input", payload.strategy_input),
-                ("strategy_request", payload.strategy_request),
-                ("portfolio_request", payload.portfolio_request),
-                ("selection", payload.selection),
-                ("dedup_strategies", payload.dedup_strategies),
-                ("adjust_params", payload.adjust_params),
-                ("expected_step_id", payload.expected_step_id),
-                ("expected_plan_id", payload.expected_plan_id),
-                ("expected_plan_status", payload.expected_plan_status),
-                ("expected_plan_revision", payload.expected_plan_revision),
-                ("expected_plan_fingerprint", payload.expected_plan_fingerprint),
-                ("expected_step_fingerprint", payload.expected_step_fingerprint),
-                ("ui_action", payload.ui_action),
-            )
-            if value is not None
-        ]
-        if mixed_fields:
-            raise unprocessable(
-                "labeling_request 不能与以下结构化输入同时提交："
-                + "、".join(mixed_fields)
-                + "。"
-            )
-        if is_stop_validation_intent(content):
-            raise unprocessable("停止指令不能与 labeling_request 同时提交。")
-    if payload.model_monitoring_request is not None:
-        mixed = [name for name in (
-            "strategy_input", "strategy_request", "portfolio_request", "labeling_request",
-            "selection", "dedup_strategies", "adjust_params", "expected_step_id", "expected_plan_id",
-            "expected_plan_status", "expected_plan_revision", "expected_plan_fingerprint",
-            "expected_step_fingerprint", "ui_action",
-        ) if getattr(payload, name) is not None]
-        if mixed or is_stop_validation_intent(content):
-            raise unprocessable("模型监控请求不能与其他动作或停止指令同时提交。")
-    allowed_ui_actions = {
-        "confirm_roles",
-        "confirm_dedup",
-        "apply_join_keys",
-        "exclude_join_feature",
-        "confirm_features",
-        "adjust_screen_thresholds",
-        "confirm_feature_binning",
-        "apply_modeling_setup",
-        "confirm_adoption",
-        "confirm_gate",
-        "start_plan",
+    return None
+
+
+def _select_agent_validation_materials(request: Request, repo, task_id: str, content: str) -> dict:
+    """Record material reselection and expose its UI without starting a scan."""
+    reject_if_task_has_active_job(repo, task_id)
+    ui_action = {"type": "select_validation_materials"}
+    user_message = repo.add_agent_message(
+        task_id,
+        role="user",
+        stage="chat",
+        content=content,
+        metadata={"intent": "select_materials"},
+    )
+    capture_user_preference_memory(request, task_id, user_message)
+    repo.add_agent_message(
+        task_id,
+        role="assistant",
+        stage="chat",
+        content=(
+            "请在随后弹出的“重新选择验证材料”窗口中重新绑定 Notebook、样本数据、"
+            "PMML 和数据字典；补好的文件可以在窗口里用「上传补充文件」传入。"
+            "保存后我会重新扫描材料。"
+        ),
+        metadata={"intent": "select_materials", "ui_action": ui_action},
+    )
+    return {
+        "task_id": task_id,
+        "status": "awaiting_material_selection",
+        "ui_action": ui_action,
+        "messages": repo.list_agent_messages(task_id),
     }
-    if payload.ui_action is not None and payload.ui_action not in allowed_ui_actions:
-        raise unprocessable("invalid ui_action")
-    if payload.ui_action is not None and (
-        is_stop_validation_intent(content)
-        or confirmation_is_explicitly_withheld(content)
-    ):
-        raise conflict("界面操作与停止指令冲突，请刷新页面后重新选择。")
-    if payload.strategy_input is not None:
-        mixed_fields = [
-            name
-            for name, value in (
-                ("strategy_request", payload.strategy_request),
-                ("portfolio_request", payload.portfolio_request),
-                ("labeling_request", payload.labeling_request),
-                ("selection", payload.selection),
-                ("dedup_strategies", payload.dedup_strategies),
-                ("adjust_params", payload.adjust_params),
-                ("expected_step_id", payload.expected_step_id),
-                ("expected_plan_id", payload.expected_plan_id),
-                ("expected_plan_status", payload.expected_plan_status),
-                ("expected_plan_revision", payload.expected_plan_revision),
-                ("expected_plan_fingerprint", payload.expected_plan_fingerprint),
-                ("expected_step_fingerprint", payload.expected_step_fingerprint),
-                ("ui_action", payload.ui_action),
-            )
-            if value is not None
-        ]
-        if mixed_fields:
-            raise unprocessable(
-                "strategy_input 不能与以下结构化输入同时提交："
-                + "、".join(mixed_fields)
-                + "。"
-            )
-    strategy_input = _domain_strategy_input(payload.strategy_input)
-    if strategy_input is not None and is_stop_validation_intent(content):
-        raise unprocessable("停止指令不能与 strategy_input 同时提交。")
-    if (
-        strategy_input is not None
-        and strategy_input.entry_mode == "strategy_development"
-    ):
-        clarification = strategy_development_clarification(strategy_input)
+
+
+def _confirm_exact_agent_report_message(
+    request: Request, repo, task, *, task_id: str, content: str,
+    pending_report_draft: dict, background_tasks: BackgroundTasks,
+) -> dict:
+    """Confirm the current draft with its revision tokens, without resolving a model."""
+    user_message = repo.add_agent_message(
+        task_id,
+        role="user",
+        stage="chat",
+        content=content,
+        metadata={"intent": "confirm_report"},
+    )
+    capture_user_preference_memory(request, task_id, user_message)
+    return confirm_agent_report_conclusions(
+        repo_=repo,
+        task=task,
+        task_id=task_id,
+        settings=request.app.state.settings,
+        text_values=pending_report_draft["values"],
+        expected_revision=pending_report_draft["report_revision"],
+        draft_message_id=pending_report_draft["message_id"],
+        draft_edit_revision=pending_report_draft["draft_edit_revision"],
+        background_tasks=background_tasks,
+        hook_dispatcher=getattr(request.app.state, "hook_dispatcher", None),
+    )
+
+
+def _rerun_agent_validation_message(
+    request: Request, repo, task, *, task_id: str, payload: AgentMessageRequest,
+    content: str, model_profile, rerun_stage: str, background_tasks: BackgroundTasks,
+) -> dict:
+    """Validate a reached rerun stage, record intent, then reset and dispatch it."""
+    reject_if_task_has_active_job(repo, task_id)
+    require_agent_rerun_stage_reached(task, rerun_stage)
+    continue_after_rerun = rerun_stage in {
+        "scan",
+        "reproducibility",
+        "metrics",
+    } and is_continue_validation_intent(content)
+    regenerate_report = rerun_stage == "word_conclusion_draft" and (
+        is_agent_report_regenerate_intent(content)
+        or not is_agent_report_revision_intent(content)
+    )
+    rerun_intent = (
+        "regenerate_report_draft"
+        if rerun_stage == "word_conclusion_draft"
+        and is_agent_report_regenerate_intent(content)
+        else "rerun_stage"
+    )
+    stage_instruction = content
+    if regenerate_report:
+        # "帮我重新写一下报告草稿" asks for a fresh measured draft; the
+        # free wording is kept in the transcript, not parsed as an edit.
+        stage_instruction = REGENERATE_REPORT_INSTRUCTION
+    elif rerun_stage == "word_conclusion_draft":
+        # Each revision applies to the current draft, which already holds
+        # earlier edits; replaying old directives would make the exact
+        # field-operation parser refuse every follow-up revision.
+        clarification = _report_revision_clarification(content)
         if clarification is not None:
-            raise unprocessable(clarification)
-    if payload.ui_action is None and is_stop_validation_intent(content):
-        user_message = repo.add_agent_message(
-            task_id,
-            role="user",
-            stage="chat",
-            content=content,
-            metadata={"intent": "stop"},
-        )
-        capture_user_preference_memory(request, task_id, user_message)
-        return handle_agent_stop_message(repo, task)
-    if task.task_type in DRIVER_AGENT_TASK_TYPES:
-        # A typed UI or Candidate Lab request is already executable user input.
-        # It must remain usable in agent mode without resolving or calling an LLM.
-        agent_client = (
-            None
-            if (
-                payload.ui_action is not None
-                or payload.strategy_request is not None
-                or payload.portfolio_request is not None
-                or payload.labeling_request is not None
-                or payload.model_monitoring_request is not None
-                or is_labeling_deterministic_turn(
-                    repo,
-                    request.app.state.plan_repo,
-                    task,
-                    content,
-                )
-                or is_portfolio_deterministic_turn(
-                    repo,
-                    request.app.state.plan_repo,
-                    task,
-                    content,
-                )
+            reason, code = clarification
+            user_message = repo.add_agent_message(
+                task_id,
+                role="user",
+                stage="chat",
+                content=content,
+                metadata={
+                    **model_metadata(model_profile),
+                    "intent": "report_revision",
+                    "target_stage": rerun_stage,
+                    "revision_error_code": code,
+                },
             )
-            else resolve_driver_agent_client(request, task, payload)
-        )
-        return dispatch_driver_turn(
-            request,
-            repo,
-            task,
-            user_text=content,
-            agent_client=agent_client,
-            acceptance_mode=payload.acceptance_mode,
-            selection=payload.selection,
-            dedup_strategies=payload.dedup_strategies,
-            adjust_params=payload.adjust_params,
-            expected_step_id=payload.expected_step_id,
-            expected_plan_id=payload.expected_plan_id,
-            expected_plan_status=payload.expected_plan_status,
-            expected_plan_revision=payload.expected_plan_revision,
-            expected_plan_fingerprint=payload.expected_plan_fingerprint,
-            expected_step_fingerprint=payload.expected_step_fingerprint,
-            ui_action=payload.ui_action,
-            strategy_input=strategy_input,
-            business_objective=business_objective,
-            business_objective_provided=business_objective_provided,
-            strategy_request=(
-                None
-                if payload.strategy_request is None
-                else payload.strategy_request.model_dump(
-                    mode="python",
-                    exclude_none=True,
-                )
-            ),
-            portfolio_request=(
-                None
-                if payload.portfolio_request is None
-                else payload.portfolio_request.model_dump(
-                    mode="python",
-                    exclude_none=True,
-                )
-            ),
-            labeling_request=(
-                None
-                if payload.labeling_request is None
-                else payload.labeling_request.model_dump(
-                    mode="python",
-                    exclude_none=True,
-                )
-            ),
-            model_monitoring_request=(
-                None if payload.model_monitoring_request is None
-                else payload.model_monitoring_request.model_dump(exclude_none=True)
-            ),
-            recovery_model_id=payload.model_id,
-            recovery_effort=payload.effort,
-        )
-    if task.task_type == TASK_TYPE_VALIDATION:
-        repaired = _handle_validation_repair_command(
-            request,
-            repo,
-            task,
-            content=content,
-            payload=payload,
-            background_tasks=background_tasks,
-        )
-        if repaired is not None:
-            return repaired
-    if is_agent_material_reselection_intent(content):
-        reject_if_task_has_active_job(repo, task_id)
-        ui_action = {"type": "select_validation_materials"}
+            capture_user_preference_memory(request, task_id, user_message)
+            repo.add_agent_message(
+                task_id,
+                role="assistant",
+                stage="chat",
+                content=f"报告修订需要澄清：{reason}",
+                metadata={
+                    **model_metadata(model_profile),
+                    "intent": "report_revision",
+                    "outbound_context_status": "clarification_required",
+                    "revision_error_code": code,
+                    "report_fields_unchanged": True,
+                },
+            )
+            return {
+                "task_id": task_id,
+                "status": "message_saved",
+                "messages": repo.list_agent_messages(task_id),
+            }
+    user_message = repo.add_agent_message(
+        task_id,
+        role="user",
+        stage="chat",
+        content=content,
+        metadata={
+            **model_metadata(model_profile),
+            "intent": rerun_intent,
+            "target_stage": rerun_stage,
+            "continue_after_rerun": continue_after_rerun,
+        },
+    )
+    capture_user_preference_memory(request, task_id, user_message)
+    task = reset_agent_task_for_rerun(repo, task_id, rerun_stage)
+    return dispatch_agent_validation_job(
+        repo_=repo,
+        task=task,
+        settings=request.app.state.settings,
+        model_profile=model_profile,
+        acceptance_mode=(
+            "auto_accept" if continue_after_rerun else payload.acceptance_mode
+        ),
+        background_tasks=background_tasks,
+        forced_stage=rerun_stage,
+        stage_instruction=stage_instruction,
+    )
+
+
+def _regenerate_agent_report_message(
+    request: Request, repo, task, *, task_id: str, payload: AgentMessageRequest,
+    content: str, model_profile, background_tasks: BackgroundTasks,
+) -> dict:
+    """Regenerate a pending draft only after its active-job guard."""
+    reject_if_task_has_active_job(repo, task_id)
+    user_message = repo.add_agent_message(
+        task_id,
+        role="user",
+        stage="chat",
+        content=content,
+        metadata={
+            **model_metadata(model_profile),
+            "intent": "regenerate_report_draft",
+        },
+    )
+    capture_user_preference_memory(request, task_id, user_message)
+    return dispatch_agent_validation_job(
+        repo_=repo,
+        task=task,
+        settings=request.app.state.settings,
+        model_profile=model_profile,
+        acceptance_mode=payload.acceptance_mode,
+        background_tasks=background_tasks,
+    )
+
+
+def _try_semantic_agent_report_confirmation(
+    request: Request, repo, task, *, task_id: str, payload: AgentMessageRequest,
+    content: str, model_profile, pending_report_draft: dict, background_tasks: BackgroundTasks,
+) -> dict | None:
+    """Review report-stage authorization and retain the exact draft revision binding."""
+    semantic_report_authorization = review_validation_semantic_authorization(
+        request,
+        repo,
+        task,
+        instruction=content,
+        model_id=payload.model_id,
+        effort=payload.effort,
+        target_stage="report_confirmation",
+    )
+    if semantic_report_authorization is not None:
         user_message = repo.add_agent_message(
             task_id,
             role="user",
             stage="chat",
             content=content,
-            metadata={"intent": "select_materials"},
-        )
-        capture_user_preference_memory(request, task_id, user_message)
-        repo.add_agent_message(
-            task_id,
-            role="assistant",
-            stage="chat",
-            content=(
-                "请在随后弹出的“重新选择验证材料”窗口中重新绑定 Notebook、样本数据、"
-                "PMML 和数据字典；补好的文件可以在窗口里用「上传补充文件」传入。"
-                "保存后我会重新扫描材料。"
-            ),
-            metadata={"intent": "select_materials", "ui_action": ui_action},
-        )
-        return {
-            "task_id": task_id,
-            "status": "awaiting_material_selection",
-            "ui_action": ui_action,
-            "messages": repo.list_agent_messages(task_id),
-        }
-    conversation = repo.list_agent_messages(task_id)
-    pending_report_draft = latest_pending_agent_report_draft(conversation)
-    if is_agent_report_confirm_intent(content) and pending_report_draft:
-        user_message = repo.add_agent_message(
-            task_id,
-            role="user",
-            stage="chat",
-            content=content,
-            metadata={"intent": "confirm_report"},
+            metadata={
+                **model_metadata(model_profile),
+                "intent": "confirm_report",
+                "semantic_authorization": semantic_report_authorization,
+            },
         )
         capture_user_preference_memory(request, task_id, user_message)
         return confirm_agent_report_conclusions(
@@ -1198,201 +1381,58 @@ def _post_agent_message_once(
             background_tasks=background_tasks,
             hook_dispatcher=getattr(request.app.state, "hook_dispatcher", None),
         )
-    model_profile = resolve_agent_model(request, payload.model_id, payload.effort)
-    rerun_stage = agent_rerun_stage(content)
-    if rerun_stage:
-        reject_if_task_has_active_job(repo, task_id)
-        require_agent_rerun_stage_reached(task, rerun_stage)
-        continue_after_rerun = rerun_stage in {
-            "scan",
-            "reproducibility",
-            "metrics",
-        } and is_continue_validation_intent(content)
-        regenerate_report = rerun_stage == "word_conclusion_draft" and (
-            is_agent_report_regenerate_intent(content)
-            or not is_agent_report_revision_intent(content)
-        )
-        rerun_intent = (
-            "regenerate_report_draft"
-            if rerun_stage == "word_conclusion_draft"
-            and is_agent_report_regenerate_intent(content)
-            else "rerun_stage"
-        )
-        stage_instruction = content
-        if regenerate_report:
-            # "帮我重新写一下报告草稿" asks for a fresh measured draft; the
-            # free wording is kept in the transcript, not parsed as an edit.
-            stage_instruction = REGENERATE_REPORT_INSTRUCTION
-        elif rerun_stage == "word_conclusion_draft":
-            # Each revision applies to the current draft, which already holds
-            # earlier edits; replaying old directives would make the exact
-            # field-operation parser refuse every follow-up revision.
-            clarification = _report_revision_clarification(content)
-            if clarification is not None:
-                reason, code = clarification
-                user_message = repo.add_agent_message(
-                    task_id,
-                    role="user",
-                    stage="chat",
-                    content=content,
-                    metadata={
-                        **model_metadata(model_profile),
-                        "intent": "report_revision",
-                        "target_stage": rerun_stage,
-                        "revision_error_code": code,
-                    },
-                )
-                capture_user_preference_memory(request, task_id, user_message)
-                repo.add_agent_message(
-                    task_id,
-                    role="assistant",
-                    stage="chat",
-                    content=f"报告修订需要澄清：{reason}",
-                    metadata={
-                        **model_metadata(model_profile),
-                        "intent": "report_revision",
-                        "outbound_context_status": "clarification_required",
-                        "revision_error_code": code,
-                        "report_fields_unchanged": True,
-                    },
-                )
-                return {
-                    "task_id": task_id,
-                    "status": "message_saved",
-                    "messages": repo.list_agent_messages(task_id),
-                }
-        user_message = repo.add_agent_message(
-            task_id,
-            role="user",
-            stage="chat",
-            content=content,
-            metadata={
-                **model_metadata(model_profile),
-                "intent": rerun_intent,
-                "target_stage": rerun_stage,
-                "continue_after_rerun": continue_after_rerun,
-            },
-        )
-        capture_user_preference_memory(request, task_id, user_message)
-        task = reset_agent_task_for_rerun(repo, task_id, rerun_stage)
-        return dispatch_agent_validation_job(
-            repo_=repo,
+    return None
+
+
+def _answer_agent_validation_chat(
+    request: Request, repo, task, task_id: str, content: str, model_profile,
+) -> dict:
+    """Read fresh conversation after the user message, stream the reply, and audit memory."""
+    user_message = repo.add_agent_message(
+        task_id,
+        role="user",
+        stage="chat",
+        content=content,
+        metadata=model_metadata(model_profile),
+    )
+    capture_user_preference_memory(request, task_id, user_message)
+    conversation = repo.list_agent_messages(task_id)
+    evidence = agent_chat_evidence(request, repo, task, conversation)
+    memory_context = agent_memory_context(
+        request,
+        task,
+        stage="chat",
+        user_message=content,
+        evidence=evidence,
+    )
+    message = add_and_stream_agent_message(
+        repo,
+        task_id,
+        stage="chat",
+        model_profile=model_profile,
+        producer=lambda on_delta: answer_chat_message(
             task=task,
-            settings=request.app.state.settings,
-            model_profile=model_profile,
-            acceptance_mode=(
-                "auto_accept" if continue_after_rerun else payload.acceptance_mode
-            ),
-            background_tasks=background_tasks,
-            forced_stage=rerun_stage,
-            stage_instruction=stage_instruction,
-        )
-    if is_agent_report_regenerate_intent(content) and pending_report_draft:
-        reject_if_task_has_active_job(repo, task_id)
-        user_message = repo.add_agent_message(
-            task_id,
-            role="user",
-            stage="chat",
-            content=content,
-            metadata={
-                **model_metadata(model_profile),
-                "intent": "regenerate_report_draft",
-            },
-        )
-        capture_user_preference_memory(request, task_id, user_message)
-        return dispatch_agent_validation_job(
-            repo_=repo,
-            task=task,
-            settings=request.app.state.settings,
-            model_profile=model_profile,
-            acceptance_mode=payload.acceptance_mode,
-            background_tasks=background_tasks,
-        )
-    if pending_report_draft:
-        semantic_report_authorization = review_validation_semantic_authorization(
-            request,
-            repo,
-            task,
-            instruction=content,
-            model_id=payload.model_id,
-            effort=payload.effort,
-            target_stage="report_confirmation",
-        )
-        if semantic_report_authorization is not None:
-            user_message = repo.add_agent_message(
-                task_id,
-                role="user",
-                stage="chat",
-                content=content,
-                metadata={
-                    **model_metadata(model_profile),
-                    "intent": "confirm_report",
-                    "semantic_authorization": semantic_report_authorization,
-                },
-            )
-            capture_user_preference_memory(request, task_id, user_message)
-            return confirm_agent_report_conclusions(
-                repo_=repo,
-                task=task,
-                task_id=task_id,
-                settings=request.app.state.settings,
-                text_values=pending_report_draft["values"],
-                expected_revision=pending_report_draft["report_revision"],
-                draft_message_id=pending_report_draft["message_id"],
-                draft_edit_revision=pending_report_draft["draft_edit_revision"],
-                background_tasks=background_tasks,
-                hook_dispatcher=getattr(request.app.state, "hook_dispatcher", None),
-            )
-    advance_intent = is_agent_advance_intent(content)
-    semantic_authorization = None
-    if not advance_intent and not pending_report_draft and not is_confirm(content):
-        semantic_authorization = review_validation_semantic_authorization(
-            request,
-            repo,
-            task,
-            instruction=content,
-            model_id=payload.model_id,
-            effort=payload.effort,
-        )
-    if not advance_intent and semantic_authorization is None:
-        user_message = repo.add_agent_message(
-            task_id,
-            role="user",
-            stage="chat",
-            content=content,
-            metadata=model_metadata(model_profile),
-        )
-        capture_user_preference_memory(request, task_id, user_message)
-        conversation = repo.list_agent_messages(task_id)
-        evidence = agent_chat_evidence(request, repo, task, conversation)
-        memory_context = agent_memory_context(
-            request,
-            task,
-            stage="chat",
             user_message=content,
+            conversation=conversation,
             evidence=evidence,
-        )
-        message = add_and_stream_agent_message(
-            repo,
-            task_id,
-            stage="chat",
+            memory_context=memory_context,
             model_profile=model_profile,
-            producer=lambda on_delta: answer_chat_message(
-                task=task,
-                user_message=content,
-                conversation=conversation,
-                evidence=evidence,
-                memory_context=memory_context,
-                model_profile=model_profile,
-                on_delta=on_delta,
-            ),
-        )
-        audit_agent_memory_use(request, message, task_id=task_id)
-        return {
-            "task_id": task_id,
-            "status": "message_saved",
-            "messages": repo.list_agent_messages(task_id),
-        }
+            on_delta=on_delta,
+        ),
+    )
+    audit_agent_memory_use(request, message, task_id=task_id)
+    return {
+        "task_id": task_id,
+        "status": "message_saved",
+        "messages": repo.list_agent_messages(task_id),
+    }
+
+
+def _advance_agent_validation_message(
+    request: Request, repo, task, *, task_id: str, payload: AgentMessageRequest,
+    content: str, model_profile, semantic_authorization, background_tasks: BackgroundTasks,
+) -> dict:
+    """Record the authorized advance before delegating the legacy validation job."""
     user_message = repo.add_agent_message(
         task_id,
         role="user",
@@ -1415,6 +1455,99 @@ def _post_agent_message_once(
         settings=request.app.state.settings,
         model_profile=model_profile,
         acceptance_mode=payload.acceptance_mode,
+        background_tasks=background_tasks,
+    )
+
+
+def _post_agent_message_once(
+    task_id: str,
+    payload: AgentMessageRequest,
+    request: Request,
+    background_tasks: BackgroundTasks,
+    *,
+    repo,
+) -> dict:
+    task = get_task_or_404(repo, task_id)
+    content, business_objective_provided, business_objective = _prepare_agent_message_input(task, payload)
+    early_response = _handle_early_validation_message(request, repo, task, task_id, content)
+    if early_response is not None:
+        return early_response
+    strategy_input = _validate_agent_message_controls(payload, content)
+    if payload.ui_action is None and is_stop_validation_intent(content):
+        user_message = repo.add_agent_message(
+            task_id,
+            role="user",
+            stage="chat",
+            content=content,
+            metadata={"intent": "stop"},
+        )
+        capture_user_preference_memory(request, task_id, user_message)
+        return handle_agent_stop_message(repo, task)
+    if task.task_type in DRIVER_AGENT_TASK_TYPES:
+        return _dispatch_agent_driver_message(
+            request, repo, task,
+            payload=payload,
+            content=content,
+            strategy_input=strategy_input,
+            business_objective=business_objective,
+            business_objective_provided=business_objective_provided,
+        )
+    if task.task_type == TASK_TYPE_VALIDATION:
+        repaired = _handle_validation_repair_command(
+            request,
+            repo,
+            task,
+            content=content,
+            payload=payload,
+            background_tasks=background_tasks,
+        )
+        if repaired is not None:
+            return repaired
+    if is_agent_material_reselection_intent(content):
+        return _select_agent_validation_materials(request, repo, task_id, content)
+    conversation = repo.list_agent_messages(task_id)
+    pending_report_draft = latest_pending_agent_report_draft(conversation)
+    if is_agent_report_confirm_intent(content) and pending_report_draft:
+        return _confirm_exact_agent_report_message(
+            request, repo, task, task_id=task_id, content=content,
+            pending_report_draft=pending_report_draft, background_tasks=background_tasks,
+        )
+    model_profile = resolve_agent_model(request, payload.model_id, payload.effort)
+    rerun_stage = agent_rerun_stage(content)
+    if rerun_stage:
+        return _rerun_agent_validation_message(
+            request, repo, task, task_id=task_id, payload=payload, content=content,
+            model_profile=model_profile, rerun_stage=rerun_stage, background_tasks=background_tasks,
+        )
+    if is_agent_report_regenerate_intent(content) and pending_report_draft:
+        return _regenerate_agent_report_message(
+            request, repo, task, task_id=task_id, payload=payload, content=content,
+            model_profile=model_profile, background_tasks=background_tasks,
+        )
+    if pending_report_draft:
+        report_response = _try_semantic_agent_report_confirmation(
+            request, repo, task, task_id=task_id, payload=payload, content=content,
+            model_profile=model_profile, pending_report_draft=pending_report_draft,
+            background_tasks=background_tasks,
+        )
+        if report_response is not None:
+            return report_response
+    advance_intent = is_agent_advance_intent(content)
+    semantic_authorization = None
+    if not advance_intent and not pending_report_draft and not is_confirm(content):
+        semantic_authorization = review_validation_semantic_authorization(
+            request,
+            repo,
+            task,
+            instruction=content,
+            model_id=payload.model_id,
+            effort=payload.effort,
+        )
+    if not advance_intent and semantic_authorization is None:
+        return _answer_agent_validation_chat(request, repo, task, task_id, content, model_profile)
+    return _advance_agent_validation_message(
+        request, repo, task, task_id=task_id, payload=payload, content=content,
+        model_profile=model_profile, semantic_authorization=semantic_authorization,
         background_tasks=background_tasks,
     )
 

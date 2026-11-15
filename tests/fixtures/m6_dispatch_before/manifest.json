@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "source_file": "marvis/agent/turn_handlers/dispatch.py",
+  "source_sha256": "93a97bad1439967ad98779c7111ec31614a3780a78592f27a3ea4fefb3dba7e6",
+  "function": "_dispatch_driver_turn",
+  "source_lines": [
+    137,
+    830
+  ],
+  "function_sha256": "d55db22b446acea6104259fae83f8a6d8c3b6ac6570f2a728a157212be70e7d9",
+  "function_ast_sha256": "c8bd174a801c4e20cb90dc88ff4e3ceb1309010b4f687669991852fe3c35dfca",
+  "unchanged_functions_ast_sha256": {
+    "_safe_semantic_intent_state_snapshot": "09bfd181cd73e1fe7bee263827aecea4e0708ae790c65fd49e2574ed33fee229",
+    "dispatch_driver_turn": "d618617307941282d80f6bf03579c24c3dd1fca932f19449bb8d1d2edfd19aea",
+    "agent_autodrive_turn": "3948e7724da6c4ca8e5fe1cc7dc619f339267fe1eddd179364b05f9fc53398fa",
+    "_agent_autodrive_turn": "838c111cac45c7c3cfa590f9f666a70d7bdbafb295be53ccef448e2b596f40da"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "source_file": "marvis/routers/validation_agent.py",
+  "source_sha256": "3c8fbbc7c4d8302e51933c7c3a1dffcf9c49a32189d7e2e17348b6d2f5eee74c",
+  "function": "_post_agent_message_once",
+  "start_line": 792,
+  "end_line": 1419,
+  "function_sha256": "094cad2d7ec5c82727f085500de8eac16ec2bda30b2c0cbf28dd5cc80e3da612",
+  "purpose": "Frozen executable differential baseline before equivalent HTTP orchestration extraction; do not regenerate from the refactored function."
+}

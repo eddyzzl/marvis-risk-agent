@@ -1680,7 +1680,12 @@ def test_data_join_double_confirm_second_request_gets_409_without_second_turn(
     assert turn_calls == [task_id]
     done = _last_assistant(client.get(f"/api/tasks/{task_id}/agent/messages").json()["messages"])
     assert "拼接执行完成" in done["content"]
-    assert "1:1 保持" in done["content"]
+    assert "1:1" in done["content"]
+    plan_repo = client.app.state.plan_repo
+    plan = plan_repo.load_plan(done["metadata"]["result_dataset"]["plan_id"])
+    executed_step = next(step for step in plan.steps if step.tool_ref.tool == "execute_join")
+    executed = plan_repo.load_step_output(executed_step.id)
+    assert executed["anchor_rows"] == executed["joined_rows"] == 50
 
 
 def test_data_join_active_driver_job_reports_kind_driver_on_task_payload(

@@ -1,0 +1,694 @@
+def _dispatch_driver_turn(
+    runtime: contracts_lane.DriverTurnRuntime,
+    repo: TaskRepository,
+    task: TaskRecord,
+    *,
+    user_text: str | None,
+    agent_client,
+    auto_accept_enabled: bool = False,
+    selection: list | None = None,
+    dedup_strategies: dict | None = None,
+    adjust_params: dict | None = None,
+    expected_step_id: str | None = None,
+    expected_plan_id: str | None = None,
+    expected_plan_status: str | None = None,
+    expected_plan_revision: int | None = None,
+    expected_plan_fingerprint: str | None = None,
+    expected_step_fingerprint: str | None = None,
+    strategy_request: Mapping[str, object] | None = None,
+    portfolio_request: Mapping[str, object] | None = None,
+    labeling_request: Mapping[str, object] | None = None,
+    model_monitoring_request: Mapping[str, object] | None = None,
+    confirmation_source: str = CONFIRMATION_SOURCE_HUMAN,
+    ui_action: str | None = None,
+    recovery_bypass: bool = False,
+) -> dict:
+    if model_monitoring_request is not None:
+        from .model_monitoring import handle_model_monitoring_request
+        return handle_model_monitoring_request(
+            runtime, repo, task, user_text=user_text,
+            model_monitoring_request=model_monitoring_request,
+        )
+    if labeling_request is not None:
+        return labeling_lane._handle_structured_labeling_request_turn(
+            runtime,
+            repo,
+            task,
+            user_text=user_text,
+            labeling_request=labeling_request,
+        )
+    if portfolio_request is not None:
+        return portfolio_lane._handle_structured_portfolio_request_turn(
+            runtime,
+            repo,
+            task,
+            user_text=user_text,
+            portfolio_request=portfolio_request,
+        )
+    # Candidate Lab controls are already a canonical user request. They get
+    # first refusal inside the same task driver-job lock and never pass through
+    # recovery, text intent routing, or an LLM.
+    if strategy_request is not None:
+        return strategy_request_lane._handle_structured_strategy_request_turn(
+            runtime,
+            repo,
+            task,
+            user_text=user_text,
+            strategy_request=strategy_request,
+        )
+    if ui_action is None:
+        labeling_confirmation = (
+            labeling_lane._maybe_handle_labeling_preplan_confirmation_turn(
+                runtime,
+                repo,
+                task,
+                user_text=user_text,
+                confirmation_source=confirmation_source,
+            )
+        )
+        if labeling_confirmation is not None:
+            return labeling_confirmation
+    # UI controls are already typed, governed commands. Route them directly to
+    # the task driver so generic recovery/analysis/strategy text classifiers
+    # cannot reinterpret their display copy before optimistic-lock validation.
+    if ui_action is not None:
+        result = _registry_lane.DRIVER_TURN_FUNCS[task.task_type](
+            runtime,
+            repo,
+            task,
+            user_text=user_text,
+            selection=selection,
+            dedup_strategies=dedup_strategies,
+            adjust_params=adjust_params,
+            expected_step_id=expected_step_id,
+            expected_plan_id=expected_plan_id,
+            expected_plan_status=expected_plan_status,
+            expected_plan_revision=expected_plan_revision,
+            expected_plan_fingerprint=expected_plan_fingerprint,
+            expected_step_fingerprint=expected_step_fingerprint,
+            confirmation_source=confirmation_source,
+            ui_action=ui_action,
+        )
+        if result.get("status") == "clarification_required":
+            return result
+        if agent_client is not None and auto_accept_enabled:
+            agent_autodrive_turn(runtime, repo, task, client=agent_client)
+            return responses_lane.join_turn_response(repo, task.id)
+        return result
+    # B-line extension: the exact command of an offered repair option, the
+    # undo command, or an expired repair command (workflow_repair_turn.py).
+    if not recovery_bypass and all(
+        value is None for value in (selection, dedup_strategies, adjust_params, expected_step_id)
+    ):
+        from . import workflow_repair_turn as workflow_repair_lane
+
+        repaired = workflow_repair_lane.maybe_handle_command(
+            runtime,
+            repo,
+            task,
+            user_text=user_text,
+            append=shared_lane.append_driver_messages,
+        )
+        if repaired is not None:
+            return repaired
+    # An unresolved structured failure owns ordinary conversation first.  In
+    # particular, “为什么策略分析失败” is a question about existing evidence,
+    # not authorization to compile and run a new strategy request.
+    recovery = recovery_lane._maybe_handle_workflow_recovery_turn(
+        runtime,
+        repo,
+        task,
+        user_text=user_text,
+        selection=selection,
+        dedup_strategies=dedup_strategies,
+        adjust_params=adjust_params,
+        expected_step_id=expected_step_id,
+        recovery_bypass=recovery_bypass,
+    )
+    if recovery is not None:
+        return recovery
+    text = str(user_text or "")
+    if (
+        shared_lane._active_plan(runtime.plan_repo, task.id) is None
+        and is_explicit_workflow_retry(text)
+        and latest_unresolved_workflow_failure(
+            repo.list_agent_messages(task.id),
+            workflow=task.task_type,
+        )
+        is not None
+    ):
+        # Setup/material failures can occur before a Plan exists.  The recovery
+        # helper intentionally returns None for that case so the task-owned
+        # setup can run again.  Keep this state-bound retry on the deterministic
+        # recovery path; sending it through top-level semantic routing would
+        # turn a proven retry command into an unrelated clarification whenever
+        # the router model is unavailable.
+        result = _registry_lane.DRIVER_TURN_FUNCS[task.task_type](
+            runtime,
+            repo,
+            task,
+            user_text=user_text,
+            selection=selection,
+            dedup_strategies=dedup_strategies,
+            adjust_params=adjust_params,
+            expected_step_id=expected_step_id,
+            expected_plan_id=expected_plan_id,
+            expected_plan_status=expected_plan_status,
+            expected_plan_revision=expected_plan_revision,
+            expected_plan_fingerprint=expected_plan_fingerprint,
+            expected_step_fingerprint=expected_step_fingerprint,
+            confirmation_source=confirmation_source,
+            ui_action=ui_action,
+        )
+        if result.get("status") == "clarification_required":
+            return result
+        if agent_client is not None and auto_accept_enabled:
+            agent_autodrive_turn(runtime, repo, task, client=agent_client)
+            return responses_lane.join_turn_response(repo, task.id)
+        return result
+    # A reply that names exactly one candidate from the live Feature target
+    # card is setup input, not an ad-hoc analysis request.  Keep it ahead of
+    # the generic intent helpers both on the first attempt and after a
+    # transaction-level setup failure.  The setup handler still performs the
+    # full two-pass semantic authorization in Agent mode, so this routing
+    # priority cannot itself authorize or persist the choice.
+    feature_target_state = (
+        feature_lane._latest_feature_target_state(repo.list_agent_messages(task.id))
+        if task.task_type == TASK_TYPE_FEATURE_ANALYSIS
+        else None
+    )
+    if (
+        feature_target_state is not None
+        and c1_state_lane._natural_language_c1_target(text, feature_target_state)
+        is not None
+    ):
+        result = _registry_lane.DRIVER_TURN_FUNCS[task.task_type](
+            runtime,
+            repo,
+            task,
+            user_text=user_text,
+            selection=selection,
+            dedup_strategies=dedup_strategies,
+            adjust_params=adjust_params,
+            expected_step_id=expected_step_id,
+            expected_plan_id=expected_plan_id,
+            expected_plan_status=expected_plan_status,
+            expected_plan_revision=expected_plan_revision,
+            expected_plan_fingerprint=expected_plan_fingerprint,
+            expected_step_fingerprint=expected_step_fingerprint,
+            confirmation_source=confirmation_source,
+            ui_action=ui_action,
+        )
+        if result.get("status") == "clarification_required":
+            return result
+        if agent_client is not None and auto_accept_enabled:
+            agent_autodrive_turn(runtime, repo, task, client=agent_client)
+            return responses_lane.join_turn_response(repo, task.id)
+        return result
+    conversation = repo.list_agent_messages(task.id)
+    # The risk intake's own 当期新增 / 截至当期状态 question: a reply that
+    # names one reading fills that slot (see vintage.is_pending_label_answer).
+    if vintage_lane.is_pending_label_answer(
+        runtime, task, text=text, conversation=conversation
+    ):
+        runtime = replace(runtime, semantic_intent=INTENT_RISK_STANDARD_VINTAGE)
+        result = _registry_lane.DRIVER_TURN_FUNCS[task.task_type](
+            runtime,
+            repo,
+            task,
+            user_text=user_text,
+            selection=selection,
+            dedup_strategies=dedup_strategies,
+            adjust_params=adjust_params,
+            expected_step_id=expected_step_id,
+            expected_plan_id=expected_plan_id,
+            expected_plan_status=expected_plan_status,
+            expected_plan_revision=expected_plan_revision,
+            expected_plan_fingerprint=expected_plan_fingerprint,
+            expected_step_fingerprint=expected_step_fingerprint,
+            confirmation_source=confirmation_source,
+            ui_action=ui_action,
+        )
+        if result.get("status") == "clarification_required":
+            return result
+        if agent_client is not None and auto_accept_enabled:
+            agent_autodrive_turn(runtime, repo, task, client=agent_client)
+            return responses_lane.join_turn_response(repo, task.id)
+        return result
+    # A reply to the Agent's own strategy-development question belongs to that
+    # question, not to top-level routing: the original request was already
+    # authorized, the reply only supplies its business slots, and questions or
+    # hold-backs inside the reply never start a plan.
+    development_answer = strategy_request_lane._maybe_handle_strategy_development_answer(
+        runtime,
+        repo,
+        task,
+        text=text,
+        conversation=conversation,
+    )
+    if development_answer is not None:
+        return development_answer
+    if task.task_type == TASK_TYPE_STRATEGY and not (
+        utterance_targets_strategy_project_context(text)
+        or strategy_request_lane._is_strategy_request_intent(text)
+    ):
+        project_context_answer = (
+            strategy_request_lane._maybe_handle_project_context_missing_answer(
+                runtime,
+                repo,
+                task,
+                text=text,
+                conversation=conversation,
+            )
+        )
+        if project_context_answer is not None:
+            return project_context_answer
+
+    # These legacy pending contracts already have their own deterministic
+    # state-bound confirmation parser. Keep them out of top-level routing so
+    # the new classifier cannot steal an existing confirmation turn. Ad-hoc
+    # pending is intentionally excluded: it is the contract upgraded below.
+    has_existing_pending_contract = (
+        dataset_turns_lane._latest_pending_transform_protected_drop(conversation)
+        is not None
+        or (
+            task.task_type == TASK_TYPE_STRATEGY
+            and (
+                strategy_request_lane._latest_strategy_request_pending(conversation)
+                is not None
+                or strategy_sample_lane._latest_strategy_nan_label_confirmation(
+                    conversation
+                )
+                is not None
+            )
+        )
+    )
+    # D-7: a collections request is answered with its entry (the strategy
+    # task's collections workspace) before any routing; no plan is created.
+    if (
+        not has_existing_pending_contract
+        and shared_lane._active_plan(runtime.plan_repo, task.id) is None
+        and shared_lane.latest_open_gate(conversation) is None
+    ):
+        from .collections_guidance import maybe_handle_collections_request
+
+        collections_answer = maybe_handle_collections_request(repo, task, text=text)
+        if collections_answer is not None:
+            return collections_answer
+    if (
+        runtime.require_semantic_text_authorization
+        and text.strip()
+        and not has_existing_pending_contract
+        and shared_lane._active_plan(runtime.plan_repo, task.id) is None
+        and shared_lane.latest_open_gate(conversation) is None
+        and strategy_request_lane._specialized_workflow_intake_is_pending(
+            runtime, task, conversation
+        )
+    ):
+        before_snapshot = _safe_semantic_intent_state_snapshot(runtime, repo, task)
+        if before_snapshot is None:
+            return semantic_lane._semantic_intent_clarification_response(
+                repo,
+                task,
+                user_text=text,
+                reason="当前任务或数据状态无法完成一致性校验，未创建计划。",
+            )
+        intake_route, intake_reason = (
+            strategy_request_lane._specialized_workflow_intake_route(
+                runtime,
+                task,
+                instruction=text,
+            )
+        )
+        if intake_route is None:
+            return semantic_lane._semantic_intent_clarification_response(
+                repo,
+                task,
+                user_text=text,
+                reason=intake_reason,
+            )
+        after_snapshot = _safe_semantic_intent_state_snapshot(runtime, repo, task)
+        if after_snapshot is None or before_snapshot != after_snapshot:
+            return semantic_lane._semantic_intent_clarification_response(
+                repo,
+                task,
+                user_text=text,
+                reason="专属工作流语义理解期间任务状态已变化，旧判断已作废。",
+            )
+        runtime = replace(
+            runtime,
+            semantic_intent=INTENT_CURRENT_WORKFLOW,
+            workflow_intake_route=intake_route,
+        )
+        result = _registry_lane.DRIVER_TURN_FUNCS[task.task_type](
+            runtime,
+            repo,
+            task,
+            user_text=user_text,
+            selection=selection,
+            dedup_strategies=dedup_strategies,
+            adjust_params=adjust_params,
+            expected_step_id=expected_step_id,
+            expected_plan_id=expected_plan_id,
+            expected_plan_status=expected_plan_status,
+            expected_plan_revision=expected_plan_revision,
+            expected_plan_fingerprint=expected_plan_fingerprint,
+            expected_step_fingerprint=expected_step_fingerprint,
+            confirmation_source=confirmation_source,
+            ui_action=ui_action,
+        )
+        if result.get("status") == "clarification_required":
+            return result
+        if agent_client is not None and auto_accept_enabled:
+            agent_autodrive_turn(runtime, repo, task, client=agent_client)
+            return responses_lane.join_turn_response(repo, task.id)
+        return result
+    # A question about a finished plan is answered read-only from its stored
+    # outputs before any routing; nothing here creates a plan or runs a Tool.
+    if not has_existing_pending_contract:
+        result_answer = semantic_lane._maybe_answer_result_question(
+            runtime,
+            repo,
+            task,
+            text=text,
+            conversation=conversation,
+        )
+        if result_answer is not None:
+            return result_answer
+    semantic_decision = None
+    pending_adhoc = None
+    if (
+        runtime.require_semantic_text_authorization
+        and text.strip()
+        and not has_existing_pending_contract
+        and shared_lane._active_plan(runtime.plan_repo, task.id) is None
+        and shared_lane.latest_open_gate(conversation) is None
+    ):
+        before_snapshot = _safe_semantic_intent_state_snapshot(runtime, repo, task)
+        if before_snapshot is None:
+            return semantic_lane._semantic_intent_clarification_response(
+                repo,
+                task,
+                user_text=text,
+                reason="当前任务或数据状态无法完成一致性校验，未执行任何动作。",
+                pending_adhoc=adhoc_lane._latest_adhoc_pending(
+                    repo.list_agent_messages(task.id)
+                ),
+            )
+        try:
+            semantic_context, allowed_intents, pending_adhoc = (
+                semantic_lane._semantic_intent_route_contract(runtime, repo, task)
+            )
+        except Exception:  # noqa: BLE001 - incomplete material context must fail closed
+            return semantic_lane._semantic_intent_clarification_response(
+                repo,
+                task,
+                user_text=text,
+                reason="当前任务或可用材料无法完成语义路由校验，未执行任何动作。",
+                pending_adhoc=adhoc_lane._latest_adhoc_pending(
+                    repo.list_agent_messages(task.id)
+                ),
+            )
+        semantic_decision = route_semantic_intent(
+            runtime.llm_client,
+            task_type=task.task_type,
+            instruction=text,
+            context=semantic_context,
+            allowed_intents=allowed_intents,
+        )
+        if not semantic_decision.accepted:
+            return semantic_lane._semantic_intent_clarification_response(
+                repo,
+                task,
+                user_text=text,
+                reason=semantic_decision.reason,
+                diagnostics=getattr(semantic_decision, "diagnostics", None),
+                pending_adhoc=pending_adhoc,
+                about_results=(
+                    semantic_lane._looks_like_question(text)
+                    and semantic_lane._task_has_finished_results(runtime, task)
+                ),
+            )
+        after_snapshot = _safe_semantic_intent_state_snapshot(runtime, repo, task)
+        if after_snapshot is None or before_snapshot != after_snapshot:
+            return semantic_lane._semantic_intent_clarification_response(
+                repo,
+                task,
+                user_text=text,
+                reason="语义复核期间任务状态已变化，旧判断已作废。",
+                diagnostics=diagnostic(
+                    "intent",
+                    failure_code="snapshot_changed",
+                    passes=(
+                        getattr(semantic_decision, "diagnostics", None) or {}
+                    ).get("passes", ()),
+                ),
+                pending_adhoc=adhoc_lane._latest_adhoc_pending(
+                    repo.list_agent_messages(task.id)
+                ),
+            )
+        runtime = replace(runtime, semantic_intent=semantic_decision.intent)
+
+        semantic_handler = {
+            INTENT_ADHOC_QUERY: lambda: adhoc_lane._maybe_handle_adhoc_turn(
+                runtime,
+                repo,
+                task,
+                user_text=user_text,
+                force_intent=True,
+            ),
+            INTENT_ADHOC_CONFIRM: lambda: adhoc_lane._maybe_handle_adhoc_turn(
+                runtime,
+                repo,
+                task,
+                user_text=user_text,
+                pending_decision=INTENT_ADHOC_CONFIRM,
+            ),
+            INTENT_ADHOC_REJECT: lambda: adhoc_lane._maybe_handle_adhoc_turn(
+                runtime,
+                repo,
+                task,
+                user_text=user_text,
+                pending_decision=INTENT_ADHOC_REJECT,
+            ),
+            INTENT_ADHOC_REVISE: lambda: adhoc_lane._maybe_handle_adhoc_turn(
+                runtime,
+                repo,
+                task,
+                user_text=user_text,
+                pending_decision=INTENT_ADHOC_REVISE,
+            ),
+            INTENT_DATASET_TRANSFORM: lambda: (
+                dataset_turns_lane._maybe_handle_dataset_transform_turn(
+                    runtime,
+                    repo,
+                    task,
+                    user_text=user_text,
+                    force_intent=True,
+                )
+            ),
+            INTENT_DATASET_EXPORT: lambda: (
+                dataset_turns_lane._maybe_handle_dataset_export_turn(
+                    runtime,
+                    repo,
+                    task,
+                    user_text=user_text,
+                    force_intent=True,
+                )
+            ),
+            INTENT_DATASET_ANALYSIS: lambda: (
+                dataset_turns_lane._maybe_handle_dataset_analysis_turn(
+                    runtime,
+                    repo,
+                    task,
+                    user_text=user_text,
+                    force_intent=True,
+                )
+            ),
+            INTENT_STRATEGY_SAMPLE_BINDING: lambda: (
+                strategy_request_lane._handle_strategy_sample_binding_intent(
+                    runtime,
+                    repo,
+                    task,
+                    user_text=text,
+                )
+            ),
+            INTENT_STRATEGY_WORKFLOW: lambda: (
+                strategy_request_lane._maybe_handle_strategy_request_turn(
+                    runtime,
+                    repo,
+                    task,
+                    user_text=user_text,
+                    force_intent=True,
+                )
+            ),
+            INTENT_SQL_QUERY: lambda: (
+                conversation_actions_lane.handle_sql_query_turn(
+                    runtime, repo, task, user_text=user_text,
+                )
+            ),
+            INTENT_MONITORING_SCHEDULE: lambda: (
+                conversation_actions_lane.handle_monitoring_schedule_turn(
+                    runtime, repo, task, user_text=user_text,
+                )
+            ),
+        }.get(semantic_decision.intent)
+        if semantic_handler is not None:
+            semantic_result = semantic_handler()
+            if semantic_result is not None:
+                return semantic_result
+            return semantic_lane._semantic_intent_clarification_response(
+                repo,
+                task,
+                user_text=text,
+                reason="语义路由已识别，但确定性入口当前不满足执行条件。",
+                pending_adhoc=pending_adhoc,
+            )
+        # A current-workflow or risk-kind decision deliberately bypasses every
+        # generic lexical detector below. The task state machine and its typed
+        # compiler/validator remain the only owners of the next action.
+        if semantic_decision.intent in {
+            INTENT_CURRENT_WORKFLOW,
+            INTENT_DATASET_JOIN,
+            INTENT_RISK_PROFITABILITY,
+            INTENT_RISK_VTG_TERMINAL,
+            INTENT_RISK_STANDARD_VINTAGE,
+        }:
+            result = _registry_lane.DRIVER_TURN_FUNCS[task.task_type](
+                runtime,
+                repo,
+                task,
+                user_text=user_text,
+                selection=selection,
+                dedup_strategies=dedup_strategies,
+                adjust_params=adjust_params,
+                expected_step_id=expected_step_id,
+                expected_plan_id=expected_plan_id,
+                expected_plan_status=expected_plan_status,
+                expected_plan_revision=expected_plan_revision,
+                expected_plan_fingerprint=expected_plan_fingerprint,
+                expected_step_fingerprint=expected_step_fingerprint,
+                confirmation_source=confirmation_source,
+                ui_action=ui_action,
+            )
+            if result.get("status") == "clarification_required":
+                return result
+            if agent_client is not None and auto_accept_enabled:
+                agent_autodrive_turn(runtime, repo, task, client=agent_client)
+                return responses_lane.join_turn_response(repo, task.id)
+            return result
+    # A positive command to create StrategySampleDesign owns phrases such as
+    # "不设筛选" and "不丢弃缺失标签": those are sample-design contract fields,
+    # not authorization to mutate the dataset.  Give only this narrowly
+    # recognized Strategy workflow first refusal before the generic transform
+    # detector.  References to an already-fixed SampleDesign do not match
+    # utterance_targets_strategy_sample_design(), so genuine data-processing
+    # requests retain the transform route and its existing safety checks.
+    if (
+        task.task_type == TASK_TYPE_STRATEGY
+        and utterance_targets_strategy_sample_design(text)
+    ):
+        strategy_sample_design_request = (
+            strategy_request_lane._maybe_handle_strategy_request_turn(
+                runtime,
+                repo,
+                task,
+                user_text=user_text,
+            )
+        )
+        if strategy_sample_design_request is not None:
+            return strategy_sample_design_request
+    # Dataset changes get first refusal over descriptive analysis.  Phrases
+    # such as "填充缺失值" describe a governed mutation, not a request for a
+    # missing-value report; the transform always creates an immutable child.
+    dataset_transform = dataset_turns_lane._maybe_handle_dataset_transform_turn(
+        runtime,
+        repo,
+        task,
+        user_text=user_text,
+    )
+    if dataset_transform is not None:
+        return dataset_transform
+    dataset_export = dataset_turns_lane._maybe_handle_dataset_export_turn(
+        runtime,
+        repo,
+        task,
+        user_text=user_text,
+    )
+    if dataset_export is not None:
+        return dataset_export
+    if task.task_type == TASK_TYPE_STRATEGY and (
+        utterance_targets_candidate_monthly_stability(text)
+        or utterance_targets_model_score_comparison_v2(text)
+        or utterance_targets_interactive_tree_frontier_group_materialization(text)
+        or utterance_targets_interactive_tree_frontier_materialization(text)
+        or utterance_targets_scorecard_band_build(text)
+        or utterance_targets_scorecard_cutoff_selection(text)
+        or utterance_targets_strategy_sample_design(text)
+        or utterance_targets_strategy_dsl_delivery(text)
+        or utterance_targets_strategy_report_bundle_v2(text)
+        or utterance_targets_strategy_impact_cube(text)
+        or utterance_targets_strategy_pool_stability(text)
+        or strategy_contracts_lane._STRATEGY_MODEL_EVIDENCE_V2_REQUEST_RE.search(text)
+        is not None
+    ):
+        strategy_evidence_request = (
+            strategy_request_lane._maybe_handle_strategy_request_turn(
+                runtime,
+                repo,
+                task,
+                user_text=user_text,
+            )
+        )
+        if strategy_evidence_request is not None:
+            return strategy_evidence_request
+    # Explicit dataset diagnostics are narrower than the strategy compiler's
+    # generic "分析" operation. Give this branch first refusal so phrases such
+    # as "分析当前样本" cannot be mistaken for a request to design a strategy.
+    dataset_analysis = dataset_turns_lane._maybe_handle_dataset_analysis_turn(
+        runtime,
+        repo,
+        task,
+        user_text=user_text,
+    )
+    if dataset_analysis is not None:
+        return dataset_analysis
+    # A strategy-specific request gets first refusal only when it names both a
+    # strategy subject and an operation. Raw data questions then retain the S6
+    # ad-hoc path; anything else falls through to the normal task handler.
+    strategy_request = strategy_request_lane._maybe_handle_strategy_request_turn(
+        runtime,
+        repo,
+        task,
+        user_text=user_text,
+    )
+    if strategy_request is not None:
+        return strategy_request
+    adhoc = adhoc_lane._maybe_handle_adhoc_turn(
+        runtime, repo, task, user_text=user_text
+    )
+    if adhoc is not None:
+        return adhoc
+    result = _registry_lane.DRIVER_TURN_FUNCS[task.task_type](
+        runtime,
+        repo,
+        task,
+        user_text=user_text,
+        selection=selection,
+        dedup_strategies=dedup_strategies,
+        adjust_params=adjust_params,
+        expected_step_id=expected_step_id,
+        expected_plan_id=expected_plan_id,
+        expected_plan_status=expected_plan_status,
+        expected_plan_revision=expected_plan_revision,
+        expected_plan_fingerprint=expected_plan_fingerprint,
+        expected_step_fingerprint=expected_step_fingerprint,
+        confirmation_source=confirmation_source,
+        ui_action=ui_action,
+    )
+    if result.get("status") == "clarification_required":
+        return result
+    if agent_client is not None and auto_accept_enabled:
+        agent_autodrive_turn(runtime, repo, task, client=agent_client)
+        return responses_lane.join_turn_response(repo, task.id)
+    return result
