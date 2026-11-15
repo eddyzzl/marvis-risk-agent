@@ -548,6 +548,9 @@ def build_memory_anchor(
         references.append({
             "id": packet.get("id"),
             "kind": packet.get("kind", "raw"),
+            "memory_type": packet.get("memory_type"),
+            "source_task_id": packet.get("source_task_id"),
+            "confidence": packet.get("confidence"),
             "use_reason": "gate_memory_anchor",
         })
     if not lines:
@@ -628,6 +631,10 @@ def build_workflow_memory_context(
         references.append({
             "id": item.id,
             "kind": "distillation",
+            "memory_type": category,
+            "confidence": item.confidence,
+            "source_memory_ids": list(item.source_memory_ids),
+            "support_count": item.support_count,
             "scope": expected_scope,
             "use_reason": "workflow_insight",
         })
@@ -659,6 +666,9 @@ def build_workflow_memory_context(
             references.append({
                 "id": entry.id,
                 "kind": "raw",
+                "memory_type": category,
+                "source_task_id": entry.source_task_id,
+                "confidence": entry.confidence,
                 "scope": expected_scope,
                 "use_reason": "workflow_insight",
             })

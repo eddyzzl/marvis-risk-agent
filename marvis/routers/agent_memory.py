@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Request
 from marvis.errors import conflict, not_found, unprocessable
+from marvis.governance.http_reads import native_task_read_scope
 
 from marvis.agent_memory.api_support import (
     memory_api_filter_match,
@@ -212,18 +213,23 @@ def delete_agent_memory(memory_id: str, request: Request) -> dict:
 
 
 @router.get("/tasks/{task_id}/agent/messages/{message_id}/memory-references")
+@native_task_read_scope
 def get_agent_message_memory_references(
     task_id: str,
     message_id: str,
     request: Request,
 ) -> dict:
     repo = TaskRepository(request.app.state.settings.db_path)
-    if repo.get_task(task_id) is None:
-        raise not_found("task not found")
     try:
+        repo.get_task(task_id)
         message = repo.get_agent_message(task_id, message_id)
     except KeyError as exc:
         raise not_found("Agent message not found") from exc
+    from marvis.api_memory_reference_payloads import enrich_message_memory_references
+
+    enrich_message_memory_references(
+        repo, AgentMemoryStore(request.app.state.settings.db_path), [message]
+    )
     references = (message.get("metadata") or {}).get("memory_references")
     return {
         "task_id": task_id,

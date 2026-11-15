@@ -630,7 +630,11 @@ def test_append_driver_done_shows_agent_analysis_memory_reference_and_capture_re
     append_driver_messages(repo, task, turn, runtime=runtime)
 
     stored = repo.items[-1]
-    assert "本次参考的历史记忆" in stored["content"]
+    assert "本次参考的历史记忆" not in stored["content"]
+    assert stored["metadata"]["memory_context"]["lines"]
+    references = stored["metadata"]["memory_references"]
+    assert references and references[0]["memory_type"] == "feature_experience"
+    assert references[0]["confidence"] in {"high", "medium"}
     assert "特征分析 Agent 解读" in stored["content"]
     assert "本次记忆沉淀" in stored["content"]
     assert stored["metadata"]["agent_insight"]["avoid_features"] == ["x2"]

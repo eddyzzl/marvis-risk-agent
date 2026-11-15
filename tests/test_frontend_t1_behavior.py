@@ -225,7 +225,8 @@ assert.equal(progressPolls.size,0);assert.equal(statuses.at(-1)[1],'success');
 def test_memory_reference_changes_refresh_signature_and_render_audit_fields():
     result = _app(r'''
 const message={id:'memory-message',role:'assistant',content:'参考历史口径',metadata:{memory_references:[{
-  id:'mem-1',memory_type:'field_profile',source_task_id:'source-task',confidence:0.86,use_reason:'核对口径',
+  id:'mem-1',memory_type:'field_profile',source_task_id:'source-task',confidence:0.86,use_reason:'workflow_insight',
+  display:{source_available:true,source_task_name:'历史模型',source_task_created_at:'2026-06-01T00:00:00Z'},
 }]}};
 taskSession.selectTask({id:'task-1',task_type:'modeling',run_mode:'agent'});
 taskSession.replaceMessages(taskRequests.capture(),[message]);
@@ -242,7 +243,8 @@ process.stdout.write(JSON.stringify({html,before,changed,contentOnly}));
     assert result['before'] != result['changed']
     assert result['changed'] == result['contentOnly']
     assert all(value in result['html'] for value in
-               ['agent-memory-references', 'mem-1', 'field_profile', 'source-task', '86%', '核对口径'])
+               ['agent-memory-references', 'mem-1', '字段口径', '历史模型', '2026-06-01', '86%', '辅助任务解读'])
+    assert 'source-task' not in result['html'] and 'field_profile' not in result['html']
 
 
 def test_strategy_clarification_mounts_shared_form_for_agent_and_manual_history():

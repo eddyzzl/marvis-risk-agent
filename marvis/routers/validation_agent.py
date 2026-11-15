@@ -409,6 +409,12 @@ def get_agent_messages(
     if bounded_limit is not None and len(messages) > bounded_limit:
         has_more = True
         messages = messages[:bounded_limit]
+    from marvis.api_memory_reference_payloads import enrich_message_memory_references
+    from marvis.agent_memory.store import AgentMemoryStore
+
+    enrich_message_memory_references(
+        repo, AgentMemoryStore(request.app.state.settings.db_path), messages
+    )
     return {
         "messages": messages,
         "incremental": cursor_found,

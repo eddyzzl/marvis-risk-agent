@@ -96,9 +96,6 @@ def _append_driver_messages_core(
                     "count": len(memory_context["memories"]),
                     "lines": memory_context["lines"],
                 }
-                content += "\n\n**本次参考的历史记忆**\n" + "\n".join(
-                    f"- {line}" for line in memory_context["lines"]
-                )
         insight_context = None
         if task is not None and message.stage in {"gate", "done"}:
             insight_context = build_workflow_insight_context(

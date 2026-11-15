@@ -104,3 +104,46 @@ assert.ok($("agentMemoryDetail").innerHTML.includes("被删除的口径"), "the 
 '''],
         cwd=Path(__file__).resolve().parents[1], check=True, capture_output=True, text=True,
     )
+
+
+def test_inline_citation_inspection_waits_for_its_list_and_rejects_stale_details():
+    subprocess.run(
+        ["node", "--input-type=module", "-e", r'''
+import assert from "node:assert/strict";
+import { createAgentMemoryPanelController } from "./marvis/static/js/agent-memory-panel.js";
+const nodes=new Map();
+const $=id=>{if(!nodes.has(id))nodes.set(id,{value:'',innerHTML:'',textContent:'',dataset:{},classList:{toggle(){}},setAttribute(){}});return nodes.get(id);};
+globalThis.document={querySelectorAll:()=>[]};
+const requests=[],actions=[],opens=[];
+const panel=createAgentMemoryPanelController({$,
+  api:url=>new Promise(resolve=>requests.push({url,resolve})),
+  runAction:action=>actions.push(action()),
+  openMemorySettings:(...args)=>opens.push(args),openMemoryDetails:()=>{},
+});
+panel.handleInlineInspect({preventDefault(){},target:{closest:()=>({dataset:{agentMemoryInlineInspect:'memory/1',agentMemoryInlineKind:'raw'}})}});
+assert.deepEqual(opens,[['memory-policy',{loadMemoryItems:false}]]);
+assert.equal(requests.length,1,'only the list is requested before inspection');
+requests[0].resolve({items:[{id:'memory/1',title:'列表条目'}]});
+await new Promise(resolve=>setImmediate(resolve));
+assert.equal(requests.length,2);
+assert.equal(requests[1].url,'api/agent-memory/memory%2F1');
+requests[1].resolve({memory:{id:'memory/1',title:'引用记忆详情'}});
+await Promise.all(actions);
+assert.match($('agentMemoryDetail').innerHTML,/引用记忆详情/);
+
+const list=panel.loadItems();
+const inspected=panel.inspect('memory/2');
+requests[3].resolve({memory:{id:'memory/2',title:'刚选中的记忆'}});
+await inspected;
+requests[2].resolve({items:[{id:'memory/1',title:'晚到列表'}]});
+await list;
+assert.match($('agentMemoryDetail').innerHTML,/刚选中的记忆/,'late list cannot clear a newer selection');
+
+const stale=panel.inspect('old-raw');
+panel.setViewMode('distillation',{reload:false});
+requests[4].resolve({memory:{id:'old-raw',title:'过期原始记忆'}});
+await stale;
+assert.equal($('agentMemoryDetail').innerHTML,'','mode switch invalidates an older inspection');
+'''],
+        cwd=Path(__file__).resolve().parents[1], check=True, capture_output=True, text=True,
+    )

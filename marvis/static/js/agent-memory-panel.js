@@ -110,6 +110,8 @@ export function createAgentMemoryPanelController({
   const pageLimit = 100;
   let nextOffset = 0;
   let hasMoreItems = false;
+  let listRevision = 0;
+  let detailRevision = 0;
 
   function setStatus(message = "", kind = "") {
     const status = $("agentMemoryStatus");
@@ -342,18 +344,21 @@ export function createAgentMemoryPanelController({
   }
 
   async function loadItems({ append = false } = {}) {
+    const revision = ++listRevision;
+    const detailAtStart = detailRevision;
     const currentOffset = append ? nextOffset : 0;
     const query = filterParams({ offset: currentOffset });
     const isDistillation = viewMode === "distillation";
     setStatus(isDistillation ? "正在读取记忆沉淀..." : "正在读取记忆...");
     const endpoint = isDistillation ? "api/agent-memory/distillations" : "api/agent-memory";
     const payload = await api(endpoint + (query ? `?${query}` : ""));
+    if (revision !== listRevision) return;
     const incoming = Array.isArray(payload?.items) ? payload.items : [];
     items = append ? items.concat(incoming) : incoming;
     nextOffset = Number(payload?.offset ?? currentOffset) + incoming.length;
     hasMoreItems = Boolean(payload?.has_more);
     renderItems();
-    if (!append) renderDetail(null);
+    if (!append && detailAtStart === detailRevision) renderDetail(null);
     const displayCount = isDistillation ? items.length : mergeRawMemoryItems(items).length;
     const readMessage = isDistillation || displayCount === items.length
       ? `已读取 ${items.length} 条${isDistillation ? "沉淀" : "记忆"}${hasMoreItems ? "，可继续加载。" : "。"}`
@@ -370,6 +375,8 @@ export function createAgentMemoryPanelController({
   }
 
   function setViewMode(mode, { reload = true } = {}) {
+    listRevision += 1;
+    detailRevision += 1;
     viewMode = mode === "distillation" ? "distillation" : "raw";
     selectedMemoryId = "";
     items = [];
@@ -385,6 +392,7 @@ export function createAgentMemoryPanelController({
 
   async function inspect(memoryId) {
     if (!memoryId) return;
+    const revision = ++detailRevision;
     const isDistillation = viewMode === "distillation";
     setStatus(isDistillation ? "正在读取沉淀详情..." : "正在读取记忆详情...");
     const payload = await api(
@@ -392,6 +400,7 @@ export function createAgentMemoryPanelController({
         ? `api/agent-memory/distillations/${encodeURIComponent(memoryId)}`
         : `api/agent-memory/${encodeURIComponent(memoryId)}`
     );
+    if (revision !== detailRevision) return;
     if (isDistillation) {
       renderDetail(payload?.distillation || null, payload?.events || [], {
         sourceMemories: payload?.source_memories || [],
@@ -496,10 +505,15 @@ export function createAgentMemoryPanelController({
     const memoryId = button.dataset.agentMemoryInlineInspect || "";
     if (!memoryId) return;
     const kind = button.dataset.agentMemoryInlineKind || "raw";
-    openMemorySettings?.("memory-policy");
+    openMemorySettings?.("memory-policy", { loadMemoryItems: false });
     openMemoryDetails?.();
-    setViewMode(kind === "distillation" ? "distillation" : "raw", { reload: true });
-    runAction(() => inspect(memoryId), { actionId: "agentMemory", busyText: "正在读取 Agent 记忆..." });
+    setViewMode(kind === "distillation" ? "distillation" : "raw", { reload: false });
+    const openedRevision = detailRevision;
+    runAction(async () => {
+      await loadItems();
+      if (openedRevision !== detailRevision) return;
+      await inspect(memoryId);
+    }, { actionId: "agentMemory", busyText: "正在读取 Agent 记忆...", taskScoped: false });
   }
 
   return {

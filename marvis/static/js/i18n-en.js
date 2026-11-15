@@ -2,6 +2,20 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "验证经验": "Validation experience",
+  "特征经验": "Feature experience",
+  "数据关联经验": "Data join experience",
+  "工作流经验": "Workflow experience",
+  "历史记忆": "Historical memory",
+  "历史任务已不可用": "Source task unavailable",
+  "辅助任务解读": "Task interpretation",
+  "辅助确认与风险提醒": "Confirmation and risk reminders",
+  "辅助回答": "Answer context",
+  "辅助指标解读": "Metric interpretation",
+  "辅助报告措辞": "Report wording",
+  "辅助任务规划": "Task planning",
+  "辅助解释": "Explanation context",
+  "很低": "Very low",
   "常用": "General",
   "管理": "Administration",
   "还没有配置模型": "No models configured",

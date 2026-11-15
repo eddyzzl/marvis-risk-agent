@@ -1,3 +1,4 @@
+import { renderAgentMemoryReferences, memoryCitationContent } from "./js/agent-memory-references.js";
 import { sendAgentMessage, agentMessageTimeoutMs } from "./js/agent-message-submission.js";
 import { createBlindOotController } from "./js/blind-oot-controller.js";
 import { createCollectionWorkspaceController } from "./js/collection-workspace-controller.js";
@@ -29,7 +30,6 @@ import { platformLabelSource } from "./js/platform-labels.js";
 import { createTaskSession } from "./js/task-session.js";
 import {
   createAgentMemoryPanelController,
-  formatMemoryConfidence,
 } from "./js/agent-memory-panel.js";
 import { createDraftToolsPanelController } from "./js/draft-tools-panel.js";
 import {
@@ -590,7 +590,7 @@ const agentMemoryPanel = createAgentMemoryPanelController({
   api,
   runAction,
   showPlatformConfirm,
-  openMemorySettings: (navKey) => openGovernanceSettingsCenter(navKey),
+  openMemorySettings: (navKey, options) => openGovernanceSettingsCenter(navKey, options),
   openMemoryDetails: () => {
     // The management workspace is always visible now (no longer a fold), so
     // "查看记忆" just scrolls it into view within the 记忆 panel.
@@ -1240,7 +1240,7 @@ function refreshGovernancePanel(navKey = activeGovernanceNav, options = {}) {
     runAction(loadMemoryPolicySettings, { actionId: "memoryPolicy", busyText: "正在读取记忆策略...", taskScoped: false });
     // The management workspace is always visible now, so load its records when
     // the panel opens (once) instead of lazily on a fold's toggle event.
-    if (!agentMemoryPanel.hasItems()) {
+    if (options.loadMemoryItems !== false && !agentMemoryPanel.hasItems()) {
       runAction(loadAgentMemoryItems, { actionId: "agentMemory", busyText: "正在读取 Agent 记忆...", taskScoped: false });
     }
   }
@@ -6674,7 +6674,9 @@ function updateAgentMessageContentsInPlace(messages = []) {
     isStreaming: agentMessageIsStreaming,
     isThinking: agentMessageIsThinking,
     thinkingHtml: agentThinkingHtml,
-    visibleContent: agentVisibleContent,
+    visibleContent: message => message?.role === "assistant"
+      ? memoryCitationContent(agentVisibleContent(message), message?.metadata || {})
+      : agentVisibleContent(message),
     formatMessageContent: formatAgentMessageContent,
     memoryReferencesHtml: agentMemoryReferencesHtml,
     hasStructuredContent: agentMessageHasStructuredContent,
@@ -7176,42 +7178,7 @@ function tickAgentTyping() {
 }
 
 function agentMemoryReferencesHtml(references = []) {
-  if (!Array.isArray(references) || references.length === 0) return "";
-  const rows = references.map((reference) => {
-    const memoryId = String(reference.id || reference.memory_id || "");
-    const kind = reference.kind || "raw";
-    const type = reference.memory_type || "memory";
-    const sourceTask = reference.source_task_id || "";
-    const confidence = reference.confidence !== undefined ? formatMemoryConfidence(reference.confidence) : "";
-    const reason = reference.use_reason || reference.reason || "";
-    const sourceCount = Array.isArray(reference.source_memory_ids) ? reference.source_memory_ids.length : 0;
-    const meta = [
-      kind === "distillation" ? "进化沉淀" : "",
-      type,
-      sourceTask ? `来源 ${sourceTask}` : "",
-      sourceCount ? `来源记忆 ${sourceCount}` : "",
-      reference.support_count !== undefined ? `支持 ${reference.support_count}` : "",
-      confidence ? `置信度 ${confidence}` : "",
-    ].filter(Boolean).map((part) => `<span>${escapeHtml(part)}</span>`).join(" · ");
-    return [
-      '<li class="agent-memory-reference">',
-      '<span class="agent-memory-reference-main">',
-      `<strong translate="no">${escapeHtml(memoryId || type)}</strong>`,
-      meta ? `<small>${meta}</small>` : "",
-      reason ? `<span translate="no">${escapeHtml(reason)}</span>` : "",
-      "</span>",
-      memoryId
-        ? `<button class="agent-memory-reference-action" type="button" data-agent-memory-inline-inspect="${escapeHtml(memoryId)}" data-agent-memory-inline-kind="${escapeHtml(kind)}">查看</button>`
-        : "",
-      "</li>",
-    ].join("");
-  }).join("");
-  return [
-    '<details class="agent-memory-references">',
-    `<summary>引用记忆 ${references.length}</summary>`,
-    `<ul>${rows}</ul>`,
-    "</details>",
-  ].join("");
+  return renderAgentMemoryReferences(references);
 }
 
 // VD-1: infer a rich-cell kind from a driver table's header text, mirroring the
@@ -8282,9 +8249,12 @@ function agentMessageHtml(message, labelStage = message?.stage, options = {}) {
     && message?.stage === "word_conclusion_draft"
     && hasReportDraftValues(draftValues)
     && !thinking;
-  const visibleContent = role === "assistant" && agentGateUsesConversationOnly(options)
-    ? normalizeAgentConversationGateContent(agentVisibleContent(message))
+  const displayContent = role === "assistant"
+    ? memoryCitationContent(agentVisibleContent(message), message?.metadata || {})
     : agentVisibleContent(message);
+  const visibleContent = role === "assistant" && agentGateUsesConversationOnly(options)
+    ? normalizeAgentConversationGateContent(displayContent)
+    : displayContent;
   const legacyContentHtml = thinking || hasDraftTable
     ? ""
     : formatAgentMessageContent(visibleContent, { markdown: role === "assistant" });

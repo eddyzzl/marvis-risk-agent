@@ -333,8 +333,7 @@ def _agent_report_download_html(reports: list[dict]) -> str:
     presenter = app_js[start:end]
     script = "\n".join(
         [
-            "import { safeSameOriginApiHref } from './marvis/static/js/url-safety.js';",
-            "import { escapeHtml } from './marvis/static/js/ui-utils.js';",
+            "import { renderReportDownloadCard } from './marvis/static/js/report-download-card.js';",
             "const selectedTask = { task_type: 'modeling' };",
             presenter,
             f"const reports = {json.dumps(reports, ensure_ascii=False)};",
@@ -2849,75 +2848,6 @@ def test_agent_wait_settles_when_failed_job_leaves_task_in_created_state():
     # v2 wiring: renderAgentTimeline must be fed via agentReportMessagesForDisplay.
     # Real validator names must not be hard-coded in the shipped bundle: the alias
     # map is sourced from the workspace brand.json via agentValidatorAliases.
-
-
-def test_agent_message_renderer_outputs_inline_memory_references():
-    app_js = _read_static("app.js")
-
-    references_start = app_js.index("function agentMemoryReferencesHtml")
-    references_end = app_js.index("function agentMessageHtml", references_start)
-    script = "\n".join(
-        [
-            "function escapeHtml(value) {",
-            "  return String(value || '').replace(/[&<>\"']/g, (char) => ({",
-            "    '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;',",
-            "  }[char]));",
-            "}",
-            "function formatMemoryConfidence(value) { return `${Math.round(Number(value) * 100)}%`; }",
-            app_js[references_start:references_end],
-            "const html = agentMemoryReferencesHtml([{",
-            "  id: 'mem-1',",
-            "  memory_type: 'field_profile',",
-            "  source_task_id: 'task-7',",
-            "  confidence: 0.86,",
-            "  use_reason: '沿用坏样本字段口径',",
-            "}]);",
-            "process.stdout.write(html);",
-        ]
-    )
-    script = session_projection_fixture(script)
-    result = subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True)
-    html = result.stdout
-    assert "<details" in html
-    assert "agent-memory-references" in html
-    assert "mem-1" in html
-    assert "field_profile" in html
-    assert "task-7" in html
-    assert "86%" in html
-    assert "沿用坏样本字段口径" in html
-
-
-def test_agent_message_renderer_outputs_distillation_reference_audit_fields():
-    app_js = _read_static("app.js")
-    references_start = app_js.index("function agentMemoryReferencesHtml")
-    references_end = app_js.index("function agentMessageHtml", references_start)
-    script = "\n".join(
-        [
-            "function escapeHtml(value) {",
-            "  return String(value || '').replace(/[&<>\"']/g, (char) => ({",
-            "    '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;',",
-            "  }[char]));",
-            "}",
-            "function formatMemoryConfidence(value) { return String(value); }",
-            app_js[references_start:references_end],
-            "const html = agentMemoryReferencesHtml([{",
-            "  kind: 'distillation',",
-            "  id: 'dist-1',",
-            "  memory_type: 'field_convention',",
-            "  confidence: 'high',",
-            "  support_count: 4,",
-            "  source_memory_ids: ['mem-1', 'mem-2'],",
-            "}]);",
-            "process.stdout.write(html);",
-        ]
-    )
-    script = session_projection_fixture(script)
-    result = subprocess.run(["node", "-e", script], check=True, capture_output=True, text=True)
-    html = result.stdout
-    assert "进化沉淀" in html
-    assert "支持 4" in html
-    assert "来源记忆 2" in html
-    assert 'data-agent-memory-inline-kind="distillation"' in html
 
 
 def test_agent_timeline_keeps_messages_in_occurrence_order_around_stage_outputs():
