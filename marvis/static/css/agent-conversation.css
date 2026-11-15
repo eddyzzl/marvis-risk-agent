@@ -929,11 +929,6 @@ body[data-theme="dark"] .agent-composer {
   display: none;
 }
 
-.agent-composer.manual-risk-intake .agent-composer-mode-controls,
-.agent-composer.manual-risk-intake .agent-composer-right-controls > .agent-composer-controls {
-  display: none;
-}
-
 /* Mask ONLY the two bottom-corner slivers that fall outside the bar's rounded
    shape (mirrors .workspace-head's top-corner masks). The center stays clear so
    the glass bar blurs the transcript scrolling behind it instead of sitting on
@@ -1025,27 +1020,6 @@ body[data-theme="dark"] .agent-composer {
 
 .agent-composer-notice.error {
   color: var(--danger);
-}
-
-.agent-composer-mode-controls {
-  flex: 0 0 auto;
-}
-
-.agent-composer-right-controls {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  flex: 0 1 auto;
-  min-width: 0;
-  margin-left: auto;
-}
-
-.agent-composer-controls {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  min-width: 0;
 }
 
 .agent-attach {
@@ -1180,10 +1154,6 @@ body[data-theme="dark"] .agent-composer {
   .agent-composer-toolbar {
     align-items: flex-end;
     flex-wrap: wrap;
-  }
-
-  .agent-composer-right-controls {
-    width: 100%;
   }
 }
 

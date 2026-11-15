@@ -1239,6 +1239,52 @@
                 if (text) text.textContent = greeting;
               })();
             </script>
+            <template id="composerControlsTemplate">
+                <div class="agent-composer-chip agent-composer-acceptance" data-acceptance-mode="normal" title="自动模式仅处理低风险节点；强制业务决策与副作用授权始终需要人工操作">
+                  <svg class="agent-composer-chip-icon agent-acceptance-icon-default" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect x="4" y="10.5" width="16" height="10.5" rx="2.2" />
+                    <path d="M7.5 10.5V7.5a4.5 4.5 0 0 1 9 0V10.5" />
+                  </svg>
+                  <svg class="agent-composer-chip-icon agent-acceptance-icon-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M20 12c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 19.5 4 17 4 12V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                  <select data-composer-select="acceptance" aria-label="选择 Agent 执行模式" title="自动模式仅处理低风险节点；强制业务决策与副作用授权始终需要人工操作">
+                    <option value="normal">默认权限</option>
+                    <option value="auto_accept">自动审查</option>
+                  </select>
+                  <svg class="agent-composer-chip-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="agent-composer-chip agent-composer-model">
+                  <svg class="agent-composer-chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <rect x="6" y="6" width="12" height="12" rx="1.6" />
+                    <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="0.6" />
+                    <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" />
+                  </svg>
+                  <button data-composer-configure class="button compact primary" type="button" hidden>配置大模型</button>
+                  <select data-composer-select="model" aria-label="选择大模型"></select>
+                  <svg class="agent-composer-chip-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="agent-composer-chip agent-composer-effort">
+                  <svg class="agent-composer-chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                    <path d="M9 18h6" />
+                    <path d="M10 21h4" />
+                    <path d="M5 9a7 7 0 0 1 14 0c0 2-1 4-2.5 5.2-.9.7-1.4 1.6-1.5 2.3h-7c-.1-.7-.6-1.6-1.5-2.3C6 13 5 11 5 9z" />
+                  </svg>
+                  <select data-composer-select="effort" aria-label="推理强度">
+                    <option value="low">强度 低</option>
+                    <option value="medium">强度 中</option>
+                    <option value="high" selected>强度 高</option>
+                  </select>
+                  <svg class="agent-composer-chip-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+            </template>
             <div id="homeExamples" class="home-examples" aria-label="示例"></div>
             <form id="homeComposer" class="home-composer" novalidate>
               <div id="homeComposerFiles" class="home-file-chips" aria-label="已添加的文件" hidden></div>
@@ -1263,13 +1309,6 @@
                 aria-label="告诉 Agent 你想做什么"
               ></textarea>
               <div class="home-composer-bar">
-                <!-- Mockup home composer: the same permission, model and effort
-                     chips as the task composer. They mirror its selects
-                     (app.js bindHomeComposerChips), so the first message of the
-                     new task uses exactly what is picked here. -->
-                <!-- Files first, on the left, as a labelled chip like the others
-                     (2026-10-19 user feedback); permission, model and effort sit
-                     on the right. -->
                 <label class="home-composer-attach" title="添加文件">
                   <input id="homeComposerFileInput" class="visually-hidden" type="file" multiple />
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
@@ -1277,50 +1316,7 @@
                   </svg>
                   <span class="home-composer-attach-text">添加文件</span>
                 </label>
-                <span class="home-composer-grow" aria-hidden="true"></span>
-                <div class="agent-composer-chip agent-composer-acceptance home-composer-chip" data-acceptance-mode="normal">
-                  <svg class="agent-composer-chip-icon agent-acceptance-icon-default" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                    <rect x="4" y="10.5" width="16" height="10.5" rx="2.2" />
-                    <path d="M7.5 10.5V7.5a4.5 4.5 0 0 1 9 0V10.5" />
-                  </svg>
-                  <svg class="agent-composer-chip-icon agent-acceptance-icon-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                    <path d="M20 12c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 19.5 4 17 4 12V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-                    <path d="m9 12 2 2 4-4" />
-                  </svg>
-                  <select id="homeAcceptanceModeSelect" aria-label="选择 Agent 执行模式" data-mirrors="agentAcceptanceModeSelect">
-                    <option value="normal">默认权限</option>
-                    <option value="auto_accept">自动审查</option>
-                  </select>
-                  <svg class="agent-composer-chip-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                </div>
-                <div class="agent-composer-chip agent-composer-model home-composer-chip">
-                  <svg class="agent-composer-chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                    <rect x="6" y="6" width="12" height="12" rx="1.6" />
-                    <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="0.6" />
-                    <path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3" />
-                  </svg>
-                  <select id="homeModelSelect" aria-label="选择大模型" data-mirrors="agentModelSelect"></select>
-                  <svg class="agent-composer-chip-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                </div>
-                <div class="agent-composer-chip agent-composer-effort home-composer-chip">
-                  <svg class="agent-composer-chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                    <path d="M9 18h6" />
-                    <path d="M10 21h4" />
-                    <path d="M5 9a7 7 0 0 1 14 0c0 2-1 4-2.5 5.2-.9.7-1.4 1.6-1.5 2.3h-7c-.1-.7-.6-1.6-1.5-2.3C6 13 5 11 5 9z" />
-                  </svg>
-                  <select id="homeEffortSelect" aria-label="推理强度" data-mirrors="agentEffortSelect">
-                    <option value="low">低</option>
-                    <option value="medium">中</option>
-                    <option value="high" selected>高</option>
-                  </select>
-                  <svg class="agent-composer-chip-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                    <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                  </svg>
-                </div>
+                <div class="composer-controls" data-composer-controls="home"></div>
                 <button id="homeComposerSend" class="home-composer-send" type="submit" aria-label="发送" disabled>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
                     <path d="M12 19V5M6 11l6-6 6 6" />
@@ -3783,26 +3779,6 @@
               <div class="agent-composer-bar">
                 <textarea id="agentComposerInput" rows="1" placeholder="输入执行步骤或问题" aria-label="输入执行步骤或问题"></textarea>
                 <div class="agent-composer-toolbar">
-                  <div class="agent-composer-controls agent-composer-mode-controls">
-                    <div class="agent-composer-chip agent-composer-acceptance" data-acceptance-mode="normal" title="自动模式仅处理低风险节点；强制业务决策与副作用授权始终需要人工操作">
-                      <svg class="agent-composer-chip-icon agent-acceptance-icon-default" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                        <rect x="4" y="10.5" width="16" height="10.5" rx="2.2" />
-                        <path d="M7.5 10.5V7.5a4.5 4.5 0 0 1 9 0V10.5" />
-                      </svg>
-                      <svg class="agent-composer-chip-icon agent-acceptance-icon-auto" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                        <path d="M20 12c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 19.5 4 17 4 12V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
-                        <path d="m9 12 2 2 4-4" />
-                      </svg>
-                      <select id="agentAcceptanceModeSelect" aria-label="选择 Agent 执行模式" title="自动模式仅处理低风险节点；强制业务决策与副作用授权始终需要人工操作">
-                        <option value="normal">默认权限</option>
-                        <option value="auto_accept">自动审查</option>
-                      </select>
-                      <svg class="agent-composer-chip-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                        <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                      </svg>
-                    </div>
-                  </div>
-                  <div class="agent-composer-right-controls">
                     <input
                       id="riskMaterialUploadInput"
                       aria-label="上传风险分析材料"
@@ -3822,42 +3798,7 @@
                         <path d="m20.5 11.5-8.4 8.4a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
                       </svg>
                     </button>
-                    <div class="agent-composer-controls">
-                      <div class="agent-composer-chip agent-composer-model">
-                        <svg class="agent-composer-chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                          <rect x="6" y="6" width="12" height="12" rx="1.6" />
-                          <rect x="9.25" y="9.25" width="5.5" height="5.5" rx="0.6" />
-                          <path d="M9 3v3" />
-                          <path d="M15 3v3" />
-                          <path d="M9 18v3" />
-                          <path d="M15 18v3" />
-                          <path d="M3 9h3" />
-                          <path d="M3 15h3" />
-                          <path d="M18 9h3" />
-                          <path d="M18 15h3" />
-                        </svg>
-                        <button id="configureAgentModelButton" class="button compact" type="button" hidden>配置大模型</button>
-                        <select id="agentModelSelect" aria-label="选择大模型"></select>
-                        <svg class="agent-composer-chip-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                      </div>
-                      <div class="agent-composer-chip agent-composer-effort">
-                        <svg class="agent-composer-chip-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-                          <path d="M9 18h6" />
-                          <path d="M10 21h4" />
-                          <path d="M5 9a7 7 0 0 1 14 0c0 2-1 4-2.5 5.2-.9.7-1.4 1.6-1.5 2.3h-7c-.1-.7-.6-1.6-1.5-2.3C6 13 5 11 5 9z" />
-                        </svg>
-                        <select id="agentEffortSelect" aria-label="推理强度">
-                          <option value="low">低</option>
-                          <option value="medium">中</option>
-                          <option value="high" selected>高</option>
-                        </select>
-                        <svg class="agent-composer-chip-caret" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                          <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                        </svg>
-                      </div>
-                    </div>
+                  <div class="composer-controls" data-composer-controls="agent"></div>
                     <button id="sendAgentMessageButton" class="agent-send" type="button" aria-label="发送消息" data-agent-send-state="send">
                       <span class="agent-send-icon agent-send-icon-send" aria-hidden="true">
                         <svg viewBox="0 0 24 24" focusable="false">
@@ -3870,7 +3811,6 @@
                         </svg>
                       </span>
                     </button>
-                  </div>
                 </div>
                 <div id="agentComposerNotice" class="agent-composer-notice" role="status" aria-live="polite"></div>
               </div>

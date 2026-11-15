@@ -641,31 +641,12 @@ body[data-theme="dark"] .home-composer {
   flex-wrap: nowrap;
   min-width: 0;
   max-width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scroll-padding-inline: 10px;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
   gap: 8px;
   margin-top: -6px;
-  /* The scrolling viewport also clips shadows and keyboard focus rings. */
   padding: 10px 10px 16px;
-  --examples-fade-start: 0px;
-  --examples-fade-end: 0px;
-  -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--examples-fade-start), #000 calc(100% - var(--examples-fade-end)), transparent);
-  mask-image: linear-gradient(to right, transparent, #000 var(--examples-fade-start), #000 calc(100% - var(--examples-fade-end)), transparent);
 }
 
-.home-examples[data-scroll-left="true"] {
-  --examples-fade-start: 20px;
-}
-
-.home-examples[data-scroll-right="true"] {
-  --examples-fade-end: 20px;
-}
-
-.home-examples::-webkit-scrollbar {
+.home-example[hidden] {
   display: none;
 }
 
@@ -683,7 +664,6 @@ body[data-theme="dark"] .home-composer {
   font-size: var(--fs-md);
   font-weight: 500;
   white-space: nowrap;
-  scroll-snap-align: start;
   cursor: pointer;
   transition: background 150ms ease;
 }

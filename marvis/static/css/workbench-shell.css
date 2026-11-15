@@ -1045,24 +1045,12 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
   gap: 2px;
 }
 
-.home-composer-grow {
-  flex: 1;
-}
-
-.home-composer-chip[hidden] {
-  display: none;
-}
-
 @media (max-width: 1023px) {
   .home-composer-bar {
     flex-wrap: wrap;
     justify-content: flex-start;
     row-gap: 4px;
   }
-}
-
-.home-composer .home-composer-chip select:disabled {
-  cursor: default;
 }
 
 /* ---------- artifact cards in the conversation (mockup .art / .ev-f) ---------- */
@@ -1501,13 +1489,6 @@ body[data-theme="dark"] .result-headline-tile {
    column is narrow (rail open on a small window). */
 .agent-composer-toolbar {
   flex-wrap: wrap;
-  row-gap: 4px;
-}
-
-.agent-composer-right-controls {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  margin-left: auto;
   row-gap: 4px;
 }
 
@@ -3442,19 +3423,8 @@ body[data-theme="dark"] .button:not(.primary):not(.dialog-close-button):not(:dis
 
 /* Model labels can be arbitrarily long. The selector yields to the effort
    selector and send button, while its full value remains in the native menu. */
-.agent-composer-right-controls,
-.agent-composer-controls,
 .agent-composer-model {
   max-width: 100%;
-}
-
-.agent-composer-right-controls {
-  flex: 1 1 280px;
-  flex-wrap: nowrap;
-}
-
-.agent-composer-controls {
-  flex: 0 1 auto;
 }
 
 .agent-composer-model {
@@ -3583,4 +3553,38 @@ body[data-theme="dark"] .button:not(.primary):not(.dialog-close-button):not(:dis
 
 .validation-workspace[data-rail-overlay="true"]:not(.is-empty) #resultWorkspace .task-hero-top {
   padding-right: 0;
+}
+
+/* Shared composer settings: attachment, permission, model, effort, send. */
+.composer-controls {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-width: 0;
+  gap: 2px;
+}
+
+.composer-controls > .agent-composer-acceptance {
+  margin-right: auto;
+}
+
+.composer-controls [hidden] {
+  display: none;
+}
+
+.composer-controls .agent-composer-model[data-model-configured="false"] > .agent-composer-chip-icon,
+.composer-controls .agent-composer-model[data-model-configured="false"] > .agent-composer-chip-caret {
+  display: none;
+}
+
+.composer-controls .agent-composer-model[data-model-configured="false"] {
+  flex: 0 0 auto;
+}
+
+.agent-composer.manual-risk-intake .composer-controls {
+  display: none;
+}
+
+.agent-composer-toolbar > .agent-send {
+  flex: 0 0 auto;
 }

@@ -591,6 +591,11 @@ def test_initial_document_keeps_accessible_hosts_and_no_retired_panels(visual_br
             assert page.locator(f"#{name}").count() == 0, name
         assert page.locator("#scoringSectionTitle").text_content() == "PMML打分测试"
         assert "PMML" in page.locator("#reproducibilitySummary").text_content()
+        # The two toolbars now instantiate the same inert document template.
+        page.evaluate("""async () => {
+          const {mountComposerControls} = await import('/static/js/composer-controls.js');
+          mountComposerControls(document);
+        }""")
         tooltip = page.locator("#agentAcceptanceModeSelect").get_attribute("title")
         assert "自动模式仅处理低风险节点" in tooltip
         assert "强制业务决策与副作用授权始终需要人工操作" in tooltip

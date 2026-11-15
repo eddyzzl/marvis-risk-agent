@@ -288,12 +288,24 @@ export function createHomeComposer({
     }
   }
 
-  function syncExampleScrollEdges() {
+  function fitExamples() {
     const box = $("homeExamples");
-    if (!box) return;
-    const left = box.scrollLeft || 0;
-    box.dataset.scrollLeft = String(left > 1);
-    box.dataset.scrollRight = String(box.scrollWidth - box.clientWidth - left > 1);
+    // A hidden home screen has no usable width; its ResizeObserver runs when shown.
+    if (!box?.clientWidth) return;
+    const buttons = [...box.querySelectorAll("[data-home-example]")];
+    for (const button of buttons) button.hidden = false;
+    const style = doc.defaultView.getComputedStyle(box);
+    const gap = Number.parseFloat(style.columnGap) || 0;
+    const available = box.clientWidth - (Number.parseFloat(style.paddingLeft) || 0)
+      - (Number.parseFloat(style.paddingRight) || 0);
+    let used = 0;
+    for (const button of buttons) {
+      const width = button.getBoundingClientRect().width;
+      const needed = width + (used ? gap : 0);
+      button.hidden = used + needed > available;
+      if (!button.hidden) used += needed;
+      else if (doc.activeElement === button) $("homeComposerInput")?.focus();
+    }
   }
 
   function renderExamples({ shuffle = true } = {}) {
@@ -303,7 +315,7 @@ export function createHomeComposer({
     box.innerHTML = exampleIndices.map((index) => (
       `<button type="button" class="home-example" data-home-example="${index}" data-home-example-type="${escapeHtml(HOME_EXAMPLES[index].taskType)}">${escapeHtml(localizeText(HOME_EXAMPLES[index].text))}</button>`
     )).join("");
-    syncExampleScrollEdges();
+    fitExamples();
   }
 
   function renderContinue() {
@@ -927,6 +939,15 @@ export function createHomeComposer({
     setMode("home");
   }
 
+  function focusInput() {
+    const input = $(templateActive ? "homeComposerTemplate" : "homeComposerInput");
+    input?.focus({ preventScroll: true });
+    const form = $("homeComposer");
+    if (!doc?.defaultView?.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      form?.animate([{ opacity: 1 }, { opacity: 0.72 }, { opacity: 1 }], { duration: 360 });
+    }
+  }
+
   async function createFromDraft() {
     if (!draft || creating) return;
     const gaps = missing();
@@ -1172,19 +1193,11 @@ export function createHomeComposer({
       rememberTypedLanguage(text);
       fillInput(text, example.taskType, { kind: "example", taskType: example.taskType, index: Number(button.dataset.homeExample) });
     });
-    $("homeExamples")?.addEventListener("wheel", (event) => {
-      const box = $("homeExamples");
-      if (!box || Math.abs(event.deltaX) >= Math.abs(event.deltaY) || box.scrollWidth <= box.clientWidth) return;
-      const previous = box.scrollLeft;
-      box.scrollLeft += event.deltaY;
-      if (box.scrollLeft !== previous) event.preventDefault();
-    }, { passive: false });
-    $("homeExamples")?.addEventListener("scroll", syncExampleScrollEdges, { passive: true });
     const ExampleResizeObserver = doc?.defaultView?.ResizeObserver || globalThis.ResizeObserver;
     if (ExampleResizeObserver && $("homeExamples")) {
-      new ExampleResizeObserver(syncExampleScrollEdges).observe($("homeExamples"));
+      new ExampleResizeObserver(fitExamples).observe($("homeExamples"));
     }
-    doc?.fonts?.ready?.then?.(syncExampleScrollEdges);
+    doc?.fonts?.ready?.then?.(fitExamples);
     $("homeContinueList")?.addEventListener("click", (event) => {
       const row = event.target.closest?.("[data-home-open-task]");
       if (row) openTask(row.dataset.homeOpenTask);
@@ -1253,6 +1266,7 @@ export function createHomeComposer({
     bind,
     pickTaskType,
     renderContinue,
+    focusInput,
     reset,
     startDraft,
     getDraft: () => draft,

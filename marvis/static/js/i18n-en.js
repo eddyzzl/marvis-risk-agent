@@ -2,6 +2,9 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "强度 低": "Effort Low",
+  "强度 中": "Effort Medium",
+  "强度 高": "Effort High",
   "敬请期待": "Coming soon",
   "这项任务还没有结果，跑完的步骤产出表格、文件或报告后会出现在这里。": "This task has no results yet. Tables, files or reports from finished steps appear here.",
   "选择左侧记忆查看摘要、来源和审计事件。": "Select a memory on the left to see its summary, sources and audit events.",

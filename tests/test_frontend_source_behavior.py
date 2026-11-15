@@ -65,9 +65,10 @@ assert.equal(session.plan,null);
 
 def test_composer_model_options_keep_existing_nodes_and_focused_choice_during_poll():
     run_node(r'''
+import {syncComposerModelControl} from './marvis/static/js/composer-controls.js';
 const llmSettings={default_model_id:'a',enabled_models:[{model_id:'a'},{model_id:'b'}]};
 let agentSelectedModelId='b';let writes=0;
-const select={dataset:{},options:[],value:'',appendChild(option){this.options.push(option);if(option.selected)this.value=option.value;},
+const select={dataset:{},options:[],value:'',closest(){return null;},appendChild(option){this.options.push(option);if(option.selected)this.value=option.value;},
   set innerHTML(value){writes++;this.options=[];}};
 const configure={hidden:false};
 const $=id=>id==='agentModelSelect'?select:id==='configureAgentModelButton'?configure:null;

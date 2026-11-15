@@ -1,3 +1,4 @@
+import { mountComposerControls, syncComposerModelControl } from "./js/composer-controls.js";
 import { renderAgentMemoryReferences, memoryCitationContent } from "./js/agent-memory-references.js";
 import { createAgentMessageDisplay } from "./js/agent-message-display.js";
 import { createFrozenEvidenceCard, syncAgentEvidenceCards } from "./js/agent-evidence-presentation.js";
@@ -290,6 +291,8 @@ import {
   setTextIfChanged,
   signatureFromParts,
 } from "./js/ui-utils.js";
+
+mountComposerControls(document);
 
 const taskSession = createTaskSession();
 const taskRequests = taskSession.requests;
@@ -1065,7 +1068,7 @@ function pickWelcomeTaskType(event) {
   homeComposer.pickTaskType(event);
 }
 
-async function openTaskTypeWelcome({ historyMode = "push", isCurrent = () => true } = {}) {
+async function openTaskTypeWelcome({ historyMode = "push", isCurrent = () => true, focusComposer = false } = {}) {
   let applied = false;
   try {
     await dataWorkspacePanel.requestNavigation(() => {
@@ -1080,6 +1083,7 @@ async function openTaskTypeWelcome({ historyMode = "push", isCurrent = () => tru
         renderCurrentTask({ force: true });
         renderTaskList();
       }
+      if (focusComposer) homeComposer.focusInput();
       applied = true;
     });
   } catch (error) {
@@ -6114,6 +6118,7 @@ function renderAgentModelOptions() {
   const enabledModels = llmSettings.enabled_models || [];
   const configureModel = $("configureAgentModelButton");
   if (configureModel) configureModel.hidden = enabledModels.length > 0;
+  syncComposerModelControl(select, enabledModels.length > 0);
   const preferred = agentPreferredModelId(enabledModels);
   const signature = JSON.stringify({
     default_model_id: llmSettings.default_model_id || "",
@@ -6145,6 +6150,7 @@ function renderAgentModelOptions() {
   enabledModels.forEach((model) => {
     const option = document.createElement("option");
     option.value = model.model_id;
+    option.translate = false;
     option.textContent = model.display_name || model.model_name || model.model_id;
     if (option.value === preferred) option.selected = true;
     select.appendChild(option);
@@ -6206,7 +6212,7 @@ function showAgentModelGuidance(message) {
   if (!message) return false;
   setAgentComposerNotice(message, "error");
   setActionStatusOverride(message, "error");
-  $("agentModelSelect")?.focus();
+  (llmSettings.enabled_models?.length ? $("agentModelSelect") : $("configureAgentModelButton"))?.focus();
   return true;
 }
 
@@ -10002,10 +10008,11 @@ function handleWorkflowStepperKeydown(event) {
   scrollStepTarget(step.dataset.stepTarget);
 }
 
-$("createTaskOpenButton").onclick = openTaskTypeWelcome;
+$("createTaskOpenButton").onclick = () => openTaskTypeWelcome({ focusComposer: true });
 $("configureAgentModelButton").onclick = openLLMSettingsDialog;
+$("homeConfigureAgentModelButton").onclick = openLLMSettingsDialog;
 $("createConfigureAgentModelButton").onclick = openLLMSettingsDialog;
-$("collapsedCreateTaskButton").onclick = openTaskTypeWelcome;
+$("collapsedCreateTaskButton").onclick = () => openTaskTypeWelcome({ focusComposer: true });
 $("welcomeTaskCards").onclick = pickWelcomeTaskType;
 homeComposer.bind();
 $("taskDialog").addEventListener("close", () => {
@@ -10218,10 +10225,15 @@ function syncHomeComposerChip(home) {
   const options = [...source.options].map((option) => [option.value, option.textContent]);
   const current = [...home.options].map((option) => [option.value, option.textContent]);
   if (JSON.stringify(options) !== JSON.stringify(current)) {
-    home.replaceChildren(...options.map(([value, label]) => new Option(label, value)));
+    home.replaceChildren(...options.map(([value, label]) => {
+      const option = new Option(label, value);
+      if (home.dataset.mirrors === "agentModelSelect" && value) option.translate = false;
+      return option;
+    }));
   }
   if (home.value !== source.value) home.value = source.value;
   home.disabled = source.disabled;
+  if (home.dataset.mirrors === "agentModelSelect") syncComposerModelControl(home, !source.disabled);
   const chip = home.closest(".agent-composer-chip");
   if (chip) {
     chip.hidden = !source.options.length;
