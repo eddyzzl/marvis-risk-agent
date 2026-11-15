@@ -2255,7 +2255,7 @@ def test_review_required_status_bar_uses_completed_green_copy_not_failure_detail
     assert result == {
         "title": "验证已完成，需复核报告。",
         "kind": "review",
-        "detail": "全部流程已完成，请查看右侧报告并进行人工复核。",
+        "detail": "验证已完成，需复核报告。",
     }
     rendered = json.dumps(result, ensure_ascii=False).lower()
     assert "failed" not in rendered

@@ -59,6 +59,9 @@ export const ERROR_MESSAGES = Object.freeze({
   request_timeout: "请求等待超时，请查看当前状态后重试。",
   network_unavailable: "无法连接服务，请检查服务和网络连接。",
   invalid_response: "服务返回了无法读取的内容，请稍后重试。",
+  desktop_reveal_unavailable: "请在运行 MARVIS 的 Mac 上直接打开本地页面后重试。",
+  task_source_directory_unavailable: "材料目录已不存在，请核对任务路径。",
+  desktop_reveal_failed: "无法打开访达，请复制材料目录路径后手动打开。",
 });
 
 const GENERIC = "操作没有完成，请核对当前状态后重试。";

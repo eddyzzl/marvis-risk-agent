@@ -2,9 +2,14 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
-  "全部下载": "Download all",
+  "无法打开访达，请复制材料目录路径后手动打开。": "Finder could not open. Copy the materials folder path and open it manually.",
+  "材料目录已不存在，请核对任务路径。": "The materials folder no longer exists. Check the task path.",
+  "请在运行 MARVIS 的 Mac 上直接打开本地页面后重试。": "Open the local page directly on the Mac running MARVIS, then try again.",
+  "复制材料目录路径": "Copy materials folder path",
+  "在访达中显示": "Show in Finder",
   "{count} 项需要处理": "{count} items need attention",
   "更多操作": "More actions",
+  "全部下载": "Download all",
   "材料未通过检查，请核对数据字典后重新上传": "The material check failed. Review the data dictionary and upload it again.",
   "确认内容已变化，请刷新并重新核对。": "The confirmation has changed. Refresh and review it again.",
   "请先在设置中配置至少一个启用的大模型。": "Enable at least one language model in Settings first.",

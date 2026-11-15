@@ -618,6 +618,10 @@ def create_app(
             (is_local and local_token_authenticated) or proxy_token_authenticated
         )
         request.state.private_client_authenticated = private_client_authenticated
+        request.state.local_desktop_access = bool(
+            is_local and not is_forwarded_trusted_proxy_request
+            and private_client_authenticated
+        )
         if not is_local and not proxy_token_authenticated:
             if method not in _SAFE_METHODS:
                 return JSONResponse(

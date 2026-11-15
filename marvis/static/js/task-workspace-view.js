@@ -39,9 +39,12 @@ function metaIcon(name) {
 function snapshotItem(icon, label, value, iconHtml, options = {}) {
   const valueHtml = options.copy
     ? [
-        `<button class="task-snapshot-copy" type="button" data-copy="${escapeHtml(options.copy)}" aria-label="复制${escapeHtml(label)}路径" title="点击复制路径">`,
-        `<strong>${escapeHtml(value)}</strong>`,
+        '<div class="task-snapshot-source">',
+        `<button class="task-snapshot-copy" type="button" data-copy="${escapeHtml(options.copy)}" aria-label="复制${escapeHtml(label)}路径">`,
+        `<strong translate="no" title="${escapeHtml(options.copy)}">${escapeHtml(value)}</strong>`,
         "</button>",
+        options.revealTaskId ? `<button type="button" class="button compact secondary task-source-reveal" data-reveal-task-source="${escapeHtml(options.revealTaskId)}">在访达中显示</button>` : "",
+        "</div>",
       ].join("")
     : `<strong title="${escapeHtml(value)}">${escapeHtml(value)}</strong>`;
   return [
@@ -53,6 +56,34 @@ function snapshotItem(icon, label, value, iconHtml, options = {}) {
     "</div>",
     "</div>",
   ].join("");
+}
+
+export function shortDirectoryPath(value) {
+  const path = String(value ?? "");
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  if (parts.length <= 2) return path;
+  const separator = path.includes("\\") && !path.includes("/") ? "\\" : "/";
+  return `…${separator}${parts.slice(-2).join(separator)}`;
+}
+
+export function bindTaskSnapshotActions({ getElementById, getTask, revealDirectory, onError } = {}) {
+  const get = getElementById || elementGetter();
+  const snapshot = get("taskSnapshot");
+  snapshot?.addEventListener("click", async (event) => {
+    const button = event.target?.closest?.("[data-reveal-task-source]");
+    if (!button || !snapshot.contains(button) || button.disabled) return;
+    const task = getTask?.();
+    if (!task?.source_dir_reveal_available || button.dataset.revealTaskSource !== task.id) return;
+    event.preventDefault();
+    button.disabled = true;
+    try {
+      await revealDirectory(task.id);
+    } catch (error) {
+      if (getTask?.()?.id === task.id) onError?.(error);
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 
 export function renderTaskSnapshot({
@@ -80,8 +111,9 @@ export function renderTaskSnapshot({
       taskKindIconHtml?.(selectedTask, "meta-kind-ico"),
     ),
     snapshotItem("mode", "执行模式", runModeLabel?.(selectedTask.run_mode) || ""),
-    snapshotItem("folder", "材料目录", selectedTask.source_dir, null, {
+    snapshotItem("folder", "材料目录", shortDirectoryPath(selectedTask.source_dir), null, {
       copy: selectedTask.source_dir,
+      revealTaskId: selectedTask.source_dir_reveal_available ? selectedTask.id : null,
     }),
     "</div>",
   ].join(""));

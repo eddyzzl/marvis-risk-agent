@@ -445,6 +445,17 @@ body[data-theme="dark"] .progress-rail {
   max-width: inherit;
 }
 
+.task-snapshot-source {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.task-source-reveal {
+  flex: none;
+}
+
 .task-snapshot-copy:hover strong,
 .task-snapshot-copy:focus-visible strong {
   text-decoration: underline;

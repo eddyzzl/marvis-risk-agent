@@ -107,6 +107,7 @@ import {
   storedSelectedTaskId as readStoredSelectedTaskId,
 } from "./js/task-workspace-state.js";
 import {
+  bindTaskSnapshotActions,
   renderCurrentTaskWorkspace,
   renderTaskSnapshot as renderTaskSnapshotView,
   updateWorkspaceGreeting as updateWorkspaceGreetingView,
@@ -1951,7 +1952,7 @@ function clearActionStatusOverride(taskId = taskSession.taskId) {
 
 function taskFailureActionStatusMessage(task = taskSession.task) {
   if (!task || !["failed", "review_required"].includes(task.status)) return "";
-  if (task.status === "review_required") return "全部流程已完成，请查看右侧报告并进行人工复核。";
+  if (task.status === "review_required") return "验证已完成，需复核报告。";
   if (task.status_message) return task.status_message;
   return "验证失败。";
 }
@@ -10555,6 +10556,12 @@ document.addEventListener("click", (event) => {
     event.preventDefault();
     copyText(copyButton.dataset.copy);
   }
+});
+bindTaskSnapshotActions({
+  getElementById: $,
+  getTask: () => taskSession.task,
+  revealDirectory: (taskId) => api(`/api/tasks/${encodeURIComponent(taskId)}/source-directory/reveal`, { method: "POST" }),
+  onError: reportUiError,
 });
 document.addEventListener("click", closeSidebarSettingsOnOutsideClick);
 

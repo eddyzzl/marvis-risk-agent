@@ -4,7 +4,7 @@ import shutil
 import uuid
 
 from fastapi import APIRouter, Request, Response
-from marvis.errors import conflict, not_found, unprocessable
+from marvis.errors import conflict, domain_error, forbidden, not_found, unprocessable
 
 from marvis.api_schemas import CreateTaskRequest, BusinessObjectiveRequest
 from marvis.business_acceptance import BusinessObjective
@@ -35,6 +35,7 @@ from marvis.domain import (
     TaskCreate,
     TaskRecord,
 )
+from marvis.desktop_actions import DirectoryRevealError, finder_available, reveal_directory
 from marvis.model_algorithms import normalize_algorithm
 from marvis.notebooks import close_live_notebook_session
 from marvis.modeling_holdout.guards import project_task_payloads
@@ -49,6 +50,22 @@ logger = logging.getLogger(__name__)
 
 def _local_task_actor(request: Request) -> str:
     return str(getattr(getattr(request.state, 'local_principal', None), 'id', ''))
+
+
+def _desktop_reveal_available(request: Request) -> bool:
+    return bool(
+        getattr(request.state, "local_desktop_access", False)
+        and not getattr(request.state, "institution_principal", None)
+        and finder_available()
+    )
+
+
+def _with_desktop_actions(payload: dict, request: Request) -> dict:
+    return {
+        **payload,
+        "source_dir_reveal_available": bool(payload.get("source_dir"))
+        and _desktop_reveal_available(request),
+    }
 
 
 def _repo(request: Request) -> TaskRepository:
@@ -122,8 +139,9 @@ def list_tasks(
         response.headers["X-Result-Limit"] = "" if bounded_limit is None else str(bounded_limit)
         response.headers["X-Result-Offset"] = str(bounded_offset)
         response.headers["X-Result-Has-More"] = "true" if has_more else "false"
-    return project_task_payloads(request.app.state.settings.db_path,
+    projected = project_task_payloads(request.app.state.settings.db_path,
         list_task_payloads(repo, tasks, request.app.state.settings.tasks_dir), _local_task_actor(request))
+    return [_with_desktop_actions(payload, request) for payload in projected]
 
 
 @router.post("/tasks")
@@ -294,7 +312,20 @@ def get_task(task_id: str, request: Request) -> dict:
     projected = project_task_payloads(request.app.state.settings.db_path, [payload], _local_task_actor(request))
     if not projected:
         raise not_found("Task not found")
-    return projected[0]
+    return _with_desktop_actions(projected[0], request)
+
+
+@router.post("/tasks/{task_id}/source-directory/reveal")
+def reveal_task_source_directory(task_id: str, request: Request) -> dict:
+    if not _desktop_reveal_available(request):
+        raise forbidden({"code": "desktop_reveal_unavailable"})
+    task = get_task_or_404(_repo(request), task_id)
+    try:
+        reveal_directory(task.source_dir)
+    except DirectoryRevealError as exc:
+        status = 409 if exc.code == "task_source_directory_unavailable" else 503
+        raise domain_error(status, {"code": exc.code}) from exc
+    return {"status": "revealed"}
 
 
 @router.get("/tasks/{task_id}/pulse")
