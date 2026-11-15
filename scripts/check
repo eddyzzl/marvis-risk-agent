@@ -42,7 +42,7 @@ Runs the local verification gate used by CI.
 Options:
   --skip-pytest   Skip pytest.
   --skip-ruff     Skip ruff.
-  --skip-node     Skip JavaScript syntax, lint, opt-in type and tooling checks.
+  --skip-node     Skip JavaScript syntax, lint, opt-in type, translation and tooling checks.
   --skip-diff     Skip git diff whitespace checks.
   --skip-bandit   Skip the bandit check over changed marvis/*.py files.
   --fast          Run only the fast test tier
@@ -262,6 +262,8 @@ if [[ "$RUN_NODE" -eq 1 ]]; then
   "$NODE_BIN" node_modules/eslint/bin/eslint.js marvis/static/js --max-warnings 0
   echo "==> TypeScript (opt-in @ts-check modules)"
   "$NODE_BIN" node_modules/typescript/bin/tsc --project jsconfig.json --noEmit
+  echo "==> platform UI translation coverage (JavaScript AST and HTML)"
+  NODE="$NODE_BIN" "$PYTHON_BIN" scripts/ui_i18n_inventory.py --check
   echo "==> JavaScript tooling regression checks"
   "$NODE_BIN" --test tests/js/tooling.test.mjs
 fi

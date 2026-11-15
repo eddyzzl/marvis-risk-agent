@@ -1485,7 +1485,7 @@ body[data-theme="dark"] .governance-settings-dialog input[type="checkbox"]::befo
 }
 
 .agent-memory-detail:empty::before {
-  content: "选择左侧记忆查看摘要、来源和审计事件。";
+  content: attr(data-i18n-content);
   display: grid;
   min-height: 140px;
   place-items: center;

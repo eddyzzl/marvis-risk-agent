@@ -26,6 +26,7 @@ const TEXT_ATTRIBUTES = Object.freeze([
   "data-tip",
   "data-panel-title",
   "data-panel-description",
+  "data-i18n-content",
 ]);
 const VALUE_INPUT_TYPES = new Set(["button", "submit", "reset"]);
 // Subtrees whose text is never translated: user data, Agent/LLM prose (its

@@ -109,7 +109,7 @@ body[data-theme="dark"] .task-thread-filter button[aria-checked="true"] {
 }
 
 #resultWorkspace[data-thread-filter="results"] #resultScrollContent:not(:has([data-agent-result="true"]))::after {
-  content: "这项任务还没有结果，跑完的步骤产出表格、文件或报告后会出现在这里。";
+  content: attr(data-i18n-content);
   display: block;
   padding: 28px 0;
   color: var(--text-muted);

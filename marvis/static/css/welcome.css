@@ -409,7 +409,7 @@
   opacity: 0.6;
 }
 .welcome-task-card.unavailable::after {
-  content: "敬请期待";
+  content: attr(data-i18n-content);
   position: absolute;
   top: -12px;
   right: 0;

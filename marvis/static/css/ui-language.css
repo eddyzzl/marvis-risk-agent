@@ -46,16 +46,3 @@
   outline: 2px solid var(--focus-ring, var(--brand-primary, #3b82f6));
   outline-offset: 1px;
 }
-
-/* Platform text that lives in CSS `content:` follows the locale too. */
-:root[lang="en"] .agent-memory-detail:empty::before {
-  content: "Select a memory on the left to see its summary, sources and audit events.";
-}
-
-:root[lang="en"] .welcome-task-card.unavailable::after {
-  content: "Coming soon";
-}
-
-:root[lang="en"] #resultWorkspace[data-thread-filter="results"] #resultScrollContent:not(:has([data-agent-result="true"]))::after {
-  content: "This task has no results yet. Tables, files or reports from finished steps appear here.";
-}
