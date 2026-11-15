@@ -4,6 +4,36 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "marvis" / "static"
+
+
+def test_rail_summary_default_encoder_keeps_labels_and_tones_as_data():
+    result = subprocess.run(
+        ['node', '--input-type=module', '-e', r'''
+import assert from 'node:assert/strict';
+import {railSummaryHtml} from './marvis/static/js/workbench-chrome.js';
+import {escapeHtml} from './marvis/static/js/ui-utils.js';
+const encoded=value=>escapeHtml(value).replace(/&#039;/g,'&#39;');
+const attack='" data-injected="yes"><img src=x onerror="injected()"> &\'';
+const view={tone:attack,title:attack,detail:attack,fraction:0.5};
+const before=JSON.stringify(view),html=railSummaryHtml(view);
+assert(!html.includes('<img'));
+assert(!html.includes(' data-injected="yes"'));
+assert(html.includes(`data-tone="${encoded(attack)}"`));
+assert(html.includes(`<b title="${encoded(attack)}">${encoded(attack)}</b>`));
+assert(html.includes(`<small title="${encoded(attack)}">${encoded(attack)}</small>`));
+assert(html.includes('stroke-dashoffset="47.13"'));
+assert.equal(JSON.stringify(view),before);
+const normal=railSummaryHtml({tone:'run',title:'已完成 3/6 步',detail:'正在：评估',fraction:0.5});
+assert(normal.includes('data-tone="run"'));
+assert(normal.includes('<b title="已完成 3/6 步">已完成 3/6 步</b>'));
+let calls=0;
+assert.equal(railSummaryHtml(view,value=>{++calls;return encoded(value);}),html);
+assert.equal(calls,5);
+'''], cwd=ROOT, capture_output=True, text=True, timeout=20,
+    )
+    assert result.returncode == 0, result.stderr or result.stdout
+
+
 PRELUDE = r'''
 import assert from "node:assert/strict";
 import {

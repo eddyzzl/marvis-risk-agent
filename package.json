@@ -6,7 +6,8 @@
     "node": "^20.19.0 || ^22.13.0 || >=24"
   },
   "scripts": {
-    "lint:js": "eslint marvis/static/js --max-warnings 0",
+    "lint:js": "eslint marvis/static/js scripts/check_html_interpolation.mjs scripts/html-interpolation/*.mjs --max-warnings 0",
+    "check:html": "node scripts/check_html_interpolation.mjs --reviews scripts/html-interpolation/reviews.json",
     "typecheck:js": "tsc --project jsconfig.json --noEmit",
     "test:js-tools": "node --test tests/js/tooling.test.mjs"
   },

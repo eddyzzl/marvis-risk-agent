@@ -222,6 +222,79 @@ assert.doesNotMatch(unsafeHtml, />Excel<\/a>/);
     )
 
 
+def test_batch_links_revalidate_raw_and_normalized_payloads_without_changing_data():
+    _run_batch_module(r"""
+const raw = url => ({batch:{status:'running',item_count:2,summary_download_url:url},items:[{
+  id:'item',child_task_id:'child',status:'running',model_name:'Model',
+  manual_review_url:url,word_report_download_url:url,analysis_download_url:url,
+}]});
+const normalized = url => {
+  const payload=batch.normalizeValidationBatchPayload(raw('/api/tasks/child/report/download'));
+  payload.summaryDownloadUrl=url;
+  Object.assign(payload.items[0],{manualReviewUrl:url,wordReportDownloadUrl:url,analysisDownloadUrl:url});
+  return payload;
+};
+const invalid=[
+  'javascript:alert(1)', '/javascript:alert(1)', '/JaVaScRiPt:alert(1)',
+  '/data:text/html,<script>alert(1)</script>', '/https://evil.example/report',
+  '/http://evil.example/report', '//evil.example/report', '///evil.example/report',
+  '/\\evil.example/report', 'api/\\evil.example/report',
+  '/java\nscript:alert(1)', '/\thttps://evil.example/report',
+  'https://safe.example/\rreport', '/api/tasks/child/\u0000report',
+  '\t/api/tasks/child/report/download', '/api/tasks/child/report/download\n',
+  '/ https://evil.example/report', '/ javascript:alert(1)', 'https://',
+];
+for(const url of invalid) {
+  for(const payload of [raw(url),normalized(url)]) {
+    const before=JSON.stringify(payload);
+    for(const render of [batch.renderValidationBatchOverview,batch.renderValidationBatchSwitcher]) {
+      const html=render(payload);
+      assert(!/<a\b/.test(html),`${url} produced an anchor`);
+      assert(!html.includes('<script>'),url);
+    }
+    assert.equal(JSON.stringify(payload),before);
+  }
+}
+const allowed=[
+  ['/api/tasks/child/report/download','api/tasks/child/report/download'],
+  ['/api/validation-batches/parent/summary/download','api/validation-batches/parent/summary/download'],
+  ['api/tasks/child/analysis/download','api/tasks/child/analysis/download'],
+  ['/?task=parent&item=child','?task=parent&item=child'],
+  ['?task=parent&item=child','?task=parent&item=child'],
+  ['/other/path/report.xlsx','other/path/report.xlsx'],
+  ['https://reports.example/report.xlsx','https://reports.example/report.xlsx'],
+  ['http://reports.example/report.xlsx','http://reports.example/report.xlsx'],
+];
+const base='https://workbench.example/proxy/8123/';
+for(const [url,expected] of allowed) {
+  const source=raw(url),before=JSON.stringify(source);
+  const canonical=batch.normalizeValidationBatchPayload(source);
+  assert.equal(canonical.summaryDownloadUrl,expected);
+  assert.equal(canonical.items[0].manualReviewUrl,expected);
+  assert.equal(canonical.items[0].wordReportDownloadUrl,expected);
+  assert.equal(canonical.items[0].analysisDownloadUrl,expected);
+  for(const payload of [source,canonical,normalized(url)]) {
+    const prior=JSON.stringify(payload);
+    const overview=batch.renderValidationBatchOverview(payload);
+    const switcher=batch.renderValidationBatchSwitcher(payload);
+    const hrefs=html=>[...html.matchAll(/href="([^"]+)"/g)].map(match=>match[1].replace(/&amp;/g,'&'));
+    assert.deepEqual(hrefs(overview),[expected,expected,expected,expected]);
+    assert.deepEqual(hrefs(switcher),[expected]);
+    for(const href of [...hrefs(overview),...hrefs(switcher)]) {
+      const resolved=new URL(href,base);
+      assert(['http:','https:'].includes(resolved.protocol));
+      if(!/^https?:/.test(expected)) {
+        assert.equal(resolved.origin,'https://workbench.example');
+        assert(resolved.pathname.startsWith('/proxy/8123/'));
+      }
+    }
+    assert.equal(JSON.stringify(payload),prior);
+  }
+  assert.equal(JSON.stringify(source),before);
+}
+""")
+
+
 def test_batch_item_focus_marks_and_scrolls_only_the_matching_row():
     _run_batch_module(
         """

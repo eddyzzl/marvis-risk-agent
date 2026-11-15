@@ -25,6 +25,30 @@ def test_role_specific_blind_panel_does_not_show_checker_metrics_to_maker():
     '''],cwd=ROOT,capture_output=True,text=True,check=True)
 
 
+def test_blind_recovery_values_and_feature_counts_are_display_data():
+    subprocess.run(['node', '--input-type=module', '-e', r'''
+        import assert from 'node:assert/strict';
+        import { blindOotHtml } from './marvis/static/js/blind-oot-controller.js';
+        import { escapeHtml } from './marvis/static/js/ui-utils.js';
+        const attack = '" data-injected="yes"><img src=x onerror="injected()"> &\'';
+        const summary = {state:'uncertain', viewer_role:'custody', freeze_hash:'frozen',
+          recovery_options:['resume_before_read', 'publish_saved_result', attack],
+          model_evidence:{algorithm:'lr', feature_count:attack}};
+        const before = JSON.stringify(summary);
+        const html = blindOotHtml({summary, principal:{role:'admin'}});
+        assert(!html.includes('<img'));
+        assert(!html.includes(' data-injected="yes"'));
+        assert(html.includes(`<option value="${escapeHtml(attack)}">`));
+        assert(html.includes(`${escapeHtml(attack)} 个特征`));
+        assert(html.includes('<option value="resume_before_read">在尚未读取样本时继续</option>'));
+        assert(html.includes('<option value="publish_saved_result">发布已签名保存的结果</option>'));
+        assert(html.includes('data-blind-form="recover"'));
+        assert.equal(JSON.stringify(summary), before);
+        const normal = blindOotHtml({summary:{...summary, model_evidence:{algorithm:'lr', feature_count:12}}, principal:{role:'admin'}});
+        assert(normal.includes('lr · 12 个特征'));
+    '''], cwd=ROOT, capture_output=True, text=True, check=True, timeout=20)
+
+
 def test_blind_mutations_send_json_over_actual_http_wire():
     subprocess.run(['node','--input-type=module','-e', '''
         import assert from 'node:assert/strict';

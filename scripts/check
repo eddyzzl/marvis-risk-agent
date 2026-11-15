@@ -42,7 +42,8 @@ Runs the local verification gate used by CI.
 Options:
   --skip-pytest   Skip pytest.
   --skip-ruff     Skip ruff.
-  --skip-node     Skip JavaScript syntax, lint, opt-in type, translation and tooling checks.
+  --skip-node     Skip JavaScript syntax, lint, opt-in type, HTML boundary,
+                  translation and tooling checks.
   --skip-diff     Skip git diff whitespace checks.
   --skip-bandit   Skip the bandit check over changed marvis/*.py files.
   --fast          Run only the fast test tier
@@ -258,10 +259,12 @@ if [[ "$RUN_NODE" -eq 1 ]]; then
     echo "error: JavaScript development tools are missing; run npm ci" >&2
     exit 1
   fi
-  echo "==> eslint (browser modules)"
-  "$NODE_BIN" node_modules/eslint/bin/eslint.js marvis/static/js --max-warnings 0
+  echo "==> eslint (browser modules and HTML guard)"
+  "$NODE_BIN" node_modules/eslint/bin/eslint.js marvis/static/js scripts/check_html_interpolation.mjs scripts/html-interpolation/*.mjs --max-warnings 0
   echo "==> TypeScript (opt-in @ts-check modules)"
   "$NODE_BIN" node_modules/typescript/bin/tsc --project jsconfig.json --noEmit
+  echo "==> HTML interpolation boundaries (exact source reviews)"
+  "$NODE_BIN" scripts/check_html_interpolation.mjs --reviews scripts/html-interpolation/reviews.json
   echo "==> platform UI translation coverage (JavaScript AST and HTML)"
   NODE="$NODE_BIN" "$PYTHON_BIN" scripts/ui_i18n_inventory.py --check
   echo "==> JavaScript tooling regression checks"

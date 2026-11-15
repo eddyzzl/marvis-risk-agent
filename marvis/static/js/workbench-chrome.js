@@ -158,7 +158,7 @@ export function railSummaryView(stepper, status = stepper?.dataset?.railStatus) 
 
 const RING_LENGTH = 94.25; // 2πr for r = 15
 
-export function railSummaryHtml(view, escape = (value) => String(value ?? "")) {
+export function railSummaryHtml(view, escape = escapeText) {
   const offset = (RING_LENGTH * (1 - Math.min(Math.max(Number(view?.fraction) || 0, 0), 1))).toFixed(2);
   return [
     `<svg class="rail-ring" data-tone="${escape(view?.tone || "neutral")}" viewBox="0 0 38 38" aria-hidden="true" focusable="false">`,

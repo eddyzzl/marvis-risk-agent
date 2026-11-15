@@ -215,3 +215,22 @@ assert.equal(await panel.submit(),false);
 assert.equal(el('Status').textContent,reason);
 assert.equal(el('Submit').disabled,true);
 """)
+
+
+def test_dataset_row_count_is_encoded_without_coercing_the_api_value():
+    run(r"""
+const attack='\"></option><img src=x onerror="boundary_probe()"> &';
+const escaped='&quot;&gt;&lt;/option&gt;&lt;img src=x onerror=&quot;boundary_probe()&quot;&gt; &amp;';
+const response=await listImpl();
+response.datasets[0].row_count=attack;
+listImpl=async()=>response;
+await ready();
+assert.ok(el('Dataset').innerHTML.includes(`${escaped} 行`));
+assert.ok(!el('Dataset').innerHTML.includes('<img'));
+assert.ok(!el('Dataset').innerHTML.includes(' onerror="'));
+assert.equal(response.datasets[0].row_count,attack);
+response.datasets[0].row_count=12;
+await ready();
+assert.ok(el('Dataset').innerHTML.includes(' · 12 行</option>'));
+assert.equal(response.datasets[0].row_count,12);
+""")

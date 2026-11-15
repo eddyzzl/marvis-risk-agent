@@ -66,6 +66,25 @@ assert.match(html,/data-history-format="xlsx"/);assert.match(html,/data-history-
 ''')
 
 
+def test_proposal_kind_remains_one_action_attribute():
+    node(r'''
+import {proposalHtml} from './marvis/static/js/historical-replay-view.js';
+import {escapeHtml} from './marvis/static/js/ui-utils.js';
+const attack='" data-injected="yes"><img src=x onerror="injected()"> &\'';
+const proposal={population_count:2,population_hash:'population',proposal_hash:'proposal',contract:{source_ref:'history'}};
+const before=JSON.stringify(proposal),html=proposalHtml(proposal,attack);
+assert(!html.includes('<img'));
+assert(!html.includes(' data-injected="yes"'));
+assert(html.includes(`data-history-kind="${escapeHtml(attack)}"`));
+assert(html.includes('data-history-action="plan"'));
+assert(html.includes('提交到执行计划'));
+assert.equal(JSON.stringify(proposal),before);
+for(const kind of ['replay','reconciliation']) {
+  assert(proposalHtml(proposal,kind).includes(`data-history-kind="${kind}"`));
+}
+''')
+
+
 MANUAL = r'''
 const calls=[],messages=[],busy=[];
 const attrs={"data-expected-plan-id":"plan", "data-expected-plan-status":"validated","data-expected-plan-revision":"0","data-expected-plan-fingerprint":"before"};

@@ -3,6 +3,17 @@ import globals from "globals";
 
 export default defineConfig([
   {
+    name: "marvis/html-guard-tooling",
+    files: ["scripts/check_html_interpolation.mjs", "scripts/html-interpolation/*.mjs"],
+    languageOptions: { ecmaVersion: "latest", sourceType: "module", globals: globals.node },
+    rules: {
+      "no-undef": "error",
+      "no-unused-vars": ["error", { argsIgnorePattern: "^_" }],
+      "no-dupe-keys": "error",
+      "no-unreachable": "error",
+    },
+  },
+  {
     name: "marvis/browser-modules",
     // app.js joins this gate after its M7 module migration.
     files: ["marvis/static/js/**/*.js"],

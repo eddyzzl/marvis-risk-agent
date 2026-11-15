@@ -98,7 +98,7 @@ export function createModelMonitoringPanel(dependencies = {}) {
       plans = currentPlans;
       el.Model.innerHTML = models.map(item => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.recipe_id || item.recipe || "模型")} · ${escapeHtml(item.id.slice(-8))}（已选）</option>`).join("");
       el.Dataset.innerHTML = '<option value="">请选择本期数据</option>' + datasets.map(item => (
-        `<option value="${escapeHtml(item.id)}">${escapeHtml(String(item.source_path || item.id).split(/[\\/]/).pop())} · ${item.row_count} 行</option>`
+        `<option value="${escapeHtml(item.id)}">${escapeHtml(String(item.source_path || item.id).split(/[\\/]/).pop())} · ${escapeHtml(item.row_count)} 行</option>`
       )).join("");
       const preferred = preferredDataset || state.active_dataset_id;
       el.Dataset.value = datasets.some(item => item.id === preferred) ? preferred : "";

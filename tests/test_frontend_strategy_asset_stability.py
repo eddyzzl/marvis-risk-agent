@@ -1,6 +1,8 @@
 """Candidate stability keeps exact refs and rejects stale UI responses."""
 
 from pathlib import Path
+from html.parser import HTMLParser
+import json
 import subprocess
 import textwrap
 
@@ -82,3 +84,117 @@ def test_asset_stability_selection_and_task_switch_reject_stale_responses():
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_asset_stability_real_render_encodes_counts_and_filters_downloads():
+    script = r"""
+    import assert from 'node:assert/strict';
+    import { mountStrategyAssetStabilityPanel } from './marvis/static/js/v2/strategy_asset_stability_panel.js';
+    const attack = '\"><img src=x onerror="boundary_probe()">';
+    const safe = '/api/tasks/task-boundary/task-artifacts/art/download?expected_content_hash=hash&preview=1';
+    const rejected = ['javascript:boundary_probe()', '//evil.test/api/tasks/x',
+      'https://evil.test/api/tasks/x', '/api/tasks/../../admin',
+      '/api/tasks/%2e%2e/%2e%2e/admin', '/api/tasks/x\\..\\..\\admin',
+      '/api/tasks/x\n/download'];
+    globalThis.document = {baseURI:'https://example.test/proxy/8877/', body:{dataset:{}}};
+    const source = {asset_id:'source'};
+    const sample = {expected_sample_design_id:'sample'};
+    const catalogue = {sources:[{source_kind:'complete_tree',ref:source}],
+      samples:[{ref:sample,counts:{development:attack,validation:attack,oot:attack}}],
+      evidence:[{kind:'strategy_asset_independent_stability_json',
+        ref:{artifact_id:'catalogue-art',artifact_content_hash:'hash',stability_id:'existing'},
+        evidence:{freeze:{source_kind:'complete_tree'}}}]};
+    class Root {
+      constructor() { this.listeners = new Map(); this.nodes = new Map(); }
+      set innerHTML(value) {
+        this.html = value;
+        const body = {textContent:''};
+        Object.defineProperty(body,'innerHTML',{set: html => {
+          body.html = html;
+          for (const name of ['source','sample','freeze','measure','report','refresh','existing-freeze','resume','status','results']) {
+            const node = {value:'',isConnected:true,disabled:false,textContent:'',innerHTML:'',
+              hasAttribute: attr => attr === `data-asset-${name}`,closest: () => node,
+              insertAdjacentHTML: (_position,text) => { node.innerHTML += text; }};
+            this.nodes.set(`[data-asset-${name}]`,node);
+          }
+        }});
+        this.nodes.set('[data-asset-stability-body]',body);
+      }
+      querySelector(selector) { return this.nodes.get(selector) || null; }
+      querySelectorAll() { return [{dataset:{assetPartition:'validation'}}]; }
+      addEventListener(type, callback) { this.listeners.set(type,callback); }
+      async click(name) { await this.listeners.get('click')({target:this.querySelector(`[data-asset-${name}]`)}); }
+    }
+    const captured = [];
+    for (const measuredUrl of [safe, rejected[0]]) {
+      const requests = [];
+      globalThis.fetch = async (url, options = {}) => {
+        requests.push({url,options});
+        let payload;
+        if (url.endsWith('/freeze')) payload = {ref:{stability_id:'frozen'}};
+        else if (url.endsWith('/measure')) payload = {ref:{stability_id:'measured'},
+          evidence:{baseline:{sample_count:10},partitions:[{partition:'validation',
+            psi_vs_development:0.125,small_sample:false,
+            buckets:[{bucket_id:'b1',count:attack,share:0.2,bad_rate:0.04}]}]},
+          artifacts:[{url:measuredUrl}]};
+        else if (url.endsWith('/report-proposal')) payload = {proposal:'exact'};
+        else if (url.endsWith('/report')) payload = {artifacts:[
+          {format:'json',download_url:safe},
+          ...rejected.map((url,index) => ({format:`blocked-${index}`,url})),
+          {format:attack,url:safe}]};
+        else payload = catalogue;
+        return new Response(JSON.stringify(payload),{status:200,headers:{'content-type':'application/json'}});
+      };
+      const root = new Root();
+      mountStrategyAssetStabilityPanel(root,'task-boundary');
+      await new Promise(resolve => setImmediate(resolve));
+      captured.push({kind:'catalogue',html:root.querySelector('[data-asset-stability-body]').html});
+      root.querySelector('[data-asset-source]').value = '0';
+      root.querySelector('[data-asset-sample]').value = '0';
+      await root.click('freeze'); await root.click('measure');
+      const result = root.querySelector('[data-asset-results]');
+      captured.push({kind:measuredUrl === safe ? 'measure-safe' : 'measure-blocked',html:result.innerHTML});
+      result.innerHTML = '';
+      await root.click('report');
+      captured.push({kind:'report',html:result.innerHTML});
+      assert.ok(requests.every(request => request.url.startsWith('https://example.test/proxy/8877/api/tasks/')));
+      assert.deepEqual(JSON.parse(requests.find(request => request.url.endsWith('/freeze')).options.body),
+        {source_ref:source,sample_design_ref:sample,partitions:['validation']});
+    }
+    console.log(JSON.stringify({captured,attack,safe}));
+    """
+    result = subprocess.run(
+        ["node", "--input-type=module", "-e", textwrap.dedent(script)],
+        cwd=ROOT, text=True, capture_output=True, check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    output = json.loads(result.stdout)
+
+    class Markup(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.links = []
+            self.text = []
+
+        def handle_starttag(self, tag, attrs):
+            assert tag not in {"img", "script", "iframe"}
+            assert not any(name.lower().startswith("on") for name, _ in attrs)
+            if tag == "a":
+                self.links.append(dict(attrs)["href"])
+
+        def handle_data(self, data):
+            self.text.append(data)
+
+    for view in output["captured"]:
+        parsed = Markup()
+        parsed.feed(view["html"])
+        assert output["attack"] in "".join(parsed.text)
+        assert all(link.startswith("api/tasks/") for link in parsed.links)
+        if view["kind"] == "measure-blocked":
+            assert not parsed.links
+            assert "确切证据不可下载" in "".join(parsed.text)
+        elif view["kind"] == "report":
+            assert parsed.links == [output["safe"][1:]] * 2
+        elif view["kind"] == "measure-safe":
+            assert parsed.links == [output["safe"][1:]]
+            assert "20.00%" in view["html"] and "0.125000" in view["html"]

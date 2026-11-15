@@ -199,3 +199,24 @@ def test_same_task_reload_waits_for_own_save_and_latest_pending_edit_before_read
       controller.persist('task',panel);await controller.save('task');assert.equal(pending.length,2);
       controller.clear();
     """)
+
+
+def test_render_encodes_api_revisions_and_progress_without_changing_values():
+    _node(r"""
+      const attack='\"><img src=x onerror="boundary_probe()">';
+      const escaped='&quot;&gt;&lt;img src=x onerror=&quot;boundary_probe()&quot;&gt;';
+      const slot={innerHTML:'',addEventListener(){}};
+      const controller=createStrategyWorkbenchStateController({getElementById:()=>slot,getTaskId:()=> 'task',
+        schedule:()=>1,cancelSchedule(){},get:async url=>url.endsWith('/executions')
+          ? {evidence_hash:'hash',items:[{id:'search',state:'running',tool_ref:'tool',completed:attack,total:attack},
+              {id:'numeric',state:'completed',tool_ref:'tool',completed:3,total:9}]}
+          : {head_revision:7,evidence_hash:'hash',history:[{revision:attack},{revision:7}],draft:null,invalidated_selections:[]}});
+      await controller.load('task');
+      assert.ok(slot.innerHTML.includes(`<option value="${escaped}">版本 ${escaped}</option>`));
+      assert.ok(slot.innerHTML.includes(`${escaped}/${escaped} 候选`));
+      assert.ok(slot.innerHTML.includes('<option value="7">版本 7</option>'));
+      assert.ok(slot.innerHTML.includes('3/9 候选'));
+      assert.ok(!slot.innerHTML.includes('<img'));
+      assert.ok(!slot.innerHTML.includes(' onerror="'));
+      controller.clear();
+    """)

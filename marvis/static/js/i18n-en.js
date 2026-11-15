@@ -4614,6 +4614,7 @@ export const EN_UI = Object.freeze({
   "知识截止": "Knowledge cutoff",
   "矩阵单元格": "Matrix cells",
   "短信": "SMS",
+  "确切证据不可下载": "Exact evidence is unavailable for download",
   "确定性": "Deterministic",
   "确定性枚举结果、约束资格与精确组合指针": "Deterministic enumeration, constraint eligibility and exact combination pointers",
   "确定移除插件 {0}？": "Remove plugin {0}?",

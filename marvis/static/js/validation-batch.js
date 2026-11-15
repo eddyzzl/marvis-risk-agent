@@ -65,13 +65,25 @@ function booleanValue(value) {
   return value === true || value === 1 || String(value).toLowerCase() === "true";
 }
 
-function safeLink(value) {
-  const normalized = textValue(value);
-  if (!normalized) return "";
-  if (/^https?:\/\//i.test(normalized)) return normalized;
-  if (/^\/(?!\/)/.test(normalized)) return normalized.slice(1);
-  if (normalized.startsWith("?")) return normalized;
-  return "";
+function safeLink(...values) {
+  const raw = String(values.find((value) => textValue(value)) ?? "");
+  const normalized = raw.trim();
+  if (!normalized || /[\u0000-\u001f\u007f\\]/.test(raw)) return "";
+  const absolute = /^https?:\/\//i.test(normalized);
+  // Root API paths stay below a reverse-proxy mount. Validate the resulting
+  // relative href too: stripping / from /javascript:... must not create a
+  // scheme. Already normalized relative paths must survive the output check.
+  const candidate = normalized.startsWith("/") ? normalized.slice(1) : normalized;
+  if (!candidate || (!absolute && (/^[a-z][a-z0-9+.-]*:/i.test(candidate) || candidate.startsWith("/")))) return "";
+  try {
+    const base = "https://marvis.invalid/";
+    const parsed = new URL(candidate, base);
+    if (!["http:", "https:"].includes(parsed.protocol)) return "";
+    if (!absolute && parsed.origin !== new URL(base).origin) return "";
+    return candidate;
+  } catch (_) {
+    return "";
+  }
 }
 
 function escapeHtml(value) {
@@ -105,11 +117,11 @@ function normalizeBatchItem(rawItem, parentTaskId, fallbackOrdinal) {
   const itemId = firstText(item.id, item.item_id, item.itemId);
   const outcome = firstText(item.outcome, item.result).toLowerCase();
   const status = firstText(item.status, item.state, outcome || "queued").toLowerCase();
-  const explicitManualUrl = safeLink(firstText(
+  const explicitManualUrl = safeLink(
     item.manual_review_url,
     item.manualReviewUrl,
     item.review_url,
-  ));
+  );
   const manualReviewUrl = explicitManualUrl || (
     parentTaskId && childTaskId
       ? `?task=${encodeURIComponent(parentTaskId)}&item=${encodeURIComponent(childTaskId)}`
@@ -143,21 +155,21 @@ function normalizeBatchItem(rawItem, parentTaskId, fallbackOrdinal) {
       item.failureReason,
       item.reason,
     ),
-    contractUrl: safeLink(firstText(
+    contractUrl: safeLink(
       item.input_contract_url,
       item.inputContractUrl,
       item.validation_input_contract_url,
       item.contract_url,
       item.contractUrl,
-    )),
-    wordReportDownloadUrl: safeLink(firstText(
+    ),
+    wordReportDownloadUrl: safeLink(
       item.word_report_download_url,
       item.wordReportDownloadUrl,
-    )),
-    analysisDownloadUrl: safeLink(firstText(
+    ),
+    analysisDownloadUrl: safeLink(
       item.analysis_download_url,
       item.analysisDownloadUrl,
-    )),
+    ),
     pendingReportDraft: booleanValue(item.pending_report_draft ?? item.pendingReportDraft),
     repairRecords: (Array.isArray(item.repair_records) ? item.repair_records : [])
       .map(objectValue)
@@ -318,14 +330,14 @@ export function normalizeValidationBatchPayload(rawPayload = {}, fallbackParentT
       batchSource.errorMessage,
       batchSource.failure_reason,
     ),
-    summaryDownloadUrl: safeLink(firstText(
+    summaryDownloadUrl: safeLink(
       batchSource.summary_download_url,
       batchSource.summaryDownloadUrl,
       batchSource.download_url,
       payload.summary_download_url,
       payload.summaryDownloadUrl,
       payload.download_url,
-    )),
+    ),
     summaryPath: firstText(batchSource.summary_path, batchSource.summaryPath),
     createdAt: firstText(batchSource.created_at, batchSource.createdAt),
     updatedAt: firstText(batchSource.updated_at, batchSource.updatedAt),
@@ -427,6 +439,9 @@ export function validationBatchStartAction(
 
 function itemLinksHtml(item, confirmedContractTaskIds = new Set()) {
   const links = [];
+  const manualReviewUrl = safeLink(item.manualReviewUrl);
+  const wordReportDownloadUrl = safeLink(item.wordReportDownloadUrl);
+  const analysisDownloadUrl = safeLink(item.analysisDownloadUrl);
   const contractConfirmed = item.inputContractStatus === "ready"
     || confirmedContractTaskIds.has(item.childTaskId);
   if (contractConfirmed) {
@@ -440,19 +455,19 @@ function itemLinksHtml(item, confirmedContractTaskIds = new Set()) {
       ].join(""),
     );
   }
-  if (item.manualReviewUrl && statusBucket(item) !== "succeeded") {
+  if (manualReviewUrl && statusBucket(item) !== "succeeded") {
     links.push(
-      `<a class="validation-batch-link" href="${escapeHtml(item.manualReviewUrl)}">人工校验</a>`,
+      `<a class="validation-batch-link" href="${escapeHtml(manualReviewUrl)}">人工校验</a>`,
     );
   }
-  if (item.wordReportDownloadUrl) {
+  if (wordReportDownloadUrl) {
     links.push(
-      `<a class="validation-batch-link" href="${escapeHtml(item.wordReportDownloadUrl)}">Word</a>`,
+      `<a class="validation-batch-link" href="${escapeHtml(wordReportDownloadUrl)}">Word</a>`,
     );
   }
-  if (item.analysisDownloadUrl) {
+  if (analysisDownloadUrl) {
     links.push(
-      `<a class="validation-batch-link" href="${escapeHtml(item.analysisDownloadUrl)}">Excel</a>`,
+      `<a class="validation-batch-link" href="${escapeHtml(analysisDownloadUrl)}">Excel</a>`,
     );
   }
   return links.length ? links.join("") : '<span class="validation-batch-muted">—</span>';
@@ -546,6 +561,7 @@ export function renderValidationBatchSwitcher(
     ].join("");
   }).join("");
   const showSummary = Number(batch.counts.total) >= 2;
+  const summaryDownloadUrl = safeLink(batch.summaryDownloadUrl);
   const confirmAll = validationBatchConfirmAllAction(batch, { inFlight: confirmAllInFlight });
   const confirmAllAction = confirmAll.visible
     ? [
@@ -563,8 +579,8 @@ export function renderValidationBatchSwitcher(
     : "";
   const summaryAction = !showSummary
     ? ""
-    : batch.summaryDownloadUrl
-      ? `<a class="button compact validation-batch-download" href="${escapeHtml(batch.summaryDownloadUrl)}">下载汇总 Excel</a>`
+    : summaryDownloadUrl
+      ? `<a class="button compact validation-batch-download" href="${escapeHtml(summaryDownloadUrl)}">下载汇总 Excel</a>`
       : "";
   const actions = confirmAllAction || summaryAction
     ? `<div class="validation-batch-switcher-actions">${confirmAllAction}${summaryAction}</div>`
@@ -604,10 +620,11 @@ export function renderValidationBatchOverview(
     ].join("")
     : "";
   const showSummary = Number(batch.counts.total) >= 2;
+  const summaryDownloadUrl = safeLink(batch.summaryDownloadUrl);
   const summaryAction = !showSummary
     ? ""
-    : batch.summaryDownloadUrl
-    ? `<a class="button compact validation-batch-download" href="${escapeHtml(batch.summaryDownloadUrl)}">下载汇总 Excel</a>`
+    : summaryDownloadUrl
+    ? `<a class="button compact validation-batch-download" href="${escapeHtml(summaryDownloadUrl)}">下载汇总 Excel</a>`
     : '<span class="validation-batch-summary-pending" aria-disabled="true">汇总待生成</span>';
   const rows = batch.items.length
     ? batch.items

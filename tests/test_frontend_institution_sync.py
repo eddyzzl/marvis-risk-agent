@@ -89,3 +89,31 @@ await root.file({size:20,text:async()=>JSON.stringify(bundle)});root.fields.get(
 holdImport=true;const pending=root.click('import');await new Promise(r=>setTimeout(r,5));task='task-b';importResolve();await pending;
 assert.equal(root.fields.get('revision').value,'0');panel.destroy();assert.equal(root.fields.get('admin').value,'');
 ''')
+
+
+def test_sync_version_revision_stays_text_after_actual_json_fetch():
+    _run(r'''
+import {escapeHtml} from './marvis/static/js/ui-utils.js';
+const encoded=value=>escapeHtml(value).replace(/&#039;/g,'&#39;');
+const attack='<img src=x onerror="injected()"> &\'';
+const catalog={node:{id:'local',public_key:'public'},versions:[
+  {id:'version-safe',kind:'workflow',resource_name:'flow',version:'1.0.0',revision:2,permissions:[]},
+  {id:'version-untrusted',kind:'workflow',resource_name:'flow',version:'2.0.0',revision:attack,permissions:[]},
+]};
+const before=JSON.stringify(catalog);
+globalThis.fetch=async(url,options={})=>{const {path}=record(url,options);
+  if(path==='/api/institution/status')return reply({mode:'institutional'});
+  if(path==='/api/instance-sync')return reply(catalog);
+  throw Error('unexpected route '+path);
+};
+const root=new Container,panel=createInstanceSynchronizationPanel({container:root});
+await panel.ready;
+const html=root.querySelector('[data-versions]').innerHTML;
+assert(!html.includes('<img'));
+assert(html.includes(`头版本 ${encoded(attack)}`));
+assert(html.includes('头版本 2'));
+assert(html.includes('data-version-approval="version-safe"'));
+assert(html.includes('data-action="rollback" data-id="version-untrusted"'));
+assert.equal(JSON.stringify(catalog),before);
+panel.destroy();
+''')

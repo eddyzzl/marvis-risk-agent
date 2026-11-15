@@ -1,10 +1,18 @@
 /** Exact source selection, immutable freeze, and independent evidence display. */
 import { api as apiRequest } from "../api.js";
 import { escapeHtml } from "../ui-utils.js";
+import { safeSameOriginApiHref } from "../url-safety.js";
 
 const panels = new WeakMap();
 const label = (source) => `${source.source_kind} · ${source.ref.asset_id}`;
 const pct = (value) => value == null ? "—" : `${(value * 100).toFixed(2)}%`;
+
+function artifactLinkHtml(url, text, unavailableText = text) {
+  const href = safeSameOriginApiHref(url);
+  return href
+    ? `<a href="${escapeHtml(href)}">${escapeHtml(text)}</a>`
+    : `<span>${escapeHtml(unavailableText)}</span>`;
+}
 
 export function mountStrategyAssetStabilityPanel(root, taskId) {
   if (!root || !taskId) return;
@@ -40,7 +48,7 @@ export function mountStrategyAssetStabilityPanel(root, taskId) {
     const data = state.catalogue;
     body.innerHTML = `<p>先选择明确的候选和样本，冻结版本后测量。development 分桶保持固定；结果不改变候选状态。</p>
       <label>候选资产<select data-asset-source><option value="">选择资产</option>${data.sources.map((s, i) => `<option value="${i}">${escapeHtml(label(s))}</option>`).join("")}</select></label>
-      <label>样本设计<select data-asset-sample><option value="">选择样本</option>${data.samples.map((s, i) => `<option value="${i}">${escapeHtml(s.ref.expected_sample_design_id)} · dev ${s.counts.development} / validation ${s.counts.validation} / OOT ${s.counts.oot}</option>`).join("")}</select></label>
+      <label>样本设计<select data-asset-sample><option value="">选择样本</option>${data.samples.map((s, i) => `<option value="${i}">${escapeHtml(s.ref.expected_sample_design_id)} · dev ${escapeHtml(s.counts.development)} / validation ${escapeHtml(s.counts.validation)} / OOT ${escapeHtml(s.counts.oot)}</option>`).join("")}</select></label>
       <label><input type="checkbox" data-asset-partition="validation" checked> validation</label>
       <label><input type="checkbox" data-asset-partition="oot" checked> OOT</label>
       <button type="button" data-asset-freeze>冻结选定来源</button>
@@ -48,7 +56,7 @@ export function mountStrategyAssetStabilityPanel(root, taskId) {
       <button type="button" data-asset-report disabled>生成含此证据的报告</button>
       <button type="button" data-asset-refresh>刷新候选</button>
       <label>已有冻结证据<select data-asset-existing-freeze><option value="">选择冻结版本</option>${data.evidence.filter(x => x.kind === "strategy_asset_stability_freeze_json").map(x => `<option value="${escapeHtml(x.ref.artifact_id)}">${escapeHtml(x.evidence.source_kind)} · ${escapeHtml(x.ref.stability_id)}</option>`).join("")}</select></label><button type="button" data-asset-resume>使用选定冻结证据</button>
-      <details><summary>已测量证据记录</summary>${data.evidence.filter(x => x.kind === "strategy_asset_independent_stability_json").map(x => `<p>${escapeHtml(x.evidence.freeze.source_kind)} · ${escapeHtml(x.ref.stability_id)} <a href="/api/tasks/${encodeURIComponent(taskId)}/task-artifacts/${encodeURIComponent(x.ref.artifact_id)}/download?expected_content_hash=${encodeURIComponent(x.ref.artifact_content_hash)}">查看确切证据</a></p>`).join("") || "暂无独立测量证据"}</details>
+      <details><summary>已测量证据记录</summary>${data.evidence.filter(x => x.kind === "strategy_asset_independent_stability_json").map(x => `<p>${escapeHtml(x.evidence.freeze.source_kind)} · ${escapeHtml(x.ref.stability_id)} ${artifactLinkHtml(`/api/tasks/${encodeURIComponent(taskId)}/task-artifacts/${encodeURIComponent(x.ref.artifact_id)}/download?expected_content_hash=${encodeURIComponent(x.ref.artifact_content_hash)}`, "查看确切证据", "确切证据不可下载")}</p>`).join("") || "暂无独立测量证据"}</details>
       <div role="status" data-asset-status></div><div data-asset-results></div>`;
   };
   const status = (text) => { if (panels.get(root) !== state) return; const el = root.querySelector("[data-asset-status]"); if (el) el.textContent = text; };
@@ -85,7 +93,7 @@ export function mountStrategyAssetStabilityPanel(root, taskId) {
         const proposal = await api("/report-proposal", { title: "独立候选稳定性评审报告", status: "partial", asset_stability_refs: [state.measured.ref] });
         const report = await api("/report", proposal);
         status("报告已生成，四种格式使用同一份来源和确定性指标。");
-        const links = report.artifacts.map(a => `<a href="${escapeHtml(a.url || a.download_url)}">${escapeHtml(a.format)}</a>`).join(" · ");
+        const links = report.artifacts.map(a => artifactLinkHtml(a.url || a.download_url, a.format)).join(" · ");
         root.querySelector("[data-asset-results]").insertAdjacentHTML("beforeend", `<p>${links}</p>`);
         return;
       }
@@ -103,8 +111,8 @@ export function mountStrategyAssetStabilityPanel(root, taskId) {
         root.querySelector("[data-asset-report]").disabled = false;
         const evidence = measured.evidence;
         status(`测量完成 · ${measured.ref.stability_id} · development ${evidence.baseline.sample_count} 条`);
-        const rows = evidence.partitions.flatMap(p => p.buckets.map(b => `<tr><td>${escapeHtml(p.partition)}</td><td>${escapeHtml(b.bucket_id)}</td><td>${b.count}</td><td>${pct(b.share)}</td><td>${pct(b.bad_rate)}</td><td>${p.psi_vs_development.toFixed(6)}</td></tr>`)).join("");
-        root.querySelector("[data-asset-results]").innerHTML = `<table><thead><tr><th>分区</th><th>固定分桶</th><th>样本数</th><th>占比</th><th>坏率</th><th>相对开发集 PSI</th></tr></thead><tbody>${rows}</tbody></table><p>${evidence.partitions.some(p => p.small_sample) ? "分区样本较少，需谨慎解读。" : ""}</p><a href="${escapeHtml(measured.artifacts[0].url)}">下载确切证据</a><details><summary>查看报告证据来源</summary><code>${escapeHtml(JSON.stringify(measured.ref))}</code></details>`;
+        const rows = evidence.partitions.flatMap(p => p.buckets.map(b => `<tr><td>${escapeHtml(p.partition)}</td><td>${escapeHtml(b.bucket_id)}</td><td>${escapeHtml(b.count)}</td><td>${pct(b.share)}</td><td>${pct(b.bad_rate)}</td><td>${p.psi_vs_development.toFixed(6)}</td></tr>`)).join("");
+        root.querySelector("[data-asset-results]").innerHTML = `<table><thead><tr><th>分区</th><th>固定分桶</th><th>样本数</th><th>占比</th><th>坏率</th><th>相对开发集 PSI</th></tr></thead><tbody>${rows}</tbody></table><p>${evidence.partitions.some(p => p.small_sample) ? "分区样本较少，需谨慎解读。" : ""}</p>${artifactLinkHtml(measured.artifacts[0].url, "下载确切证据", "确切证据不可下载")}<details><summary>查看报告证据来源</summary><code>${escapeHtml(JSON.stringify(measured.ref))}</code></details>`;
       }
     } catch (error) { if (error.name !== "AbortError") status(String(error.message || error)); }
     finally {

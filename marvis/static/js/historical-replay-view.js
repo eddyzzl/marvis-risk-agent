@@ -34,7 +34,7 @@ const state = (status) =>
   status ||
   "未知";
 export function proposalHtml(proposal, kind = "replay") {
-  return `<section class="history-proposal"><h4>请复核本次提案</h4>${boundary}<dl class="history-facts">${fact("人群记录数", proposal.population_count)}${fact("人群指纹", proposal.population_hash)}${fact("提案指纹", proposal.proposal_hash)}${fact("数据来源", proposal.contract.source_ref)}</dl>${temporalPopulationHtml(proposal.temporal_population)}${details("查看完整字段、时点与方案合同", proposal.contract)}<button type="button" class="button compact primary" data-history-action="plan" data-history-kind="${kind}">提交到执行计划</button></section>`;
+  return `<section class="history-proposal"><h4>请复核本次提案</h4>${boundary}<dl class="history-facts">${fact("人群记录数", proposal.population_count)}${fact("人群指纹", proposal.population_hash)}${fact("提案指纹", proposal.proposal_hash)}${fact("数据来源", proposal.contract.source_ref)}</dl>${temporalPopulationHtml(proposal.temporal_population)}${details("查看完整字段、时点与方案合同", proposal.contract)}<button type="button" class="button compact primary" data-history-action="plan" data-history-kind="${esc(kind)}">提交到执行计划</button></section>`;
 }
 export function receiptListHtml(records) {
   return records.length
