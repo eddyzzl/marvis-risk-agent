@@ -12,9 +12,11 @@ from marvis.packs.strategy.automatic_tree_asset import build_automatic_tree_asse
 from marvis.packs.strategy.interactive_tree_revision import (
     INTERACTIVE_TREE_REVISION_SCHEMA_VERSION,
     InteractiveTreeRevisionError,
-    build_interactive_tree_revision,
     canonical_interactive_tree_revision_json,
     validate_interactive_tree_revision,
+)
+from tests.strategy_interactive_tree_legacy_fixture import (
+    build_legacy_interactive_tree_revision as build_interactive_tree_revision,
 )
 
 

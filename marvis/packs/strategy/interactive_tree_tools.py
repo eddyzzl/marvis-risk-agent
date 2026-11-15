@@ -79,6 +79,7 @@ from marvis.packs.strategy.interactive_tree_revision import (
 from marvis.packs.strategy.interactive_tree_replay import (
     replay_interactive_tree_split,
     replay_interactive_tree_threshold,
+    require_interactive_tree_revision_replay,
 )
 from marvis.packs.strategy.interactive_tree_revision_v2 import (
     InteractiveTreeRevisionV2Error,
@@ -1531,6 +1532,16 @@ def _replay_revision(
         )
     )
     root_mask = np.ones(len(labeled), dtype=bool)
+    if revision["schema_version"] == INTERACTIVE_TREE_REVISION_V2_SCHEMA_VERSION:
+        require_interactive_tree_revision_replay(
+            labeled,
+            asset,
+            revision,
+            target=target,
+            weights=weights,
+            loan_values=loan_values,
+            overdue_values=overdue_values,
+        )
     assigned_leaf_ids: list[str | None] = [None] * len(labeled)
     for fragment, mask in zip(revision["fragments"], masks, strict=True):
         replayed_metrics = _metrics_bundle(

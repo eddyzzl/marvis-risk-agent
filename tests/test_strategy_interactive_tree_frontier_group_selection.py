@@ -23,8 +23,8 @@ from marvis.packs.strategy.interactive_tree_frontier_group_selection import (
 from marvis.packs.strategy.interactive_tree_frontier_group_tools import (
     interactive_tree_frontier_group_selection_provenance,
 )
-from marvis.packs.strategy.interactive_tree_revision import (
-    build_interactive_tree_revision,
+from tests.strategy_interactive_tree_legacy_fixture import (
+    build_legacy_interactive_tree_revision as build_interactive_tree_revision,
 )
 from tests.test_strategy_interactive_tree_frontier_selection import (
     HASH_A,

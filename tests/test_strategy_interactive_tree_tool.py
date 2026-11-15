@@ -52,7 +52,7 @@ from tests.test_strategy_automatic_tree_tool import (
 )
 
 
-INTERACTIVE_TREE_TOOL_SCHEMA_VERSION = "strategy.revise-interactive-tree-tool.v1"
+INTERACTIVE_TREE_TOOL_SCHEMA_VERSION = "strategy.revise-interactive-tree-tool.v2"
 INTERACTIVE_TREE_REVISION_ARTIFACT_KIND = (
     "strategy_interactive_tree_revision_json"
 )
@@ -291,6 +291,8 @@ def test_revise_automatic_tree_is_canonical_task_local_and_idempotent(
     assert first["edit"] == {
         "operation": "prune_subtree",
         "node_id": node_id,
+        "previous_threshold": None,
+        "threshold": None,
         "reason": "Analyst pruned an unstable subtree.",
     }
     assert first["replay"]["partition"] == "development"

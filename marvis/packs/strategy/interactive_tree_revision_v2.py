@@ -325,10 +325,10 @@ def build_pruned_interactive_tree_revision_v2(
     *,
     node_id: str,
     reason: str | None,
-    parent_revision: Mapping[str, Any],
+    parent_revision: Mapping[str, Any] | None = None,
     ancestor_revisions: Sequence[Mapping[str, Any]] = (),
 ) -> dict[str, Any]:
-    """Prune a v2 chain without reverting its effective thresholds."""
+    """Prune an authenticated base, v1, or v2 view into a new v2 revision."""
 
     source = validate_automatic_tree_asset(automatic_tree_asset)
     parent = _validated_parent(
@@ -336,12 +336,6 @@ def build_pruned_interactive_tree_revision_v2(
         source,
         ancestor_revisions=ancestor_revisions,
     )
-    if parent is None or parent["schema_version"] != (
-        INTERACTIVE_TREE_REVISION_V2_SCHEMA_VERSION
-    ):
-        raise InteractiveTreeRevisionV2Error(
-            "v2 prune requires a v2 parent revision"
-        )
     current = _effective_view(source, parent)
     normalized_node_id = _text(node_id, "node_id")
     node = current["node_by_id"].get(normalized_node_id)
@@ -376,7 +370,12 @@ def build_pruned_interactive_tree_revision_v2(
         nodes=nodes,
         visible=visible,
         frontier=frontier,
-        checks=_checks(parent["checks"]["warning_codes"]),
+        checks=_checks(
+            parent["checks"]["warning_codes"]
+            if parent is not None
+            and parent["schema_version"] == INTERACTIVE_TREE_REVISION_V2_SCHEMA_VERSION
+            else []
+        ),
     )
     return validate_interactive_tree_revision_v2(
         payload,
@@ -1214,12 +1213,6 @@ def _require_edit_transition(
             "v2 edit target is already a frontier node"
         )
     if operation == "prune_subtree":
-        if parent is None or parent["schema_version"] != (
-            INTERACTIVE_TREE_REVISION_V2_SCHEMA_VERSION
-        ):
-            raise InteractiveTreeRevisionV2Error(
-                "v2 prune requires a v2 parent"
-            )
         expected_frontier = _pruned_frontier_from_current(
             current,
             current_frontier=tuple(current["frontier"]),

@@ -22,11 +22,13 @@ from marvis.packs.strategy.interactive_tree_frontier_selection import (
     validate_interactive_tree_frontier_selection,
 )
 from marvis.packs.strategy.interactive_tree_revision import (
-    build_interactive_tree_revision,
     canonical_interactive_tree_revision_json,
 )
 from marvis.packs.strategy.candidate_fragment import (
     validate_verified_candidate_fragment,
+)
+from tests.strategy_interactive_tree_legacy_fixture import (
+    build_legacy_interactive_tree_revision as build_interactive_tree_revision,
 )
 
 

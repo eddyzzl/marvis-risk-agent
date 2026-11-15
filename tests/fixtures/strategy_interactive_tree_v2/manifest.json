@@ -1,0 +1,8 @@
+{
+  "provenance": "Frozen before M3 from genuine ToolRunner output; v2 parent prune bytes must remain identical.",
+  "sha256": {
+    "automatic_source.json": "e9b65ade250f9a1e3d5156d53f7ec2fedb4c433407a3a546f7cfe9c48e979d6c",
+    "v2_adjusted.json": "d1dbaf1dd4e4e8a7fec5a248fe1ad12ed9aed8cddf4d722d50ba04b68b01261e",
+    "v2_pruned.json": "f22f5ba14f23f0a11160faae98f7e0e0dc6d37cd9f2483441638c0325b657a7a"
+  }
+}

@@ -8,7 +8,7 @@ visible topology from typed predicates and returns only aggregate evidence.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
@@ -209,47 +209,20 @@ def replay_interactive_tree_split(
         old_masks=old_masks,
         new_masks=new_masks,
     )
+    _require_visible_node_replay(
+        frame,
+        visible=visible,
+        current_nodes=current_nodes,
+        topology_by_id=topology_by_id,
+        masks=old_masks,
+        configs=old_configs,
+        directions=directions,
+        target=target,
+        weights=weights,
+        loan_values=loan_values,
+        overdue_values=overdue_values,
+    )
     root_mask = np.ones(len(frame), dtype=bool)
-    for current_id in visible:
-        current = current_nodes[current_id]
-        current_metrics = _metrics_bundle(
-            old_masks[current_id],
-            target,
-            weights=weights,
-            root_mask=root_mask,
-            loan_values=loan_values,
-            overdue_values=overdue_values,
-        )
-        if _canonical_json(current_metrics) != _canonical_json(
-            current["metrics"]
-        ):
-            raise StrategyError(
-                "interactive-tree current visible metrics do not replay"
-            )
-        source_node = topology_by_id[current_id]
-        if source_node["kind"] == "split":
-            config = old_configs[current_id]
-            left_mask, right_mask = _split_child_masks(
-                frame,
-                parent_mask=old_masks[current_id],
-                feature=config["feature"],
-                threshold=config["threshold"],
-                missing_child=config["missing_child"],
-            )
-            diagnostic = _direction_diagnostic(
-                direction=directions[config["feature"]],
-                left_mask=left_mask,
-                right_mask=right_mask,
-                target=target,
-                weights=weights,
-            )
-            if _canonical_json(diagnostic) != _canonical_json(
-                current["direction_diagnostic"]
-            ):
-                raise StrategyError(
-                    "interactive-tree current visible split diagnostic "
-                    "does not replay"
-                )
     replayed_nodes: list[dict[str, Any]] = []
     for current_id in visible:
         source_node = topology_by_id[current_id]
@@ -383,6 +356,117 @@ def replay_interactive_tree_split(
         frontier_node_ids=frontier,
         replay=replay,
     )
+
+
+def require_interactive_tree_revision_replay(
+    frame: pd.DataFrame,
+    automatic_tree_asset: Mapping[str, Any],
+    revision: Mapping[str, Any],
+    *,
+    target: np.ndarray,
+    weights: np.ndarray | None,
+    loan_values: np.ndarray | None,
+    overdue_values: np.ndarray | None,
+) -> None:
+    """Verify an authenticated v2 view against the sample without rewriting it."""
+
+    nodes = revision["tree"]["nodes"]
+    by_id = {item["node_id"]: item for item in nodes}
+    visible = tuple(revision["tree"]["visible_node_ids"])
+    frontier = tuple(revision["tree"]["frontier_node_ids"])
+    configs = _effective_split_configs(
+        by_id,
+        current_nodes=by_id,
+        medians=automatic_tree_asset["tree_result"]["preprocessing"]["medians"],
+    )
+    masks = _route_masks(
+        frame,
+        root_id=revision["tree"]["root_node_id"],
+        visible=visible,
+        frontier=frontier,
+        source_by_id=by_id,
+        configs=configs,
+    )
+    _require_visible_node_replay(
+        frame,
+        visible=visible,
+        current_nodes=by_id,
+        topology_by_id=by_id,
+        masks=masks,
+        configs=configs,
+        directions=automatic_tree_asset["tree_result"]["directions"],
+        target=target,
+        weights=weights,
+        loan_values=loan_values,
+        overdue_values=overdue_values,
+    )
+    _require_frontier_constraints(
+        frontier=frontier,
+        masks=masks,
+        training=automatic_tree_asset["tree_result"]["training"],
+        weights=weights,
+    )
+    _frontier_assignment(frontier, masks, len(frame))
+    _require_frontier_evaluator_equivalence(
+        frame,
+        frontier=frontier,
+        nodes=nodes,
+        masks=masks,
+    )
+
+
+def _require_visible_node_replay(
+    frame: pd.DataFrame,
+    *,
+    visible: Sequence[str],
+    current_nodes: Mapping[str, Mapping[str, Any]],
+    topology_by_id: Mapping[str, Mapping[str, Any]],
+    masks: Mapping[str, np.ndarray],
+    configs: Mapping[str, Mapping[str, Any]],
+    directions: Mapping[str, Any],
+    target: np.ndarray,
+    weights: np.ndarray | None,
+    loan_values: np.ndarray | None,
+    overdue_values: np.ndarray | None,
+) -> None:
+    root_mask = np.ones(len(frame), dtype=bool)
+    for current_id in visible:
+        current = current_nodes[current_id]
+        current_metrics = _metrics_bundle(
+            masks[current_id],
+            target,
+            weights=weights,
+            root_mask=root_mask,
+            loan_values=loan_values,
+            overdue_values=overdue_values,
+        )
+        if _canonical_json(current_metrics) != _canonical_json(current["metrics"]):
+            raise StrategyError(
+                "interactive-tree current visible metrics do not replay"
+            )
+        source_node = topology_by_id[current_id]
+        if source_node["kind"] == "split":
+            config = configs[current_id]
+            left_mask, right_mask = _split_child_masks(
+                frame,
+                parent_mask=masks[current_id],
+                feature=config["feature"],
+                threshold=config["threshold"],
+                missing_child=config["missing_child"],
+            )
+            diagnostic = _direction_diagnostic(
+                direction=directions[config["feature"]],
+                left_mask=left_mask,
+                right_mask=right_mask,
+                target=target,
+                weights=weights,
+            )
+            if _canonical_json(diagnostic) != _canonical_json(
+                current["direction_diagnostic"]
+            ):
+                raise StrategyError(
+                    "interactive-tree current visible split diagnostic does not replay"
+                )
 
 
 def _base_effective_node(node: Mapping[str, Any]) -> dict[str, Any]:

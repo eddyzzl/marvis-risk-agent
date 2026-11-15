@@ -94,9 +94,14 @@ def _assert_operable_topology(
     source_asset: Mapping,
     visible_node_ids: list[str],
     frontier_node_ids: list[str],
+    include_hidden: bool = True,
 ) -> None:
     assert item["detail"]["source_tree_id"] == source_tree_id
     expected_nodes = source_asset["tree_result"]["tree"]["nodes"]
+    if not include_hidden:
+        expected_nodes = [
+            node for node in expected_nodes if node["node_id"] in visible_node_ids
+        ]
     nodes = item["pointers"]["nodes"]
     assert len(nodes) == len(expected_nodes)
     assert len(nodes) <= 511
@@ -316,6 +321,7 @@ def test_candidate_lab_projects_each_tree_source_without_inventing_one_current_b
             source_asset=asset,
             visible_node_ids=payload["tree"]["visible_node_ids"],
             frontier_node_ids=payload["tree"]["frontier_node_ids"],
+            include_hidden=False,
         )
 
     assert by_id[first["revision_id"]]["detail"]["parent_revision_id"] is None

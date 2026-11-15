@@ -26,7 +26,7 @@ pytest_plugins = ("tests.test_strategy_interactive_tree_tool",)
 
 
 TOOL_SCHEMA_VERSION = (
-    "strategy.materialize-interactive-tree-frontier-selection-tool.v1"
+    "strategy.materialize-interactive-tree-frontier-selection-tool.v2"
 )
 SELECTION_DIRECTORY = "strategy_interactive_tree_frontier_selections"
 

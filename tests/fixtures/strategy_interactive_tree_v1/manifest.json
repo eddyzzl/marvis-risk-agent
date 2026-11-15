@@ -1,0 +1,8 @@
+{
+  "provenance": "Frozen before M3 from the then-current v1 producer; read without upgrading or rewriting.",
+  "sha256": {
+    "automatic_source.json": "5b337c8122755b748c7368a427680af597477f7723879a169404e3302f5a9f72",
+    "first.json": "a68aa890e3355b37c1cade198e7e3e0e0210f86290d4573c4d4090527afcbad5",
+    "child.json": "1c70d213bb0f58c0ddd912f5d9711375d721061c1bbf12f2d70d43239af7c0c9"
+  }
+}
