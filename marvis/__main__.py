@@ -13,7 +13,7 @@ import zlib
 DEFAULT_CONDA_ENV_NAME = "marvis"
 DEFAULT_CONDA_PYTHON = "3.12"
 LAUNCHER_ENV_FILE = ".marvis-launcher-env"
-DELEGATED_COMMANDS = {None, "serve", "validate"}
+DELEGATED_COMMANDS = {None, "serve", "validate", "operations-tick"}
 
 
 @dataclass(frozen=True)
@@ -33,6 +33,9 @@ def main(argv: list[str] | None = None) -> None:
             return
         if args.command == "validate":
             _validate(args)
+        elif args.command == "operations-tick":
+            from marvis.operations.cli import operations_tick
+            operations_tick(args)
         elif args.command == "reference-source":
             from marvis.risk_context.reference_provider.server import serve_reference_provider
             serve_reference_provider(args)
@@ -97,6 +100,13 @@ def _parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         default="",
         help="Deprecated: comma-separated feature column names. v3 notebooks use RMC_SCORE_FN.",
     )
+
+    tick_parser = subparsers.add_parser(
+        "operations-tick", help="Run one bounded operations tick without the web server",
+    )
+    tick_parser.add_argument("--workspace", type=Path, required=True)
+    tick_parser.add_argument("--catch-up-budget", type=int, default=5)
+    tick_parser.add_argument("--notification-budget", type=int, default=10)
 
     update_parser = subparsers.add_parser(
         "update",
@@ -220,6 +230,8 @@ def _add_serve_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--host", default=None)
     parser.add_argument("--port", type=int, default=None)
     parser.add_argument("--workspace", type=Path, default=None)
+    parser.add_argument("--operations-scheduler", choices=("embedded", "external"),
+                        default="embedded", help="Use external when a separate scheduler runs operations-tick")
 
 
 def _resolve_serve_options(args: argparse.Namespace) -> ServeOptions:
@@ -283,7 +295,7 @@ def _serve(args: argparse.Namespace) -> None:
 
     options = _resolve_serve_options(args)
     log_path = configure_logging(options.workspace)
-    app = create_app(options.workspace)
+    app = create_app(options.workspace, operations_scheduler=args.operations_scheduler)
     if options.profile:
         print(
             f"MARVIS profile '{options.profile}' uses workspace {options.workspace}"

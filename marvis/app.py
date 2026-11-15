@@ -69,7 +69,6 @@ from marvis.governance.repository import (
     DEFAULT_SESSION_TTL_SECONDS,
     GovernanceRepository,
 )
-from marvis.governance.service import GovernanceService
 from marvis.llm_client import OpenAICompatibleLLMClient
 from marvis.llm_settings import load_llm_settings, resolve_llm_model, secure_llm_settings_file
 from marvis.memory_policy import load_memory_policy
@@ -87,8 +86,7 @@ from marvis.operations.router import router as operations_router
 from marvis.operations.scheduler import MonitoringExecutor
 from marvis.packs.modeling.split_preflight import builtin_preflight_checks
 from marvis.plugins.hooks import HookDispatcher
-from marvis.plugins.loader import load_builtin_packs, sync_builtin_packs
-from marvis.plugins.registry import PluginRegistry, ToolRegistry
+from marvis.plugins.assembly import build_tool_runtime
 from marvis.plugins.runner import ToolRunner
 from marvis.production_governance.router import router as production_governance_router
 from marvis.reference_decision.router import router as reference_decision_router
@@ -109,8 +107,6 @@ from marvis.job_watchdog import (
 from marvis.recovery import reclaim_running_plans, reclaim_stale_running_tasks
 from marvis.repositories.drafts import DraftRepository
 from marvis.repositories.llm_calls import record_llm_call
-from marvis.repositories.plans import PlanRepository
-from marvis.repositories.plugins import PluginRepository
 from marvis.repositories.strategy import StrategyRepository
 from marvis.repositories.tasks import TaskRepository
 from marvis.routers.agent_memory import router as agent_memory_router
@@ -416,12 +412,15 @@ def create_app(
     *,
     operations_executor_allowlist: Mapping[str, MonitoringExecutor] | None = None,
     operations_clock: Callable[[], datetime] | None = None,
+    operations_scheduler: str = "embedded",
     production_activation_verifiers: Mapping[
         str,
         ActivationEvidenceVerifier,
     ]
     | None = None,
 ) -> FastAPI:
+    if operations_scheduler not in {"embedded", "external"}:
+        raise ValueError("unsupported operations scheduler mode")
     settings = workspace if isinstance(workspace, Settings) else build_settings(workspace)
     secure_llm_settings_file(settings.workspace)
     logger.info("MARVIS starting up workspace=%s version=%s", settings.workspace, __version__)
@@ -543,8 +542,10 @@ def create_app(
         tool_runner=app.state.tool_runner,
         notification_secret=app.state.plugin_admin_token.encode(),
     )
-    app.router.add_event_handler("startup", app.state.operations_runtime.loop.start)
-    app.router.add_event_handler("shutdown", app.state.operations_runtime.loop.stop)
+    app.state.operations_scheduler_mode = operations_scheduler
+    if operations_scheduler == "embedded":
+        app.router.add_event_handler("startup", app.state.operations_runtime.loop.start)
+        app.router.add_event_handler("shutdown", app.state.operations_runtime.loop.stop)
     _configure_orchestrator(app, settings)
     task_repo = TaskRepository(settings.db_path)
     reclaim_running_plans(
@@ -889,34 +890,14 @@ def create_app(
 
 
 def _configure_plugin_runtime(app: FastAPI, settings: Settings) -> None:
-    plugin_repo = PluginRepository(settings.db_path)
-    plugin_registry = PluginRegistry(plugin_repo)
-    packs_root = Path(__file__).parent / "packs"
-    sync_builtin_packs(plugin_repo, packs_root)
-    plugin_registry.load_from_db()
-    load_builtin_packs(plugin_registry, packs_root)
-    tool_registry = ToolRegistry(plugin_registry)
-    plan_repo = PlanRepository(settings.db_path)
-    governance_service = GovernanceService(
-        plan_repo=plan_repo,
-        tool_registry=tool_registry,
-        strategy_repo=StrategyRepository(settings.db_path),
-        governance_repo=app.state.governance_repo,
-    )
-    environment = load_execution_environment(settings.workspace)
-    python_executable = environment.python_executable or sys.executable
-    tool_runner = ToolRunner(
-        tool_registry,
-        plugin_repo,
-        python_executable=python_executable,
-        datasets_root=settings.datasets_dir,
-        workspace=settings.workspace,
-        plugin_paths=[settings.plugins_dir],
-        rss_memory_limit_mb=environment.rss_memory_limit_mb,
-        governance=app.state.governance_repo,
-        binding_resolver=governance_service,
-        task_python_resolver=task_python_resolver(settings.tasks_dir),
-    )
+    tool_runtime = build_tool_runtime(settings, app.state.governance_repo)
+    plugin_repo = tool_runtime.plugin_repo
+    plugin_registry = tool_runtime.plugin_registry
+    tool_registry = tool_runtime.tool_registry
+    plan_repo = tool_runtime.plan_repo
+    governance_service = tool_runtime.governance_service
+    tool_runner = tool_runtime.tool_runner
+    python_executable = tool_runtime.python_executable
     hook_dispatcher = HookDispatcher(plugin_registry, tool_runner, plugin_repo)
     hook_dispatcher.rebuild_index()
     draft_repo = DraftRepository(settings.db_path)
@@ -944,7 +925,7 @@ def _configure_plugin_runtime(app: FastAPI, settings: Settings) -> None:
     app.state.memory_consolidation_scheduler = memory_consolidation_scheduler
     app.state.plugin_python_executable = python_executable
     app.state.plugin_paths = [settings.plugins_dir]
-    app.state.plugin_rss_memory_limit_mb = environment.rss_memory_limit_mb
+    app.state.plugin_rss_memory_limit_mb = tool_runtime.rss_memory_limit_mb
 
 
 def _configure_orchestrator(app: FastAPI, settings: Settings) -> None:

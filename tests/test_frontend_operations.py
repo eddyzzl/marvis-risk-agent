@@ -83,6 +83,10 @@ assert.match(read,/已读/);assert.doesNotMatch(read,/data-ops-action="ack"/);
 const missing=evidenceHtml({coverage_assurance:"publisher_declared",label_mode:"not_applicable",label_maturity_seconds:null});
 assert.match(missing,/未独立认证/);assert.match(missing,/无监控工具输出/);assert.doesNotMatch(missing,/0 风险/);
 assert.match(runtimeHtml({runtime:{alive:false}},{role:"maker",display_name:"测试"}),/后台未运行/);
+const external = runtimeHtml({scheduler_mode:"external",runtime:{alive:false,last_finished_at:"old",last_error_code:"failed"}},{role:"maker",display_name:"测试"});
+assert.match(external,/由外部调度器运行/);
+assert.doesNotMatch(external,/后台未运行|ops-error|最近巡检|old|failed/);
+
 assert.match(runtimeHtml({runtime:{alive:true,last_error_code:"failed"}},{role:"maker",display_name:"测试"}),/后台运行异常/);
 const output=evidenceHtml({tool_output:{row_count:0,overall_level:"not_available",checks:[{label:"AUC",value:null,level:"not_available",message:"labels missing"},{label:"PSI",value:0,level:"green"}]}});
 assert.match(output,/0 行/);assert.match(output,/无可用值/);assert.match(output,/AUC/);assert.match(output,/>0<\/td>/);

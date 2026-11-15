@@ -179,6 +179,7 @@ def capabilities(request: Request) -> dict:
         "monitoring_binding_schema": MonitoringBinding.model_json_schema(),
         "notification_target": "local_application_inbox",
         "runtime": runtime.loop.status() if runtime.loop else None,
+        "scheduler_mode": request.app.state.operations_scheduler_mode,
     }
 
 

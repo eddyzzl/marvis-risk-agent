@@ -2078,6 +2078,7 @@ export const EN_UI = Object.freeze({
   "名称 A-Z": "Name A-Z",
   "名称 Z-A": "Name Z-A",
   "后台未运行": "Background not running",
+  "由外部调度器运行": "Managed by an external scheduler",
   "后台正在停止": "Background stopping",
   "后台状态未知": "Background status unknown",
   "后台运行中": "Background running",

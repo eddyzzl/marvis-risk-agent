@@ -11,9 +11,10 @@ export function levelBadge(level) {
 export function runtimeHtml(capabilities, principal) {
   if (!principal) return "";
   const r = capabilities?.runtime;
+  const external = capabilities?.scheduler_mode === "external";
   return `<span><span translate="no">${esc(principal.display_name || "")}</span> · <span>${esc({maker:"配置人员", checker:"复核人员", admin:"管理员"}[principal.role] || "")}</span></span>
-    <span class="ops-runtime ${r?.alive && !r.stopping && !r.last_error_code ? "" : "ops-error"}">${!r ? "后台状态未知" : r.stopping ? "后台正在停止" : r.alive ? r.last_error_code ? "后台运行异常" : "后台运行中" : "后台未运行"}</span>
-    <span>最近巡检 ${stamp(r?.last_finished_at)}</span>${r?.last_error_code ? `<span>${esc(r.last_error_code)} · 请检查服务日志并重新启动服务</span>` : ""}`;
+    <span class="ops-runtime ${external || (r?.alive && !r.stopping && !r.last_error_code) ? "" : "ops-error"}">${external ? "由外部调度器运行" : !r ? "后台状态未知" : r.stopping ? "后台正在停止" : r.alive ? r.last_error_code ? "后台运行异常" : "后台运行中" : "后台未运行"}</span>
+    ${external ? "" : `<span>最近巡检 ${stamp(r?.last_finished_at)}</span>`}${!external && r?.last_error_code ? `<span>${esc(r.last_error_code)} · 请检查服务日志并重新启动服务</span>` : ""}`;
 }
 export function inboxHtml(notifications) {
   if (!notifications.length) return `<p class="ops-empty">暂无已投递通知。监控完成并投递到应用后会显示在这里。</p>`;

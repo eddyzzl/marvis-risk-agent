@@ -952,12 +952,18 @@ HTML 门禁仍为 139 模块／3,673 点，未决／诊断／失效记录均为 
 |---|---|---|---|
 | ⬜ P4-1 | 把走不到的工具接进模板 | 20 个 manifest 工具不在任何模板里（如 `modeling.calibrate_model`、`modeling.reject_inference`、`feature.woe_encode_categorical`、`strategy.diagnose_time_leakage`）。先确认每个在对话主路径上是否真的不可达；再决定是加成现有模板的可选步骤，还是新建模板 | `marvis/orchestrator/templates/` |
 | ⬜ P4-2 | 逐户原因码 | 评分卡：按各特征分值相对中性分的贡献排序取前 N；树模型：SHAP（`shap.TreeExplainer`）。输出进模型报告、打分结果和导出物。原因码文案走数据字典 | `packs/modeling/scoring.py`、数据字典 |
-| ⬜ P4-3 | 监控可靠化 | 调度从应用内守护线程（`operations/lifecycle.py`）拆成可独立运行的命令 `python -m marvis operations-tick`，由 launchd/cron/任务计划程序驱动；告警加出口（邮件、企业 IM webhook），带重试和送达记录 | `operations/` 现有的 SQLite 租约 |
+| 🟨 P4-3 | 监控可靠化（独立 tick 完成，外部通知继续开发） | 调度从应用内守护线程（`operations/lifecycle.py`）拆成可独立运行的命令 `python -m marvis operations-tick`，由 launchd/cron/任务计划程序驱动；告警加出口（邮件、企业 IM webhook），带重试和送达记录 | `operations/` 现有的 SQLite 租约 |
 | ⬜ P4-4 | 明细级特征工厂 | 流水/征信明细 → 按实体、按多个时间窗（7/30/90/180/360 天）的聚合（次数、金额、最大、最近一次距今、去重计数、占比、趋势）；强制观察点截断防泄漏；配数仓连接器并去掉 100 万行上限（改流式落盘） | `risk_context/event_contracts.py`、`data/sql_ingest.py` |
 | ⬜ P4-5 | 贷后 | 早期预警（行为评分 + 规则）、调额（提额/降额策略与影响测算）、催收评分卡（滚动率/回款率模型）。三者都是"换标签和样本定义后的建模 + 策略" | 建模、策略、`collection/` |
 | ⬜ P4-6 | 闭环决策经济学引擎 | 第 4 节的四步；第 1 步替换 P1-1 的最小修法 | `packs/strategy/profit.py`、`pricing.py`、`typed_backtest.py` |
 | ⬜ P4-7 | 打分服务 | 先批量：给定数据集和已登记模型，输出分数和原因码，带一致性校验；再实时：本地 HTTP 服务加载 PMML | `packs/modeling/scoring.py`、`institution_adapters/` |
 | — P4-8 | 拨备和资本 | 2026-11-13 项目负责人明确决定两者均不纳入本次范围；不计作已实现能力 | `packs/analysis/loss.py` |
+
+**P4-3 独立调度命令完成（2026-11-16）**：`python -m marvis operations-tick --workspace <既有目录>` 在独立进程运行一次有界调度与通知重试，不启动 HTTP 或守护调度循环。CLI 与应用共享受信 Tool runtime 装配、治理／执行环境／actor binding 和同一 SQLite 租约。错误输出仅稳定代码，JSON 仅计数，路径拼错不会创建空工作区；发生执行或通知失败返回非零。
+
+`serve --operations-scheduler external` 明确关闭应用内监控循环，保留默认 embedded 兼容模式。实际桌面对话框显示外部调度模式，不把本机循环状态、旧巡检时间或旧错误当作外部进程证据。31 项命令／独立监控检查通过（22.39 秒），包含真实 ToolRunner 与 SQLite 产物、停止进程后补投通知、既有租约不抢占；50 项相关监控／通知／应用消费者通过（41.00 秒），1 项真实 Chromium 中英往返通过（5.71 秒），截图已检查。上述集合有重叠，不相加。JS语法／ESLint／typecheck、受影响 Ruff/diff 通过；HTML guard 144文件／3,674条目／2,092审阅，零待审/错误，74条精确owner/expression仅更新经过复核的状态显示依赖。
+
+运行说明见 `docs/operations-worker.md`，归档 `.omc/eval-artifacts/current-plan/p4-operations-tick-20261116/`。没有安装或启用任何真实 cron/launchd/Windows计划任务，没有向外部发送通知；SMTP／企业IM适配器与外部收据仍继续开发，P4-3整体未完成。
 
 ### 界面与体验改进点（2026-11-12 补充，U1-U17）
 

@@ -21,10 +21,10 @@ pytestmark = [pytest.mark.e2e, pytest.mark.skipif(
 
 
 @contextmanager
-def _server(workspace):
+def _server(workspace, **app_options):
     import uvicorn
 
-    app = create_app(workspace)
+    app = create_app(workspace, **app_options)
     sock = socket.socket()
     sock.bind(("127.0.0.1", 0))
     base = f"http://127.0.0.1:{sock.getsockname()[1]}"
