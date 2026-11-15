@@ -141,6 +141,10 @@ from marvis.packs.strategy.report_bundle import (
     build_strategy_report_section,
     build_strategy_report_table,
 )
+from marvis.packs.strategy.report_projection_session import (
+    AuthenticatedImpactCube,
+    ProjectionReadSession,
+)
 from marvis.packs.strategy.sample_design_v2 import (
     canonical_strategy_sample_design_v2_bundle_json,
     validate_strategy_sample_design_v2_bundle,
@@ -446,6 +450,52 @@ def build_strategy_report_bundle_source_inputs(
     report contract.
     """
 
+    return _build_strategy_report_bundle_source_inputs(**locals())
+
+
+def build_strategy_report_bundle_source_inputs_from_session(
+    *,
+    session: ProjectionReadSession,
+    impact_cube_value: AuthenticatedImpactCube,
+    **sources: Any,
+) -> dict[str, Any]:
+    """Project one session-owned cube; all source relationships still apply."""
+
+    if "impact_cube" in sources:
+        raise StrategyReportBundleError("session projection accepts only its cube receipt")
+    return _build_strategy_report_bundle_source_inputs(
+        **sources,
+        _session_cube=(session, impact_cube_value),
+    )
+
+
+def _build_strategy_report_bundle_source_inputs(
+    *,
+    project_context: StrategyProjectContextArtifactBinding,
+    sample_design: _StrategySampleDesignV2Binding,
+    candidate_pool: StrategyCandidatePoolArtifactBinding,
+    pool_validations: Sequence[
+        StrategyPoolValidationArtifactBinding
+    ] = (),
+    candidate_stability: StrategyCandidateStabilityArtifactBinding | None = None,
+    pool_stability: StrategyPoolStabilityArtifactBinding | None = None,
+    voting_candidate_search: VotingCandidateSearchArtifactBinding | None = None,
+    cross_candidate_search: CrossCandidateSearchArtifactBinding | None = None,
+    cross_rule_search: CrossRuleSearchArtifactBinding | None = None,
+    pool_impact: StrategyPoolImpactArtifactBinding | None = None,
+    impact_cube: StrategyImpactCubeArtifactBinding | None = None,
+    model_evidence: StrategyModelEvidenceV2ArtifactBinding | None = None,
+    training_evidence: ModelingTrainingEvidenceArtifactBinding | None = None,
+    score_evidence: ModelScoreEvidenceArtifactBinding | None = None,
+    strategy_lifecycle: Mapping[str, Any] | None = None,
+    _session_cube: tuple[ProjectionReadSession, AuthenticatedImpactCube] | None = None,
+) -> dict[str, Any]:
+    if _session_cube is not None:
+        session, value = _session_cube
+        if type(session) is not ProjectionReadSession:
+            raise StrategyError("ImpactCube projection requires its registered read session")
+        impact_cube = ProjectionReadSession.impact_cube_binding(session, value)
+
     project = _authenticated_project_context(project_context)
     task_id = project_context.task_id
     _require_same_task(
@@ -534,7 +584,11 @@ def build_strategy_report_bundle_source_inputs(
     cube = (
         None
         if impact_cube is None
-        else _authenticated_impact_cube(impact_cube)
+        else (
+            impact_cube.cube
+            if _session_cube is not None
+            else _authenticated_impact_cube(impact_cube)
+        )
     )
     impact = (
         None

@@ -139,6 +139,28 @@ def load_strategy_impact_cube_artifact(
 ) -> StrategyImpactCubeArtifactBinding:
     """Load one exact authenticated ImpactCube from governed task storage."""
 
+    binding, _raw, _record = _capture_strategy_impact_cube_artifact(
+        runtime,
+        task_id=task_id,
+        artifact_id=artifact_id,
+        expected_artifact_content_hash=expected_artifact_content_hash,
+        expected_cube_id=expected_cube_id,
+        expected_cube_content_hash=expected_cube_content_hash,
+    )
+    return binding
+
+
+def _capture_strategy_impact_cube_artifact(
+    runtime,
+    *,
+    task_id: str,
+    artifact_id: str,
+    expected_artifact_content_hash: str,
+    expected_cube_id: str,
+    expected_cube_content_hash: str,
+) -> tuple[StrategyImpactCubeArtifactBinding, bytes, dict[str, Any]]:
+    """Capture private loader inputs; never accept a caller-supplied binding."""
+
     artifact_id = _hash(artifact_id, "impact_cube_ref.artifact_id")
     artifact_hash = _hash(
         expected_artifact_content_hash,
@@ -150,6 +172,9 @@ def load_strategy_impact_cube_artifact(
         or set(record) != _TASK_ARTIFACT_RECORD_FIELDS
     ):
         raise StrategyError("ImpactCube artifact registry row is invalid")
+    # Own the complete row before validating any nested provenance. The
+    # receipt path never freezes a previously exposed, mutable Binding.
+    record = _capture_registry_json(dict(record))
     if (
         record["id"] != artifact_id
         or record["task_id"] != task_id
@@ -228,7 +253,33 @@ def load_strategy_impact_cube_artifact(
             binding,
         )
         conn.commit()
-    return binding
+    return binding, raw, record
+
+
+def _capture_registry_json(record: dict[str, Any]) -> dict[str, Any]:
+    """Own repository JSON containers without adding a recursion boundary.
+
+    This is a copy, not validation: preserve aliases/cycles so the existing
+    canonical-provenance check still owns their rejection and error ordering.
+    Repository JSON contains dict/list containers and immutable scalar leaves.
+    """
+
+    captured: dict[str, Any] = {}
+    copies: dict[int, Any] = {id(record): captured}
+    pending: list[tuple[Any, Any]] = [(record, captured)]
+    while pending:
+        source, target = pending.pop()
+        items = source.items() if isinstance(source, dict) else enumerate(source)
+        for key, value in items:
+            if isinstance(value, (dict, list)):
+                identity = id(value)
+                if identity not in copies:
+                    copies[identity] = {} if isinstance(value, dict) else [None] * len(value)
+                    pending.append((value, copies[identity]))
+                target[key] = copies[identity]
+            else:
+                target[key] = value
+    return captured
 
 
 def require_strategy_impact_cube_artifact_binding_on_connection(

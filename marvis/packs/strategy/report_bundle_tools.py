@@ -110,6 +110,11 @@ from marvis.packs.strategy.report_bundle import (
 )
 from marvis.packs.strategy.report_bundle_adapters import (
     build_strategy_report_bundle_source_inputs,
+    build_strategy_report_bundle_source_inputs_from_session,
+)
+from marvis.packs.strategy.report_projection_session import (
+    AuthenticatedImpactCube,
+    ProjectionReadSession,
 )
 from marvis.packs.strategy.sample_design_v2_tools import (
     StrategySampleDesignV2ArtifactBinding,
@@ -410,6 +415,7 @@ class _ReportSources:
     score_evidence: ModelScoreEvidenceArtifactBinding | None
     strategy_authentication: Mapping[str, Any] | None
     asset_stabilities: tuple = ()
+    impact_cube_projection: AuthenticatedImpactCube | None = None
 
 
 def authenticate_strategy_report_identity_for_pool_on_connection(
@@ -523,33 +529,44 @@ def run_build_strategy_report_bundle_v2(inputs, ctx, runtime) -> dict[str, Any]:
     try:
         request = _validate_inputs(inputs)
         task_id = _text(ctx.task_id, "task_id")
-        sources = _load_sources(
-            runtime,
-            task_id=task_id,
-            request=request,
-        )
-        request_hash = _request_hash(request)
-        source_inputs = build_strategy_report_bundle_source_inputs(
-            project_context=sources.project_context,
-            sample_design=sources.sample_design,
-            candidate_pool=sources.candidate_pool,
-            pool_validations=sources.pool_validations,
-            candidate_stability=sources.candidate_stability,
-            pool_stability=sources.pool_stability,
-            voting_candidate_search=sources.voting_candidate_search,
-            cross_candidate_search=sources.cross_candidate_search,
-            cross_rule_search=sources.cross_rule_search,
-            pool_impact=sources.pool_impact,
-            impact_cube=sources.impact_cube,
-            model_evidence=sources.model_evidence,
-            training_evidence=sources.training_evidence,
-            score_evidence=sources.score_evidence,
-            strategy_lifecycle=(
-                None
-                if sources.strategy_authentication is None
-                else sources.strategy_authentication["strategy_lifecycle"]
-            ),
-        )
+        with ProjectionReadSession(runtime, task_id=task_id) as session:
+            sources = _load_sources(
+                runtime,
+                task_id=task_id,
+                request=request,
+                projection_session=session,
+            )
+            request_hash = _request_hash(request)
+            source_kwargs = dict(
+                project_context=sources.project_context,
+                sample_design=sources.sample_design,
+                candidate_pool=sources.candidate_pool,
+                pool_validations=sources.pool_validations,
+                candidate_stability=sources.candidate_stability,
+                pool_stability=sources.pool_stability,
+                voting_candidate_search=sources.voting_candidate_search,
+                cross_candidate_search=sources.cross_candidate_search,
+                cross_rule_search=sources.cross_rule_search,
+                pool_impact=sources.pool_impact,
+                model_evidence=sources.model_evidence,
+                training_evidence=sources.training_evidence,
+                score_evidence=sources.score_evidence,
+                strategy_lifecycle=(
+                    None
+                    if sources.strategy_authentication is None
+                    else sources.strategy_authentication["strategy_lifecycle"]
+                ),
+            )
+            if sources.impact_cube_projection is None:
+                source_inputs = build_strategy_report_bundle_source_inputs(
+                    **source_kwargs, impact_cube=sources.impact_cube,
+                )
+            else:
+                source_inputs = build_strategy_report_bundle_source_inputs_from_session(
+                    session=session,
+                    impact_cube_value=sources.impact_cube_projection,
+                    **source_kwargs,
+                )
         from marvis.packs.strategy.asset_stability_report import add_asset_stability_report_evidence
         source_inputs = add_asset_stability_report_evidence(
             source_inputs, bindings=sources.asset_stabilities,
@@ -700,6 +717,7 @@ def _load_sources(
     *,
     task_id: str,
     request: Mapping[str, Any],
+    projection_session: ProjectionReadSession | None = None,
 ) -> _ReportSources:
     project_context = load_current_strategy_project_context_artifact(
         runtime,
@@ -800,15 +818,18 @@ def _load_sources(
             **request["cross_rule_search_ref"],
         )
     )
-    impact_cube = (
-        None
-        if request["impact_cube_ref"] is None
-        else load_strategy_impact_cube_artifact(
-            runtime,
-            task_id=task_id,
-            **request["impact_cube_ref"],
+    impact_cube_projection = None
+    if request["impact_cube_ref"] is None:
+        impact_cube = None
+    elif projection_session is None:
+        impact_cube = load_strategy_impact_cube_artifact(
+            runtime, task_id=task_id, **request["impact_cube_ref"],
         )
-    )
+    else:
+        impact_cube_projection = projection_session.authenticate_impact_cube(
+            request["impact_cube_ref"],
+        )
+        impact_cube = projection_session.impact_cube_binding(impact_cube_projection)
     pool_stability = (
         None
         if request["pool_stability_ref"] is None
@@ -887,6 +908,7 @@ def _load_sources(
         cross_rule_search=cross_rule_search,
         pool_impact=pool_impact,
         impact_cube=impact_cube,
+        impact_cube_projection=impact_cube_projection,
         model_evidence=model_evidence,
         training_evidence=training_evidence,
         score_evidence=score_evidence,
