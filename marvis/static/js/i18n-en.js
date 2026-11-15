@@ -2,6 +2,7 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "语言资源加载失败，请重新选择语言后重试。": "Language resources could not be loaded. Select the language again to retry.",
   "建模设置": "Modeling setup",
   "L1 正则强度": "L1 regularization",
   "L2 正则强度": "L2 regularization",

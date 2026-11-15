@@ -15,7 +15,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.skipif(
 
 def _locale(page, locale):
     page.evaluate("""async locale => {
-      const {setUiLocale} = await import('/static/js/i18n.js'); setUiLocale(locale);
+      const {setUiLocale} = await import('/static/js/i18n.js'); await setUiLocale(locale);
     }""", locale)
 
 

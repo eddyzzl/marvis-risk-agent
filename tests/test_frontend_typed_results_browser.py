@@ -102,7 +102,7 @@ def test_historical_modeling_cells_copy_download_and_locale(tmp_path, theme):
                 assert len(requests) == 1 and requests[0].get("x-marvis-token") == "fixture-download-token"
                 raw_group = root.locator(".workflow-data-widget").filter(has=page.get_by_text("原始分组", exact=True))
                 expect(raw_group.locator("th").nth(1)).to_have_text("高")
-                page.evaluate("async()=>{ const m=await import('/static/js/i18n.js'); m.setUiLocale('en'); }")
+                page.evaluate("async()=>{ const m=await import('/static/js/i18n.js'); await m.setUiLocale('en'); }")
                 root.locator('.cell-identifier [data-result-copy]').first.click()
                 expect(root.get_by_text("Copied", exact=True)).to_be_visible()
                 expect(root.get_by_text("Export PMML", exact=True)).to_be_visible()
@@ -110,7 +110,7 @@ def test_historical_modeling_cells_copy_download_and_locale(tmp_path, theme):
                 expect(raw_group.locator("td").nth(0)).to_have_text("failed")
                 expect(raw_group.locator("td").nth(1)).to_have_text("低")
                 page.screenshot(path=str(artifacts / f"typed-delivery-{theme}-en.png"))
-                page.evaluate("async()=>{ const m=await import('/static/js/i18n.js'); m.setUiLocale('zh'); }")
+                page.evaluate("async()=>{ const m=await import('/static/js/i18n.js'); await m.setUiLocale('zh'); }")
                 root.locator('.cell-identifier [data-result-copy]').first.click()
                 expect(root.get_by_text("已复制", exact=True)).to_be_visible()
                 expect(raw_group.locator("td").nth(1)).to_have_text("低")

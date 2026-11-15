@@ -76,6 +76,9 @@ def test_real_diagnostic_fields_have_english_translations_and_keep_raw_file_name
     script = '''
 import assert from "node:assert/strict";
 import { translateText } from "./marvis/static/js/i18n.js";
+import { __setI18nStateForTests } from "./marvis/static/js/i18n.js";
+import { EN_UI } from "./marvis/static/js/i18n-en.js";
+__setI18nStateForTests({entries: EN_UI});
 const fields = FIELDS;
 const left = fields.filter(value => /[\u3400-\u4dbf\u4e00-\u9fff]/.test(value))
   .map(source => ({source, text: translateText(source)}))
@@ -118,7 +121,7 @@ def test_rendered_error_cards_round_trip_and_leave_agent_prose_and_technical_det
             for locale in ("en", "zh", "en"):
                 page.evaluate("""async locale => {
                   const {setUiLocale} = await import('/static/js/i18n.js');
-                  setUiLocale(locale);
+                  await setUiLocale(locale);
                 }""", locale)
                 if locale == "en":
                     page.wait_for_function("""() => {

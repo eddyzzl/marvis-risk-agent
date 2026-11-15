@@ -119,7 +119,7 @@ def test_real_service_disconnect_recovers_without_reload_and_errors_are_readable
                 expect(form.locator("input[type=text], input:not([type])").first).to_have_value("用户的名称_001")
 
                 page.evaluate("""async () => {
-                  (await import('./static/js/i18n.js')).setUiLocale('en');
+                  await (await import('./static/js/i18n.js')).setUiLocale('en');
                   window.dispatchEvent(new PromiseRejectionEvent('unhandledrejection',{promise:Promise.resolve(),reason:new DOMException('cancelled','AbortError')}));
                 }""")
                 expect(page.locator("#applicationErrorNotice")).to_be_hidden()

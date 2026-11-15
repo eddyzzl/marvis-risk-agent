@@ -48,7 +48,7 @@ def test_inspector_names_single_action_opens_it_and_tracks_visible_actions(tmp_p
                 with page.expect_response(lambda response: "/agent/messages" in response.url), \
                      page.expect_response(lambda response: response.url.split("?")[0].endswith("/api/tasks")):
                     page.evaluate("""async () => {
-                      const {setUiLocale} = await import('./static/js/i18n.js'); setUiLocale('en');
+                      const {setUiLocale} = await import('./static/js/i18n.js'); await setUiLocale('en');
                     }""")
                 page.evaluate("""async () => {
                   // Let the real locale-triggered HTTP refresh repaint first,
@@ -75,7 +75,7 @@ def test_inspector_names_single_action_opens_it_and_tracks_visible_actions(tmp_p
                 with page.expect_response(lambda response: "/agent/messages" in response.url), \
                      page.expect_response(lambda response: response.url.split("?")[0].endswith("/api/tasks")):
                     page.evaluate("""async () => {
-                      const {setUiLocale} = await import('./static/js/i18n.js'); setUiLocale('zh');
+                      const {setUiLocale} = await import('./static/js/i18n.js'); await setUiLocale('zh');
                     }""")
                 page.evaluate("""async () => {
                   await new Promise(requestAnimationFrame);

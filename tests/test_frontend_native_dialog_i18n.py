@@ -18,6 +18,8 @@ def _node(script: str) -> None:
 PRELUDE = r'''
 import assert from "node:assert/strict";
 import { __setI18nStateForTests, localizeText, t } from "./marvis/static/js/i18n.js";
+import { EN_UI } from "./marvis/static/js/i18n-en.js";
+__setI18nStateForTests({entries: EN_UI});
 function eventRoot() {
   return {
     listeners: {},

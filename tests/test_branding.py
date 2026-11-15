@@ -2,7 +2,7 @@ import json
 from pathlib import Path
 
 from fastapi.testclient import TestClient
-from PIL import Image
+from PIL import Image, ImageChops
 
 from marvis.app import create_app
 
@@ -65,6 +65,20 @@ def test_default_browser_chrome_icons_have_mode_specific_backgrounds():
     assert light_icon.getpixel((90, 4))[:3] == (245, 245, 247)
 
 
+def test_home_brand_webp_assets_preserve_resized_source_pixels():
+    for stem, size in [("marvis-logo", 80), ("marvis-home-hero", 232)]:
+        source_path = PROJECT_ROOT / "marvis/static/brand" / f"{stem}.png"
+        target_path = source_path.with_suffix(".webp")
+        with Image.open(source_path) as source, Image.open(target_path) as target:
+            expected = source.convert("RGBA").resize((size, size), Image.Resampling.LANCZOS)
+            actual = target.convert("RGBA")
+            assert target.format == "WEBP"
+            assert actual.size == (size, size)
+            assert ImageChops.difference(actual, expected).getbbox(alpha_only=False) is None
+            assert actual.getpixel((0, 0))[3] == 0
+        assert target_path.stat().st_size < source_path.stat().st_size * 0.4
+
+
 def test_branding_defaults_to_public_marvis_without_config(tmp_path: Path):
     client = _client(tmp_path)
 
@@ -75,13 +89,21 @@ def test_branding_defaults_to_public_marvis_without_config(tmp_path: Path):
         "platformName": "MARVIS-全能风控智能体",
         "browserTitle": "MARVIS-全能风控智能体",
         "primaryColor": "#303034",
-        "logoUrl": "static/brand/marvis-logo.png?v=20260624-gauge",
+        "logoUrl": "static/brand/marvis-logo.webp?v=20261115-80",
         # Batch 5 (2026-10-14 redesign): the home hero is the mascot illustration.
-        "workspaceLogoUrl": "static/brand/marvis-home-hero.png?v=20261016-hero",
+        "workspaceLogoUrl": "static/brand/marvis-home-hero.webp?v=20261115-232",
         "faviconUrl": "static/brand/marvis-favicon.png?v=20260624-gauge",
         "validatorAliases": {},
         "source": "default",
     }
+    for key in ["logoUrl", "workspaceLogoUrl"]:
+        url = response.json()[key]
+        asset = client.get(url)
+        assert asset.status_code == 200
+        assert asset.headers["content-type"] == "image/webp"
+        assert "content-encoding" not in asset.headers
+        assert f'src="{url}"' in client.get("/").text
+        assert f'"{url}"' in (PROJECT_ROOT / "marvis/static/js/state.js").read_text()
 
 
 def test_branding_reads_validator_aliases_from_workspace_config(tmp_path: Path):
@@ -231,9 +253,9 @@ def test_branding_ignores_unsafe_asset_paths(tmp_path: Path):
         "platformName": "Private",
         "browserTitle": "Private",
         "primaryColor": "#303034",
-        "logoUrl": "static/brand/marvis-logo.png?v=20260624-gauge",
+        "logoUrl": "static/brand/marvis-logo.webp?v=20261115-80",
         # Batch 5 (2026-10-14 redesign): the home hero is the mascot illustration.
-        "workspaceLogoUrl": "static/brand/marvis-home-hero.png?v=20261016-hero",
+        "workspaceLogoUrl": "static/brand/marvis-home-hero.webp?v=20261115-232",
         "faviconUrl": "static/brand/marvis-favicon.png?v=20260624-gauge",
         "validatorAliases": {},
         "source": "workspace",

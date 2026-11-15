@@ -7,10 +7,9 @@
 // translated where it lands — text nodes and text attributes — by exact match
 // or by a template with placeholders; user data, Agent prose and code are
 // skipped. See docs/superpowers/specs/2026-10-28-ui-language-switch.md.
-import { EN_UI } from "./i18n-en.js";
-
 export const UI_LOCALE_STORAGE_KEY = "marvis_ui_locale";
 export const UI_LOCALE_CHANGE_EVENT = "marvis:ui-locale-change";
+export const UI_LOCALE_LOAD_ERROR_EVENT = "marvis:ui-locale-load-error";
 export const UI_LOCALES = Object.freeze(["zh", "en"]);
 
 const CJK_RE = /[㐀-䶿一-鿿豈-﫿]/;
@@ -93,11 +92,41 @@ function compileDictionary(source) {
   return { exact, templates };
 }
 
-let dictionary = compileDictionary(EN_UI);
+let dictionary = compileDictionary({});
+let dictionaryReady = false;
+let dictionaryPromise = null;
+let dictionaryAttempts = 0;
+// Browsers retain failed module fetches by URL. Only a retry needs a fresh
+// module URL; the normal English load keeps the shared cacheable asset URL.
+let loadDictionary = (attempt) => attempt
+  ? import(`./i18n-en.js?retry=${attempt}`)
+  : import("./i18n-en.js");
 let currentLocale = "zh";
+let requestedLocale = currentLocale;
+let localeRequestVersion = 0;
 let replyLanguageHint = "";
 let replyLanguageSeedContext = null;
 const missing = new Set();
+
+function ensureEnglishDictionary() {
+  if (dictionaryReady) return Promise.resolve();
+  if (!dictionaryPromise) {
+    const attempt = dictionaryAttempts++;
+    const pending = Promise.resolve().then(() => loadDictionary(attempt)).then((module) => {
+      if (!module?.EN_UI || typeof module.EN_UI !== "object") throw new Error("ui_locale_load_failed");
+      const compiled = compileDictionary(module.EN_UI);
+      if (dictionaryPromise === pending) {
+        dictionary = compiled;
+        dictionaryReady = true;
+      }
+    }).catch((error) => {
+      if (dictionaryPromise === pending) dictionaryPromise = null;
+      throw error;
+    });
+    dictionaryPromise = pending;
+  }
+  return dictionaryPromise;
+}
 
 function recordMissing(text) {
   const key = normalizeKey(text);
@@ -513,10 +542,44 @@ function syncToggle(doc) {
   });
 }
 
-export function setUiLocale(next, { document: doc = globalThis.document, storage = defaultStorage() } = {}) {
+function dispatchLocaleEvent(doc, name, detail) {
+  const EventView = doc?.defaultView?.CustomEvent || globalThis.CustomEvent;
+  if (EventView && doc?.dispatchEvent) doc.dispatchEvent(new EventView(name, { detail }));
+}
+
+async function changeUiLocale(next, {
+  document: doc = globalThis.document,
+  storage = defaultStorage(),
+  persist = true,
+  emitChange = true,
+  forceApply = false,
+  initial = false,
+} = {}) {
   const locale = normalizeUiLocale(next);
-  writeStoredUiLocale(locale, storage);
-  if (locale === currentLocale) {
+  const requestVersion = ++localeRequestVersion;
+  requestedLocale = locale;
+  if (locale === "en" && !dictionaryReady) {
+    try {
+      await ensureEnglishDictionary();
+    } catch (_error) {
+      if (requestVersion === localeRequestVersion) {
+        requestedLocale = currentLocale;
+        if (forceApply) applyDocumentLanguage(doc);
+        syncToggle(doc);
+        dispatchLocaleEvent(doc, UI_LOCALE_LOAD_ERROR_EVENT, {
+          requestedLocale: locale,
+          code: "ui_locale_load_failed",
+        });
+      }
+      return currentLocale;
+    }
+  }
+  // A newer Chinese choice cancels a pending English transition without
+  // discarding its reusable dictionary download.
+  if (requestVersion !== localeRequestVersion) return currentLocale;
+  if (persist) writeStoredUiLocale(locale, storage);
+  const changed = locale !== currentLocale;
+  if (!changed && !forceApply) {
     syncToggle(doc);
     return locale;
   }
@@ -531,15 +594,22 @@ export function setUiLocale(next, { document: doc = globalThis.document, storage
       restoreTree(doc.documentElement);
     }
     syncToggle(doc);
-    const EventView = doc.defaultView?.CustomEvent || globalThis.CustomEvent;
-    if (EventView) doc.dispatchEvent(new EventView(UI_LOCALE_CHANGE_EVENT, { detail: { locale } }));
+    if (changed && emitChange) {
+      dispatchLocaleEvent(doc, UI_LOCALE_CHANGE_EVENT, initial ? { locale, initial: true } : { locale });
+    }
   }
   return locale;
 }
 
+// Translation helpers stay synchronous; locale transitions resolve only when
+// the dictionary and document are ready for consumers to render in that locale.
+export function setUiLocale(next, options = {}) {
+  return changeUiLocale(next, options);
+}
+
 export function onUiLocaleChange(callback, doc = globalThis.document) {
   if (typeof callback !== "function" || !doc?.addEventListener) return () => {};
-  const listener = (event) => callback(event?.detail?.locale || currentLocale);
+  const listener = (event) => callback(event?.detail?.locale || currentLocale, event?.detail || {});
   doc.addEventListener(UI_LOCALE_CHANGE_EVENT, listener);
   return () => doc.removeEventListener(UI_LOCALE_CHANGE_EVENT, listener);
 }
@@ -556,7 +626,7 @@ function bindToggle(doc) {
     const toggle = target?.closest?.("[data-ui-locale-toggle]");
     if (toggle) {
       event.preventDefault();
-      setUiLocale(currentLocale === "en" ? "zh" : "en", { document: doc });
+      setUiLocale(requestedLocale === "en" ? "zh" : "en", { document: doc });
     }
   });
   doc.addEventListener("keydown", (event) => {
@@ -564,9 +634,10 @@ function bindToggle(doc) {
     const option = target?.closest?.("[data-ui-locale-option]");
     if (!option || !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
     event.preventDefault();
-    const next = currentLocale === "en" ? "zh" : "en";
-    setUiLocale(next, { document: doc });
-    doc.querySelector(`[data-ui-locale-option="${next}"]`)?.focus?.();
+    const next = requestedLocale === "en" ? "zh" : "en";
+    setUiLocale(next, { document: doc }).then((locale) => {
+      doc.querySelector(`[data-ui-locale-option="${locale}"]`)?.focus?.();
+    });
   });
   doc.addEventListener("input", (event) => {
     const target = event.target;
@@ -575,19 +646,11 @@ function bindToggle(doc) {
   }, true);
 }
 
-let installed = false;
+let installationPromise = null;
 
 export function installUiLanguage({ document: doc = globalThis.document, storage = defaultStorage() } = {}) {
-  currentLocale = readStoredUiLocale(storage);
-  if (!doc?.documentElement || installed) return currentLocale;
-  installed = true;
-  applyDocumentLanguage(doc);
-  bindToggle(doc);
-  syncToggle(doc);
-  if (currentLocale === "en") {
-    walkTranslate(doc.documentElement);
-    startObserver(doc);
-  }
+  if (installationPromise) return installationPromise;
+  if (doc?.documentElement) bindToggle(doc);
   try {
     globalThis.__marvisI18n = Object.freeze({
       locale: () => currentLocale,
@@ -597,13 +660,29 @@ export function installUiLanguage({ document: doc = globalThis.document, storage
   } catch (_error) {
     // Diagnostics only.
   }
-  return currentLocale;
+  installationPromise = changeUiLocale(readStoredUiLocale(storage), {
+    document: doc, storage, persist: false, forceApply: true, initial: true,
+  });
+  return installationPromise;
 }
 
 // Test seam: swap the dictionary and locale without a document.
-export function __setI18nStateForTests({ locale, entries } = {}) {
-  if (entries) dictionary = compileDictionary(entries);
+export function __setI18nStateForTests({ locale, entries, dictionaryLoader } = {}) {
+  localeRequestVersion += 1;
+  if (dictionaryLoader) {
+    loadDictionary = dictionaryLoader;
+    dictionary = compileDictionary({});
+    dictionaryReady = false;
+    dictionaryPromise = null;
+    dictionaryAttempts = 0;
+  }
+  if (entries) {
+    dictionary = compileDictionary(entries);
+    dictionaryReady = true;
+    dictionaryPromise = null;
+  }
   if (locale) currentLocale = normalizeUiLocale(locale);
+  requestedLocale = currentLocale;
   missing.clear();
   replyLanguageHint = "";
   replyLanguageSeedContext = null;

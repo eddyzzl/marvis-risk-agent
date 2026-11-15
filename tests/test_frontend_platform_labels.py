@@ -5,11 +5,16 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+DICTIONARY_PRELUDE = '''
+import { __setI18nStateForTests as seedDictionary } from "./marvis/static/js/i18n.js";
+import { EN_UI } from "./marvis/static/js/i18n-en.js";
+seedDictionary({entries: EN_UI});
+'''
 
 
 def _node(body: str) -> None:
     result = subprocess.run(
-        ["node", "--input-type=module", "-e", body],
+        ["node", "--input-type=module", "-e", DICTIONARY_PRELUDE + body],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -56,7 +61,7 @@ assert.equal(localizePlatformLabel("Feature"), "特征");
 assert.equal(localizePlatformLabel("KS_baseline"), "基准 KS");
 const html = renderMetricTable(table);
 assert.match(html, /<th[^>]*>特征<\/th>/);
-assert.match(html, /translate="no">通过<\/td>/);
+assert.match(html, /<span translate="no">通过<\/span>/);
 assert.equal(JSON.stringify(table), original);
 __setI18nStateForTests({locale: "en"});
 assert.equal(localizePlatformLabel("Feature"), "Feature");

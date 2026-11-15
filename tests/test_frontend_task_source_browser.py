@@ -83,13 +83,13 @@ def test_task_source_snapshot_and_reveal_preserve_path_and_completed_status(tmp_
                 assert response.value.status == 200
                 assert len(reveals) == 1
                 assert commands == [["/usr/bin/open", "-R", str(source.resolve())]]
-                page.evaluate("""async () => { const {setUiLocale}=await import('./static/js/i18n.js');setUiLocale('en'); }""")
+                page.evaluate("""async () => { const {setUiLocale}=await import('./static/js/i18n.js');await setUiLocale('en'); }""")
                 expect(button).to_have_text("Show in Finder")
                 expect(path).to_have_text("…/材料目录/用户自己的模型名称")
                 expect(path).to_have_attribute("title", str(source))
                 expect(page.locator("#actionErrorDetail")).to_have_text("Validation complete; review the reports.")
                 page.screenshot(path=str(artifacts / f"task-source-en-{theme}.png"))
-                page.evaluate("""async () => { const {setUiLocale}=await import('./static/js/i18n.js');setUiLocale('zh'); }""")
+                page.evaluate("""async () => { const {setUiLocale}=await import('./static/js/i18n.js');await setUiLocale('zh'); }""")
                 expect(button).to_have_text("在访达中显示")
                 expect(path).to_have_text("…/材料目录/用户自己的模型名称")
                 assert not errors, errors

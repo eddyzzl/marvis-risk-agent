@@ -75,7 +75,7 @@ def test_composed_scope_readiness_and_material_summaries_round_trip():
             for locale in ("en", "zh", "en", "zh"):
                 page.evaluate("""async locale => {
                   const { setUiLocale } = await import('/static/js/i18n.js');
-                  setUiLocale(locale);
+                  await setUiLocale(locale);
                 }""", locale)
                 actual = page.evaluate("""async () => {
                   await new Promise(requestAnimationFrame);

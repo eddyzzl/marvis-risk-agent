@@ -142,6 +142,9 @@ def test_added_runtime_templates_translate_labels_and_keep_names_verbatim():
     script = r'''
 import assert from 'node:assert/strict';
 import {translateText} from './marvis/static/js/i18n.js';
+import { __setI18nStateForTests } from "./marvis/static/js/i18n.js";
+import { EN_UI } from "./marvis/static/js/i18n-en.js";
+__setI18nStateForTests({entries: EN_UI});
 import {ivTooltipText} from './marvis/static/js/v2/screen_gate_controller.js';
 assert.equal(translateText('每 2 天'), 'Every 2 days');
 assert.equal(translateText('确认验证字段 · 用户自己的模型_2026'), 'Confirm validation fields · 用户自己的模型_2026');

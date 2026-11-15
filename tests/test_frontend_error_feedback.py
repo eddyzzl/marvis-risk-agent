@@ -15,7 +15,7 @@ def test_error_copy_codes_payloads_and_locales_are_independent():
       {detail:{unexpected:{api_key:'do-not-display'}}},
       new Error('请求失败'),
     ];
-    setUiLocale('zh-CN');
+    await setUiLocale('zh-CN');
     for(const row of rows) assert.doesNotMatch(describeError(row),/[{}]|[a-z]+_[a-z_]+|do-not-display/);
     assert.match(describeError(rows[0]),/绑定/);
     assert.match(describeError(rows[1]),/盲测预算/);
@@ -23,7 +23,7 @@ def test_error_copy_codes_payloads_and_locales_are_independent():
     assert.equal(errorDiagnostic(rows[3]),'');
     assert.equal(formatErrorDetail({problems:['missing tool']}),'missing tool');
     assert.doesNotMatch(formatErrorDetail('<!DOCTYPE html><html>Error</html>'),/<html|DOCTYPE/);
-    setUiLocale('en');
+    await setUiLocale('en');
     for(const row of rows) assert.doesNotMatch(describeError(row),/[{}\u3400-\u9fff]|[a-z]+_[a-z_]+|do-not-display/);
     assert.match(describeError(rows[0]),/identity/);
     assert.match(describeError(rows[1]),/blind evaluation/);

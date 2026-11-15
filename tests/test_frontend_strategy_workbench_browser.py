@@ -77,7 +77,7 @@ def test_strategy_read_error_is_single_coded_card_and_retry_recovers(tmp_path, t
                 assert "策略候选分析：从项目背景开始" not in page.locator(".candidate-lab-head").inner_text()
                 assert "Strategy Pool" not in page.locator("#strategyCandidateLabPanel").inner_text()
                 page.evaluate("""async () => {
-                  const {setUiLocale} = await import('/static/js/i18n.js'); setUiLocale('en');
+                  const {setUiLocale} = await import('/static/js/i18n.js'); await setUiLocale('en');
                 }""")
                 # Retry errors created in English must restore when returning to Chinese.
                 failed = True
@@ -86,7 +86,7 @@ def test_strategy_read_error_is_single_coded_card_and_retry_recovers(tmp_path, t
                 expect(card.locator(".workflow-error-card__summary")).to_have_text(
                     "Strategy candidate evidence failed verification. Reload it and check its source.")
                 page.evaluate("""async () => {
-                  const {setUiLocale} = await import('/static/js/i18n.js'); setUiLocale('zh');
+                  const {setUiLocale} = await import('/static/js/i18n.js'); await setUiLocale('zh');
                 }""")
                 expect(card.locator(".workflow-error-card__summary")).to_have_text(
                     "策略候选证据校验未通过，请重新读取并核对来源。")

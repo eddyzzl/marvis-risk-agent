@@ -18,8 +18,8 @@ export const defaultBranding = {
   platformName: "MARVIS-全能风控智能体",
   browserTitle: "MARVIS-全能风控智能体",
   primaryColor: "#303034",
-  logoUrl: "static/brand/marvis-logo.png?v=20260624-gauge",
-  workspaceLogoUrl: "static/brand/marvis-home-hero.png?v=20261016-hero",
+  logoUrl: "static/brand/marvis-logo.webp?v=20261115-80",
+  workspaceLogoUrl: "static/brand/marvis-home-hero.webp?v=20261115-232",
   faviconUrl: "static/brand/marvis-favicon.png?v=20260624-gauge",
   // Real validator name -> display alias, supplied per-workspace by brand.json.
   validatorAliases: {},

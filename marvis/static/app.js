@@ -28,6 +28,7 @@ import {
   seedReplyLanguage,
   setQuickReplyCommands,
   t,
+  UI_LOCALE_LOAD_ERROR_EVENT,
 } from "./js/i18n.js";
 import { platformLabelSource } from "./js/platform-labels.js";
 import { createTaskSession } from "./js/task-session.js";
@@ -166,6 +167,7 @@ import { emptyConversationAction, emptyConversationActionHtml, conversationActio
 import { displayNumberText, fieldListHtml, fieldListModel, presentedCellHtml, readableValueText } from "./js/table-presentation.js";
 import { isRawResultTextColumn, resultNumberText, tableCellSpec, tableDisplayColumns, typedResultCell } from "./js/typed-result-cells.js";
 import { createConversationResultFolds } from "./js/conversation-result-folds.js";
+import { createLazyRefreshPanel } from "./js/lazy-panel.js";
 import {
   hasWorkflowErrorDiagnostic,
   workflowMessageContentHtml,
@@ -777,12 +779,12 @@ const strategyHistoryMappingPanel = createStrategyHistoryMappingPanel({ root: $(
 const dataHistoryMappingPanel = createStrategyHistoryMappingPanel({
   root: $("dataHistoryMappingPanel"), taskTypes: ["data_join"], registerSources: true, hideOutsideTaskTypes: true,
 });
-const governedCapabilitiesPanel = createGovernedCapabilitiesPanel({ container: $("governedCapabilitiesPanel") });
-const workerIsolationPanel = createWorkerIsolationPanel({ container: $("workerIsolationPanel"), onSettings: (settings) => {
+const governedCapabilitiesPanel = createLazyRefreshPanel(() => createGovernedCapabilitiesPanel({ container: $("governedCapabilitiesPanel") }));
+const workerIsolationPanel = createLazyRefreshPanel(() => createWorkerIsolationPanel({ container: $("workerIsolationPanel"), onSettings: (settings) => {
   executionEnvironmentSettings = { ...executionEnvironmentSettings, ...settings };
-}, getPendingSettings: () => executionEnvironmentSettings });
-const institutionPanel = createInstitutionPanel({ container: $("institutionPanel"), onIdentityChange: () => window.location.reload() });
-const instanceSynchronizationPanel = createInstanceSynchronizationPanel({ container: $("instanceSynchronizationPanel"), getTaskId: () => taskSession.taskId });
+}, getPendingSettings: () => executionEnvironmentSettings }));
+const institutionPanel = createLazyRefreshPanel(() => createInstitutionPanel({ container: $("institutionPanel"), onIdentityChange: () => window.location.reload() }));
+const instanceSynchronizationPanel = createLazyRefreshPanel(() => createInstanceSynchronizationPanel({ container: $("instanceSynchronizationPanel"), getTaskId: () => taskSession.taskId }));
 const taskSearchController = createTaskSearchController({
   getElementById: $,
   getQuery: () => taskSearchQuery,
@@ -10634,7 +10636,6 @@ bindDialogBackdropDismissal();
 bindPlatformConfirmDialog();
 materialBindingDialog.bind();
 strategyCandidateLabController.bind(document);
-mountGovernanceExtensions();
 createOperationsController({root: $("operationsDialog"), openButton: $("operationsOpenButton")}).bind();
 workbenchChrome.bind();
 onSelectedTierChange(syncCreateTaskTierDefault);
@@ -10715,10 +10716,9 @@ document.addEventListener("click", closeSidebarSettingsOnOutsideClick);
 
 // D-10: platform UI language (sidebar 中文 | English). Frontend text swaps in
 // place; backend labels follow on the next fetch, so re-read the open task.
-installUiLanguage();
 installUiFeedback();
 let uiLocaleRenderGeneration = 0;
-onUiLocaleChange(async () => {
+onUiLocaleChange(async (_locale, { initial = false } = {}) => {
   const generation = ++uiLocaleRenderGeneration;
   planRailController.invalidateLocale();
   const redrawLocalizedWidgets = () => {
@@ -10733,6 +10733,7 @@ onUiLocaleChange(async () => {
     renderAll();
   };
   redrawLocalizedWidgets();
+  if (initial) return;
   if ($("wordPreviewDialog")?.open && workbenchTaskId()) {
     $("wordPreviewFrame").src = `api/tasks/${workbenchTaskId()}/report/preview?ui_locale=${getUiLocale()}&t=${Date.now()}`;
   }
@@ -10742,6 +10743,8 @@ onUiLocaleChange(async () => {
   ]);
   if (generation === uiLocaleRenderGeneration) redrawLocalizedWidgets();
 });
+document.addEventListener(UI_LOCALE_LOAD_ERROR_EVENT, () => reportUiError({ code: "ui_locale_load_failed" }));
+const uiLanguageReady = installUiLanguage();
 installFormControlFocusRingGuard();
 themeController.restoreTheme();
 themeController.watchSystemTheme();
@@ -10755,8 +10758,7 @@ workbenchViewport.start();
 updateWorkspaceGreeting();
 setInterval(updateWorkspaceGreeting, 60 * 1000);
 renderSettingsState();
-loadBranding();
-loadExecutionEnvironmentSettings({ silent: true });
+const brandingReady = loadBranding();
 loadLLMSettings({ silent: true });
 loadResultScrollPositions();
 taskHistory.start();
@@ -10781,37 +10783,55 @@ function enableAppAnimationsAfterBoot() {
 }
 
 function finishAppBoot() {
+  if (!document.body.classList.contains("app-booting")) return;
   document.body.classList.remove("app-booting");
   enableAppAnimationsAfterBoot();
 }
 
 async function initializeApp() {
   let ready = false;
+  let startupView = null;
+  let startupTaskId = null;
   try {
-    await refreshTasks();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    const validationBatchLoadPromise = validationBatchPanelController.selectTask(taskSession.task);
-    const candidateLabLoadPromise = strategyCandidateLabController.selectTask(taskSession.task);
+    await uiLanguageReady;
+    await Promise.all([refreshTasks(), brandingReady]);
+    renderAll();
+    finishAppBoot();
+    startupView = taskRequests.capture({ includeModel: false, operation: "agent" });
+    startupTaskId = taskSession.taskId;
+    await reloadDataWorkspace(startupTaskId, { silent: true });
+    if (!taskRequests.current(startupView)) return;
+    const panelLoads = Promise.allSettled([
+      validationBatchPanelController.selectTask(taskSession.task),
+      strategyCandidateLabController.selectTask(taskSession.task),
+    ]);
     void strategyHistoryMappingPanel.selectTask(taskSession.task);
     if (typeof dataHistoryMappingPanel !== "undefined") void dataHistoryMappingPanel.selectTask(taskSession.task);
     renderStoredStateSummaries();
     await loadReportFields();
+    if (!taskRequests.current(startupView)) return;
     await loadTaskEvidence();
-    await loadAgentMessages();
-    await validationBatchLoadPromise;
-    await candidateLabLoadPromise;
-    ready = true;
+    if (!taskRequests.current(startupView)) return;
+    await loadAgentMessages(undefined, { preserveOptimistic: true });
+    const panelResults = await panelLoads;
+    if (!taskRequests.current(startupView)) return;
+    const failedPanel = panelResults.find((result) => result.status === "rejected");
+    if (failedPanel) throw failedPanel.reason;
+    ready = taskRequests.current(startupView);
   } catch (error) {
+    if (startupView && !taskRequests.current(startupView)) return;
     const detail = error?.message || "";
     const needsLogin = error?.status === 401;
     const message = needsLogin ? "请在设置中的机构身份页面登录，登录后读取已授权任务。" : "服务连接失败，请检查后端是否运行。";
     setActionStatus(message, needsLogin ? "info" : "error", needsLogin ? "" : detail);
     setCreateStatus(needsLogin ? message : detail || message, needsLogin ? "info" : "error");
   } finally {
-    renderAll();
-    await restoreResultScrollPositionAfterRender(taskSession.taskId);
-    validationBatchPanelController.focusRequestedItem();
+    if (!startupView || taskRequests.current(startupView)) {
+      renderAll();
+      await restoreResultScrollPositionAfterRender(startupTaskId);
+      if (!startupView || taskRequests.current(startupView)) validationBatchPanelController.focusRequestedItem();
+    }
     finishAppBoot();
   }
-  if (ready) maybeResumeAgentValidationBatch();
+  if (ready && taskRequests.current(startupView)) maybeResumeAgentValidationBatch();
 }

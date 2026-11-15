@@ -3023,7 +3023,8 @@ body.sidebar-sliding .app-shell:not(.sidebar-collapsed) .task-sidebar > .sidebar
 /* The default mark's robot head sits left of its image centre because the
    gauge extends right. Optical alignment follows the head in both states;
    percentages preserve the correction at smaller logo sizes. */
-#sidebarBrandTrigger .brand-mark[src*="static/brand/marvis-logo.png"] {
+#sidebarBrandTrigger .brand-mark[src*="static/brand/marvis-logo.png"],
+#sidebarBrandTrigger .brand-mark[src*="static/brand/marvis-logo.webp"] {
   translate: 12% 0;
 }
 

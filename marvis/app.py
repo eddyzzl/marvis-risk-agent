@@ -19,6 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from marvis import __version__
 from marvis.errors import not_found
 from marvis.http_authority import browser_authority_error
+from marvis.http_compression import ScopedGZipMiddleware
 from marvis.agent_memory.consolidation import (
     CONSOLIDATION_TRIGGERS,
     ConsolidationScheduler,
@@ -497,6 +498,10 @@ def create_app(
         )
 
     app = FastAPI(title="MARVIS-Agent")
+    # Keep compression inside the HTTP access/cache wrappers so ordinary JSON
+    # remains distinguishable from application streams and guard semantics stay
+    # unchanged. Static files use Starlette's bounded streaming gzip writer.
+    app.add_middleware(ScopedGZipMiddleware, minimum_size=500, compresslevel=6)
     app.add_exception_handler(IdentityError, lambda request, exc: identity_error_response(exc))
     app.add_middleware(ValidationBatchIngressLimitMiddleware, settings=settings)
     app.state.settings = settings

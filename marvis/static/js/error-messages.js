@@ -2,6 +2,7 @@ import { t, setLocalizedText } from "./i18n.js";
 
 // Codes are presentation keys, never instructions or substitutes for backend checks.
 export const ERROR_MESSAGES = Object.freeze({
+  ui_locale_load_failed: "语言资源加载失败，请重新选择语言后重试。",
   strategy_candidate_evidence_invalid: "策略候选证据校验未通过，请重新读取并核对来源。",
   collection_owner_required: "当前身份没有此资源的权限，请联系资源所有者。",
     collection_idempotency_conflict: "该业务编号已登记且内容不同，请核对原记录",

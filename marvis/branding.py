@@ -12,9 +12,9 @@ DEFAULT_BRANDING: dict[str, Any] = {
     "platformName": "MARVIS-全能风控智能体",
     "browserTitle": "MARVIS-全能风控智能体",
     "primaryColor": "#303034",
-    "logoUrl": "static/brand/marvis-logo.png?v=20260624-gauge",
+    "logoUrl": "static/brand/marvis-logo.webp?v=20261115-80",
     # 2026-10-14 redesign batch 5 (D7): the home hero is the mascot illustration.
-    "workspaceLogoUrl": "static/brand/marvis-home-hero.png?v=20261016-hero",
+    "workspaceLogoUrl": "static/brand/marvis-home-hero.webp?v=20261115-232",
     "faviconUrl": "static/brand/marvis-favicon.png?v=20260624-gauge",
     # Optional per-workspace map of real validator name -> display alias, used for
     # the agent's display name. Kept out of the public static JS so real names live
@@ -147,12 +147,12 @@ def render_branded_index_html(index_html: str, branding: dict[str, str]) -> str:
         1,
     )
     html = html.replace(
-        'id="brandLogo"\n              class="brand-mark"\n              src="static/brand/marvis-logo.png"',
+        'id="brandLogo"\n              class="brand-mark"\n              src="static/brand/marvis-logo.webp"',
         f'id="brandLogo"\n              class="brand-mark"\n              src="{logo_url}"',
         1,
     )
     html = html.replace(
-        'id="workspaceBrandLogo"\n                class="workspace-brand-logo"\n                src="static/brand/marvis-home-hero.png"',
+        'id="workspaceBrandLogo"\n                class="workspace-brand-logo"\n                src="static/brand/marvis-home-hero.webp"',
         f'id="workspaceBrandLogo"\n                class="workspace-brand-logo"\n                src="{workspace_logo_url}"',
         1,
     )

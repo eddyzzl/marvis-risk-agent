@@ -16,6 +16,7 @@ PRELUDE = r'''
 import assert from "node:assert/strict";
 import * as i18n from "./marvis/static/js/i18n.js";
 import { EN_UI } from "./marvis/static/js/i18n-en.js";
+i18n.__setI18nStateForTests({entries: EN_UI});
 '''
 
 

@@ -80,6 +80,8 @@ def test_home_recommendations_cover_every_workflow_and_vary_without_duplicates()
         '''
 import { HOME_EXAMPLES, HOME_EXAMPLE_COUNT, pickHomeExamples } from "./marvis/static/js/home-intent.js";
 import { localizeText, __setI18nStateForTests } from "./marvis/static/js/i18n.js";
+import { EN_UI } from "./marvis/static/js/i18n-en.js";
+__setI18nStateForTests({entries: EN_UI});
 __setI18nStateForTests({locale: "en"});
 const counts = {};
 HOME_EXAMPLES.forEach(({ taskType }) => counts[taskType] = (counts[taskType] || 0) + 1);
@@ -263,6 +265,8 @@ process.stdout.write(JSON.stringify({
 def test_continue_progress_strings_are_in_the_english_dictionary():
     data = _run_module("""
 import { localizeText, __setI18nStateForTests } from "./marvis/static/js/i18n.js";
+import { EN_UI } from "./marvis/static/js/i18n-en.js";
+__setI18nStateForTests({entries: EN_UI});
 __setI18nStateForTests({locale: "en"});
 process.stdout.write(JSON.stringify(["停在第 3 步：训练模型", "正在第 3 步：训练模型", "第 3 步失败：训练模型"].map(localizeText)));
 """)
@@ -343,6 +347,8 @@ const composer = createHomeComposer({ doc: localeDoc,''',
         )
         + '''
 const { __setI18nStateForTests, UI_LOCALE_CHANGE_EVENT } = await import("./marvis/static/js/i18n.js");
+const { EN_UI } = await import("./marvis/static/js/i18n-en.js");
+__setI18nStateForTests({entries: EN_UI});
 __setI18nStateForTests({ locale: "en" });
 composer.pickTaskType({ target: target("[data-task-kind]", { dataset: { taskKind: "data_join" } }) });
 const starter = els.homeComposerInput.value;

@@ -37,13 +37,13 @@ def test_browser_chrome_uses_public_default_branding():
     brand_logo_start = index_html.index('id="brandLogo"')
     brand_logo_end = index_html.index("/>", brand_logo_start)
     brand_logo_markup = index_html[brand_logo_start:brand_logo_end]
-    assert 'src="static/brand/marvis-logo.png' in brand_logo_markup
+    assert 'src="static/brand/marvis-logo.webp' in brand_logo_markup
     assert 'id="workspaceBrandLogo"' in index_html
     workspace_logo_start = index_html.index('id="workspaceBrandLogo"')
     workspace_logo_end = index_html.index("/>", workspace_logo_start)
     workspace_logo_markup = index_html[workspace_logo_start:workspace_logo_end]
     # Batch 5 (2026-10-14 redesign): the home hero image replaces the workspace logo.
-    assert 'src="static/brand/marvis-home-hero.png' in workspace_logo_markup
+    assert 'src="static/brand/marvis-home-hero.webp' in workspace_logo_markup
     assert 'id="platformName"' in index_html
     assert "MARVIS-全能风控智能体" in index_html
     assert "private-logo.svg" not in index_html
