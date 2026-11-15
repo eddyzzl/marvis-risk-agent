@@ -10,6 +10,7 @@ information into zero or upgrade a development observation to OOT evidence.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
     optional_value as _shared_optional_value,
 )
 
@@ -1503,9 +1504,7 @@ def _sheet_key(value: object, name: str) -> str:
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyReportBundleError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE, error=StrategyReportBundleError)
 
 
 def _non_negative_int(value: object, name: str) -> int:

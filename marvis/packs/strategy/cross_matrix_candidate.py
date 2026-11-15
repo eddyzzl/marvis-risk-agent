@@ -8,6 +8,10 @@ or claim validation, selection, admission, adoption, or deployment.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
+)
+
 from collections.abc import Mapping, Sequence
 import hmac
 import json
@@ -1669,9 +1673,7 @@ def _identifier(value: object, name: str, *, prefix: str) -> str:
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or not _HASH_RE.fullmatch(value):
-        raise CrossMatrixCandidateAssetError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE, error=CrossMatrixCandidateAssetError)
 
 
 def _text(value: object, name: str) -> str:

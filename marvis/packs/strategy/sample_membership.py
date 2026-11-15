@@ -8,6 +8,11 @@ database, or decide which rows belong to a population.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    canonical_nonempty_text as _shared_canonical_nonempty_text,
+    lowercase_sha256 as _shared_lowercase_sha256,
+)
+
 from collections.abc import Mapping, Sequence
 import hmac
 import json
@@ -617,22 +622,11 @@ def _bytes(value: object, name: str) -> bytes:
 
 
 def _text(value: object, name: str) -> str:
-    if (
-        not isinstance(value, str)
-        or not value
-        or value != value.strip()
-        or "\x00" in value
-    ):
-        raise StrategySampleMembershipError(f"{name} must be non-empty canonical text")
-    return value
+    return _shared_canonical_nonempty_text(value, name, error=StrategySampleMembershipError)
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategySampleMembershipError(
-            f"{name} must be a lowercase SHA-256 hash"
-        )
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE, error=StrategySampleMembershipError)
 
 
 def _non_negative_int(value: object, name: str) -> int:

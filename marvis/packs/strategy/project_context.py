@@ -8,6 +8,8 @@ runtime behavior.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    canonical_nonempty_text as _shared_canonical_nonempty_text,
+    lowercase_sha256 as _shared_lowercase_sha256,
     optional_value as _shared_optional_value,
 )
 
@@ -1681,14 +1683,7 @@ def _require_exact_fields(
 
 
 def _text(value: object, name: str) -> str:
-    if (
-        not isinstance(value, str)
-        or not value
-        or value != value.strip()
-        or "\x00" in value
-    ):
-        raise StrategyProjectContextError(f"{name} must be non-empty canonical text")
-    return value
+    return _shared_canonical_nonempty_text(value, name, error=StrategyProjectContextError)
 
 
 def _optional_text(value: object, name: str) -> str | None:
@@ -1700,11 +1695,7 @@ def _producer_version(value: object) -> str:
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategyProjectContextError(
-            f"{name} must be a lowercase SHA-256 hash"
-        )
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE, error=StrategyProjectContextError)
 
 
 def _enum(value: object, allowed: frozenset[str], name: str) -> str:

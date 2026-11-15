@@ -9,6 +9,10 @@ later explicit selection; they never name a winner or mutate a Strategy Pool.
 
 from __future__ import annotations
 
+from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
+)
+
 from collections.abc import Mapping, Sequence
 import hmac
 from itertools import combinations, product
@@ -1345,11 +1349,7 @@ def _optional_finite(
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise CrossRuleSearchError(
-            f"{name} must be a lowercase SHA-256 hash"
-        )
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE, error=CrossRuleSearchError)
 
 
 def _id(value: object, name: str, pattern: re.Pattern[str]) -> str:

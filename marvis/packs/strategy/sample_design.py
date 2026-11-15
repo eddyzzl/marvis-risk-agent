@@ -10,6 +10,8 @@ or reinterpret sample statistics.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    canonical_nonempty_text as _shared_canonical_nonempty_text,
+    lowercase_sha256 as _shared_lowercase_sha256,
     missing_boolean_scalar as _is_missing_scalar,
     optional_value as _shared_optional_value,
 )
@@ -2218,14 +2220,7 @@ def _optional_column(value: object, name: str) -> str | None:
 
 
 def _text(value: object, name: str) -> str:
-    if (
-        not isinstance(value, str)
-        or not value
-        or value != value.strip()
-        or "\x00" in value
-    ):
-        raise StrategySampleDesignError(f"{name} must be non-empty canonical text")
-    return value
+    return _shared_canonical_nonempty_text(value, name, error=StrategySampleDesignError)
 
 
 def _optional_text(value: object, name: str) -> str | None:
@@ -2237,9 +2232,7 @@ def _producer_version(value: object) -> str:
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategySampleDesignError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE, error=StrategySampleDesignError)
 
 
 def _enum(value: object, allowed: set[str] | frozenset[str], name: str) -> str:

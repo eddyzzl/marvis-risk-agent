@@ -1,0 +1,248 @@
+{
+  "baseline_commit": "f89e873c7aadd75352139d2981f560c63e865263",
+  "scope": "M1 raw lowercase digest and canonical nonempty no-NUL text families",
+  "references": [
+    {
+      "module": "marvis.packs.strategy.voting_candidate",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise VotingCandidateAssetError(f\"{name} must be a lowercase SHA-256 hash\")\n    return value",
+      "source_sha256": "de48dd4424aeb13bc33412b9444e8645cd817674d57f729da6ed9d6cebbba06f",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "VotingCandidateAssetError",
+      "error_class": "marvis.packs.strategy.voting_candidate.VotingCandidateAssetError",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.voting_candidate_search",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise VotingCandidateSearchError(f\"{name} must be a lowercase SHA-256 hash\")\n    return value",
+      "source_sha256": "c5773779a525fe4705964c7c1a98873ec4a38c96c17d1504e4d46ec9a866db8c",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "VotingCandidateSearchError",
+      "error_class": "marvis.packs.strategy.voting_candidate_search.VotingCandidateSearchError",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.model_evidence",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or not _HASH_RE.fullmatch(value):\n        raise StrategyModelEvidenceError(f\"{name} must be a lowercase SHA-256 hash\")\n    return value",
+      "source_sha256": "91c053280506dff14c05d428d91c888880aa64c1f3d20f34053c5ee5249edd2e",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategyModelEvidenceError",
+      "error_class": "marvis.packs.strategy.model_evidence.StrategyModelEvidenceError",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.cross_matrix_candidate",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or not _HASH_RE.fullmatch(value):\n        raise CrossMatrixCandidateAssetError(f\"{name} must be a lowercase SHA-256 hash\")\n    return value",
+      "source_sha256": "fc7c836616f0ad35affd40415e57e75fc14a217d532757958c6c80c131188ba8",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "CrossMatrixCandidateAssetError",
+      "error_class": "marvis.packs.strategy.cross_matrix_candidate.CrossMatrixCandidateAssetError",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.sample_design",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise StrategySampleDesignError(f\"{name} must be a lowercase SHA-256 hash\")\n    return value",
+      "source_sha256": "8b3c1a6fecfa178b3561cc7dfd1afcfb351cad2b0e8b520de006471d814ee155",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategySampleDesignError",
+      "error_class": "marvis.packs.strategy.sample_design.StrategySampleDesignError",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.sample_design",
+      "name": "_text",
+      "source": "def _text(value: object, name: str) -> str:\n    if (\n        not isinstance(value, str)\n        or not value\n        or value != value.strip()\n        or \"\\x00\" in value\n    ):\n        raise StrategySampleDesignError(f\"{name} must be non-empty canonical text\")\n    return value",
+      "source_sha256": "66252867baaa86c568765b108fa5e68b44528154abe90fc75bee3945e686ece0",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategySampleDesignError",
+      "error_class": "marvis.packs.strategy.sample_design.StrategySampleDesignError"
+    },
+    {
+      "module": "marvis.packs.strategy.sample_design_v2",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise StrategySampleDesignV2Error(\n            f\"{name} must be a lowercase SHA-256 hash\"\n        )\n    return value",
+      "source_sha256": "4f8ced47519694c995eca3cac9319d4788d2f398aab1f123d1feff922eec9a4f",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategySampleDesignV2Error",
+      "error_class": "marvis.packs.strategy.sample_design_v2.StrategySampleDesignV2Error",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.sample_design_v2",
+      "name": "_text",
+      "source": "def _text(value: object, name: str) -> str:\n    if (\n        not isinstance(value, str)\n        or not value\n        or value != value.strip()\n        or \"\\x00\" in value\n    ):\n        raise StrategySampleDesignV2Error(f\"{name} must be non-empty canonical text\")\n    return value",
+      "source_sha256": "005e3e281469a4750a28cd27539f412ee8840980f31e4b8439056e6baccdab36",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategySampleDesignV2Error",
+      "error_class": "marvis.packs.strategy.sample_design_v2.StrategySampleDesignV2Error"
+    },
+    {
+      "module": "marvis.packs.strategy.project_context",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise StrategyProjectContextError(\n            f\"{name} must be a lowercase SHA-256 hash\"\n        )\n    return value",
+      "source_sha256": "860a17e2f60a57988ddb9f017cbdc460f8cc3fcea26e051ff97933a0f78177ac",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategyProjectContextError",
+      "error_class": "marvis.packs.strategy.project_context.StrategyProjectContextError",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.project_context",
+      "name": "_text",
+      "source": "def _text(value: object, name: str) -> str:\n    if (\n        not isinstance(value, str)\n        or not value\n        or value != value.strip()\n        or \"\\x00\" in value\n    ):\n        raise StrategyProjectContextError(f\"{name} must be non-empty canonical text\")\n    return value",
+      "source_sha256": "c42d1509a7865be8ee897ae6d85a09ca0fe07b9a9a78b3ee4fc998a2a6d44432",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategyProjectContextError",
+      "error_class": "marvis.packs.strategy.project_context.StrategyProjectContextError"
+    },
+    {
+      "module": "marvis.packs.strategy.sample_membership",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise StrategySampleMembershipError(\n            f\"{name} must be a lowercase SHA-256 hash\"\n        )\n    return value",
+      "source_sha256": "00afd4b59ddf7dfc619b98318aceca70b7a277309ba2bd5612ad7b7a4572c8bc",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategySampleMembershipError",
+      "error_class": "marvis.packs.strategy.sample_membership.StrategySampleMembershipError",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.sample_membership",
+      "name": "_text",
+      "source": "def _text(value: object, name: str) -> str:\n    if (\n        not isinstance(value, str)\n        or not value\n        or value != value.strip()\n        or \"\\x00\" in value\n    ):\n        raise StrategySampleMembershipError(f\"{name} must be non-empty canonical text\")\n    return value",
+      "source_sha256": "79ac28ce4b78d5e6c250bfef329c3bd2a3e9dd3b16bbcee8e31df22483e4cc5c",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategySampleMembershipError",
+      "error_class": "marvis.packs.strategy.sample_membership.StrategySampleMembershipError"
+    },
+    {
+      "module": "marvis.packs.strategy.cross_rule_candidate",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise CrossRuleCandidateError(\n            f\"{name} must be a lowercase SHA-256 hash\"\n        )\n    return value",
+      "source_sha256": "32960ec5f6fd8812032e6039efb9178e20570c374149cc53aaf902f9e8110821",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "CrossRuleCandidateError",
+      "error_class": "marvis.packs.strategy.cross_rule_candidate.CrossRuleCandidateError",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.cross_rule_search",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise CrossRuleSearchError(\n            f\"{name} must be a lowercase SHA-256 hash\"\n        )\n    return value",
+      "source_sha256": "b8b37e9521015f7fae2ab4fe6411aa75a7f7d2e0ff647b50da2f00556147123e",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "CrossRuleSearchError",
+      "error_class": "marvis.packs.strategy.cross_rule_search.CrossRuleSearchError",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.report_bundle",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:\n        raise StrategyReportBundleError(f\"{name} must be a lowercase SHA-256 hash\")\n    return value",
+      "source_sha256": "8037de877d704b7199482bc8de2085fa1d3da80f256015ba020154dd7337051e",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategyReportBundleError",
+      "error_class": "marvis.packs.strategy.report_bundle.StrategyReportBundleError",
+      "pattern_binding": "_HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.pool_evidence_verifier",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or HASH_RE.fullmatch(value) is None:\n        raise StrategyError(f\"{name} must be a lowercase SHA-256 hash\")\n    return value",
+      "source_sha256": "ccee47bf5faaae57f46cab9b68cd770e2d7b5a0519b30d1399cf8d374cbe4314",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError",
+      "pattern_binding": "HASH_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    },
+    {
+      "module": "marvis.packs.strategy.model_evidence_tools",
+      "name": "_hash",
+      "source": "def _hash(value: object, name: str) -> str:\n    if not isinstance(value, str) or _SHA256_RE.fullmatch(value) is None:\n        raise StrategyError(f\"{name} must be a lowercase SHA-256 hash\")\n    return value",
+      "source_sha256": "24feea43c0e130f91af48aa27ea61e877baf11aeda882e3acc3e53fbbf3edad9",
+      "signature": "(value: 'object', name: 'str') -> 'str'",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError",
+      "pattern_binding": "_SHA256_RE",
+      "pattern": "^[0-9a-f]{64}$",
+      "pattern_flags": 32
+    }
+  ],
+  "domain_classes": {
+    "marvis.packs.strategy.voting_candidate.VotingCandidateAssetError": {
+      "source": "class VotingCandidateAssetError(StrategyError):\n    \"\"\"A Voting candidate violated its exact immutable domain contract.\"\"\"\n",
+      "sha256": "94f4d47e23dab2ee4917a705b790632415c79365eeaefc34136c27ba0fb0345c"
+    },
+    "marvis.packs.strategy.voting_candidate_search.VotingCandidateSearchError": {
+      "source": "class VotingCandidateSearchError(StrategyError):\n    \"\"\"The Voting candidate search contract or reconciliation was violated.\"\"\"\n",
+      "sha256": "047f9fedcbb0332010959d00e8351e8dabff8bf2191eb39fd35a9224d2d838c7"
+    },
+    "marvis.packs.strategy.model_evidence.StrategyModelEvidenceError": {
+      "source": "class StrategyModelEvidenceError(StrategyError):\n    \"\"\"ModelEvidence input does not satisfy the exact V2 contract.\"\"\"\n",
+      "sha256": "71fc9cde2adb7ab0c9e11a9cea673fd95b79eed9b9722a23a18840d7f0452560"
+    },
+    "marvis.packs.strategy.cross_matrix_candidate.CrossMatrixCandidateAssetError": {
+      "source": "class CrossMatrixCandidateAssetError(StrategyError):\n    \"\"\"A cross-matrix input or immutable asset failed closed.\"\"\"\n",
+      "sha256": "dbd2b0fc16c6025c63f9cd162fb41a304d4a71f37deea2e5c325438a4e2458ab"
+    },
+    "marvis.packs.strategy.sample_design.StrategySampleDesignError": {
+      "source": "class StrategySampleDesignError(StrategyError):\n    \"\"\"The sample-design bundle does not satisfy the exact V1 contract.\"\"\"\n",
+      "sha256": "353a08a104877a13cc6f1f94d99811e6f59ab00daf20f901d7c4ac5a5937884e"
+    },
+    "marvis.packs.strategy.sample_design_v2.StrategySampleDesignV2Error": {
+      "source": "class StrategySampleDesignV2Error(StrategyError):\n    \"\"\"A value violates the exact StrategySampleDesign V2 contract.\"\"\"\n",
+      "sha256": "252111938e3edef5bea74b833880eec7e8c4779a1ab3144d69671cb8ae03cf5d"
+    },
+    "marvis.packs.strategy.project_context.StrategyProjectContextError": {
+      "source": "class StrategyProjectContextError(StrategyError):\n    \"\"\"A project-context value violates the immutable V1 contract.\"\"\"\n",
+      "sha256": "b17165c4484e4714cbe4f04332600d563f5a9aaac5015985b66660a6c232316c"
+    },
+    "marvis.packs.strategy.sample_membership.StrategySampleMembershipError": {
+      "source": "class StrategySampleMembershipError(StrategyError):\n    \"\"\"The sample-membership bytes do not satisfy the exact V2 contract.\"\"\"\n",
+      "sha256": "64595d28f9129d98440e2a8206f7e7943d1c5079c0664e520147cbc8fcba4e41"
+    },
+    "marvis.packs.strategy.cross_rule_candidate.CrossRuleCandidateError": {
+      "source": "class CrossRuleCandidateError(StrategyError):\n    \"\"\"An exact Cross rule pointer could not become a candidate.\"\"\"\n",
+      "sha256": "f661fa9d214d1b03ea0b8f8ccc36f162cc30cbe421b663770684c1fef6a5881e"
+    },
+    "marvis.packs.strategy.cross_rule_search.CrossRuleSearchError": {
+      "source": "class CrossRuleSearchError(StrategyError):\n    \"\"\"The bounded Cross threshold-rule contract was violated.\"\"\"\n",
+      "sha256": "7b39b3005d5a332a0a9f83f04132ebcca6ad43aff2030496c2123fb36f0aff10"
+    },
+    "marvis.packs.strategy.report_bundle.StrategyReportBundleError": {
+      "source": "class StrategyReportBundleError(StrategyError):\n    \"\"\"A report bundle is structurally invalid or contradicts its evidence.\"\"\"\n",
+      "sha256": "30290d38f2db26ce371478258e548e2f03001817f6c806c673370a3a17188ede"
+    },
+    "marvis.packs.strategy.errors.StrategyError": {
+      "source": "class StrategyError(ValueError):\n    pass\n",
+      "sha256": "567d2e5d231dbed1a32e06ccc397fea4281798a89a7d74d870e9a0a259007648"
+    }
+  }
+}

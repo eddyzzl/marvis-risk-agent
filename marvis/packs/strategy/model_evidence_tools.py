@@ -10,6 +10,7 @@ monthly, comparison, validation, or OOT evidence.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
     non_negative_int as _non_negative_int,
 )
 
@@ -2485,9 +2486,7 @@ def _text(value: object, name: str) -> str:
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _SHA256_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_SHA256_RE, error=StrategyError)
 
 
 def _matches_hash(value: object, expected: str) -> bool:

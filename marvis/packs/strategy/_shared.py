@@ -69,6 +69,24 @@ def canonical_text(value: object, name: str) -> str:
     return value
 
 
+def canonical_nonempty_text(
+    value: object,
+    name: str,
+    *,
+    error: Callable[[str], Exception] | None = None,
+) -> str:
+    """Require unpadded nonempty text without NUL, preserving its Unicode form."""
+    if (
+        not isinstance(value, str)
+        or not value
+        or value != value.strip()
+        or "\x00" in value
+    ):
+        error_factory = StrategyError if error is None else error
+        raise error_factory(f"{name} must be non-empty canonical text")
+    return value
+
+
 def file_identity(value: os.stat_result) -> tuple[int, int, int]:
     return (
         int(value.st_dev),
@@ -200,9 +218,16 @@ def raw_file_identity(value) -> tuple[int, int, int, int]:
     return (value.st_dev, value.st_ino, value.st_mode, value.st_size)
 
 
-def lowercase_sha256(value: object, name: str, *, pattern: re.Pattern[str]) -> str:
+def lowercase_sha256(
+    value: object,
+    name: str,
+    *,
+    pattern: re.Pattern[str],
+    error: Callable[[str], Exception] | None = None,
+) -> str:
     if not isinstance(value, str) or pattern.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
+        error_factory = StrategyError if error is None else error
+        raise error_factory(f"{name} must be a lowercase SHA-256 hash")
     return value
 
 

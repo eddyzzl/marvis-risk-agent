@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    lowercase_sha256 as _shared_lowercase_sha256,
     positive_int as _positive_int,
     stripped_string as _text,
 )
@@ -103,9 +104,7 @@ def _exact_fields(
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or HASH_RE.fullmatch(value) is None:
-        raise StrategyError(f"{name} must be a lowercase SHA-256 hash")
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=HASH_RE, error=StrategyError)
 
 
 __all__ = ["validate_pool_ref"]

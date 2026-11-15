@@ -10,6 +10,8 @@ statistics.  It owns no database, DataFrame filtering, Tool, or Agent runtime.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    canonical_nonempty_text as _shared_canonical_nonempty_text,
+    lowercase_sha256 as _shared_lowercase_sha256,
     optional_value as _shared_optional_value,
 )
 
@@ -3282,14 +3284,7 @@ def _object_without_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, An
 
 
 def _text(value: object, name: str) -> str:
-    if (
-        not isinstance(value, str)
-        or not value
-        or value != value.strip()
-        or "\x00" in value
-    ):
-        raise StrategySampleDesignV2Error(f"{name} must be non-empty canonical text")
-    return value
+    return _shared_canonical_nonempty_text(value, name, error=StrategySampleDesignV2Error)
 
 
 def _optional_text(value: object, name: str) -> str | None:
@@ -3301,11 +3296,7 @@ def _producer_version(value: object) -> str:
 
 
 def _hash(value: object, name: str) -> str:
-    if not isinstance(value, str) or _HASH_RE.fullmatch(value) is None:
-        raise StrategySampleDesignV2Error(
-            f"{name} must be a lowercase SHA-256 hash"
-        )
-    return value
+    return _shared_lowercase_sha256(value, name, pattern=_HASH_RE, error=StrategySampleDesignV2Error)
 
 
 def _enum(value: object, allowed: set[str] | frozenset[str], name: str) -> str:
