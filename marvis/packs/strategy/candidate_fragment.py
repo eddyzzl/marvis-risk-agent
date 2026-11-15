@@ -22,6 +22,7 @@ from numbers import Integral, Real
 import re
 from typing import Any
 
+from marvis.packs.strategy._shared import missing_unsupported_fields_message as _shared_missing_unsupported_fields_message
 from marvis.packs.strategy._shared_serialization import (
     canonical_json as _dump_canonical_json,
     sha256_text as _sha256,
@@ -775,12 +776,7 @@ def _exact_fields(value: Mapping[str, Any], expected: frozenset[str], name: str)
     missing = sorted(expected - actual)
     unexpected = sorted(actual - expected)
     if missing or unexpected:
-        details: list[str] = []
-        if missing:
-            details.append("missing " + ", ".join(missing))
-        if unexpected:
-            details.append("unsupported fields " + ", ".join(unexpected))
-        raise CandidateFragmentError(f"{name} has " + "; ".join(details))
+        raise CandidateFragmentError(_shared_missing_unsupported_fields_message(missing, unexpected, name))
 
 
 def _text(value: object, name: str) -> str:

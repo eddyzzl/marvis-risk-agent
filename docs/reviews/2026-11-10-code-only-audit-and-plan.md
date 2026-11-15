@@ -848,6 +848,10 @@ S4（统一 `_canonical_json` / `_sha256`）是这一组里唯一会影响数据
 
 冻结差分连同现有 S3 契约 **12,332 passed / 7.58s**，包含八类真实构造产物的 bytes/hash 对照；13 个产物消费者文件 **252 passed / 71.10s**。17 个冻结函数匹配改前源码，711 个非目标函数及其他非目标顶层 AST 未变，仅增加共享 imports。受影响 Ruff/diff 通过，证据 `.omc/eval-artifacts/current-plan/m1-families-ab-20261115/`。生产净减 **4 行**，价值是消除重复实现；当前四类同名函数库存只有 1,109 行，撤回未经证实的 5–8K 预估。其他文本、数值、键集合语义族仍待复核，M1 不标整体完成；这些是本地契约与合成产物验证。
 
+**M1 字段错误装配两族完成（2026-11-16）**：12 个 `_exact_fields` 只将已经排序的 missing/unsupported 列表交给两个固定格式 helper；各自 Mapping/string-key 守卫、set 次数、eq/ne gate、sort/str 顺序及领域 raise 保留。不以一次缓存集合替换多次读取，也不删 M2 已证明必要的输入边界。生产 13 文件净减 **28 行**；550 个非目标函数和其他非目标顶层 AST 完全不变。
+
+K1 新差分／产物对照 **245 passed / 15.00s**，原共享契约和五消费者 **12,420 passed / 183.77s**；K2 新检查 **343 passed / 6.92s**，七消费者 **150 passed / 69.50s**。共 588 个新检查包含自定义 Mapping、比较/格式化/排序副作用、异常属性/cause、11 条真实本地合成产物构造或落盘路径及一条 provenance 对照；相同输入的返回、完整 bytes/hash/登记均一致。Ruff/diff 通过，原 A+B/S3 冻结夹具保留。证据 `.omc/eval-artifacts/current-plan/m1-field-messages-20261116/`。数值和文本候选继续按独立契约处理，M1 尚未整体完成；本地合成检查不等于历史业务验收。
+
 **M2 前提复核完成，保留校验（2026-11-13）**：重建 28 个 `_validate_inputs`（strategy 26、modeling 2）。12 个在持久化来源重放、producer-run 认证、Agent presenter、报告 HTTP 服务或工具内部派生请求中使用，未经过对应 ToolRunner 的输入 schema；其余 16 个仍有直接 Python 工具/测试入口。33 个工具／分支的合成基线均被 manifest 与本地校验接受，1,451 个纯输入变体证明 None 规范化、Python int 与 JSON Schema integer、自动续树额外九个字段等语义差异；32/33 顶层键集合相同不能证明所有入口已受保护。
 
 本轮 **0 项可直接删除**，撤回原 0.5–0.8K 减行估计，保留全部现有边界。16 个“需先适配”只是未来证明义务，不为减行新增运行时分发重构，也不把直接 validator 接受误报为完整工具接受。逐项调用证据、源函数哈希、分类和语义探针位于 `.omc/eval-artifacts/current-plan/m2-20261113/`；未执行工具副作用或修改产品代码，diff 检查通过。此项按前提复核闭合，不声称执行了原删除方案。

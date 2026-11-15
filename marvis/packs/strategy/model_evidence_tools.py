@@ -10,6 +10,7 @@ monthly, comparison, validation, or OOT evidence.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    invalid_fields_message as _shared_invalid_fields_message,
     lowercase_sha256 as _shared_lowercase_sha256,
     non_negative_int as _non_negative_int,
 )
@@ -2471,12 +2472,7 @@ def _exact_fields(value: Mapping[str, Any], expected: frozenset[str], name: str)
     missing = sorted(expected - set(value))
     unknown = sorted(set(value) - expected)
     if missing or unknown:
-        details = []
-        if missing:
-            details.append("missing: " + ", ".join(missing))
-        if unknown:
-            details.append("unsupported: " + ", ".join(unknown))
-        raise StrategyError(f"{name} fields are invalid ({'; '.join(details)})")
+        raise StrategyError(_shared_invalid_fields_message(missing, unknown, name))
 
 
 def _text(value: object, name: str) -> str:

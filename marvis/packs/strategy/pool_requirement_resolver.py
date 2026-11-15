@@ -17,6 +17,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from marvis.packs.strategy._shared import invalid_fields_message as _shared_invalid_fields_message
 from marvis.packs.strategy._shared_serialization import (
     canonical_json as _dump_canonical_json,
     sha256_text as _sha256,
@@ -764,12 +765,7 @@ def _exact_fields(
     missing = sorted(expected - set(value))
     unexpected = sorted(set(value) - expected)
     if missing or unexpected:
-        details = []
-        if missing:
-            details.append("missing: " + ", ".join(missing))
-        if unexpected:
-            details.append("unsupported: " + ", ".join(unexpected))
-        raise StrategyError(f"{name} fields are invalid ({'; '.join(details)})")
+        raise StrategyError(_shared_invalid_fields_message(missing, unexpected, name))
 
 
 def _canonical_json(value: object) -> str:

@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "scope": "M1 K1/K2 fixed field-error message assembly; key validation stays local",
+  "baseline_head": "247276e3d34e5853b94b77b745f30c1275e7b423",
+  "references": [
+    {
+      "family": "K1",
+      "module": "marvis.packs.strategy.scorecard_candidate_tools",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 2163,
+      "source": "def _exact_fields(\n    value: Mapping[str, Any],\n    expected: frozenset[str],\n    name: str,\n) -> None:\n    missing = sorted(expected - set(value))\n    unsupported = sorted(set(value) - expected)\n    if missing or unsupported:\n        details = []\n        if missing:\n            details.append(\"missing: \" + \", \".join(missing))\n        if unsupported:\n            details.append(\"unsupported: \" + \", \".join(unsupported))\n        raise StrategyError(\n            f\"{name} fields are invalid ({'; '.join(details)})\"\n        )",
+      "source_sha256": "8788ba1d8f05fa23bfc9b79b43dafa61c815078ad0946dc3f4ac2f94fc981c0a",
+      "file_sha256": "5089093af63692c35ed92bbe6455c7b550e1d0792473615c6a60d57e9c960eea",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError"
+    },
+    {
+      "family": "K1",
+      "module": "marvis.packs.strategy.pool_requirement_resolver",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 759,
+      "source": "def _exact_fields(\n    value: Mapping[str, Any],\n    expected: frozenset[str],\n    name: str,\n) -> None:\n    missing = sorted(expected - set(value))\n    unexpected = sorted(set(value) - expected)\n    if missing or unexpected:\n        details = []\n        if missing:\n            details.append(\"missing: \" + \", \".join(missing))\n        if unexpected:\n            details.append(\"unsupported: \" + \", \".join(unexpected))\n        raise StrategyError(f\"{name} fields are invalid ({'; '.join(details)})\")",
+      "source_sha256": "ca90b49bfe8e887e0862a89a71010fe03ede5b9d31464abd0e0b1ae8198b95ba",
+      "file_sha256": "bd102db93f4d0f70a4a0a82b59e620a5980ba0f04ceac57b4bdd944437985388",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError"
+    },
+    {
+      "family": "K1",
+      "module": "marvis.packs.strategy.sample_design_v2_tools",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 3057,
+      "source": "def _exact_fields(value: Mapping[str, Any], expected: frozenset[str], name: str) -> None:\n    if set(value) != expected:\n        missing = sorted(expected - set(value))\n        unexpected = sorted(set(value) - expected)\n        details = []\n        if missing:\n            details.append(\"missing: \" + \", \".join(missing))\n        if unexpected:\n            details.append(\"unsupported: \" + \", \".join(unexpected))\n        raise StrategyError(f\"{name} fields are invalid ({'; '.join(details)})\")",
+      "source_sha256": "885552b3c7cc37f5b6532ad26cdde66dd44d1a1109c6dbfb10d56363dd10acd4",
+      "file_sha256": "08da37ea2b60bc5f675eba91828f15269650031c1b61c9e10f0a413949883892",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError"
+    },
+    {
+      "family": "K1",
+      "module": "marvis.packs.strategy.voting_candidate_tools",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 2653,
+      "source": "def _exact_fields(value: Mapping[str, Any], expected: frozenset[str], name: str) -> None:\n    if not isinstance(value, Mapping):\n        raise StrategyError(f\"{name} must be an object\")\n    missing = sorted(expected - set(value))\n    unsupported = sorted(set(value) - expected)\n    if missing or unsupported:\n        detail = []\n        if missing:\n            detail.append(\"missing: \" + \", \".join(missing))\n        if unsupported:\n            detail.append(\"unsupported: \" + \", \".join(unsupported))\n        raise StrategyError(f\"{name} fields are invalid ({'; '.join(detail)})\")",
+      "source_sha256": "0bc5f48ee7440232b3011fbe5f50b8d6c4531e7b3aea5c42ca0881ed59bac15e",
+      "file_sha256": "a569c922ebd9b4e7f3d14973b9781b3de257ddb4823ef2740fcbfd72c02d530e",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError"
+    },
+    {
+      "family": "K1",
+      "module": "marvis.packs.strategy.model_evidence_tools",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 2468,
+      "source": "def _exact_fields(value: Mapping[str, Any], expected: frozenset[str], name: str) -> None:\n    if any(not isinstance(key, str) for key in value):\n        raise StrategyError(f\"{name} keys must be strings\")\n    missing = sorted(expected - set(value))\n    unknown = sorted(set(value) - expected)\n    if missing or unknown:\n        details = []\n        if missing:\n            details.append(\"missing: \" + \", \".join(missing))\n        if unknown:\n            details.append(\"unsupported: \" + \", \".join(unknown))\n        raise StrategyError(f\"{name} fields are invalid ({'; '.join(details)})\")",
+      "source_sha256": "a03a794985ec59fa167f27637c3a5bdcd70510ee27dca695a0e3c87d06762e4b",
+      "file_sha256": "3a9b47604e287e40df251e0cc3a195f005d235933eeb18a0c6868e13befceefa",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError"
+    },
+    {
+      "family": "K2",
+      "module": "marvis.packs.strategy.candidate_fragment",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 773,
+      "source": "def _exact_fields(value: Mapping[str, Any], expected: frozenset[str], name: str) -> None:\n    actual = set(value)\n    missing = sorted(expected - actual)\n    unexpected = sorted(actual - expected)\n    if missing or unexpected:\n        details: list[str] = []\n        if missing:\n            details.append(\"missing \" + \", \".join(missing))\n        if unexpected:\n            details.append(\"unsupported fields \" + \", \".join(unexpected))\n        raise CandidateFragmentError(f\"{name} has \" + \"; \".join(details))",
+      "source_sha256": "bfbc1a221f2dcdfe03f19f634f3b45041fa60b1216cba7ce4ec95cb6fc37f6e9",
+      "file_sha256": "2403db0efd53d959b445fdd86938552530a28b54f3b4bbc7949edce6e731dbf5",
+      "error_name": "CandidateFragmentError",
+      "error_class": "marvis.packs.strategy.candidate_fragment.CandidateFragmentError"
+    },
+    {
+      "family": "K2",
+      "module": "marvis.packs.strategy.interactive_tree_frontier_group_selection",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 863,
+      "source": "def _exact_fields(\n    value: Mapping[str, Any],\n    expected: frozenset[str],\n    name: str,\n) -> None:\n    actual = set(value)\n    missing = sorted(expected - actual)\n    unexpected = sorted(actual - expected)\n    if missing or unexpected:\n        details: list[str] = []\n        if missing:\n            details.append(\"missing \" + \", \".join(missing))\n        if unexpected:\n            details.append(\"unsupported fields \" + \", \".join(unexpected))\n        raise InteractiveTreeFrontierGroupSelectionError(\n            f\"{name} has \" + \"; \".join(details)\n        )",
+      "source_sha256": "fdfa5d2d419557775cf20ac33e4724944b5d01edf7c25442aebfafa320c9140e",
+      "file_sha256": "d248e6cb557c1295358a1557f515837d02a0cd2747f348dbb5f036320dd8e634",
+      "error_name": "InteractiveTreeFrontierGroupSelectionError",
+      "error_class": "marvis.packs.strategy.interactive_tree_frontier_group_selection.InteractiveTreeFrontierGroupSelectionError"
+    },
+    {
+      "family": "K2",
+      "module": "marvis.packs.strategy.candidate_stability",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 973,
+      "source": "def _exact_fields(\n    value: Mapping[str, Any],\n    expected: frozenset[str],\n    name: str,\n) -> None:\n    missing = sorted(expected - set(value))\n    unexpected = sorted(set(value) - expected)\n    if missing or unexpected:\n        details: list[str] = []\n        if missing:\n            details.append(\"missing \" + \", \".join(missing))\n        if unexpected:\n            details.append(\"unsupported fields \" + \", \".join(unexpected))\n        raise CandidateStabilityError(f\"{name} has \" + \"; \".join(details))",
+      "source_sha256": "8305c25a68b34d9d8ff76067366219bc17c060cdcfc60e469da940883d15f6fb",
+      "file_sha256": "88e2ed1383a52937bf2205c55052b39a761eb00ed8195d99b874cbf79923ba9e",
+      "error_name": "CandidateStabilityError",
+      "error_class": "marvis.packs.strategy.candidate_stability.CandidateStabilityError"
+    },
+    {
+      "family": "K2",
+      "module": "marvis.packs.strategy.pool_stability",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 1503,
+      "source": "def _exact_fields(\n    value: Mapping[str, Any],\n    expected: frozenset[str],\n    name: str,\n) -> None:\n    missing = sorted(expected - set(value))\n    unexpected = sorted(set(value) - expected)\n    if missing or unexpected:\n        details: list[str] = []\n        if missing:\n            details.append(\"missing \" + \", \".join(missing))\n        if unexpected:\n            details.append(\"unsupported fields \" + \", \".join(unexpected))\n        raise PoolStabilityError(f\"{name} has \" + \"; \".join(details))",
+      "source_sha256": "a278f8e5cf2e3399e3dfb52ca3307753ea3216da0aa98af93e0fa3ab82a40f87",
+      "file_sha256": "a5f0a27d54beb0511f5e5faab51d242d35fe53805e17c05ce5dd9e261f7a29f4",
+      "error_name": "PoolStabilityError",
+      "error_class": "marvis.packs.strategy.pool_stability.PoolStabilityError"
+    },
+    {
+      "family": "K2",
+      "module": "marvis.packs.strategy.pool_stability_tools",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 1996,
+      "source": "def _exact_fields(\n    value: Mapping[str, Any],\n    expected: frozenset[str],\n    name: str,\n) -> None:\n    if set(value) != expected:\n        missing = sorted(expected - set(value))\n        extra = sorted(set(value) - expected)\n        details = []\n        if missing:\n            details.append(\"missing \" + \", \".join(missing))\n        if extra:\n            details.append(\"unsupported fields \" + \", \".join(extra))\n        raise StrategyError(f\"{name} has \" + \"; \".join(details))",
+      "source_sha256": "5184cf323529e8b1bb828520c0e3787f80e2b2d89e831329060f1bd1cd1140cd",
+      "file_sha256": "8b5e9e4cb15109fc7a90973fd222afab9e7a70c25af16f1c3976c282f947c341",
+      "error_name": "StrategyError",
+      "error_class": "marvis.packs.strategy.errors.StrategyError"
+    },
+    {
+      "family": "K2",
+      "module": "marvis.packs.strategy.automatic_tree_leaf_fragment",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str]', name: 'str') -> 'None'",
+      "line": 946,
+      "source": "def _exact_fields(\n    value: Mapping[str, Any], expected: frozenset[str], name: str\n) -> None:\n    actual = set(value)\n    missing = sorted(expected - actual)\n    unexpected = sorted(str(field) for field in actual - expected)\n    if missing or unexpected:\n        details: list[str] = []\n        if missing:\n            details.append(\"missing \" + \", \".join(missing))\n        if unexpected:\n            details.append(\"unsupported fields \" + \", \".join(unexpected))\n        raise AutomaticTreeLeafFragmentError(f\"{name} has \" + \"; \".join(details))",
+      "source_sha256": "a581e3bb58cb7ef3d3f8bffe398b9cb86c87c22cb4672d48c10cabf50ff295ba",
+      "file_sha256": "b761c00ab131ebc3dc5e53158c1cb8121d3ecf1954b8559f981f6c0de30045c5",
+      "error_name": "AutomaticTreeLeafFragmentError",
+      "error_class": "marvis.packs.strategy.automatic_tree_leaf_fragment.AutomaticTreeLeafFragmentError"
+    },
+    {
+      "family": "K2",
+      "module": "marvis.packs.strategy.cross_matrix_cell_selection",
+      "name": "_exact_fields",
+      "signature": "(value: 'Mapping[str, Any]', expected: 'frozenset[str] | set[str]', name: 'str') -> 'None'",
+      "line": 1391,
+      "source": "def _exact_fields(\n    value: Mapping[str, Any], expected: frozenset[str] | set[str], name: str\n) -> None:\n    actual = set(value)\n    missing = sorted(expected - actual)\n    unexpected = sorted(str(field) for field in actual - expected)\n    if missing or unexpected:\n        details: list[str] = []\n        if missing:\n            details.append(\"missing \" + \", \".join(missing))\n        if unexpected:\n            details.append(\"unsupported fields \" + \", \".join(unexpected))\n        raise CrossMatrixCellSelectionError(f\"{name} has \" + \"; \".join(details))",
+      "source_sha256": "ecfbcb181ebcbe33e9546d1d0188bc6b270f5e177b02befe6fe59fcd352cc785",
+      "file_sha256": "9603c89b6091a466e8790c0664e53604b69a0e6f0b0be992788fde66868df862",
+      "error_name": "CrossMatrixCellSelectionError",
+      "error_class": "marvis.packs.strategy.cross_matrix_cell_selection.CrossMatrixCellSelectionError"
+    }
+  ],
+  "domain_classes": {
+    "marvis.packs.strategy.errors.StrategyError": {
+      "source": "class StrategyError(ValueError):\n    pass\n"
+    },
+    "marvis.packs.strategy.candidate_fragment.CandidateFragmentError": {
+      "source": "class CandidateFragmentError(StrategyError):\n    \"\"\"A verified candidate fragment or concrete adapter failed closed.\"\"\"\n"
+    },
+    "marvis.packs.strategy.interactive_tree_frontier_group_selection.InteractiveTreeFrontierGroupSelectionError": {
+      "source": "class InteractiveTreeFrontierGroupSelectionError(StrategyError):\n    \"\"\"An interactive-tree frontier group pointer or replay failed closed.\"\"\"\n"
+    },
+    "marvis.packs.strategy.candidate_stability.CandidateStabilityError": {
+      "source": "class CandidateStabilityError(StrategyError):\n    \"\"\"Candidate stability inputs or immutable evidence failed closed.\"\"\"\n"
+    },
+    "marvis.packs.strategy.pool_stability.PoolStabilityError": {
+      "source": "class PoolStabilityError(StrategyError):\n    \"\"\"Pool stability input or immutable evidence failed closed.\"\"\"\n"
+    },
+    "marvis.packs.strategy.automatic_tree_leaf_fragment.AutomaticTreeLeafFragmentError": {
+      "source": "class AutomaticTreeLeafFragmentError(StrategyError):\n    \"\"\"An automatic-tree leaf selection or its replay failed closed.\"\"\"\n"
+    },
+    "marvis.packs.strategy.cross_matrix_cell_selection.CrossMatrixCellSelectionError": {
+      "source": "class CrossMatrixCellSelectionError(StrategyError):\n    \"\"\"A Cross Matrix cell selection or replay failed closed.\"\"\"\n"
+    }
+  }
+}

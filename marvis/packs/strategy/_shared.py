@@ -138,6 +138,30 @@ def exact_fields(
         raise StrategyError(f"{name} fields are invalid")
 
 
+def invalid_fields_message(
+    missing: Sequence[str], unsupported: Sequence[str], name: str,
+) -> str:
+    """Format precomputed field differences without inspecting the input object."""
+    details = []
+    if missing:
+        details.append("missing: " + ", ".join(missing))
+    if unsupported:
+        details.append("unsupported: " + ", ".join(unsupported))
+    return f"{name} fields are invalid ({'; '.join(details)})"
+
+
+def missing_unsupported_fields_message(
+    missing: Sequence[str], unsupported: Sequence[str], name: str,
+) -> str:
+    """Format caller-ordered field names, preserving missing-first diagnostics."""
+    details = []
+    if missing:
+        details.append("missing " + ", ".join(missing))
+    if unsupported:
+        details.append("unsupported fields " + ", ".join(unsupported))
+    return f"{name} has " + "; ".join(details)
+
+
 def missing_scalar(value: object) -> bool:
     try:
         missing = pd.isna(value)

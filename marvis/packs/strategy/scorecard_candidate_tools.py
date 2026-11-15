@@ -10,6 +10,7 @@ cutoff in that full asset.  Neither Tool mutates Strategy Pool.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    invalid_fields_message as _shared_invalid_fields_message,
     lowercase_sha256 as _shared_lowercase_sha256,
     raw_file_identity as _stat_identity,
 )
@@ -2168,14 +2169,7 @@ def _exact_fields(
     missing = sorted(expected - set(value))
     unsupported = sorted(set(value) - expected)
     if missing or unsupported:
-        details = []
-        if missing:
-            details.append("missing: " + ", ".join(missing))
-        if unsupported:
-            details.append("unsupported: " + ", ".join(unsupported))
-        raise StrategyError(
-            f"{name} fields are invalid ({'; '.join(details)})"
-        )
+        raise StrategyError(_shared_invalid_fields_message(missing, unsupported, name))
 
 
 def _safe_component(value: object, name: str) -> str:

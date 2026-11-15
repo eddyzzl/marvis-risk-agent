@@ -10,6 +10,7 @@ new ``risk/development`` mask row for row.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    invalid_fields_message as _shared_invalid_fields_message,
     lowercase_sha256 as _shared_lowercase_sha256,
     matches_hash as _shared_matches_hash,
     missing_boolean_scalar as _is_missing,
@@ -3058,12 +3059,7 @@ def _exact_fields(value: Mapping[str, Any], expected: frozenset[str], name: str)
     if set(value) != expected:
         missing = sorted(expected - set(value))
         unexpected = sorted(set(value) - expected)
-        details = []
-        if missing:
-            details.append("missing: " + ", ".join(missing))
-        if unexpected:
-            details.append("unsupported: " + ", ".join(unexpected))
-        raise StrategyError(f"{name} fields are invalid ({'; '.join(details)})")
+        raise StrategyError(_shared_invalid_fields_message(missing, unexpected, name))
 
 
 def _optional_text(value: object, name: str) -> str | None:

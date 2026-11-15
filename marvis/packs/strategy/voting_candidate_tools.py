@@ -10,6 +10,7 @@ or deployment state.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    invalid_fields_message as _shared_invalid_fields_message,
     lowercase_sha256 as _shared_lowercase_sha256,
     non_negative_int as _shared_non_negative_int,
     raw_file_identity as _stat_identity,
@@ -2656,12 +2657,7 @@ def _exact_fields(value: Mapping[str, Any], expected: frozenset[str], name: str)
     missing = sorted(expected - set(value))
     unsupported = sorted(set(value) - expected)
     if missing or unsupported:
-        detail = []
-        if missing:
-            detail.append("missing: " + ", ".join(missing))
-        if unsupported:
-            detail.append("unsupported: " + ", ".join(unsupported))
-        raise StrategyError(f"{name} fields are invalid ({'; '.join(detail)})")
+        raise StrategyError(_shared_invalid_fields_message(missing, unsupported, name))
 
 
 def _required_text(value: object, field: str) -> str:

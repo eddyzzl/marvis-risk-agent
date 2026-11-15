@@ -9,6 +9,7 @@ measurement audit are published as one fail-closed unit of work.
 from __future__ import annotations
 
 from marvis.packs.strategy._shared import (
+    missing_unsupported_fields_message as _shared_missing_unsupported_fields_message,
     stripped_string as _text,
 )
 
@@ -2001,12 +2002,7 @@ def _exact_fields(
     if set(value) != expected:
         missing = sorted(expected - set(value))
         extra = sorted(set(value) - expected)
-        details = []
-        if missing:
-            details.append("missing " + ", ".join(missing))
-        if extra:
-            details.append("unsupported fields " + ", ".join(extra))
-        raise StrategyError(f"{name} has " + "; ".join(details))
+        raise StrategyError(_shared_missing_unsupported_fields_message(missing, extra, name))
 
 
 def _safe_id(value: object, name: str) -> str:

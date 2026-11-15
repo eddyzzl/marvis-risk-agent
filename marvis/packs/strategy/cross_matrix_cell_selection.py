@@ -24,6 +24,7 @@ import re
 from typing import Any, TypedDict
 import unicodedata
 
+from marvis.packs.strategy._shared import missing_unsupported_fields_message as _shared_missing_unsupported_fields_message
 from marvis.packs.strategy._shared_serialization import (
     canonical_json as _dump_canonical_json,
     sha256_bytes as _sha256_bytes,
@@ -1395,12 +1396,7 @@ def _exact_fields(
     missing = sorted(expected - actual)
     unexpected = sorted(str(field) for field in actual - expected)
     if missing or unexpected:
-        details: list[str] = []
-        if missing:
-            details.append("missing " + ", ".join(missing))
-        if unexpected:
-            details.append("unsupported fields " + ", ".join(unexpected))
-        raise CrossMatrixCellSelectionError(f"{name} has " + "; ".join(details))
+        raise CrossMatrixCellSelectionError(_shared_missing_unsupported_fields_message(missing, unexpected, name))
 
 
 def _canonical_text(value: object, name: str) -> str:
