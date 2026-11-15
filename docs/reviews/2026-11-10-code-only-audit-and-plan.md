@@ -185,7 +185,7 @@
 | M1 | 其余同名小函数（`_text`、`_hash`、`_positive_int`、`_exact_fields` 等）收敛 | 5-8K | 错误信息会变，断言精确报错文本的测试要同步改 |
 | M2 | 复核后保留 28 个输入键集合边界，撤回 runner 已全覆盖的前提 | 0 | 12 项另有生产认证/派生请求入口，16 项有直接 Python 边界；schema 与本地规范化并非等价，见实施记录 |
 | M3 | 新剪枝统一 v2，旧 v1 保留只读校验（2026-11-15 完成） | 不以减行为验收 | 旧产物字节／登记不变，新旧父链与下游均验证 |
-| M4 | 退役 `STRATEGY_SAMPLE_DESIGN_V2` 兼容链，全部走 native | 1-3K | [推测] native 是超集，需要用现有兼容用例验证 |
+| M4 | 前提复核后保留双路兼容链（2026-11-15） | 0 | 同源成员可相同，产物身份、旧锚点与评分方向仍不等价；见反例 |
 | M5 | 6 套意图判定收敛为"精确短值 + 语义路由"两层 | 待估 | 先有 P0 的真实模型评测基线，才能证明没退化 |
 | M6 | `dispatch_driver_turn`、`post_agent_message`、`calculate_vtg_terminal` 拆分 | 不省行，降复杂度 | 行为测试覆盖到位 |
 | M7 | `app.js` 剩余逻辑迁到模块，删 55 个转发 | 待估 | 先处理源码字符串断言（见 T1） |
@@ -853,6 +853,12 @@ S4（统一 `_canonical_json` / `_sha256`）是这一组里唯一会影响数据
 169 个不同相关用例分批通过；初轮 51 过／1 个旧 schema 预期失败，消费者轮 78 过／17 个旧夹具或协议预期失败，保留旧 v1 reader 夹具并修正仅新写入的预期后定向重跑通过，未把初轮记成全绿。四次真实 ToolRunner 调用通过，CandidateLab API 返回并展示全部七个新旧修订；浏览器载体使用该真实 API 快照与生产 renderer，八张树卡（含原始树）的节点和可用操作逐项一致。13 个受影响 Python 文件 Ruff 与 diff 通过，证据 `.omc/eval-artifacts/current-plan/m3-20261113/RESULT.md`。
 
 明确版本边界：新 v2 投影只含可见节点（示例 7→5），历史 v1 仍含标记隐藏的旧拓扑；可见集合、frontier 与指标一致，不声称 v1 和新 v2 整份 payload 相同。验证不代表真实业务剪枝上线或完整生产流程。
+
+**M4 前提复核完成，保留兼容链（2026-11-15）**：native 支持更多样本定义，不能无条件替代旧 Workflow／Tool、产物身份和执行语义。20 份冻结源码／测试及副本哈希未变，46 项现有兼容用例通过（18.63 秒）。同一实际合成数据源的六个 membership mask 和内容摘要相同，但 sample/bundle hash、登记 ID、kind/origin、legacy_mapping/source_binding 及执行引用不同，专用 loader 相互拒绝；通用 current/historical dispatcher 保留双路认证。
+
+实际反例还包括：同一 tradeoff 请求未给方向时，旧 V1 锚点要求确认，native 使用冻结 higher_is_riskier 后成功；旧开发锚点为两人时，加入排除一人的请求在旧链拒绝，在 native 新请求接受为一人。workspace revision 前移后两条 current loader 均拒绝，historical 均还原原 bundle。不能借迁移静默放宽旧约束或改写历史证据。
+
+静态库存为 296 imports、406 可解析调用、54 字面量入口；45 是可解析导入调用的外部 Python 文件，三类合并为 59 个，符号注册、动态加载和 JSON manifest 另核对，未枚举用户安装 Workflow。当前 Agent 消费支持 native；退役阻塞来自兼容语义而非普遍缺少 native 支持。native 仍调用旧命名模块的 42 个共享 helper 共 135 次，不能整模块删除。撤回 1–3K 减行估计，按前提复核闭合；未改产品／测试，diff 通过。完整矩阵、反例与来源哈希见 `.omc/eval-artifacts/current-plan/m4-20261115/SUMMARY.md`，不宣称 native 替换已实现。
 
 **H1 ImpactCube 报告投影首片完成（2026-11-15）**：先完成信任边界设计 `docs/superpowers/specs/2026-11-13-authenticated-projection-boundaries.md`。一次报告读取内由原 loader 认证并保有不可变快照，只有同一会话登记的 receipt 可跳过相同 cube 的重复域校验；公开 Binding 入口仍完整复核。跨来源关系、当前版本、两次锁内来源复核、输出检查和回滚保持。会话在渲染／发布前关闭，不做跨请求缓存。
 
