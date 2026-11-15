@@ -1,7 +1,7 @@
 import { mountComposerControls, syncComposerModelControl } from "./js/composer-controls.js";
-import { renderAgentMemoryReferences, memoryCitationContent } from "./js/agent-memory-references.js";
+import { renderAgentMemoryReferences as agentMemoryReferencesHtml, memoryCitationContent } from "./js/agent-memory-references.js";
 import { createAgentMessageDisplay } from "./js/agent-message-display.js";
-import { createFrozenEvidenceCard, syncAgentEvidenceCards } from "./js/agent-evidence-presentation.js";
+import { createFrozenEvidenceCard as createAgentFrozenSnapshotElement, syncAgentEvidenceCards } from "./js/agent-evidence-presentation.js";
 import { sendAgentMessage, agentMessageTimeoutMs } from "./js/agent-message-submission.js";
 import { createBlindOotController } from "./js/blind-oot-controller.js";
 import { createCollectionWorkspaceController } from "./js/collection-workspace-controller.js";
@@ -149,7 +149,7 @@ import {
 import { uploadDataset } from "./js/v2/api_v2.js";
 import {
   handleAdoptionConfirmClick as handleAdoptionConfirmClickController,
-  renderAdoptionGate,
+  renderAdoptionGate as agentMessageAdoptionGateHtml,
   submitAdoption as submitAdoptionController,
 } from "./js/v2/adoption_gate_controller.js";
 import {
@@ -159,8 +159,6 @@ import {
   filterRecoveredWorkflowFailures,
   gateMessageForCurrentTool,
   lastAssistantMessageId as lastAssistantMessageIdController,
-  latestInteractiveScreenMessageId as latestInteractiveScreenMessageIdController,
-  stripChatInstructions as stripChatInstructionsController,
 } from "./js/v2/driver_manual_analysis.js";
 import { resultSummaryHtml } from "./js/result-summary.js";
 import { emptyConversationAction, emptyConversationActionHtml, conversationActionCardHtml, handleConversationActionChange, handleConversationActionClick, settledConversationActionIds } from "./js/conversation-action-cards.js";
@@ -191,14 +189,14 @@ import {
 import {
   handleC1ConfirmClick as handleC1ConfirmClickController,
   handleC1PreviewClick as handleC1PreviewClickController,
-  handleC1RoleChange as handleC1RoleChangeController,
+  handleC1RoleChange,
   handleDedupConfirmClick as handleDedupConfirmClickController,
   handleDedupExcludeClick as handleDedupExcludeClickController,
   handleJoinKeyConfirmClick as handleJoinKeyConfirmClickController,
   handleJoinKeyOptionChange,
-  renderDedupPicker,
-  renderJoinKeyPicker,
-  renderJoinC1Form,
+  renderDedupPicker as agentMessageDedupPickerHtml,
+  renderJoinKeyPicker as agentMessageJoinKeyPickerHtml,
+  renderJoinC1Form as agentMessageC1FormHtml,
   submitC1Assignment as submitC1AssignmentController,
   submitDedupExclude as submitDedupExcludeController,
   submitDedupStrategies as submitDedupStrategiesController,
@@ -207,10 +205,10 @@ import {
 import {
   handleModelingSetupInteraction,
   handleModelingWeightAdjustClick as handleModelingWeightAdjustClickController,
-  renderModelingSetupPanel,
+  renderModelingSetupPanel as agentMessageModelingSetupHtml,
   submitModelingWeightAdjust as submitModelingWeightAdjustController,
 } from "./js/v2/modeling_setup_panel.js";
-import { renderModelDeliveryPanel } from "./js/v2/model_delivery_panel.js";
+import { renderModelDeliveryPanel as agentMessageModelDeliveryHtml } from "./js/v2/model_delivery_panel.js";
 import { createModelMonitoringPanel } from "./js/v2/model_monitoring_panel.js";
 import {
   hideSupersededTuningThinking,
@@ -223,11 +221,11 @@ import {
 } from "./js/v2/workflow_widgets.js";
 import {
   handleFeatureBinningClick as handleFeatureBinningClickController,
-  renderFeatureBinningGate,
+  renderFeatureBinningGate as agentMessageFeatureBinningHtml,
 } from "./js/v2/feature_binning_gate.js";
 import {
   handleSpecialValueClick as handleSpecialValueClickController,
-  renderSpecialValueGate,
+  renderSpecialValueGate as agentMessageSpecialValuesHtml,
 } from "./js/v2/special_value_gate.js";
 import {
   createPlanRailController,
@@ -246,16 +244,16 @@ import {
   handleScreenPickChange as handleScreenPickChangeController,
   handleScreenSearchInput as handleScreenSearchInputController,
   handleScreenSortClick as handleScreenSortClickController,
-  renderScreenGateTable,
+  renderScreenGateTable as agentMessageScreenTableHtml,
   submitScreenSelection as submitScreenSelectionController,
   submitScreenThresholdAdjust as submitScreenThresholdAdjustController,
 } from "./js/v2/screen_gate_controller.js";
 import { renderSkillManager } from "./js/v2/skill_manager.js";
 import {
-  handleStrategyClarificationChange as handleStrategyClarificationChangeController,
+  handleStrategyClarificationChange,
   handleStrategyClarificationSubmit as handleStrategyClarificationSubmitController,
   isStrategyClarificationMessage as isStrategyClarificationMessageController,
-  renderStrategyClarification,
+  renderStrategyClarification as agentMessageStrategyClarificationHtml,
 } from "./js/v2/strategy_clarification_controller.js";
 import { createStrategyCandidateLabController } from "./js/v2/strategy_candidate_lab_controller.js";
 import { getSelectedTier, onSelectedTierChange } from "./js/v2/state_v2.js";
@@ -6918,10 +6916,6 @@ function freezeAgentSectionSnapshotsForReruns() {
   if (stored.length) taskFrozenSectionSnapshots.set(taskId, stored);
 }
 
-function createAgentFrozenSnapshotElement(snapshot) {
-  return createFrozenEvidenceCard(snapshot);
-}
-
 function agentPersistentTimelineElementIds() {
   return [
     "batchOverviewPanel",
@@ -7050,10 +7044,6 @@ function renderAgentTimeline(messages = []) {
   renderAgentTimelineDom(messages, agentTimelineDependencies());
 }
 
-function stripChatInstructions(content) {
-  return stripChatInstructionsController(content);
-}
-
 function driverManualMessageStepStatus(message) {
   const metadata = message?.metadata || {};
   const currentPlanId = planRailController.planId(taskSession.taskId);
@@ -7153,10 +7143,6 @@ function driverManualAnalysisHtml(messages) {
     stepStatus: driverManualMessageStepStatus,
     isGateActionable: driverGateMessageIsActionable,
   });
-}
-
-function latestInteractiveScreenMessageId(messages = []) {
-  return latestInteractiveScreenMessageIdController(messages);
 }
 
 function renderDriverManualAnalysis(messages) {
@@ -7295,10 +7281,6 @@ function tickAgentTyping() {
     renderAgentConversation();
   }
   if (pending) scheduleAgentTyping();
-}
-
-function agentMemoryReferencesHtml(references = []) {
-  return renderAgentMemoryReferences(references);
 }
 
 // VD-1: infer a rich-cell kind from a driver table's header text, mirroring the
@@ -7576,30 +7558,6 @@ function driverTableChartHtml(chart) {
   return "";
 }
 
-function agentMessageModelingSetupHtml(message, options = {}) {
-  return renderModelingSetupPanel(message, options);
-}
-
-function agentMessageModelDeliveryHtml(message, options = {}) {
-  return renderModelDeliveryPanel(message, options);
-}
-
-function agentMessageAdoptionGateHtml(message, options = {}) {
-  return renderAdoptionGate(message, options);
-}
-
-function agentMessageFeatureBinningHtml(message, options = {}) {
-  return renderFeatureBinningGate(message, options);
-}
-
-function agentMessageSpecialValuesHtml(message, options = {}) {
-  return renderSpecialValueGate(message, options);
-}
-
-function agentMessageStrategyClarificationHtml(message, options = {}) {
-  return renderStrategyClarification(message, options);
-}
-
 async function refreshDriverGateState(taskId) {
   if (!taskId) return;
   try {
@@ -7622,10 +7580,6 @@ function handleStrategyClarificationSubmit(event) {
     event,
     strategyClarificationControllerContext(),
   );
-}
-
-function handleStrategyClarificationChange(event) {
-  return handleStrategyClarificationChangeController(event);
 }
 
 function strategyClarificationControllerContext() {
@@ -7742,10 +7696,6 @@ if (typeof document !== "undefined") {
   document.addEventListener("change", handleStrategyClarificationChange);
 }
 
-function agentMessageC1FormHtml(message, options = {}) {
-  return renderJoinC1Form(message, options);
-}
-
 async function submitC1Assignment(button) {
   return submitC1AssignmentController(button, joinGateControllerContext());
 }
@@ -7758,10 +7708,6 @@ function handleC1PreviewClick(event) {
   return handleC1PreviewClickController(event, joinGateControllerContext());
 }
 
-function handleC1RoleChange(event) {
-  return handleC1RoleChangeController(event);
-}
-
 function joinGateControllerContext() {
   return agentAcceptanceControllerContext();
 }
@@ -7771,10 +7717,6 @@ if (typeof document !== "undefined") {
   document.addEventListener("change", handleC1RoleChange);
   document.addEventListener("mouseover", handleDatasetTablePointerOver);
   document.addEventListener("mouseout", handleDatasetTablePointerOut);
-}
-
-function agentMessageScreenTableHtml(message, options = {}) {
-  return renderScreenGateTable(message, options);
 }
 
 async function submitScreenThresholdAdjust(button) {
@@ -7856,14 +7798,6 @@ if (typeof document !== "undefined") {
   document.addEventListener("input", handleScreenSearchInput);
   document.addEventListener("input", handleScreenMetricFilterInput);
   document.addEventListener("change", handleScreenPickChange);
-}
-
-function agentMessageDedupPickerHtml(message, options = {}) {
-  return renderDedupPicker(message, options);
-}
-
-function agentMessageJoinKeyPickerHtml(message, options = {}) {
-  return renderJoinKeyPicker(message, options);
 }
 
 async function submitJoinKeySelection(button) {

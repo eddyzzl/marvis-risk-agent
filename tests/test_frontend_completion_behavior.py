@@ -87,11 +87,19 @@ assert.equal(calls.length,3);
 
 def test_report_readiness_change_rebuilds_the_same_message_with_real_artifact_markup():
     _run(r'''
+import {createAgentMessageDisplay} from './marvis/static/js/agent-message-display.js';
+import {memoryCitationContent} from './marvis/static/js/agent-memory-references.js';
+import {normalizeModelTuningProgress} from './marvis/static/js/v2/model_tuning_progress.js';
 const empty=()=>'',noop=()=>{};
 const task={id:'single',task_type:'validation',run_mode:'agent',status:'succeeded',report_available:false};
 taskSession.selectTask(task);taskSession.replaceMessages(taskSession.requests.capture(),[
  {id:'ready-message',role:'assistant',stage:'word_report_ready',metadata:{report_ready:true},content:'完成'}]);
 const workbenchTask=()=>task,taskBusyAction=()=>'';
+const workbenchTaskId=()=>task.id,taskFrozenSectionSnapshots=new Map();
+const agentMessageDisplay=createAgentMessageDisplay(),agentMessageHasStructuredContent=()=>false;
+// This fixture owns the report-message carrier; the empty state, separate
+// evidence sections and result-fold DOM are exercised by their browser suites.
+const renderEmptyConversationAction=noop,syncAgentEvidenceCards=noop,syncConversationResultFolds=noop;
 const node={dataset:{},classList:{toggle(){},remove(){}},setAttribute(){}};const $=()=>node;
 const renderReportDraftWorkspace=noop,strategyCandidateLabController={renderAvailability:noop};
 const selectedTaskIsAgentMode=()=>true,selectedTaskNeedsManualRiskIntake=()=>false,taskUsesPlanRail=()=>false;
@@ -137,16 +145,25 @@ assert.match(agentMessageHtml(draft,undefined,{isLatestReportDraft:true}),/data-
 def test_app_table_consumers_use_presented_cells_and_field_lists_without_relabeling_raw_names():
     _run(r'''
 import {presentedCellHtml,fieldListModel,fieldListHtml,displayNumberText} from './marvis/static/js/table-presentation.js';
+import {resultNumberText,typedResultCell,isRawResultTextColumn,tableDisplayColumns,tableCellSpec} from './marvis/static/js/typed-result-cells.js';
 import {renderWorkflowDataWidget} from './marvis/static/js/v2/workflow_widgets.js';
 import {resultSummaryHtml} from './marvis/static/js/result-summary.js';
+const workbenchTaskId=()=>'',openResultTableFolds=new Set();
 const metricHeaderShouldRightAlign=()=>false;const platformLabelSource=value=>value;
 const driverColumnKindFromHeader=()=> 'text';const driverTableChartHtml=()=>'';
 assert.match(driverTableCellHtml('candidate',0,1,'状态','text',new Map()).html,/候选/);
-assert.equal(driverTableCellHtml('candidate',0,1,'字段名','text',new Map()).html,'candidate');
+assert.match(driverTableCellHtml('candidate',0,1,'字段名','text',new Map()).html,/translate="no">candidate<\/span>/);
 const html=agentMessageTablesHtml({id:'message',metadata:{tables:[{
-  title:'验证字段候选',columns:['验证字段','候选值'],rows:[['algorithm','"lr"'],['model_params','{"algorithm":"lr","intercept":0}']]
+  title:'验证字段候选',columns:['验证字段','候选值'],rows:[['algorithm','"lr"'],['model_params','{"algorithm":"lr","intercept":0}']],
+  presentation:{version:1,cells:[
+    [{type:'text',label:'算法'},{type:'text',label:'lr'}],
+    [{type:'text',label:'模型参数'},{type:'key_values',entries:[
+      {label:'算法',value:'lr',spec:{type:'text'}},
+      {label:'截距',value:0,spec:{type:'number'}},
+    ]}],
+  ]},
 }]}});
-assert.match(html,/算法/);assert.match(html,/模型参数/);assert.match(html,/截距 0/);
+assert.match(html,/算法/);assert.match(html,/模型参数/);assert.match(html,/截距<\/dt><dd><span translate="no">0<\/span>/);
 assert.doesNotMatch(html,/<table>|&quot;algorithm&quot;/);
 const result={id:'result',metadata:{tables:[{title:'策略回测摘要',columns:['指标','值'],rows:[['审批率','80.0%'],['拒绝人数','48']]}]}};
 const summary=agentMessageTablesHtml(result);assert.match(summary,/result-headline/);assert.match(summary,/<details/);
