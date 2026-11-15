@@ -681,7 +681,7 @@ export function handleScreenBulkClick(event, context = {}) {
 // as the user ticks/unticks individual checkboxes, without a full re-render
 // (a full re-render on every checkbox click would be disruptive while
 // scanning a long page of rows).
-export function handleScreenPickChange(event, context = {}) {
+export function handleScreenPickChange(event) {
   const box = event.target?.closest?.(".screen-pick");
   if (!box) return false;
   const wrap = box.closest(".screen-table-wrap");

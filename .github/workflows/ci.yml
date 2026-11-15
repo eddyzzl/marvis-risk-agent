@@ -40,7 +40,11 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
+          cache: npm
+
+      - name: Install locked JavaScript development tools
+        run: npm ci --ignore-scripts --no-fund
 
       - name: Install locked dependencies
         run: uv sync --locked --extra dev
@@ -140,7 +144,11 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
+          cache: npm
+
+      - name: Install locked JavaScript development tools
+        run: npm ci --ignore-scripts --no-fund
 
       - name: Install locked dependencies
         run: uv sync --locked --extra dev
@@ -264,7 +272,7 @@ jobs:
       - name: Run browser smoke tests
         env:
           MARVIS_RUN_PLAYWRIGHT_SMOKE: "1"
-        run: uv run python -m pytest -q tests/test_frontend_playwright_smoke.py tests/test_frontend_visual_contracts_browser.py tests/test_frontend_error_feedback_browser.py tests/test_frontend_error_retry_browser.py tests/test_frontend_inspector_browser.py tests/test_driver_report_bundle_browser.py tests/test_frontend_task_source_browser.py tests/test_frontend_table_controls_browser.py tests/test_frontend_settings_browser.py
+        run: uv run python -m pytest -q tests/test_frontend_playwright_smoke.py tests/test_frontend_visual_contracts_browser.py tests/test_frontend_error_feedback_browser.py tests/test_frontend_error_retry_browser.py tests/test_frontend_inspector_browser.py tests/test_driver_report_bundle_browser.py tests/test_frontend_task_source_browser.py tests/test_frontend_table_controls_browser.py tests/test_frontend_settings_browser.py tests/test_frontend_lint_fixes_browser.py
 
   pmml_runtime:
     # The manual dispatch already runs the unfiltered suite in `checks`.

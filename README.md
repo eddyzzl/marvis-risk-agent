@@ -330,6 +330,9 @@ marvis update
 <summary><strong>Contributor checks and release commands</strong></summary>
 
 ```bash
+# Install locked JavaScript development tools (Node.js 24 recommended)
+npm ci --ignore-scripts --no-fund
+
 # Fast local feedback
 scripts/check --fast
 
@@ -345,6 +348,8 @@ python scripts/release_push.py --bump patch
 
 Pull requests use parallel fast-test shards plus quality, security, strategy,
 and PMML gates. A manual CI dispatch runs the full, unfiltered release check.
+JavaScript checks lint browser modules and check files that opt in with
+`// @ts-check`; see the [frontend tooling guide](docs/development/frontend-tooling.md).
 
 </details>
 

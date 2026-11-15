@@ -441,6 +441,12 @@ export function validationMetricCardHtml(model, { title = "", scoreTile = null, 
 
 // ---------- interactions (hover / keyboard readout, chart-table switch) ----------
 
+function sharedLabels(series) {
+  const labels = series[0]?.labels || [];
+  return series.every((item) => item.labels.length === labels.length
+    && item.labels.every((label, index) => label === labels[index]));
+}
+
 function readoutHtml(series, index) {
   const shared = sharedLabels(series);
   const label = shared ? series[0]?.labels?.[index] || "" : "";

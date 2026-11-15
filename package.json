@@ -1,0 +1,19 @@
+{
+  "name": "marvis-development-tools",
+  "private": true,
+  "description": "Development-only JavaScript checks for the MARVIS frontend",
+  "engines": {
+    "node": "^20.19.0 || ^22.13.0 || >=24"
+  },
+  "scripts": {
+    "lint:js": "eslint marvis/static/js --max-warnings 0",
+    "typecheck:js": "tsc --project jsconfig.json --noEmit",
+    "test:js-tools": "node --test tests/js/tooling.test.mjs"
+  },
+  "devDependencies": {
+    "eslint": "10.15.0",
+    "espree": "11.2.0",
+    "globals": "17.14.0",
+    "typescript": "7.0.2"
+  }
+}

@@ -106,7 +106,7 @@ export function requestHtml(r, principal, installation = null) {
 export function featuresFormHtml(
   kind,
   schema,
-  { slot = "", requestId = "" } = {},
+  { requestId = "" } = {},
 ) {
   return `<form data-production-form="${kind}"><h3>${kind === "install" ? "安装并验证探针" : "单笔本地决策验证"}</h3><p class="production-note">按冻结包的原始字段合同输入测试数据。提交会生成持久回执；空值仅在合同允许时使用。</p>${kind === "decision" ? input("request_id", "请求唯一标识（相同标识用于幂等重试）", "text", 'required pattern="[A-Za-z0-9_.:-]{1,128}"', requestId) : ""}<div class="production-grid">${schema
     .map(

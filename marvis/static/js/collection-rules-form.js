@@ -1,4 +1,3 @@
-import { escapeHtml as esc } from "./ui-utils.js";
 import { field, select, button } from "./collection-workspace-view.js";
 export const channelChoices = (name) =>
   [

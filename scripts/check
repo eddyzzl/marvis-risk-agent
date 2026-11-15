@@ -42,7 +42,7 @@ Runs the local verification gate used by CI.
 Options:
   --skip-pytest   Skip pytest.
   --skip-ruff     Skip ruff.
-  --skip-node     Skip JavaScript syntax checks.
+  --skip-node     Skip JavaScript syntax, lint, opt-in type and tooling checks.
   --skip-diff     Skip git diff whitespace checks.
   --skip-bandit   Skip the bandit check over changed marvis/*.py files.
   --fast          Run only the fast test tier
@@ -68,6 +68,7 @@ Options:
 Environment:
   PYTHON          Python executable to use. Defaults to "python".
   NODE            Node.js executable to use. Defaults to "node".
+                  JavaScript checks require dev tools from "npm ci".
   RUFF            Ruff executable to use. Defaults to "$PYTHON -m ruff".
   UV              uv executable used to export the locked audit manifest.
   CHECK_DIFF_RANGE
@@ -252,6 +253,17 @@ if [[ "$RUN_NODE" -eq 1 ]]; then
   while IFS= read -r -d '' js_file; do
     "$NODE_BIN" --check "$js_file"
   done < <(find marvis/static -type f -name '*.js' -print0 | sort -z)
+
+  if [[ ! -f node_modules/eslint/bin/eslint.js || ! -f node_modules/typescript/bin/tsc ]]; then
+    echo "error: JavaScript development tools are missing; run npm ci" >&2
+    exit 1
+  fi
+  echo "==> eslint (browser modules)"
+  "$NODE_BIN" node_modules/eslint/bin/eslint.js marvis/static/js --max-warnings 0
+  echo "==> TypeScript (opt-in @ts-check modules)"
+  "$NODE_BIN" node_modules/typescript/bin/tsc --project jsconfig.json --noEmit
+  echo "==> JavaScript tooling regression checks"
+  "$NODE_BIN" --test tests/js/tooling.test.mjs
 fi
 
 if [[ "$RUN_BANDIT" -eq 1 ]]; then

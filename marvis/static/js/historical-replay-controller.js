@@ -1,5 +1,4 @@
 import { api, describeError } from "./api.js";
-import { escapeHtml as esc } from "./ui-utils.js";
 import { taskUsesPlanRail } from "./v2/plan_rail_controller.js";
 import {
   replayFormHtml,

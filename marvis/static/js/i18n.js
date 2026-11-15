@@ -287,11 +287,6 @@ const originalAttributes = new WeakMap();
 let observer = null;
 let observedDocument = null;
 
-function elementOf(node) {
-  if (!node) return null;
-  return node.nodeType === 1 ? node : node.parentElement || null;
-}
-
 function isSkipped(element) {
   try {
     return Boolean(element?.closest?.(I18N_SKIP_SELECTOR));

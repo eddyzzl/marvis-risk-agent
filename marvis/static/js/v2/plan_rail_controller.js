@@ -416,10 +416,6 @@ export function createPlanRailController({
   // authored input_schema (required/enum/title) -- optional so tests can
   // stub it without a network dependency.
   listPluginToolsClient = listPluginTools,
-  // UX-5: fills the agent composer so "发消息介入" on a no_progress event can
-  // hand the user straight into typing a steering instruction. Optional so
-  // callers that don't wire the composer (tests) don't need a stub.
-  fillComposer,
   // Strategy artifacts stay off the high-frequency task payload.  They are
   // fetched only after the latest strategy plan reaches done and then cached
   // per task + plan revision.
@@ -455,7 +451,7 @@ export function createPlanRailController({
     return getSelectedTask?.() || null;
   }
 
-  function planForRail(plan, task = selectedTask()) {
+  function planForRail(plan) {
     if (!plan || !Array.isArray(plan.steps)) return plan;
     // A driver job also wraps ordinary Agent questions and diagnostic replies,
     // so neither active_job_kind="driver" nor the generic local "agent" busy
@@ -1607,7 +1603,7 @@ export function createPlanRailController({
     maybeFetchPlan(taskId);
     const plan = cachedPlan(taskId);
     renderBusinessAcceptance($("businessAcceptancePanel"), plan, task);
-    const railPlan = planForRail(plan, task);
+    const railPlan = planForRail(plan);
     const blocked = driverHasBlockingError();
     const fetchError = v2PlanFetchErrors.get(taskId) || "";
     const planSignature = JSON.stringify({

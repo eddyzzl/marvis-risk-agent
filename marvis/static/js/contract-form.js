@@ -1,7 +1,7 @@
 import { renderError } from "./api.js";
 // Forms consume installed, server-issued schemas. They never execute schema text.
 const labels = {
-  profile: "数据服务配置", profile_id: "服务编号", mode: "接入方式", endpoint: "本机参考服务地址", token: "服务凭据（仅本机保存）",
+  profile: "数据服务配置", profile_id: "服务编号", mode: "接入方式", endpoint: "本机参考服务地址",
   task_id: "任务编号", source_id: "事件来源编号", source_contract_hash: "来源合同指纹", grant_id: "授权编号", grantee_id: "被授权身份编号",
   subject_namespace: "主体标识命名空间", subject_token: "脱敏主体指纹", purpose: "使用目的", basis_id: "授权依据编号", reference: "依据引用", declaration: "依据性质",
   basis_artifact_id: "已登记授权依据产物编号", starts_at: "生效时间（含时区）", expires_at: "失效时间（含时区）", request_id: "本次请求编号",
@@ -39,7 +39,8 @@ export function createContractForm({ document = globalThis.document, schema, ini
     const wrapper = element(document, "div");
     wrapper.className = "contract-field";
     wrapper.dataset.contractPath = path;
-    const label = element(document, "label", key === "" ? title : labels[key] || spec.title || key);
+    const fieldLabel = key === "token" && path === "token" ? "服务凭据（仅本机保存）" : labels[key] || spec.title || key;
+    const label = element(document, "label", key === "" ? title : fieldLabel);
     wrapper.append(label);
     let enabled = true, toggle = null;
     const branches = spec.anyOf || spec.oneOf;

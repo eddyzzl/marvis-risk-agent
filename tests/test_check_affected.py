@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import os
 import shutil
 import subprocess
@@ -192,6 +193,71 @@ def test_selector_maps_curated_strategy_pack_to_strategy_and_plugin_tests(tmp_pa
     )
 
 
+def _imports_strategy_pack(source: str) -> bool:
+    """Inspect actual import edges, not prose or source-boundary assertions."""
+    tree = ast.parse(source)
+    module_names: set[str] = set()
+    importlib_names = {"importlib"}
+    import_functions = {"__import__"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            module_names.update(alias.name for alias in node.names)
+            importlib_names.update(
+                alias.asname or alias.name for alias in node.names if alias.name == "importlib"
+            )
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            module_names.add(base)
+            module_names.update(f"{base}.{alias.name}" for alias in node.names)
+            if base == "importlib":
+                import_functions.update(
+                    alias.asname or alias.name
+                    for alias in node.names
+                    if alias.name == "import_module"
+                )
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not node.args:
+            continue
+        function = node.func
+        imports_module = (
+            isinstance(function, ast.Name) and function.id in import_functions
+        ) or (
+            isinstance(function, ast.Attribute)
+            and function.attr == "import_module"
+            and isinstance(function.value, ast.Name)
+            and function.value.id in importlib_names
+        )
+        if not imports_module:
+            continue
+        argument = node.args[0]
+        if isinstance(argument, ast.JoinedStr) and argument.values:
+            argument = argument.values[0]
+        if isinstance(argument, ast.Constant) and isinstance(argument.value, str):
+            module_names.add(argument.value)
+    return any(
+        name == "marvis.packs.strategy" or name.startswith("marvis.packs.strategy.")
+        for name in module_names
+    )
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ('EXPECTED = "marvis.packs.strategy"', False),
+        ('# import marvis.packs.strategy\nVALUE = 1', False),
+        ('import marvis.packs.strategy.contracts', True),
+        ('from marvis.packs import strategy as pack', True),
+        ('from marvis.packs.strategy import contracts', True),
+        ('import importlib as loader\nloader.import_module("marvis.packs.strategy.tools")', True),
+        ('from importlib import import_module as load\nload("marvis.packs.strategy.tools")', True),
+        ('__import__("marvis.packs.strategy.tools")', True),
+        ('import importlib\nimportlib.import_module(f"marvis.packs.strategy.{name}")', True),
+    ],
+)
+def test_strategy_import_oracle_distinguishes_edges_from_strings(source, expected):
+    assert _imports_strategy_pack(source) is expected
+
+
 def test_real_strategy_pack_mapping_covers_direct_import_consumers():
     selection = select_affected_tests(
         ROOT,
@@ -202,7 +268,7 @@ def test_real_strategy_pack_mapping_covers_direct_import_consumers():
     direct_consumers = {
         path.relative_to(ROOT).as_posix()
         for path in (ROOT / "tests").rglob("test_*.py")
-        if "marvis.packs.strategy" in path.read_text(encoding="utf-8")
+        if _imports_strategy_pack(path.read_text(encoding="utf-8"))
     }
 
     assert direct_consumers
