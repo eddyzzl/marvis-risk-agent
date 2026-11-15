@@ -264,17 +264,27 @@ export function createStrategyCandidateLabController(dependencies = {}) {
   // it is never written to expandedByTask, and the user's own toggle wins.
   let errorFoldDismissedTaskId = "";
   let lastSummaryHtml = null;
-  const serverView = createStrategyWorkbenchStateController({
-    getElementById: $, getPanel: panel, getTaskId: selectedTaskId,
-    onRestored: (draft) => { render(); serverView.restore(panel(), draft); },
-    onExecutionSettled: (taskId) => {
-      if (selectedTaskId() !== taskId) return;
-      void refresh(taskId, { silent: true });
-      dependencies.resetPlanFetchThrottle?.(taskId);
-      void dependencies.refreshAgentMessages?.(taskId);
-      dependencies.renderWorkflowStepper?.();
-    },
-  });
+  let serverView = null;
+
+  function mountBody() {
+    const template = $("strategyCandidateLabTemplate");
+    if (template?.content) template.replaceWith(template.content);
+    // The state controller binds to its mounted slot at construction. Keep
+    // both the controls and that binding deferred until a strategy is selected.
+    if (!serverView) {
+      serverView = createStrategyWorkbenchStateController({
+        getElementById: $, getPanel: panel, getTaskId: selectedTaskId,
+        onRestored: (draft) => { render(); serverView.restore(panel(), draft); },
+        onExecutionSettled: (taskId) => {
+          if (selectedTaskId() !== taskId) return;
+          void refresh(taskId, { silent: true });
+          dependencies.resetPlanFetchThrottle?.(taskId);
+          void dependencies.refreshAgentMessages?.(taskId);
+          dependencies.renderWorkflowStepper?.();
+        },
+      });
+    }
+  }
 
   function selectedTask() {
     return dependencies.getSelectedTask?.() || null;
@@ -349,7 +359,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
   function persistCurrentView(taskId = state.taskId) {
     const currentTaskId = nonEmptyText(taskId);
     if (!currentTaskId) return false;
-    if (serverView.enabled) return serverView.persist(currentTaskId, panel());
+    if (serverView?.enabled) return serverView.persist(currentTaskId, panel());
     return persistStrategyCandidateLabViewState(
       currentTaskId,
       panel(),
@@ -444,6 +454,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
     root.classList.toggle("hidden", !visible);
     root.setAttribute("aria-hidden", visible ? "false" : "true");
     if (!visible) return;
+    mountBody();
     // A load error without a payload lives in the body's error card, so the
     // body opens to show it (not remembered: the next visit starts collapsed).
     if (!state.error) errorFoldDismissedTaskId = "";
@@ -565,6 +576,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
   }
 
   function resetForms() {
+    mountBody();
     const root = panel();
     const forms = root?.querySelectorAll?.("[data-candidate-lab-form]") || [];
     for (const form of forms) {
@@ -660,7 +672,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
   }
 
   function clear() {
-    serverView.clear();
+    serverView?.clear();
     persistCurrentView();
     activeRefresh?.controller?.abort?.();
     activeRefresh = null;

@@ -2,6 +2,15 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "1. 项目现状": "1. Project status",
+  "2. 历史版本": "2. Historical versions",
+  "3. 样本设计": "3. Sample design",
+  "4. 单变量 / 模型": "4. Variables / models",
+  "5. 交叉组合 / 策略": "5. Combinations / strategies",
+  "6. 影响测算": "6. Impact analysis",
+  "7. 形成报告": "7. Reports",
+  "{0} 项操作": "{0} actions",
+  "{0} 项操作 · 搜索全部工具": "{0} actions · Searching all tools",
   "语言资源加载失败，请重新选择语言后重试。": "Language resources could not be loaded. Select the language again to retry.",
   "建模设置": "Modeling setup",
   "L1 正则强度": "L1 regularization",

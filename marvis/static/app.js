@@ -774,7 +774,17 @@ const strategyCandidateLabController = createStrategyCandidateLabController({
   resetPlanFetchThrottle: (taskId) => planRailController.resetFetchThrottle(taskId),
   renderWorkflowStepper,
 });
-const strategyHistoryMappingPanel = createStrategyHistoryMappingPanel({ root: $("strategyHistoryMappingPanel") });
+let strategyHistoryMappingView = null;
+const strategyHistoryMappingPanel = {
+  selectTask(task) {
+    if (!strategyHistoryMappingView) {
+      if (task?.task_type !== "strategy") return Promise.resolve();
+      // Candidate Lab mounts its template synchronously before this selection.
+      strategyHistoryMappingView = createStrategyHistoryMappingPanel({ root: $("strategyHistoryMappingPanel") });
+    }
+    return strategyHistoryMappingView.selectTask(task);
+  },
+};
 // V3 5.7: data processing tasks map historical materials in their Inspector.
 const dataHistoryMappingPanel = createStrategyHistoryMappingPanel({
   root: $("dataHistoryMappingPanel"), taskTypes: ["data_join"], registerSources: true, hideOutsideTaskTypes: true,
