@@ -67,7 +67,7 @@ def test_real_service_disconnect_recovers_without_reload_and_errors_are_readable
                 page.on("pageerror", lambda error: page_errors.append(str(error)))
                 page.on("request", lambda request: requests.append({"url": request.url, "method": request.method}))
                 page.goto(app.url)
-                page.wait_for_function("!document.body.classList.contains('app-booting')")
+                page.wait_for_function("() => (!document.body.classList.contains('app-booting'))")
                 page.locator("#operationsOpenButton").click()
                 expect(page.locator("[data-ops-body]")).to_contain_text("暂无已投递通知")
                 page.locator('[data-ops-action="close"]').click()

@@ -18,10 +18,14 @@ from tests.test_frontend_playwright_smoke import (
 
 
 def style(page, selector, *properties, pseudo=None):
-    return page.locator(selector).first.evaluate(
-        "(node, args) => { const s = getComputedStyle(node, args.pseudo); "
+    # Resolve and inspect in one browser turn: a settings refresh can replace a
+    # node between Playwright's locator resolution and element evaluation.
+    return page.evaluate(
+        "args => { const node = document.querySelector(args.selector); "
+        "if (!node) throw new Error('Missing style target: ' + args.selector); "
+        "const s = getComputedStyle(node, args.pseudo); "
         "return Object.fromEntries(args.properties.map(p => [p, s.getPropertyValue(p).trim()])); }",
-        {"properties": properties, "pseudo": pseudo},
+        {"selector": selector, "properties": properties, "pseudo": pseudo},
     )
 
 
@@ -108,6 +112,8 @@ def visual_page(browser, *, theme="light", task=False, reduced_motion="no-prefer
             page.set_default_timeout(6000)
             errors = []
             page.on("pageerror", lambda error: errors.append(error.stack or str(error)))
+            page.on("console", lambda message: errors.append(message.text)
+                    if "Content Security Policy" in message.text else None)
             model = {"model_id": "visual-model", "display_name": "Visual model", "enabled": True,
                      "provider": "openai", "model": "fixture", "base_url": "https://example.invalid/v1"}
             memory = {"id": "memory-visual", "memory_type": "strategy_experience", "status": "active",

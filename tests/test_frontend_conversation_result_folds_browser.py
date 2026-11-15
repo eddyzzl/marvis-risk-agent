@@ -75,7 +75,7 @@ def test_completed_cards_preserve_prose_and_user_choices_through_refresh(tmp_pat
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.on("console", lambda message: errors.append(message.text) if message.type == "error" else None)
             page.goto(address)
-            page.wait_for_function("Boolean(window.__folds)")
+            page.wait_for_function('() => (Boolean(window.__folds))')
             expect(page).to_have_title("MARVIS result disclosure acceptance")
             old = page.locator('[data-result-fold-key="old"]')
             plain = page.locator('[data-result-fold-key="plain"]')
@@ -99,7 +99,7 @@ def test_completed_cards_preserve_prose_and_user_choices_through_refresh(tmp_pat
             page.keyboard.press("Enter")
             assert old.evaluate("e=>e.open")
             page.reload()
-            page.wait_for_function("Boolean(window.__folds)")
+            page.wait_for_function('() => (Boolean(window.__folds))')
             assert old.evaluate("e=>e.open")
             # A saved manual open survives the next step, while the former
             # latest card follows its new default and becomes one row.
@@ -109,7 +109,7 @@ def test_completed_cards_preserve_prose_and_user_choices_through_refresh(tmp_pat
             assert page.locator('[data-result-fold-key="next"]').evaluate("e=>e.open")
             old.locator(":scope > summary").click()
             page.reload()
-            page.wait_for_function("Boolean(window.__folds)")
+            page.wait_for_function('() => (Boolean(window.__folds))')
             assert not old.evaluate("e=>e.open")
             page.evaluate("window.__folds.switchTask('task-two')")
             assert not old.evaluate("e=>e.open")
@@ -123,7 +123,7 @@ def test_completed_cards_preserve_prose_and_user_choices_through_refresh(tmp_pat
             assert root_box["y"] <= card_box["y"] <= root_box["y"] + 100
             assert page.evaluate("window.__folds.controller.lastDeliveryTarget().classList.contains('report-result-download')")
             page.reload()
-            page.wait_for_function("Boolean(window.__folds)")
+            page.wait_for_function('() => (Boolean(window.__folds))')
             assert old.evaluate("e=>e.open")
             assert old.locator(".result-table-more").evaluate("e=>e.open")
             assert not errors, errors
@@ -145,7 +145,7 @@ def test_live_card_moves_and_replacement_remove_empty_rows_without_losing_choice
         try:
             page = browser.new_page(viewport={"width": 1440, "height": 1000})
             page.goto(address)
-            page.wait_for_function("Boolean(window.__folds)")
+            page.wait_for_function('() => (Boolean(window.__folds))')
             page.evaluate("""() => {
               const root=document.createElement('main');root.id='cleanup-host';document.body.prepend(root);
               let live=document.createElement('section');live.id='live-validation-card';

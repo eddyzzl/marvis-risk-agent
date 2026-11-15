@@ -247,7 +247,7 @@ def test_live_field_confirmation_and_notebook_trust_are_not_copied(evidence_page
     # Exercise the original form handler. The fixture records the submitted
     # field values; it does not execute a scoring job.
     page.locator('[data-validation-contract-submit]').click()
-    page.wait_for_function("document.getElementById('validationContractPanel').textContent.includes('验证字段已确认')")
+    page.wait_for_function("() => (document.getElementById('validationContractPanel').textContent.includes('验证字段已确认'))")
     contract_writes = [call for call in state["writes"] if call["method"] == "PUT"]
     assert len(contract_writes) == 1 and contract_writes[0]["body"]["importance_col"] == "importance"
     # Manual mode leaves the existing section layout and trust controls live.
@@ -261,7 +261,7 @@ def test_live_field_confirmation_and_notebook_trust_are_not_copied(evidence_page
     page.locator('[data-notebook-trust-field="approved"]').check()
     assert trust.is_enabled()
     trust.click()
-    page.wait_for_function("document.getElementById('notebookTrustPanel').hidden")
+    page.wait_for_function("() => (document.getElementById('notebookTrustPanel').hidden)")
     trust_writes = [call for call in state["writes"] if call["path"].endswith("/notebook-trust")]
     assert len(trust_writes) == 1 and trust_writes[0]["body"] == {"confirmed": True, "notebook_sha256": "a" * 64}
     page.screenshot(path=str(artifacts / "manual-controls.png"))

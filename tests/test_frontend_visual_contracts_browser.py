@@ -37,7 +37,7 @@ def visual_browser():
 
 
 def _settle(page):
-    page.wait_for_function("!document.getAnimations().some(a => a.playState === 'running' && a.effect.getTiming().iterations !== Infinity)")
+    page.wait_for_function("() => !document.getAnimations().some(a => a.playState === 'running' && a.effect.getTiming().iterations !== Infinity)")
 
 
 def _capture(page, tmp_path, name):
@@ -325,7 +325,7 @@ def test_workbench_fixed_header_local_scroll_messages_and_composer(visual_browse
         head_before, composer_before = box(page, ".workspace-head"), box(page, "#agentComposer")
         scroll = page.locator("#resultScrollContent")
         scroll.evaluate("n=>n.scrollTop=1000")
-        page.wait_for_function("document.getElementById('resultScrollContent').scrollTop > 100")
+        page.wait_for_function("() => document.getElementById('resultScrollContent').scrollTop > 100")
         assert box(page, ".workspace-head")["y"] == pytest.approx(head_before["y"], abs=1)
         assert box(page, "#agentComposer")["y"] == pytest.approx(composer_before["y"], abs=1)
         assert page.evaluate("window.scrollY") == 0
@@ -631,7 +631,7 @@ def test_pointer_and_keyboard_focus_have_distinct_affordances(visual_browser):
     with visual_page(visual_browser) as page:
         open_create(page)
         page.locator("label:has(#modelName) > span").click()
-        page.wait_for_function("document.getElementById('modelName').classList.contains('suppress-pointer-focus-ring')")
+        page.wait_for_function("() => document.getElementById('modelName').classList.contains('suppress-pointer-focus-ring')")
         assert_style(page, "#modelName", {"outline-style": "none", "box-shadow": "none"})
         page.locator("#modelName").click()
         assert float(style(page, "#modelName", "outline-width")["outline-width"][:-2]) >= 2
@@ -673,7 +673,7 @@ def test_composer_mode_hover_and_busy_stop_are_live_states(visual_browser, theme
         page.route("**/api/tasks/visual-task/agent/messages", lambda route: pending.append(route))
         page.locator("#agentComposerInput").fill("请说明结果")
         page.locator("#sendAgentMessageButton").click()
-        page.wait_for_function("document.getElementById('sendAgentMessageButton').dataset.agentSendState==='stop'")
+        page.wait_for_function("() => document.getElementById('sendAgentMessageButton').dataset.agentSendState==='stop'")
         _settle(page)
         assert page.locator("#sendAgentMessageButton").is_enabled()
         assert page.locator("#sendAgentMessageButton").get_attribute("aria-label") == "停止当前 Agent 动作"

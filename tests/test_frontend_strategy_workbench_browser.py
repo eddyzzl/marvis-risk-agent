@@ -128,7 +128,7 @@ def test_plan_first_read_times_out_at_ten_seconds_and_manual_retry_recovers(tmp_
             expect(page.locator("[data-skeleton=plan-rail]")).to_have_count(0)
             retry.click()
             expect(page.locator("[data-skeleton=plan-rail]")).to_have_count(1)
-            page.wait_for_function("true")
+            page.wait_for_function('() => (true)')
             # Waiting for the outgoing retry drains the browser event queue.
             with page.expect_response("**/api/tasks/waiting/plans"):
                 assert len(pending) == 2

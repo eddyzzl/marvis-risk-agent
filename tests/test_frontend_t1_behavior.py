@@ -107,7 +107,13 @@ assert.equal(material.mode(),'upload');
 CONVERSATION_BOUNDARIES = r'''
 import {createAgentMessageDisplay} from './marvis/static/js/agent-message-display.js';
 import {syncAgentEvidenceCards as syncEvidenceCards} from './marvis/static/js/agent-evidence-presentation.js';
+import {createConversationResultFolds} from './marvis/static/js/conversation-result-folds.js';
 const agentMessageDisplay=createAgentMessageDisplay();
+const conversationResultFolds=createConversationResultFolds({storage:null});
+// The fold controller has no result-scroll carrier in this timeline fixture.
+const syncConversationResultFolds=()=>conversationResultFolds.sync({
+  root:$("resultScrollContent"),taskId:taskSession.taskId,messages:taskSession.messages,
+});
 const taskFrozenSectionSnapshots=new Map();
 const workbenchTaskId=()=>taskSession.modelId||taskSession.taskId;
 // This fixture owns only composer/timeline carriers; evidence DOM is absent.

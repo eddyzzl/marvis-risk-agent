@@ -51,7 +51,7 @@ def test_historical_modeling_cells_copy_download_and_locale(tmp_path, theme):
         try:
             with visual_page(browser, theme=theme, task=True, reduced_motion="reduce", task_messages=messages) as page:
                 page.context.grant_permissions(["clipboard-read", "clipboard-write"])
-                page.wait_for_function("document.querySelector('[data-result-message-id=\"typed-evidence\"]') !== null")
+                page.wait_for_function('() => (document.querySelector(\'[data-result-message-id="typed-evidence"]\') !== null)')
                 for detail in page.locator("details.result-table-more").all():
                     if detail.get_attribute("open") is None:
                         detail.locator(":scope > summary").click()

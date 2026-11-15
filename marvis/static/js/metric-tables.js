@@ -11,6 +11,11 @@ import {
   psiTooltipText,
 } from "./render-metrics.js";
 
+const DATABAR_COLORS = new Set(["primary", "neutral", "accent"]);
+// Only specs created by this module can carry its generated SVG. A JSON
+// column spec cannot claim local HTML provenance with a boolean field.
+const localSparklineSpecs = new WeakSet();
+
 export function renderMetricTableSection(section = {}, index = 0, options = {}) {
   const tables = Array.isArray(section.tables) ? section.tables : [];
   const theme = section.section_theme || "cool-blue";
@@ -38,7 +43,7 @@ export function renderMetricTableSection(section = {}, index = 0, options = {}) 
 
 export function renderCellByKind(spec, value, context) {
   const kind = (spec && spec.kind) || "text";
-  if (kind === "trend-spark" && spec && spec.__localHtml === true) {
+  if (kind === "trend-spark" && localSparklineSpecs.has(spec)) {
     return { cls: "cell-sparkline", html: String(value ?? "") };  // value is raw <svg>
   }
   const headerLabel = context.headerLabel ?? "";
@@ -63,7 +68,7 @@ export function renderCellByKind(spec, value, context) {
       if (fraction === undefined) {
         return { cls: "cell-text", html: escapeHtml(displayValue) };
       }
-      const color = (spec && spec.color) || "primary";
+      const color = DATABAR_COLORS.has(spec?.color) ? spec.color : "primary";
       const emphasize = kind === "databar-primary" ? "primary" : "normal";
       const rank = context.ranks.get(context.rowIndex) ?? "";
       const tip = `${headerLabel} ${value} · ${rank}`;
@@ -276,7 +281,9 @@ export function renderTrendTable(table = {}) {
   const trendHeaders = [...baseHeaders];
   const trendSpecs = [...baseSpecs];
   trendHeaders.splice(insertAt, 0, "KS 趋势");
-  trendSpecs.splice(insertAt, 0, { kind: "trend-spark", __localHtml: true });
+  const sparklineSpec = { kind: "trend-spark" };
+  localSparklineSpecs.add(sparklineSpec);
+  trendSpecs.splice(insertAt, 0, sparklineSpec);
   const trendRows = baseRows.map((row, rowIndex) => {
     const copy = [...row];
     const sparkHtml = renderSparklineSvg(ksSeries, ksAll[rowIndex]);

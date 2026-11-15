@@ -224,20 +224,22 @@ await createTaskAndScan();assert.ok(calls.some(x=>Array.isArray(x)&&x[0]==='driv
 ''','async function createTaskAndScan(','function prefillAgentTaskInstruction(')
 
 
-def test_initialization_restores_evidence_and_awaits_each_context_panel_once():
+def test_initialization_reveals_before_hydration_and_awaits_each_context_panel_once():
     run_node(r'''
+const uiLanguageReady=Promise.resolve(),brandingReady=Promise.resolve(),taskRequests=taskSession.requests;
 const refreshTasks=async()=>{calls.push('refresh');taskSession.selectTask({id:'saved',task_type:'strategy'});};
 const reloadDataWorkspace=async id=>calls.push(['workspace',id]);
 const validationBatchPanelController={selectTask:async task=>calls.push(['batch',task.id]),focusRequestedItem:()=>calls.push('focus')};
 const strategyCandidateLabController={selectTask:async task=>calls.push(['lab',task.id])};
 const strategyHistoryMappingPanel={selectTask:async()=>{}};
 const renderStoredStateSummaries=()=>calls.push('stored');const loadReportFields=async()=>calls.push('fields');
-const loadTaskEvidence=async()=>calls.push('evidence'),loadAgentMessages=async()=>calls.push('messages');
+const loadTaskEvidence=async()=>calls.push('evidence'),loadAgentMessages=async(id,options)=>{assert.equal(options.preserveOptimistic,true);calls.push('messages');};
 const renderAll=()=>calls.push('render'),restoreResultScrollPositionAfterRender=async id=>calls.push(['scroll',id]);
 const finishAppBoot=()=>calls.push('boot'),maybeResumeAgentValidationBatch=()=>calls.push('resume');
 const setActionStatus=()=>{throw new Error('unexpected initialization error');},setCreateStatus=()=>{};
 await initializeApp();assert.equal(calls[0],'refresh');assert.deepEqual(calls.filter(x=>Array.isArray(x)&&x[0]==='lab'),[['lab','saved']]);
-assert.ok(calls.indexOf('evidence')<calls.indexOf('messages'));assert.ok(calls.indexOf('messages')<calls.indexOf('render'));assert.equal(calls.at(-1),'resume');
+assert.ok(calls.indexOf('render')<calls.indexOf('evidence'));assert.ok(calls.indexOf('boot')<calls.indexOf('evidence'));
+assert.ok(calls.indexOf('evidence')<calls.indexOf('messages'));assert.ok(calls.indexOf('messages')<calls.lastIndexOf('render'));assert.equal(calls.at(-1),'resume');
 ''','async function initializeApp(')
 
 

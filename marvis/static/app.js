@@ -4562,7 +4562,7 @@ function taskKindIconKind(taskOrType = taskSession.task) {
 function taskKindIconHtml(taskOrType = taskSession.task, extraClass = "") {
   const safeKind = taskKindIconKind(taskOrType);
   const cls = "task-kind-icon" + (extraClass ? ` ${extraClass}` : "");
-  return `<svg class="${cls}" data-kind="${escapeHtml(safeKind)}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${TASK_KIND_GLYPHS[safeKind] || ""}</svg>`;
+  return `<svg class="${escapeHtml(cls)}" data-kind="${escapeHtml(safeKind)}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${TASK_KIND_GLYPHS[safeKind] || ""}</svg>`;
 }
 
 // Per-row content fingerprint. When two poll ticks produce the same value the

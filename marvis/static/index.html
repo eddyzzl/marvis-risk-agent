@@ -15,7 +15,7 @@
     <link id="brandAppleTouchIcon" rel="apple-touch-icon" media="(prefers-color-scheme: light)" href="static/brand/marvis-apple-touch-icon.png" />
     <link id="brandAppleTouchIconDark" rel="apple-touch-icon" media="(prefers-color-scheme: dark)" href="static/brand/marvis-apple-touch-icon-dark.png" />
     <link rel="manifest" href="static/manifest.webmanifest" />
-    <script>
+    <script nonce="__MARVIS_CSP_NONCE__">
       (() => {
         try {
           if (/^en\b/i.test(localStorage.getItem("marvis_ui_locale") || "")) {
@@ -83,10 +83,10 @@
     <link rel="stylesheet" href="static/css/workbench-shell.css?v=__MARVIS_STATIC_VERSION__" />
     <link rel="stylesheet" href="static/css/ui-language.css?v=__MARVIS_STATIC_VERSION__" />
     <link rel="stylesheet" href="static/css/ui-feedback.css?v=__MARVIS_STATIC_VERSION__" />
-    <script src="static/js/pet_catalog.js?v=__MARVIS_STATIC_VERSION__"></script>
+    <script nonce="__MARVIS_CSP_NONCE__" src="static/js/pet_catalog.js?v=__MARVIS_STATIC_VERSION__"></script>
   </head>
   <body class="app-booting" data-marvis-local-token="__MARVIS_LOCAL_TOKEN__" data-marvis-plugin-admin-token="__MARVIS_PLUGIN_ADMIN_TOKEN__">
-    <script>
+    <script nonce="__MARVIS_CSP_NONCE__">
       document.body.dataset.theme = document.documentElement.dataset.theme;
     </script>
     <dialog id="taskDialog" class="task-dialog" aria-labelledby="taskDialogTitle">
@@ -973,7 +973,7 @@
     </dialog>
 
     <div id="appShell" class="app-shell">
-      <script>
+      <script nonce="__MARVIS_CSP_NONCE__">
         (() => {
           try {
             const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
@@ -1224,7 +1224,7 @@
               </h2>
               <p class="home-hero-sub">说出目标，或者把样本、Notebook、PMML 拖进来。缺什么我会问你。</p>
             </div>
-            <script>
+            <script nonce="__MARVIS_CSP_NONCE__">
               (() => {
                 const hour = new Date().getHours();
                 const greeting =
@@ -3863,7 +3863,7 @@
       >
         <div id="petSticker" class="pet-sticker" aria-hidden="true"></div>
       </div>
-      <script>
+      <script nonce="__MARVIS_CSP_NONCE__">
         (() => {
           try {
             const pet = document.getElementById("petCompanion");
@@ -3935,7 +3935,7 @@
     <div id="searchScrim" class="search-scrim" aria-hidden="true"></div>
     <div id="taskRowPreview" class="task-row-preview" hidden aria-hidden="true"></div>
     <div id="metricTooltip" class="metric-tooltip" hidden></div>
-    <script type="importmap">__MARVIS_STATIC_IMPORT_MAP__</script>
-    <script type="module" src="static/app.js?v=__MARVIS_STATIC_VERSION__"></script>
+    <script nonce="__MARVIS_CSP_NONCE__" type="importmap">__MARVIS_STATIC_IMPORT_MAP__</script>
+    <script nonce="__MARVIS_CSP_NONCE__" type="module" src="static/app.js?v=__MARVIS_STATIC_VERSION__"></script>
   </body>
 </html>

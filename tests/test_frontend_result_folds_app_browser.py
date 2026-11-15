@@ -125,7 +125,7 @@ window.__resultFoldApp = {
             page.wait_for_selector("body:not(.app-booting)")
             page.wait_for_selector("article[data-agent-message-id]" if task.get("run_mode") == "agent"
                                    else ".driver-analysis-section[data-result-owner-id]")
-            page.wait_for_function("window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore")
+            page.wait_for_function('() => (window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore)')
             page.evaluate("document.fonts.ready")
             yield page, errors
         finally:
@@ -161,15 +161,15 @@ def test_completed_task_lands_on_delivery_and_restores_scroll_folds_and_rail(tmp
         # Scroll to a deliberate reading position, then let the actual scroll
         # handler persist it. Reload must restore this rather than re-land.
         page.locator("#resultScrollContent").evaluate("e=>e.scrollTop=140")
-        page.wait_for_function("Math.abs((window.__resultFoldApp.state().saved||0)-140)<2")
+        page.wait_for_function('() => (Math.abs((window.__resultFoldApp.state().saved||0)-140)<2)')
         page.reload()
-        page.wait_for_function("window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore")
+        page.wait_for_function('() => (window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore)')
         assert abs(_scroll_state(page)["top"] - 140) < 3
 
         old.locator(":scope > summary").click()
         assert old.evaluate("e=>e.open")
         page.reload()
-        page.wait_for_function("window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore")
+        page.wait_for_function('() => (window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore)')
         assert old.evaluate("e=>e.open")
         old.locator(":scope > summary").click()
         assert not old.evaluate("e=>e.open")
@@ -243,7 +243,7 @@ def test_old_structured_gate_cards_fold_without_hiding_delivery_or_prose(run_mod
         setup.locator("xpath=parent::details/summary").click()
         expect(setup).to_be_visible()
         page.reload()
-        page.wait_for_function("window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore")
+        page.wait_for_function('() => (window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore)')
         expect(setup).to_be_visible()
         assert not errors, errors
 

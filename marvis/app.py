@@ -20,6 +20,7 @@ from marvis import __version__
 from marvis.errors import not_found
 from marvis.http_authority import browser_authority_error
 from marvis.http_compression import ScopedGZipMiddleware
+from marvis.http_csp import new_script_nonce, workbench_script_policy
 from marvis.agent_memory.consolidation import (
     CONSOLIDATION_TRIGGERS,
     ConsolidationScheduler,
@@ -842,6 +843,8 @@ def create_app(
     @app.get("/")
     def index(request: Request) -> HTMLResponse:
         index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+        script_nonce = new_script_nonce()
+        index_html = index_html.replace("__MARVIS_CSP_NONCE__", script_nonce)
         static_version = _static_asset_version(static_dir)
         index_html = index_html.replace("__MARVIS_STATIC_VERSION__", static_version)
         index_html = index_html.replace(
@@ -869,14 +872,14 @@ def create_app(
         index_html = index_html.replace(
             "__MARVIS_PLUGIN_ADMIN_TOKEN__", escape(plugin_admin_token, quote=True)
         )
-        response_headers = None
+        response_headers = {
+            "Content-Security-Policy": workbench_script_policy(script_nonce),
+            "Cache-Control": "no-store",
+        }
         if _configured_local_token():
             # The response body contains credentials and varies by incoming
             # authentication, so it must never be stored by a browser/proxy.
-            response_headers = {
-                "Cache-Control": "no-store",
-                "Vary": "Authorization",
-            }
+            response_headers["Vary"] = "Authorization"
         return HTMLResponse(
             render_branded_index_html(index_html, branding),
             headers=response_headers,

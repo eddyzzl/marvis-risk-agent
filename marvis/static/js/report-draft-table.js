@@ -246,6 +246,7 @@ export function reportDraftCardHtml(
   } = {},
 ) {
   const confirming = Boolean(state?.confirming);
+  const isExpanded = Boolean(expanded);
   const primary = PRIMARY_ORDER
     .map((key) => REPORT_DRAFT_FIELDS.find((field) => field.key === key))
     .filter(Boolean);
@@ -266,19 +267,19 @@ export function reportDraftCardHtml(
       ? `<span class="report-draft-save-status" role="status" aria-live="polite" data-report-draft-save-status>${escapeHtml(state?.status || "已保存草稿")}</span>`
       : '<span class="report-draft-save-status">该草稿已确认或已被更新版本替代</span>',
     '<span class="report-card-grow"></span>',
-    `<button type="button" class="button compact" data-report-draft-expand aria-expanded="${expanded}">${expanded ? "收起" : "展开全文"}</button>`,
+    `<button type="button" class="button compact" data-report-draft-expand aria-expanded="${isExpanded ? "true" : "false"}">${isExpanded ? "收起" : "展开全文"}</button>`,
     "</header>",
     '<div data-report-draft-feedback>' + reportDraftFeedbackHtml(state) + "</div>",
     `<div class="report-card-rows">${primary.map(row).join("")}</div>`,
     rest.length
       ? [
-        `<button type="button" class="report-card-more-toggle" data-report-card-more-toggle aria-expanded="${expanded}">`,
+        `<button type="button" class="report-card-more-toggle" data-report-card-more-toggle aria-expanded="${isExpanded ? "true" : "false"}">`,
         `<span class="report-card-grow">其余 ${rest.length} 项：${escapeHtml(rest.map((field) => field.label).join("、"))}</span>`,
         restEmpty
           ? `<span class="report-card-pending"${editable ? "" : ' data-readonly="true"'}>${restEmpty} 项${editable ? "还没填" : "留空"}</span>`
           : "",
         "</button>",
-        `<div class="report-card-rows report-card-more" data-report-card-more${expanded ? "" : " hidden"}>${rest.map(row).join("")}</div>`,
+        `<div class="report-card-rows report-card-more" data-report-card-more${isExpanded ? "" : " hidden"}>${rest.map(row).join("")}</div>`,
       ].join("")
       : "",
     editable

@@ -55,7 +55,7 @@ def test_task_source_snapshot_and_reveal_preserve_path_and_completed_status(tmp_
                 page.on("request", lambda request: reveals.append(request.url) if request.url.endswith("/source-directory/reveal") else None)
                 page.add_init_script("localStorage.setItem('marvis_selected_task_id', " + json.dumps(task.id) + ");localStorage.setItem('marvis_ui_locale','zh');localStorage.setItem('marvis_theme_preference_version','1');localStorage.setItem('marvis_theme'," + json.dumps(theme) + ");")
                 page.goto(app.url)
-                page.wait_for_function("!document.body.classList.contains('app-booting')")
+                page.wait_for_function("() => (!document.body.classList.contains('app-booting'))")
                 assert "MARVIS" in page.title()
                 assert page.url.startswith(app.url)
                 assert page.locator("vite-error-overlay, nextjs-portal").count() == 0

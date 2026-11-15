@@ -126,7 +126,7 @@ def test_shell_reveals_before_task_evidence_and_stale_startup_cannot_replace_sel
         page.goto(page.url.split('?')[0] + '?task=a', wait_until='domcontentloaded')
     page.wait_for_selector('body:not(.app-booting)')
     expect(page.locator('#currentTaskTitle')).to_contain_text('导航任务 a')
-    page.wait_for_function("document.querySelector('#currentTaskTitle').textContent.includes('a')")
+    page.wait_for_function("() => (document.querySelector('#currentTaskTitle').textContent.includes('a'))")
     assert held, 'Startup has reached deferred evidence hydration'
     _select(page, 'b')
     page.locator('#agentComposerInput').fill('保留当前任务草稿')

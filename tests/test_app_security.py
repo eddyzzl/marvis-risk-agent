@@ -449,9 +449,9 @@ def test_static_import_map_covers_every_js_module_and_is_valid_json(tmp_path):
     html = response.text
 
     assert "__MARVIS_STATIC_IMPORT_MAP__" not in html
-    start = html.index('<script type="importmap">') + len('<script type="importmap">')
-    end = html.index("</script>", start)
-    import_map = json.loads(html[start : end])
+    script = re.search(r'<script\b[^>]*\btype="importmap"[^>]*>(.*?)</script>', html, re.S)
+    assert script is not None
+    import_map = json.loads(script.group(1))
 
     real_static_dir = Path(__file__).resolve().parents[1] / "marvis" / "static"
     js_files = sorted(p.name for p in (real_static_dir / "js").glob("*.js"))

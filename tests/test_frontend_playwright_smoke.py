@@ -12,6 +12,7 @@ import contextlib
 import json
 import mimetypes
 import os
+import re
 import threading
 from dataclasses import asdict
 from functools import partial
@@ -22,6 +23,7 @@ from urllib.parse import urlparse
 import pytest
 
 from marvis.app import _static_asset_version, _static_import_map
+from marvis.http_csp import new_script_nonce, workbench_script_policy
 from marvis.execution_environment import ExecutionEnvironmentSettings
 from marvis.routers.plans import list_capability_tiers
 from tests.static_stylesheets import browser_stylesheet_hrefs
@@ -145,12 +147,11 @@ class _SmokeHandler(SimpleHTTPRequestHandler):
             self._send_json({})
             return
         if self.path == "/smoke.html":
-            body = self._smoke_html.encode("utf-8")
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            nonce = new_script_nonce()
+            # This is authored test-fixture markup, not a production sanitizer.
+            # Every component carrier runs under the workbench's script policy.
+            html = re.sub(r'<script(?=[\s>])', f'<script nonce="{nonce}"', self._smoke_html)
+            self._send_html(html, nonce)
             return
         super().do_GET()
 
@@ -175,9 +176,16 @@ class _SmokeHandler(SimpleHTTPRequestHandler):
         index_html = index_html.replace(
             "__MARVIS_STATIC_IMPORT_MAP__", _static_import_map(static_dir, static_version)
         )
-        body = index_html.encode("utf-8")
+        nonce = new_script_nonce()
+        index_html = index_html.replace("__MARVIS_CSP_NONCE__", nonce)
+        self._send_html(index_html, nonce)
+
+    def _send_html(self, html: str, nonce: str) -> None:
+        body = html.encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Security-Policy", workbench_script_policy(nonce))
+        self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -587,7 +595,7 @@ def test_task_search_stays_above_scrim_and_remains_interactive(theme, collapsed,
             page.wait_for_selector("body:not(.app-booting)")
             page.wait_for_selector("#taskList .task-row", state="attached")
             page.locator("#taskSearchToggle").click()
-            page.wait_for_function("document.body.classList.contains('search-active')")
+            page.wait_for_function("() => (document.body.classList.contains('search-active'))")
             page.wait_for_timeout(350)  # Let the search flyout and scrim finish their transitions.
 
             def hit_test(selector):

@@ -170,14 +170,20 @@ assert.equal(formatScoreValue("0.1234567"), "0.123457");
 ''', "function formatScoreValue(")
 
 
-def test_sparkline_raw_html_is_only_trusted_with_the_local_marker():
+def test_sparkline_raw_html_cannot_be_trusted_by_a_json_marker():
     run_node('''
-const { renderCellByKind } = await import("./marvis/static/js/metric-tables.js");
+const { renderCellByKind, renderTrendTable } = await import("./marvis/static/js/metric-tables.js");
 const svg = "<svg><script>x</script></svg>";
 const context = { headerLabel: "", fractions: new Map(), rowIndex: 0 };
-assert.equal(renderCellByKind({ kind: "trend-spark", __localHtml: true }, svg, context).html, svg);
-const untrusted = renderCellByKind({ kind: "trend-spark" }, svg, context).html;
-assert.ok(!untrusted.includes("<script>"), "server-supplied specs never inject raw HTML");
+for (const spec of [{ kind: "trend-spark" }, JSON.parse('{"kind":"trend-spark","__localHtml":true}')]) {
+  const untrusted = renderCellByKind(spec, svg, context).html;
+  assert.ok(!untrusted.includes("<script>"), "server-supplied specs never inject raw HTML");
+  assert.ok(untrusted.includes("&lt;script&gt;"));
+}
+const local = renderTrendTable({headers: ["月份", "KS"], rows: [["2026-01", 0.1], ["2026-02", 0.5]],
+  column_specs: [{kind: "text"}, {kind: "number"}]});
+assert.equal((local.match(/<svg class="metric-sparkline"/g) || []).length, 2);
+assert.ok(local.includes('<path class="metric-sparkline-line"'));
 ''')
 
 

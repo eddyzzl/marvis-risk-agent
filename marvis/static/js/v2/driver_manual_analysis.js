@@ -1,11 +1,11 @@
 import { isStrategyClarificationMessage } from "./strategy_clarification_controller.js";
+import { renderAgentMarkdown } from "../render-agent.js";
 import {
   hasWorkflowErrorDiagnostic,
   workflowMessageContentHtml,
 } from "./workflow_error_card.js";
 
 const emptyRenderer = () => "";
-const markdownRenderer = (value) => String(value || "");
 
 // Lines that only make sense in a chat ("回复「确认」继续…"). In manual mode the
 // confirm is a step-rail button, so these instructions are stripped from the
@@ -165,7 +165,7 @@ export function driverGateBodyHtml(message, renderers = {}, options = {}) {
 // the step rail already shows the plan, and gate-specific renderers are injected
 // so this module does not own individual gate UI implementations.
 export function driverManualAnalysisHtml(messages, renderers = {}) {
-  const renderMarkdown = renderers.renderAgentMarkdown || markdownRenderer;
+  const renderMarkdown = renderers.renderAgentMarkdown || renderAgentMarkdown;
   const renderTables = renderers.renderTables || emptyRenderer;
   const renderModelDelivery = renderers.renderModelDelivery || emptyRenderer;
   const renderResultDataset = renderers.renderResultDataset || emptyRenderer;
