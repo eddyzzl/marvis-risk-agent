@@ -12,12 +12,12 @@
 .collection-workspace > details > summary {
   padding: 12px 16px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 .collection-workspace > details > summary span {
   margin-left: 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   font-weight: 400;
 }
@@ -26,12 +26,12 @@
   min-width: 0;
 }
 .collection-body h4 {
-  font-size: 13px;
+  font-size: var(--fs-md);
   margin: 18px 0 10px;
 }
 .collection-note,
 .collection-message {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.7;
   overflow-wrap: anywhere;
   color: var(--text-muted);
@@ -61,10 +61,10 @@
   color: var(--text);
   cursor: pointer;
   text-align: left;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .collection-row span {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 .collection-table-scroll {
@@ -73,7 +73,7 @@
 .collection-body table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   text-align: left;
 }
 .collection-body th,
@@ -84,7 +84,7 @@
 }
 .collection-evidence {
   margin: 12px 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .collection-evidence summary {
   cursor: pointer;
@@ -98,7 +98,7 @@
   background: var(--fill);
   padding: 12px;
   border-radius: var(--radius-control);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .collection-gate {
   border: none;
@@ -109,7 +109,7 @@
 .collection-gate label {
   display: grid;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .collection-gate input {
   width: 100%;
@@ -130,7 +130,7 @@
 .collection-body form label {
   display: grid;
   gap: 6px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   min-width: 0;
 }
 .collection-body form input:not([type="checkbox"]),
@@ -162,7 +162,7 @@
   height: 16px;
 }
 .collection-body form legend {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 .collection-body form [data-collection-installment],

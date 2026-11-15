@@ -92,7 +92,7 @@
   color: var(--text);
   background: var(--agent-user-message-bg);
   box-shadow: var(--agent-user-message-shadow);
-  font-size: 14px;
+  font-size: var(--fs-base);
   line-height: 1.58;
 }
 
@@ -107,7 +107,7 @@
   min-width: 0;
   max-width: 100%;
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--fs-lg);
   line-height: 1.78;
 }
 
@@ -128,14 +128,14 @@
 
 .report-draft-head h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 700;
 }
 
 .report-draft-head p {
   margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
 }
 
@@ -164,7 +164,7 @@
 
 .report-draft-table thead th {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   background: color-mix(in srgb, var(--border) 28%, var(--card));
 }
@@ -177,14 +177,14 @@
 
 .report-draft-label {
   display: block;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .report-draft-key {
   display: block;
   margin-top: 2px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 
@@ -194,7 +194,7 @@
   box-sizing: border-box;
   margin: 0;
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.5;
   color: var(--text);
 }
@@ -264,7 +264,7 @@
   place-items: center;
   border-radius: 50%;
   color: #ffffff;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1;
 }
@@ -582,7 +582,7 @@ body[data-theme="dark"] .workflow-error-card__technical pre {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--card);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 
@@ -619,7 +619,7 @@ body[data-theme="dark"] .workflow-error-card__technical pre {
 .agent-memory-references {
   max-width: min(680px, 100%);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .agent-memory-references summary {
@@ -662,13 +662,13 @@ body[data-theme="dark"] .workflow-error-card__technical pre {
 
 .agent-memory-reference-main strong {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .agent-memory-reference-main small,
 .agent-memory-reference-main span {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
 }
 
@@ -678,7 +678,7 @@ body[data-theme="dark"] .workflow-error-card__technical pre {
   color: var(--accent);
   background: transparent;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
@@ -688,7 +688,7 @@ body[data-theme="dark"] .workflow-error-card__technical pre {
   min-height: 27px;
   gap: 8px;
   color: var(--text-muted);
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 600;
   line-height: 1;
   opacity: 0.68;
@@ -756,7 +756,7 @@ body[data-theme="dark"] .workflow-error-card__technical pre {
 .agent-markdown h5,
 .agent-markdown h6 {
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--fs-lg);
   line-height: 1.45;
   font-weight: 700;
 }
@@ -857,7 +857,7 @@ body[data-theme="dark"] .workflow-error-card__technical pre {
   width: 100%;
   min-width: 560px;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.55;
 }
 
@@ -902,7 +902,7 @@ body[data-theme="dark"] .workflow-error-card__technical pre {
   gap: 6px;
   min-height: 18px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.01em;
 }
@@ -989,7 +989,7 @@ body[data-theme="dark"] .agent-composer {
   border: 0;
   background: transparent;
   color: var(--text);
-  font-size: 15px;
+  font-size: var(--fs-lg);
   line-height: 1.5;
   resize: none;
 }
@@ -1015,7 +1015,7 @@ body[data-theme="dark"] .agent-composer {
   min-height: 18px;
   padding: 0 4px;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   line-height: 1.4;
 }
 
@@ -1110,7 +1110,7 @@ body[data-theme="dark"] .agent-composer {
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   cursor: pointer;
   appearance: none;
@@ -1405,4 +1405,4 @@ body[data-theme="dark"] .report-card-control .report-draft-input { background: v
 .report-draft-workspace.is-expanded .report-card-more-toggle { display: none; }
 .report-draft-workspace.is-expanded .report-card-foot { position: sticky; bottom: -18px; margin: 0 -24px -18px; padding: 12px 24px 16px; background: var(--surface); }
 /* The input stays usable below the layer: the Agent can rewrite the text from there. */
-.notebook-step-group > summary { padding: 6px 0; cursor: pointer; font-size: 12px; color: var(--text-secondary); }
+.notebook-step-group > summary { padding: 6px 0; cursor: pointer; font-size: var(--fs-xs); color: var(--text-secondary); }

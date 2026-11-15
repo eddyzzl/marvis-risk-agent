@@ -26,7 +26,7 @@
   min-width: 100%;
   table-layout: auto;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 .agent-inline-table th,
@@ -126,7 +126,7 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
 .plan-substep-copy small {
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -185,7 +185,7 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
 .model-tuning-progress__compact-head strong {
   min-width: 0;
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.3;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -194,7 +194,7 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
 .model-tuning-progress__compact-head span {
   flex: 0 0 auto;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   white-space: nowrap;
 }
 
@@ -202,7 +202,7 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
   justify-content: space-between;
   gap: 6px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.25;
 }
 
@@ -268,7 +268,7 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
 .model-tuning-progress__metrics span,
 .model-tuning-progress__best-label {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.06em;
 }
@@ -280,7 +280,7 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
 .model-tuning-progress__title strong {
   min-width: 0;
   overflow: hidden;
-  font-size: 17px;
+  font-size: var(--fs-title);
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -290,7 +290,7 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
   max-width: min(56%, 420px);
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
   overflow-wrap: anywhere;
   display: -webkit-box;
@@ -318,7 +318,7 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
 .model-tuning-progress__metrics strong {
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--fs-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -334,14 +334,14 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
 .model-tuning-progress__bar-row > strong {
   flex: 0 0 46px;
   color: var(--model-tuning-progress-color);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   text-align: right;
 }
 
 .model-tuning-progress__test-ks {
   margin: -6px 0 0;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .model-tuning-progress__test-ks strong {
@@ -366,7 +366,7 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
   border: none;
   border-radius: var(--radius-control);
   background: var(--fill);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .model-tuning-progress__best-item span {
@@ -407,13 +407,13 @@ body[data-theme="dark"] .agent-inline-table tbody tr:has(.champion-badge) {
 }
 .plan-retry-panel-head h3 {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 700;
   color: var(--text);
 }
 .plan-retry-panel-sub {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.5;
   color: var(--text-muted);
 }
@@ -498,7 +498,7 @@ body[data-theme="dark"] .plan-driver-action-card {
   align-items: center;
   padding: 2px 9px;
   border-radius: var(--radius-pill);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--accent, var(--brand-primary));
@@ -507,7 +507,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 }
 .plan-driver-action-title {
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 600;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -520,7 +520,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 .strategy-artifacts-empty {
   margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.6;
 }
 .strategy-artifacts-notice {
@@ -560,7 +560,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 .strategy-artifact-copy small,
 .strategy-artifact-unavailable {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .strategy-artifact-download {
   flex: 0 0 auto;
@@ -576,7 +576,7 @@ body[data-theme="dark"] .plan-driver-action-card {
   align-items: center;
   padding: 2px 9px;
   border-radius: var(--radius-pill);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.02em;
   color: var(--danger);
@@ -585,7 +585,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 }
 .plan-retry-card-title {
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 600;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -598,7 +598,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 .plan-retry-scope {
   margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   overflow-wrap: anywhere;
   word-break: break-word;
 }
@@ -613,7 +613,7 @@ body[data-theme="dark"] .plan-driver-action-card {
   display: grid;
   gap: 5px;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 .plan-retry-schema-field span {
   display: flex;
@@ -647,21 +647,21 @@ body[data-theme="dark"] .plan-driver-action-card {
   color: var(--warning-strong);
   background: var(--warning-soft);
   border-radius: var(--radius-control);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
 }
 .plan-retry-json-label {
   display: grid;
   gap: 6px;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 .plan-retry-inputs {
   width: 100%;
   min-height: 128px;
   resize: vertical;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .plan-retry-card-body > .button {
   justify-self: start;
@@ -669,7 +669,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 .plan-rail-empty {
   padding: 16px 6px;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
   /* The open-gate variant interpolates a backend step name (等待确认：<name>);
      a long unbroken slug must wrap, not push the rail into a horizontal scroll. */
   overflow-wrap: anywhere;
@@ -716,7 +716,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 }
 #createTaskTierField .tier-select {
   width: 100%;
-  font-size: 13px;
+  font-size: var(--fs-md);
   padding: 7px 10px;
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
@@ -732,7 +732,7 @@ body[data-theme="dark"] .plan-driver-action-card {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--fs-md);
   cursor: pointer;
   padding: 9px 12px;
   border: 1px solid var(--border-color);
@@ -759,14 +759,14 @@ body[data-theme="dark"] .plan-driver-action-card {
 }
 .sample-weight-create > span {
   grid-column: 1 / -1;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
 }
 .sample-weight-create select,
 .sample-weight-create input {
   min-width: 0;
   width: 100%;
-  font-size: 13px;
+  font-size: var(--fs-md);
   padding: 7px 10px;
   border-radius: var(--radius-control);
   border: 1px solid var(--border);
@@ -789,7 +789,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 .driver-analysis-section {
   padding: 18px 4px;
   border-top: 1px solid var(--sep);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.6;
   color: var(--text-primary);
 }
@@ -816,7 +816,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 .c1-form-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 .c1-form-table th,
@@ -929,7 +929,7 @@ body[data-theme="dark"] .plan-driver-action-card {
   color: var(--danger);
 }
 .c1-form-table select.c1-role {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   padding: 3px 6px;
   border-radius: var(--radius);
   border: 1px solid var(--border-color);
@@ -944,14 +944,14 @@ body[data-theme="dark"] .plan-driver-action-card {
   background: var(--surface-subtle);
 }
 .c1-target-label {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 .c1-target-label select.c1-target {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   padding: 3px 6px;
   border-radius: var(--radius);
   border: 1px solid var(--border-color);
@@ -1023,7 +1023,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 .adoption-gate-note {
   margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .adoption-gate .adoption-confirm {
@@ -1059,12 +1059,12 @@ body[data-theme="dark"] .plan-driver-action-card {
 .strategy-clarification-head h4 {
   margin-top: 4px;
   color: var(--text-primary);
-  font-size: 15px;
+  font-size: var(--fs-lg);
 }
 
 .strategy-clarification-head p {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.55;
 }
 
@@ -1076,7 +1076,7 @@ body[data-theme="dark"] .plan-driver-action-card {
   border-radius: var(--radius-pill);
   color: var(--warning-strong);
   background: var(--warning-soft);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
@@ -1086,7 +1086,7 @@ body[data-theme="dark"] .plan-driver-action-card {
   border-radius: var(--radius-control);
   color: var(--warning-strong);
   background: var(--warning-soft);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   overflow-wrap: anywhere;
 }
 
@@ -1101,7 +1101,7 @@ body[data-theme="dark"] .plan-driver-action-card {
   min-width: 0;
   gap: 6px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .strategy-clarification-field.is-wide {
@@ -1146,21 +1146,21 @@ body[data-theme="dark"] .plan-driver-action-card {
 .strategy-clarification-profit legend {
   padding: 0 6px;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
 }
 
 .strategy-clarification-profit > p {
   margin: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .strategy-clarification-error {
   min-height: 18px;
   margin: 0;
   color: var(--danger-strong);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .strategy-clarification-actions {

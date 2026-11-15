@@ -169,7 +169,7 @@
   background: transparent;
   box-shadow: none;
   color: var(--artifact-action-text);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 

@@ -19,10 +19,10 @@
   color: var(--text);
   background: var(--surface);
   box-shadow: 0 4px 18px rgb(0 0 0 / 12%);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 .application-error-notice { display: flex; align-items: start; gap: 14px; }
 .ui-feedback [hidden] { display: none; }
-.error-diagnostic { margin-top: 4px; font-size: 12px; overflow-wrap: anywhere; }
+.error-diagnostic { margin-top: 4px; font-size: var(--fs-xs); overflow-wrap: anywhere; }
 .error-diagnostic summary { cursor: pointer; }
 .error-diagnostic code { display: block; margin-top: 4px; }

@@ -128,7 +128,7 @@ body[data-theme="dark"] .task-hero-glyph .task-kind-icon .mid {
 
 #resultWorkspace .task-hero-name {
   min-width: 0;
-  font-size: 14.5px;
+  font-size: var(--fs-read);
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.3;
@@ -163,7 +163,7 @@ body[data-theme="dark"] .task-hero-glyph .task-kind-icon .mid {
   border: 0;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
@@ -230,7 +230,7 @@ body[data-theme="dark"] .task-hero-glyph .task-kind-icon .mid {
   background: transparent;
   box-shadow: none;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
   line-height: 1;
 }
@@ -295,7 +295,7 @@ body[data-theme="dark"] .task-hero-top .validation-batch-switcher-item.is-select
    every model shows its own progress and status colour). */
 .task-hero-top .validation-batch-switcher-progress {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 
@@ -329,7 +329,7 @@ body[data-theme="dark"] .task-hero-top .validation-batch-switcher-item.is-select
   background: transparent;
   box-shadow: none;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
@@ -362,7 +362,7 @@ body[data-theme="dark"] .task-hero-top .validation-batch-switcher-item.is-select
   border-radius: 10px;
   background: var(--fill-2);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
@@ -403,7 +403,7 @@ body[data-theme="dark"] .task-hero-top .validation-batch-switcher-item.is-select
   height: 36px;
   padding: 0 15px;
   border-radius: 18px;
-  font-size: 13px;
+  font-size: var(--fs-md);
   transition: background-color 180ms ease, color 180ms ease;
 }
 
@@ -430,7 +430,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
   gap: 7px;
   padding: 0 14px;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
@@ -586,7 +586,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 }
 
 .rail-summary-copy b {
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 600;
   line-height: 1.35;
 }
@@ -594,7 +594,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 .rail-summary-copy small {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -657,7 +657,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 
 #progressRail .step-title {
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
@@ -671,7 +671,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 
 #progressRail .step-hint {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.4;
   white-space: normal;
 }
@@ -718,7 +718,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 
 #progressRail .notebook-step-group > summary {
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 #progressRail .notebook-step-group {
@@ -733,7 +733,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
   min-height: 24px;
   padding: 2px 0;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 #progressRail .notebook-step.running strong {
@@ -756,7 +756,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 .rail-artifacts-label {
   margin: 0 18px 4px;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
@@ -801,13 +801,13 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 }
 
 .rail-artifact-name b {
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 500;
 }
 
 .rail-artifact-name small {
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 #progressRail .rail-artifact .step-action-button,
@@ -822,7 +822,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
   background: transparent;
   box-shadow: none;
   color: var(--accent);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
@@ -851,12 +851,12 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 
 .app-shell:not(.sidebar-collapsed) .brand-logo h1 {
   display: grid;
-  font-size: 15px;
+  font-size: var(--fs-lg);
   line-height: 1.2;
 }
 
 #platformName b {
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 700;
   letter-spacing: 0.01em;
 }
@@ -864,7 +864,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 #platformName small {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   font-weight: 400;
   letter-spacing: 0;
   text-overflow: ellipsis;
@@ -874,7 +874,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
 /* Search: a pill that opens the existing spotlight search. */
 .app-shell:not(.sidebar-collapsed) .list-head {
   padding: 0 12px 8px;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 400;
 }
 
@@ -896,7 +896,7 @@ body[data-theme="dark"] .task-hero-top .task-thread-filter button[aria-checked="
   border-radius: 16px;
   background: var(--fill);
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .app-shell:not(.sidebar-collapsed) .list-search-toggle svg {
@@ -940,7 +940,7 @@ body.search-active .app-shell:not(.sidebar-collapsed) .task-search {
   min-height: 34px;
   padding: 0 18px;
   border-radius: 17px;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .app-shell:not(.sidebar-collapsed) .nav-action svg {
@@ -957,7 +957,7 @@ body.search-active .app-shell:not(.sidebar-collapsed) .task-search {
   margin: 12px 8px 4px;
   padding: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 
@@ -987,7 +987,7 @@ body.search-active .app-shell:not(.sidebar-collapsed) .task-search {
 }
 
 .app-shell:not(.sidebar-collapsed) .task-row-name {
-  font-size: 13.5px;
+  font-size: var(--fs-base);
   font-weight: 400;
 }
 
@@ -1019,7 +1019,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
   padding: 0 8px;
   border-radius: 9px;
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--fs-base);
   font-weight: 400;
 }
 
@@ -1111,7 +1111,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
 
 .artifact-row-name small {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .artifact-row-actions {
@@ -1132,7 +1132,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
   background: var(--fill);
   box-shadow: none;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -1181,7 +1181,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
 .report-result-download-item > span {
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 /* A report card with several files: the file list takes its own line under
@@ -1251,7 +1251,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
 .result-headline-source {
   margin: 0;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .result-headline-tiles {
@@ -1272,7 +1272,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
 .result-headline-tile span {
   overflow: hidden;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1301,13 +1301,13 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
 }
 
 .result-headline-bars figcaption b {
-  font-size: 14.5px;
+  font-size: var(--fs-read);
   font-weight: 600;
 }
 
 .result-headline-bars figcaption span {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .result-headline-bar-list {
@@ -1321,7 +1321,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
   align-items: center;
   gap: 10px;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .result-headline-bar-label {
@@ -1348,7 +1348,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .task-row.selected {
 .result-headline-bar small {
   min-width: 48px;
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   text-align: right;
 }
 
@@ -1371,7 +1371,7 @@ body[data-theme="dark"] .result-headline-tile {
 #scanSummary > strong {
   display: block;
   margin-bottom: 4px;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 
@@ -1429,14 +1429,14 @@ body[data-theme="dark"] .result-headline-tile {
 }
 
 #scanSummary .preflight-check-item strong {
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 500;
   white-space: nowrap;
 }
 
 #scanSummary .preflight-check-item small {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 #scanSummary .preflight-check-item.danger small {
@@ -1463,19 +1463,19 @@ body[data-theme="dark"] .result-headline-tile {
   border-bottom: 1px solid var(--sep);
   border-radius: 0;
   background: transparent;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 #reproducibilitySummary .summary-item span {
   flex: none;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 #reproducibilitySummary .summary-item strong {
   min-width: 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
   text-align: right;
   text-overflow: ellipsis;
@@ -1569,7 +1569,7 @@ body[data-theme="dark"] .result-headline-tile {
   padding: 0 12px 0 9px;
   border-radius: var(--radius-pill);
   color: var(--text-secondary);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1667,7 +1667,7 @@ body[data-theme="dark"] .home-example {
   background: color-mix(in srgb, var(--accent) 7%, transparent);
   color: var(--accent-strong, var(--accent));
   font: inherit;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
   vertical-align: 1px;
   cursor: pointer;
@@ -1709,7 +1709,7 @@ body[data-theme="dark"] .home-example {
   margin: 0 8px 6px;
   padding: 6px 10px;
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 /* U14: while searching (collapsed rail flyout above the blur scrim, z 50/60),
@@ -1806,7 +1806,7 @@ body.search-active .task-row-preview {
 .result-card[data-result-card="validation-metrics"] .metric-section-title {
   margin: 0;
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 
@@ -1897,7 +1897,7 @@ body.search-active .task-row-preview {
 
 .workflow-widget-title strong {
   color: var(--text);
-  font-size: 13.5px;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 
@@ -1928,7 +1928,7 @@ body.search-active .task-row-preview {
 .agent-inline-table thead th:first-child {
   background: var(--surface);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 
@@ -1936,7 +1936,7 @@ body.search-active .task-row-preview {
 .agent-inline-table td:first-child {
   background: var(--surface);
   color: var(--text);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 .agent-inline-table td {
@@ -1956,7 +1956,7 @@ body.search-active .task-row-preview {
   border-radius: 11px;
   background: var(--fill);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -1992,7 +1992,7 @@ body.search-active .task-row-preview {
 
 .result-metric-chip {
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   white-space: nowrap;
 }
 
@@ -2026,13 +2026,13 @@ body.search-active .task-row-preview {
 
 .result-field dt {
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 .result-field dd {
   margin: 0;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
   overflow-wrap: anywhere;
 }
@@ -2102,26 +2102,26 @@ body.search-active .task-row-preview {
 }
 
 .app-shell:not(.sidebar-collapsed) #platformName small {
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 
 /* Both sides of the conversation read at the same size. */
 .agent-message.user .agent-message-content {
-  font-size: 15px;
+  font-size: var(--fs-lg);
   line-height: 1.6;
 }
 
 /* Titles: a card 15, a section or data sheet inside it 14. */
 .result-card-head b,
 .report-card-head b {
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 600;
 }
 
 .workflow-widget-title strong,
 .result-section-head h4,
 .result-card[data-result-card="validation-metrics"] .metric-section-title {
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 600;
 }
 
@@ -2130,13 +2130,13 @@ body.search-active .task-row-preview {
 .agent-inline-table td:first-child,
 .metric-table-section .metric-table td,
 .result-mini-table td {
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .agent-inline-table thead th,
 .metric-table-section .metric-table thead th,
 .result-mini-table th {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 500;
 }
 
@@ -2273,8 +2273,8 @@ body[data-theme="dark"] .run-mode-card:has(input:checked)::after {
   filter: none;
 }
 #taskDialog .run-mode-copy { justify-items: start; gap: 3px; }
-#taskDialog .run-mode-copy strong { font-size: 14px; }
-#taskDialog .run-mode-copy small { max-width: none; font-size: 12px; line-height: 1.45; }
+#taskDialog .run-mode-copy strong { font-size: var(--fs-base); }
+#taskDialog .run-mode-copy small { max-width: none; font-size: var(--fs-xs); line-height: 1.45; }
 #taskDialog .run-mode-card:has(input:checked)::after { top: 50%; right: 14px; margin-top: -10px; }
 @media (max-width: 640px) {
   #taskDialog .run-mode-cards { flex-direction: column; }
@@ -2320,7 +2320,7 @@ body[data-theme="dark"] .run-mode-card:has(input:checked)::after {
   flex: 1 1 220px;
   min-width: 0;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
 }
 
@@ -2373,7 +2373,7 @@ body[data-theme="dark"] .run-mode-card:has(input:checked)::after {
   flex-wrap: wrap;
   gap: 6px 14px;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .vintage-legend-item {
   display: inline-flex;
@@ -2404,7 +2404,7 @@ td.cell-matrix-heat {
   background: color-mix(in srgb, var(--accent) calc(8% + var(--heat) * 82%), transparent);
   color: var(--text);
   font-variant-numeric: tabular-nums;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
 }
 .matrix-heat[data-strong] {
   color: #fff;
@@ -2412,7 +2412,7 @@ td.cell-matrix-heat {
 }
 td.cell-matrix-heat.is-empty {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 /* Rail text wrapping (eval round 1): an artifact name never breaks inside a
@@ -2484,7 +2484,7 @@ td.cell-matrix-heat.is-empty {
   display: block;
   margin-top: 4px;
   color: var(--mark-wait, #b25000);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
 }
 
@@ -2684,11 +2684,11 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .nav-action {
 }
 
 .app-shell:not(.sidebar-collapsed) #platformName b {
-  font-size: 17px;
+  font-size: var(--fs-title);
 }
 
 .app-shell:not(.sidebar-collapsed) #platformName small {
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .app-shell:not(.sidebar-collapsed) .sidebar-collapse-button,
@@ -2792,7 +2792,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .nav-action {
 .settings-menu .settings-row-title {
   height: 30px;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
@@ -2805,7 +2805,7 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .nav-action {
 .settings-menu .settings-select,
 .settings-menu .settings-system-row,
 .settings-menu .settings-select option {
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
 }
 
@@ -2957,7 +2957,7 @@ body.search-active .app-shell:not(.sidebar-collapsed) .list-head {
   grid-template-columns: max-content minmax(0, 1fr);
   align-items: baseline;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: var(--fs-sm);
   line-height: 1.45;
 }
 
@@ -3146,12 +3146,12 @@ body[data-theme="dark"] .app-shell.sidebar-collapsed #collapsedCreateTaskButton 
 }
 
 #progressRail .rail-summary-copy b {
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.3;
 }
 
 #progressRail .rail-summary-copy small {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.3;
 }
 
@@ -3417,7 +3417,7 @@ body[data-theme="dark"] .button:not(.primary):not(.dialog-close-button):not(:dis
 /* With its caption gone the label is the panel's title. */
 .labeling-setup-head span {
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 

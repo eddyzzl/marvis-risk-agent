@@ -98,7 +98,7 @@ body[data-theme="dark"] .metric-table-section {
 .metric-section-title {
   margin: 6px 0 12px;
   padding: 0;
-  font-size: 15px;
+  font-size: var(--fs-lg);
   font-weight: 600;
   line-height: 1.3;
   color: var(--metric-text-strong);
@@ -135,7 +135,7 @@ body[data-theme="dark"] .metric-table-section {
   color: var(--metric-tooltip-text);
   padding: 6px 10px;
   border-radius: var(--radius);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.4;
   box-shadow: var(--shadow-pop);
   z-index: 9999;
@@ -177,13 +177,13 @@ body[data-theme="dark"] .metric-table-section {
   position: relative;
   display: inline-block;
   padding: 0 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--metric-text-strong);
   line-height: 22px;
 }
 .databar[data-emphasize="primary"] { height: 26px; }
-.databar[data-emphasize="primary"] .databar-label { font-size: 13px; line-height: 26px; }
+.databar[data-emphasize="primary"] .databar-label { font-size: var(--fs-md); line-height: 26px; }
 .databar[data-color="neutral"] .databar-fill { background: var(--metric-databar-neutral); }
 .databar[data-color="primary"] .databar-fill { background: var(--accent); }
 .databar[data-color="accent"] .databar-fill { background: var(--metric-databar-accent); }
@@ -194,7 +194,7 @@ body[data-theme="dark"] .metric-table-section {
   padding: 3px 10px;
   border-radius: var(--radius-pill);
   background: var(--heat, var(--metric-heat-default));
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--metric-text-strong);
 }
@@ -215,12 +215,12 @@ body[data-theme="dark"] .metric-table-section {
 /* Period text */
 .period-text {
   color: var(--metric-text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 /* PSI cell */
 .psi-cell { display: inline-flex; flex-direction: column; gap: 2px; }
-.psi-value { font-size: 12px; font-weight: 700; }
+.psi-value { font-size: var(--fs-xs); font-weight: 700; }
 .psi-value[data-tier="stable"]   { color: var(--metric-psi-stable); }
 .psi-value[data-tier="warn"]     { color: var(--metric-psi-warn); }
 .psi-value[data-tier="critical"] { color: var(--metric-psi-critical); }
@@ -257,7 +257,7 @@ body[data-theme="dark"] .metric-table-section {
   border: 1px solid var(--accent-soft);
   border-radius: var(--radius);
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-variant-numeric: tabular-nums;
 }
 .metric-table-section .metric-table th,
@@ -381,20 +381,20 @@ body[data-theme="dark"] .period-text {
   border-radius: 0;
 }
 .kpi-card-split {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   color: var(--accent);
   letter-spacing: 0.18em;
   text-transform: uppercase;
 }
-.kpi-card-period { font-size: 12px; color: var(--metric-text-muted); font-variant-numeric: tabular-nums; }
+.kpi-card-period { font-size: var(--fs-xs); color: var(--metric-text-muted); font-variant-numeric: tabular-nums; }
 .kpi-card-primary {
   display: flex;
   align-items: baseline;
   gap: 10px;
   margin-bottom: 10px;
 }
-.kpi-card-primary-label { font-size: 12px; color: var(--metric-text-muted); }
+.kpi-card-primary-label { font-size: var(--fs-xs); color: var(--metric-text-muted); }
 .kpi-card-primary-value {
   font-size: 28px;
   font-weight: 700;
@@ -441,7 +441,7 @@ body[data-theme="dark"] .period-text {
   grid-template-columns: 60px 1fr 50px;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   padding: 3px 0;
 }
 .kpi-card-row-label { color: var(--metric-text-muted); }
@@ -480,7 +480,7 @@ body[data-theme="dark"] .period-text {
   margin-top: 10px;
   padding-top: 8px;
   border-top: 1px solid var(--metric-border);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .kpi-card-footer-cell {
   display: flex;
@@ -559,8 +559,8 @@ body[data-theme="dark"] .metric-sparkline-baseline {
   align-items: baseline;
   margin-bottom: 6px;
 }
-.roc-card-split { font-weight: 700; font-size: 13px; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
-.roc-card-ks { font-size: 12px; color: var(--metric-text-strong); font-weight: 600; }
+.roc-card-split { font-weight: 700; font-size: var(--fs-md); color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+.roc-card-ks { font-size: var(--fs-xs); color: var(--metric-text-strong); font-weight: 600; }
 .roc-svg { display: block; width: 100%; height: auto; cursor: crosshair; user-select: none; }
 .roc-axis { stroke: var(--chart-axis); stroke-width: 0.6; }
 .roc-axis-label { fill: var(--chart-muted); }
@@ -574,7 +574,7 @@ body[data-theme="dark"] .metric-sparkline-baseline {
 .roc-legend {
   display: flex;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   margin-top: 4px;
   flex-wrap: wrap;
 }
@@ -597,7 +597,7 @@ body[data-theme="dark"] .metric-sparkline-baseline {
 .roc-legend-ks       > i { background: var(--chart-roc-ks); }
 .roc-readout {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   color: var(--chart-readout);
   min-height: 1.2em;
@@ -659,7 +659,7 @@ body[data-theme="dark"] .roc-legend button {
 .calibration-point[data-tier="critical"] { fill: var(--metric-psi-critical); }
 .calibration-readout {
   margin-top: 4px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
   color: var(--chart-readout);
   min-height: 1.2em;
@@ -667,7 +667,7 @@ body[data-theme="dark"] .roc-legend button {
 .score-band-legend {
   display: flex;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--metric-text-muted);
 }
 .score-band-legend-item { display: inline-flex; align-items: center; gap: 4px; }
@@ -772,7 +772,7 @@ body[data-theme="dark"] .score-band-legend {
   border: 1px solid color-mix(in srgb, var(--text-muted) 55%, transparent);
   border-radius: 50%;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1;
   cursor: help;
@@ -798,7 +798,7 @@ body[data-theme="dark"] .score-band-legend {
   color: var(--text);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   line-height: 1.4;
   opacity: 0;

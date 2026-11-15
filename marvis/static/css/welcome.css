@@ -42,7 +42,7 @@
   max-width: none;
   margin: 12px 0 0;
   color: var(--text);
-  font-size: 24px;
+  font-size: var(--fs-h1);
   font-weight: 700;
   line-height: 1.25;
   letter-spacing: 0;
@@ -416,7 +416,7 @@
   z-index: 2;
   padding: 2px 9px;
   border-radius: var(--radius-pill);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.03em;
   color: var(--action-on-solid);
@@ -433,7 +433,7 @@
   max-width: min(88vw, 420px);
   padding: 11px 20px;
   border-radius: var(--radius-md);
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 500;
   color: var(--text);
   background: var(--surface);
@@ -626,7 +626,7 @@ body[data-theme="dark"] .home-composer {
   border-radius: 50%;
   background: transparent;
   color: var(--text-muted);
-  font-size: 15px;
+  font-size: var(--fs-lg);
   line-height: 1;
   cursor: pointer;
 }

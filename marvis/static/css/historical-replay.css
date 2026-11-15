@@ -9,12 +9,12 @@
 .historical-replay-panel > details > summary {
   padding: 14px 16px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
 }
 .historical-replay-panel > details > summary > span {
   margin-left: 12px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 400;
   color: var(--text-muted);
 }
@@ -22,12 +22,12 @@
   padding: 0 16px 16px;
 }
 .history-body h4 {
-  font-size: 13px;
+  font-size: var(--fs-md);
   margin: 20px 0 12px;
 }
 .history-note,
 .history-boundary {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.7;
   color: var(--text-muted);
   overflow-wrap: anywhere;
@@ -38,7 +38,7 @@
   background: var(--fill);
 }
 .history-error {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--danger);
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -57,7 +57,7 @@
   gap: 6px;
   align-content: start;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .history-body input:not([type="checkbox"]),
 .history-body select {
@@ -84,7 +84,7 @@
   min-width: 0;
 }
 .history-feature legend {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   padding: 0 6px;
 }
@@ -99,7 +99,7 @@
 .history-option > summary,
 .history-scenario > summary,
 .history-json > summary {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   cursor: pointer;
   color: var(--text-secondary);
 }
@@ -154,13 +154,13 @@
   gap: 12px 18px;
 }
 .history-facts dt {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   margin-bottom: 5px;
 }
 .history-facts dd {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   overflow-wrap: anywhere;
 }
 .history-table-scroll {
@@ -169,7 +169,7 @@
 .history-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   text-align: left;
 }
 .history-table th,
@@ -180,7 +180,7 @@
 }
 .history-table th small {
   display: block;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-muted);
   font-weight: 400;
 }
@@ -192,7 +192,7 @@
   background: var(--fill);
   border-radius: var(--radius-control);
   padding: 12px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 .history-receipt {
   margin: 0 8px 8px 0;

@@ -11,7 +11,7 @@
   border-radius: var(--radius);
   color: inherit;
   background: transparent;
-  font-size: 14px;
+  font-size: var(--fs-base);
   text-align: left;
   cursor: pointer;
 }
@@ -87,7 +87,7 @@
   flex: 1 1 auto;
   overflow: hidden;
   color: var(--text);
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 500;
   line-height: 1.25;
   white-space: nowrap;
@@ -177,7 +177,7 @@
   display: block;
   margin: 0 0 10px;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  font-size: var(--fs-base);
   font-weight: 700;
   line-height: 1.35;
 }
@@ -185,7 +185,7 @@
 .task-row-preview-kind {
   margin: -6px 0 10px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.35;
 }
 
@@ -204,14 +204,14 @@
   gap: 8px;
   align-items: start;
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.4;
 }
 
 .task-row-preview-k {
   display: block;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .task-row-preview-dot {
@@ -275,7 +275,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius);
   background: var(--card);
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
 
 .task-list > .empty-state {
@@ -506,7 +506,7 @@
   padding: 5px 13px 5px 11px;
   border: 1px solid transparent;
   border-radius: var(--radius-pill);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 700;
   /* flat, opaque status chip: the tinted fill and dot carry the status colour;
      no outline ring and no drop shadow */
@@ -564,7 +564,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.4;
 }
 .action-error-detail:empty { display: none; }
@@ -577,5 +577,5 @@
 
 .workspace-task-meta.empty {
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }

@@ -62,7 +62,7 @@
   box-shadow: none;
   color: var(--text);
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1.25;
   text-align: left;
@@ -88,7 +88,7 @@
 
 .validation-batch-switcher-progress {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -138,7 +138,7 @@ body[data-theme="dark"] .validation-batch-switcher-item.is-selected:hover {
 
 .validation-batch-switcher-loading {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .validation-batch-overview,
@@ -164,7 +164,7 @@ body[data-theme="dark"] .validation-batch-switcher-item.is-selected:hover {
 .validation-batch-eyebrow {
   margin: 0 0 5px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.13em;
 }
@@ -177,14 +177,14 @@ body[data-theme="dark"] .validation-batch-switcher-item.is-selected:hover {
 
 .validation-batch-title-line h3 {
   margin: 0;
-  font-size: 20px;
+  font-size: var(--fs-h2);
   line-height: 1.25;
 }
 
 .validation-batch-head > div > p:last-child {
   margin: 6px 0 0;
   color: var(--text-secondary);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .validation-batch-head-actions {
@@ -217,7 +217,7 @@ body[data-theme="dark"] .validation-batch-switcher-item.is-selected:hover {
   border-radius: var(--radius-pill);
   background: var(--fill);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
 }
 
@@ -231,7 +231,7 @@ body[data-theme="dark"] .validation-batch-switcher-item.is-selected:hover {
   border-radius: var(--radius-pill);
   background: var(--fill);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -280,7 +280,7 @@ body[data-theme="dark"] .validation-batch-switcher-item.is-selected:hover {
 
 .validation-batch-stats strong {
   color: var(--text-primary);
-  font-size: 20px;
+  font-size: var(--fs-h2);
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
@@ -288,7 +288,7 @@ body[data-theme="dark"] .validation-batch-switcher-item.is-selected:hover {
 .validation-batch-stats span {
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .validation-batch-table-wrap {
@@ -303,7 +303,7 @@ body[data-theme="dark"] .validation-batch-switcher-item.is-selected:hover {
   border-spacing: 0;
   border-collapse: separate;
   color: var(--text-primary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .validation-batch-table th,
@@ -320,7 +320,7 @@ body[data-theme="dark"] .validation-batch-switcher-item.is-selected:hover {
   z-index: 1;
   background: var(--card);
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   white-space: nowrap;
 }
@@ -361,13 +361,13 @@ body[data-theme="dark"] .validation-batch-switcher-item.is-selected:hover {
   display: block;
   margin-top: 4px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .validation-batch-error {
   margin-top: 5px;
   color: var(--danger-strong);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   line-height: 1.45;
 }
@@ -423,7 +423,7 @@ button.validation-batch-link {
   display: block;
   margin-bottom: 4px;
   color: var(--tone-validation);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.1em;
 }
@@ -445,7 +445,7 @@ button.validation-batch-link {
   border-radius: var(--radius-md);
   background: var(--danger-soft);
   color: var(--danger-strong);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 .validation-batch-contract-guidance {
@@ -455,7 +455,7 @@ button.validation-batch-link {
   border-radius: var(--radius-md);
   background: var(--warning-soft);
   color: var(--warning-strong);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   line-height: 1.5;
 }
 
@@ -469,7 +469,7 @@ button.validation-batch-link {
   display: grid;
   place-items: center;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 
 .validation-batch-load-error {
@@ -482,7 +482,7 @@ button.validation-batch-link {
 
 .validation-batch-load-error span {
   color: var(--text-secondary);
-  font-size: 12px;
+  font-size: var(--fs-xs);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -492,6 +492,6 @@ button.validation-batch-link {
   }
 }
 
-.validation-batch-confirm-scope { display: block; font-size: 12px; line-height: 1.5; color: var(--text-secondary); }
+.validation-batch-confirm-scope { display: block; font-size: var(--fs-xs); line-height: 1.5; color: var(--text-secondary); }
 .validation-batch-switcher-actions { flex-wrap: wrap; }
 .validation-batch-switcher-list { min-width: 0; }

@@ -380,7 +380,7 @@ body {
   color: var(--text);
   background: var(--bg);
   font-family: var(--font-ui);
-  font-size: 14px;
+  font-size: var(--fs-base);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
 }

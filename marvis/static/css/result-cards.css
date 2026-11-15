@@ -594,7 +594,7 @@ body[data-theme="dark"] .driver-analysis-section.is-gate-pending .workflow-data-
   place-items: center;
   border-radius: 50%;
   color: #ffffff;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   line-height: 1;
   background: var(--text-secondary);
@@ -854,5 +854,5 @@ body[data-theme="dark"] .agent-frozen-snapshot .summary-item {
 }
 
 .agent-frozen-snapshot[data-frozen-stage="scan"] .preflight-check-item strong {
-  font-size: 14px;
+  font-size: var(--fs-base);
 }
