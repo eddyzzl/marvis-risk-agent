@@ -12,11 +12,11 @@ export const statuses = {
 export const jsonDetails = (label, data) =>
   `<details class="production-json"><summary>${esc(label)}</summary><pre>${esc(JSON.stringify(data, null, 2))}</pre></details>`;
 export const input = (name, label, type = "text", extra = "", value = "") =>
-  `<label>${esc(label)}<input name="${esc(name)}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+  `<label>${esc(label)}<input name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" ${extra}></label>`;
 export const select = (name, label, items, extra = "") =>
-  `<label>${esc(label)}<select name="${name}" ${extra}><option value="">请选择</option>${items.map((i) => `<option value="${esc(i.id)}">${esc(i.label || i.id)}</option>`).join("")}</select></label>`;
+  `<label>${esc(label)}<select name="${esc(name)}" ${extra}><option value="">请选择</option>${items.map((i) => `<option value="${esc(i.id)}">${esc(i.label || i.id)}</option>`).join("")}</select></label>`;
 export const button = (action, label, id = "", extra = "") =>
-  `<button type="button" class="button compact secondary" data-production-action="${action}" data-production-id="${esc(id)}" ${extra}>${esc(label)}</button>`;
+  `<button type="button" class="button compact secondary" data-production-action="${esc(action)}" data-production-id="${esc(id)}" ${extra}>${esc(label)}</button>`;
 const submit = (label) =>
   `<button type="submit" class="button compact primary">${esc(label)}</button>`;
 export function shellHtml() {
@@ -51,7 +51,7 @@ export const requestsHtml = (rows, nextOffset = null) =>
     ? rows
         .map(
           (r) =>
-            `<button class="production-row" type="button" data-production-action="request" data-production-id="${esc(r.id)}"><strong>${esc(r.strategy_id)} · v${r.strategy_version} · ${r.deployment_slot === "shadow" ? "影子" : "正式"}</strong><span>${esc(statuses[r.status] || r.status)} · ${esc(r.id)}</span></button>`,
+            `<button class="production-row" type="button" data-production-action="request" data-production-id="${esc(r.id)}"><strong>${esc(r.strategy_id)} · v${esc(r.strategy_version)} · ${r.deployment_slot === "shadow" ? "影子" : "正式"}</strong><span>${esc(statuses[r.status] || r.status)} · ${esc(r.id)}</span></button>`,
         )
         .join("")
     : '<p class="production-note">尚无发布申请。</p>') +
@@ -69,7 +69,7 @@ export function packageHtml(p, role) {
   const c = p.manifest.configuration;
   return `<section><h3>冻结包详情 · ${c.package_kind === "rule_only" ? "纯规则" : "模型与规则"}</h3><p class="production-note">本次读取已校验包内容。审批与激活仍需独立完成。</p>${jsonDetails("字段与冻结内容", p)}${
     role === "maker"
-      ? `<form data-production-form="promotion"><h4>提请发布</h4><p class="production-note">${esc(c.strategy_id)} · v${c.strategy_version} · 本地参考环境</p><div class="production-grid">${select(
+      ? `<form data-production-form="promotion"><h4>提请发布</h4><p class="production-note">${esc(c.strategy_id)} · v${esc(c.strategy_version)} · 本地参考环境</p><div class="production-grid">${select(
           "deployment_slot",
           "服务位置",
           [
@@ -86,7 +86,7 @@ export function requestHtml(r, principal, installation = null) {
     stage = role === "admin" ? "admin" : "checker",
     already = r.approvals.some((a) => a.stage === stage),
     independent = r.maker_principal_id !== principal.id;
-  return `<section><h3>发布申请 · ${esc(statuses[r.status] || r.status)}</h3><p class="production-note">${esc(r.strategy_id)} v${r.strategy_version} · ${r.deployment_slot === "shadow" ? "影子" : "正式"} · 到期 ${esc(r.expires_at)}</p><p>${esc(r.reason)}</p><p class="production-note">已完成审批：${r.approvals.map((a) => roles[a.role]).join("、") || "暂无"}</p>${r.rejection ? `<p class="production-error">${esc(roles[r.rejection.role] || r.rejection.role)}已拒绝：${esc(r.rejection.reason)}</p>` : ""}${jsonDetails("冻结绑定与审批身份", r)}${
+  return `<section><h3>发布申请 · ${esc(statuses[r.status] || r.status)}</h3><p class="production-note">${esc(r.strategy_id)} v${esc(r.strategy_version)} · ${r.deployment_slot === "shadow" ? "影子" : "正式"} · 到期 ${esc(r.expires_at)}</p><p>${esc(r.reason)}</p><p class="production-note">已完成审批：${r.approvals.map((a) => roles[a.role]).join("、") || "暂无"}</p>${r.rejection ? `<p class="production-error">${esc(roles[r.rejection.role] || r.rejection.role)}已拒绝：${esc(r.rejection.reason)}</p>` : ""}${jsonDetails("冻结绑定与审批身份", r)}${
     independent &&
     !already &&
     ((role === "checker" && r.status === "pending_checker") ||

@@ -36,7 +36,7 @@ export const status = (v) => states[v] || v || "未知";
 export const details = (label, data) =>
   `<details class="collection-evidence"><summary>${esc(label)}</summary><pre>${esc(JSON.stringify(data, null, 2))}</pre></details>`;
 export const button = (action, label, id = "") =>
-  `<button type="button" class="button compact secondary" data-collection-action="${action}" data-collection-id="${esc(id)}">${esc(label)}</button>`;
+  `<button type="button" class="button compact secondary" data-collection-action="${esc(action)}" data-collection-id="${esc(id)}">${esc(label)}</button>`;
 export function money(value, unit) {
   if (value == null) return "未知";
   const exponent = unit?.minor_unit_exponent;
@@ -66,6 +66,6 @@ export function gateHtml(plan) {
 export const collectionError = (error) => describeError(error, { localize: false });
 
 export const field = (name, label, type = "text", extra = "", value = "") =>
-  `<label>${esc(label)}<input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`;
+  `<label>${esc(label)}<input name="${esc(name)}" type="${esc(type)}" value="${esc(value)}" ${extra}></label>`;
 export const select = (name, label, options, extra = "required") =>
-  `<label>${esc(label)}<select name="${name}" ${extra}><option value="">请选择</option>${options.map(([value, text]) => `<option value="${value}">${esc(text)}</option>`).join("")}</select></label>`;
+  `<label>${esc(label)}<select name="${esc(name)}" ${extra}><option value="">请选择</option>${options.map(([value, text]) => `<option value="${esc(value)}">${esc(text)}</option>`).join("")}</select></label>`;

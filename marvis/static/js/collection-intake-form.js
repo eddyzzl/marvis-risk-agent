@@ -50,7 +50,7 @@ const unit = () =>
 const commonNote =
   '<p class="collection-note">此处录入脱敏历史声明。平台登记内容及来源指纹，不能据此独立证明外部事实。金额均为最小货币单位整数；例如明确为 CNY / 2 位小数后，100 表示 1 元。时点须带明确时区；留空的可用时间保持未知。</p>';
 const submit = (label) =>
-  `<button type="submit" class="button compact primary">${label}</button>`;
+  `<button type="submit" class="button compact primary">${esc(label)}</button>`;
 export function installmentHtml() {
   return `<div data-collection-installment class="collection-grid">${identity("installment_id", "期次编号")}${time("due_at", "应还时间")}${integer("amount_minor", "该期应还金额（最小单位）", 1)}${button("remove-row", "移除此期")}</div>`;
 }
@@ -86,7 +86,7 @@ function batchCases(cases) {
   return cases
     .map(
       (c) =>
-        `<fieldset data-collection-case="${esc(c.case_id)}"><legend><label class="collection-check"><input type="checkbox" name="include_case">纳入 ${esc(c.case_id)} · ${esc(c.unit.currency)} / ${c.unit.minor_unit_exponent} 位小数</label></legend><div class="collection-grid">${select(
+        `<fieldset data-collection-case="${esc(c.case_id)}"><legend><label class="collection-check"><input type="checkbox" name="include_case">纳入 ${esc(c.case_id)} · ${esc(c.unit.currency)} / ${esc(c.unit.minor_unit_exponent)} 位小数</label></legend><div class="collection-grid">${select(
           "contact_permission",
           "业务声明的触达许可",
           [
@@ -158,7 +158,7 @@ export function intakeHtml(kind, cases = []) {
       "",
     )}${field("estimated_cost_minor", "单次预计成本（触达必填，最小单位）", "number", 'min="0" max="1000000000000000" step="1"')}${integer("max_batch_actions", "单批队列容量", 1, 10000)}${integer("max_active_actions", "当前活动队列容量上限", 1, 10000)}${integer("frequency_window_seconds", "主体频次窗口（秒）", 1, 31622400)}${integer("max_contacts_per_subject_window", "窗口内每主体最多次数", 1, 10000)}${integer("min_contact_interval_seconds", "同主体最小间隔（秒）", 0, 31622400)}${integer("max_estimated_batch_cost_minor", "单批预计成本上限（最小单位）")}${integer("max_estimated_active_cost_minor", "当前活动预计成本上限（最小单位）")}</div><h4>默认政策队列允许的渠道</h4><div class="collection-actions" data-collection-policy-channels>${channelChoices("policy_channel")}</div><p class="collection-note">渠道仅在勾选后允许用于该队列；默认动作或规则触达均须符合此范围。</p><h4>允许联系时段</h4><p class="collection-note">采用政策时区，时间区间含开始、不含结束；跨夜分两段声明。</p><div data-collection-windows>${windowHtml()}</div>${button("add-window", "添加允许时段")}${layeredHtml()}<h4>案件与历史声明</h4>${batchCases(cases)}`;
   }
-  return `<form data-collection-form="${kind}"><h4>${label}</h4>${commonNote}${body}${source()}<div class="collection-actions">${submit(label)}${button("close-intake", "收起表单")}</div></form>`;
+  return `<form data-collection-form="${esc(kind)}"><h4>${esc(label)}</h4>${commonNote}${body}${source()}<div class="collection-actions">${submit(label)}${button("close-intake", "收起表单")}</div></form>`;
 }
 const text = (v, label) => {
   const s = String(v ?? "").trim();

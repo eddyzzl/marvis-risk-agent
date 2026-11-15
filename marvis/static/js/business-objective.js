@@ -16,10 +16,10 @@ function selectOptions(options, selected) {
 let suggestionsSequence = 0;
 function suggestedInput(name, label, value, suggestions) {
   const id = `business-options-${++suggestionsSequence}`;
-  return `<label><span>${label}</span><input data-business-field="${name}" value="${text(value)}" list="${id}" autocomplete="off"><datalist id="${id}">${Object.entries(suggestions).map(([key, description]) => `<option value="${text(key)}">${text(description)}</option>`).join("")}</datalist></label>`;
+  return `<label><span>${text(label)}</span><input data-business-field="${text(name)}" value="${text(value)}" list="${id}" autocomplete="off"><datalist id="${id}">${Object.entries(suggestions).map(([key, description]) => `<option value="${text(key)}">${text(description)}</option>`).join("")}</datalist></label>`;
 }
 function input(name, label, value = "", type = "text", hint = "") {
-  return `<label><span>${label}</span><input data-business-field="${name}" type="${type}"${type === "number" ? ' step="any"' : ""} value="${text(value)}" autocomplete="off"${hint ? ` placeholder="${text(hint)}"` : ""}></label>`;
+  return `<label><span>${text(label)}</span><input data-business-field="${text(name)}" type="${text(type)}"${type === "number" ? ' step="any"' : ""} value="${text(value)}" autocomplete="off"${hint ? ` placeholder="${text(hint)}"` : ""}></label>`;
 }
 export function businessCriterionHtml(value = {}) {
   return `<div class="business-criterion" data-business-criterion>

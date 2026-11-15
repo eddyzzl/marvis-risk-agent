@@ -1,8 +1,8 @@
 import { escapeHtml as esc } from "./ui-utils.js";
 
-const field = (name, label, value = "", type = "text", attributes = "") => `<label>${esc(label)}<input name="${name}" type="${type}" value="${esc(value ?? "")}" ${attributes}></label>`;
+const field = (name, label, value = "", type = "text", attributes = "") => `<label>${esc(label)}<input name="${esc(name)}" type="${esc(type)}" value="${esc(value ?? "")}" ${attributes}></label>`;
 export const selectOptions = (items, value = "", placeholder = "请选择") => `<option value="">${esc(placeholder)}</option>${items.map(item => `<option value="${esc(item.id)}"${item.id === value ? " selected" : ""}>${esc(item.label)}</option>`).join("")}`;
-const select = (name, label, items, value = "", attributes = "") => `<label>${esc(label)}<select name="${name}" ${attributes}>${selectOptions(items, value)}</select></label>`;
+const select = (name, label, items, value = "", attributes = "") => `<label>${esc(label)}<select name="${esc(name)}" ${attributes}>${selectOptions(items, value)}</select></label>`;
 const utcInput = value => value ? new Date(value).toISOString().slice(0, 19) : "";
 
 export function operationsFormHtml({ tasks = [], refs = [], record = null, recheck = null } = {}) {

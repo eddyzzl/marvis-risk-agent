@@ -3,7 +3,7 @@ import { escapeHtml as esc } from "./ui-utils.js";
 export const REPLAY_VERSION = "decision_twin.batch_request.v2";
 const attr = (value) => esc(value ?? "");
 export const field = (name, label, type = "text", extra = "", value = "") =>
-  `<label>${esc(label)}<input name="${name}" type="${type}" value="${attr(value)}" ${extra}></label>`;
+  `<label>${esc(label)}<input name="${esc(name)}" type="${esc(type)}" value="${attr(value)}" ${extra}></label>`;
 export const options = (items, value = "") =>
   '<option value="">请选择</option>' +
   items
@@ -13,7 +13,7 @@ export const options = (items, value = "") =>
     )
     .join("");
 export const select = (name, label, items, extra = "", value = "") =>
-  `<label>${esc(label)}<select name="${name}" ${extra}>${options(items, value)}</select></label>`;
+  `<label>${esc(label)}<select name="${esc(name)}" ${extra}>${options(items, value)}</select></label>`;
 const note = (text) => `<p class="history-note">${text}</p>`;
 const optional = (name, label, body) =>
   `<details class="history-option"><summary><label><input type="checkbox" data-history-enable="${name}">${esc(label)}</label></summary><fieldset data-history-fields="${name}" disabled>${body}</fieldset></details>`;

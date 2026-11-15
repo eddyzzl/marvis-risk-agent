@@ -1,4 +1,5 @@
 import { field, select, button } from "./collection-workspace-view.js";
+import { escapeHtml } from "./ui-utils.js";
 export const channelChoices = (name) =>
   [
     ["sms", "短信"],
@@ -8,7 +9,7 @@ export const channelChoices = (name) =>
   ]
     .map(
       ([v, l]) =>
-        `<label class="collection-check"><input type="checkbox" name="${name}" value="${v}">${l}</label>`,
+        `<label class="collection-check"><input type="checkbox" name="${escapeHtml(name)}" value="${v}">${l}</label>`,
     )
     .join("");
 const kinds = [
