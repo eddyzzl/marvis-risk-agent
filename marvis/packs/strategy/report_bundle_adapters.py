@@ -143,6 +143,7 @@ from marvis.packs.strategy.report_bundle import (
 )
 from marvis.packs.strategy.report_projection_session import (
     AuthenticatedImpactCube,
+    AuthenticatedProjectContext,
     ProjectionReadSession,
 )
 from marvis.packs.strategy.sample_design_v2 import (
@@ -456,16 +457,22 @@ def build_strategy_report_bundle_source_inputs(
 def build_strategy_report_bundle_source_inputs_from_session(
     *,
     session: ProjectionReadSession,
-    impact_cube_value: AuthenticatedImpactCube,
+    impact_cube_value: AuthenticatedImpactCube | None = None,
+    project_context_value: AuthenticatedProjectContext | None = None,
     **sources: Any,
 ) -> dict[str, Any]:
-    """Project one session-owned cube; all source relationships still apply."""
+    """Project registered sources; every cross-source relationship still applies."""
 
-    if "impact_cube" in sources:
+    if impact_cube_value is not None and "impact_cube" in sources:
         raise StrategyReportBundleError("session projection accepts only its cube receipt")
+    if project_context_value is not None:
+        if "project_context" in sources:
+            raise StrategyReportBundleError("session projection accepts only its project-context receipt")
+        sources["project_context"] = None
     return _build_strategy_report_bundle_source_inputs(
         **sources,
-        _session_cube=(session, impact_cube_value),
+        _session_cube=(session, impact_cube_value) if impact_cube_value is not None else None,
+        _session_project=(session, project_context_value) if project_context_value is not None else None,
     )
 
 
@@ -489,6 +496,7 @@ def _build_strategy_report_bundle_source_inputs(
     score_evidence: ModelScoreEvidenceArtifactBinding | None = None,
     strategy_lifecycle: Mapping[str, Any] | None = None,
     _session_cube: tuple[ProjectionReadSession, AuthenticatedImpactCube] | None = None,
+    _session_project: tuple[ProjectionReadSession, AuthenticatedProjectContext] | None = None,
 ) -> dict[str, Any]:
     if _session_cube is not None:
         session, value = _session_cube
@@ -496,7 +504,14 @@ def _build_strategy_report_bundle_source_inputs(
             raise StrategyError("ImpactCube projection requires its registered read session")
         impact_cube = ProjectionReadSession.impact_cube_binding(session, value)
 
-    project = _authenticated_project_context(project_context)
+    if _session_project is None:
+        project = _authenticated_project_context(project_context)
+    else:
+        session, value = _session_project
+        if type(session) is not ProjectionReadSession:
+            raise StrategyError("project-context projection requires its registered read session")
+        project_context = ProjectionReadSession.project_context_binding(session, value)
+        project = project_context.revision
     task_id = project_context.task_id
     _require_same_task(
         task_id,

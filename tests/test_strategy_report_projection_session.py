@@ -270,6 +270,7 @@ def test_report_publication_keeps_both_locked_cube_rechecks_and_output_verificat
     counts = Counter()
     original_sources = report_tools._revalidate_sources
     original_cube = report_tools.require_strategy_impact_cube_artifact_binding_on_connection
+    original_project = report_tools.require_strategy_project_context_artifact_binding_on_connection
     original_output = report_tools._read_exact_regular_file
 
     def sources(conn, *args, **kwargs):
@@ -282,18 +283,24 @@ def test_report_publication_keeps_both_locked_cube_rechecks_and_output_verificat
         counts["cube_recheck"] += 1
         return original_cube(conn, binding)
 
+    def project(conn, binding):
+        assert conn.in_transaction
+        counts["project_recheck"] += 1
+        return original_project(conn, binding)
+
     def output(*args, **kwargs):
         counts["output_check"] += 1
         return original_output(*args, **kwargs)
 
     monkeypatch.setattr(report_tools, "_revalidate_sources", sources)
     monkeypatch.setattr(report_tools, "require_strategy_impact_cube_artifact_binding_on_connection", cube)
+    monkeypatch.setattr(report_tools, "require_strategy_project_context_artifact_binding_on_connection", project)
     monkeypatch.setattr(report_tools, "_read_exact_regular_file", output)
     result = report_tools.run_build_strategy_report_bundle_v2(
         fixture["request"], fixture["ctx"], fixture["runtime"],
     )
     assert len(result["artifacts"]) == 4
-    assert counts["source_recheck"] == counts["cube_recheck"] == 2
+    assert counts["source_recheck"] == counts["cube_recheck"] == counts["project_recheck"] == 2
     assert counts["output_check"] >= 4
 
 

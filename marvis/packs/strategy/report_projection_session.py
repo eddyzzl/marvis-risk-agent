@@ -1,4 +1,4 @@
-"""Request-local, identity-registered ImpactCube projection snapshots.
+"""Request-local, identity-registered report source snapshots.
 
 Only the governed loader can populate a session. A receipt is neither a public
 Binding nor a serialized authorization. Its private snapshot describes captured
@@ -21,7 +21,13 @@ from marvis.packs.strategy.impact_cube_binding import (
     _capture_strategy_impact_cube_artifact,
 )
 
+from marvis.packs.strategy.project_context_tools import (
+    StrategyProjectContextArtifactBinding,
+    _capture_current_strategy_project_context_artifact,
+)
 
+
+_PROJECT_CONTEXT_PROJECTION_POLICY = "strategy-report-project-context-captured.v1"
 _IMPACT_CUBE_PROJECTION_POLICY = "strategy-report-impact-cube-captured.v1"
 
 
@@ -35,8 +41,18 @@ class AuthenticatedImpactCube:
         raise TypeError("ImpactCube projection receipts cannot be serialized")
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class AuthenticatedProjectContext:
+    """Opaque current-context receipt, registered only by its owning session."""
+
+    _owner: object
+
+    def __reduce__(self):
+        raise TypeError("project-context projection receipts cannot be serialized")
+
+
 @dataclass(frozen=True, slots=True)
-class _ImpactCubeSnapshot:
+class _ArtifactSnapshot:
     context: Mapping[str, Any]
     expected_ref: Mapping[str, Any]
     record: Mapping[str, Any]
@@ -77,7 +93,9 @@ class ProjectionReadSession:
             "read_mode": "captured",
             "policy": _IMPACT_CUBE_PROJECTION_POLICY,
         })
-        self._registered: dict[int, tuple[AuthenticatedImpactCube, _ImpactCubeSnapshot]] = {}
+        self._registered: dict[
+            int, tuple[AuthenticatedImpactCube | AuthenticatedProjectContext, _ArtifactSnapshot]
+        ] = {}
         self._closed = False
 
     def __enter__(self):
@@ -93,6 +111,72 @@ class ProjectionReadSession:
     def close(self) -> None:
         self._registered.clear()
         self._closed = True
+
+    def authenticate_project_context(self) -> AuthenticatedProjectContext | None:
+        """Capture a current revision and live references using the governed loader.
+
+        Inputs originate from private SQLite rows and parsed file bytes. No
+        caller-owned Binding can be promoted into a registered receipt.
+        """
+
+        self._require_open()
+        captured = _capture_current_strategy_project_context_artifact(
+            self._runtime, task_id=self._context["task_id"],
+        )
+        if captured is None:
+            return None
+        binding, raw, record = captured
+        if any(
+            str(getattr(binding, field)) != self._context[field]
+            for field in ("db_path", "tasks_root", "datasets_root")
+        ):
+            raise StrategyError("project-context projection read scope changed")
+        snapshot = _ArtifactSnapshot(
+            context=_freeze({
+                **self._context,
+                "policy": _PROJECT_CONTEXT_PROJECTION_POLICY,
+                "read_mode": "current_with_live_refs",
+                "schema_version": binding.revision["schema_version"],
+                "artifact_schema_version": binding.provenance["schema_version"],
+            }),
+            expected_ref=_freeze({
+                "artifact_id": binding.artifact_id,
+                "expected_artifact_content_hash": binding.artifact_content_hash,
+                "expected_revision": binding.revision["revision"],
+                "expected_revision_id": binding.revision["revision_id"],
+                "expected_state_hash": binding.revision["state_hash"],
+            }),
+            record=_freeze(record),
+            record_fingerprint=hashlib.sha256(
+                json.dumps(record, ensure_ascii=False, sort_keys=True,
+                           separators=(",", ":"), allow_nan=False).encode("utf-8")
+            ).hexdigest(),
+            provenance_fingerprint=hashlib.sha256(
+                json.dumps(binding.provenance, ensure_ascii=False, sort_keys=True,
+                           separators=(",", ":"), allow_nan=False).encode("utf-8")
+            ).hexdigest(),
+            raw=raw,
+            binding=_freeze(vars(binding)),
+        )
+        value = AuthenticatedProjectContext(self)
+        self._registered[id(value)] = (value, snapshot)
+        return value
+
+    def project_context_binding(
+        self, value: AuthenticatedProjectContext,
+    ) -> StrategyProjectContextArtifactBinding:
+        """Return a fresh legacy view; only the registered receipt conveys trust."""
+
+        self._require_open()
+        entry = self._registered.get(id(value))
+        if (
+            type(value) is not AuthenticatedProjectContext
+            or getattr(value, "_owner", None) is not self
+            or entry is None
+            or entry[0] is not value
+        ):
+            raise StrategyError("project-context projection receipt is not registered in this session")
+        return StrategyProjectContextArtifactBinding(**_independent_json(entry[1].binding))
 
     def authenticate_impact_cube(
         self, ref: Mapping[str, Any],
@@ -115,7 +199,7 @@ class ProjectionReadSession:
             != self._context["datasets_root"]
         ):
             raise StrategyError("ImpactCube projection read scope changed")
-        snapshot = _ImpactCubeSnapshot(
+        snapshot = _ArtifactSnapshot(
             context=_freeze({
                 **self._context,
                 "schema_version": binding.cube["schema_version"],

@@ -669,6 +669,17 @@ def load_current_strategy_project_context_artifact(
 ) -> StrategyProjectContextArtifactBinding | None:
     """Load and authenticate the current context as a downstream-safe binding."""
 
+    captured = _capture_current_strategy_project_context_artifact(runtime, task_id=task_id)
+    return None if captured is None else captured[0]
+
+
+def _capture_current_strategy_project_context_artifact(
+    runtime,
+    *,
+    task_id: str,
+) -> tuple[StrategyProjectContextArtifactBinding, bytes, dict[str, Any]] | None:
+    """Load and authenticate the current context as a downstream-safe binding."""
+
     normalized_task = _text(task_id, "task_id")
     tasks_root = Path(runtime.settings.tasks_dir).absolute()
     datasets_root = Path(runtime.settings.datasets_dir).absolute()
@@ -687,7 +698,7 @@ def load_current_strategy_project_context_artifact(
             task_id=normalized_task,
             revision_id=current["revision_id"],
         )
-        loaded = _load_revision_artifact_on_connection(
+        loaded, raw, _loaded_record = _capture_revision_artifact_on_connection(
             conn,
             tasks_root=tasks_root,
             task_id=normalized_task,
@@ -700,7 +711,7 @@ def load_current_strategy_project_context_artifact(
             task_id=normalized_task,
             source_refs=loaded["state"]["source_refs"],
         )
-        return StrategyProjectContextArtifactBinding(
+        binding = StrategyProjectContextArtifactBinding(
             task_id=normalized_task,
             artifact_id=record["id"],
             artifact_path=Path(record["path"]),
@@ -711,6 +722,7 @@ def load_current_strategy_project_context_artifact(
             datasets_root=datasets_root,
             db_path=db_path,
         )
+        return binding, raw, record
 
 
 def require_strategy_project_context_artifact_binding_on_connection(
@@ -3269,6 +3281,15 @@ def _require_no_symlink_path(path: Path, *, root: Path) -> None:
 def _load_revision_artifact_on_connection(
     conn, *, tasks_root: Path, task_id: str, revision: Mapping[str, Any]
 ) -> dict[str, Any]:
+    loaded, _raw, _record = _capture_revision_artifact_on_connection(
+        conn, tasks_root=tasks_root, task_id=task_id, revision=revision,
+    )
+    return loaded
+
+
+def _capture_revision_artifact_on_connection(
+    conn, *, tasks_root: Path, task_id: str, revision: Mapping[str, Any]
+) -> tuple[dict[str, Any], bytes, dict[str, Any]]:
     record = _context_artifact_record_on_connection(
         conn,
         tasks_root=tasks_root,
@@ -3315,7 +3336,7 @@ def _load_revision_artifact_on_connection(
         "format": "json",
     }:
         raise StrategyError("strategy project context artifact provenance changed")
-    return loaded
+    return loaded, raw, record
 
 
 def _context_artifact_record_on_connection(

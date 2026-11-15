@@ -114,6 +114,7 @@ from marvis.packs.strategy.report_bundle_adapters import (
 )
 from marvis.packs.strategy.report_projection_session import (
     AuthenticatedImpactCube,
+    AuthenticatedProjectContext,
     ProjectionReadSession,
 )
 from marvis.packs.strategy.sample_design_v2_tools import (
@@ -416,6 +417,7 @@ class _ReportSources:
     strategy_authentication: Mapping[str, Any] | None
     asset_stabilities: tuple = ()
     impact_cube_projection: AuthenticatedImpactCube | None = None
+    project_context_projection: AuthenticatedProjectContext | None = None
 
 
 def authenticate_strategy_report_identity_for_pool_on_connection(
@@ -557,14 +559,19 @@ def run_build_strategy_report_bundle_v2(inputs, ctx, runtime) -> dict[str, Any]:
                     else sources.strategy_authentication["strategy_lifecycle"]
                 ),
             )
-            if sources.impact_cube_projection is None:
+            if sources.impact_cube_projection is None and sources.project_context_projection is None:
                 source_inputs = build_strategy_report_bundle_source_inputs(
                     **source_kwargs, impact_cube=sources.impact_cube,
                 )
             else:
+                if sources.project_context_projection is not None:
+                    source_kwargs.pop("project_context")
+                if sources.impact_cube_projection is None:
+                    source_kwargs["impact_cube"] = sources.impact_cube
                 source_inputs = build_strategy_report_bundle_source_inputs_from_session(
                     session=session,
                     impact_cube_value=sources.impact_cube_projection,
+                    project_context_value=sources.project_context_projection,
                     **source_kwargs,
                 )
         from marvis.packs.strategy.asset_stability_report import add_asset_stability_report_evidence
@@ -719,10 +726,17 @@ def _load_sources(
     request: Mapping[str, Any],
     projection_session: ProjectionReadSession | None = None,
 ) -> _ReportSources:
-    project_context = load_current_strategy_project_context_artifact(
-        runtime,
-        task_id=task_id,
-    )
+    project_context_projection = None
+    if projection_session is None:
+        project_context = load_current_strategy_project_context_artifact(
+            runtime, task_id=task_id,
+        )
+    else:
+        project_context_projection = projection_session.authenticate_project_context()
+        project_context = (
+            None if project_context_projection is None
+            else projection_session.project_context_binding(project_context_projection)
+        )
     if project_context is None:
         raise StrategyError("current strategy project context not found")
     expected_project_context = {
@@ -897,6 +911,7 @@ def _load_sources(
             )
     return _ReportSources(
         project_context=project_context,
+        project_context_projection=project_context_projection,
         sample_design=sample_design,
         candidate_pool=candidate_pool,
         pool_validations=pool_validations,
