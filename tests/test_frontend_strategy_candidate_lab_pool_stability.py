@@ -1,4 +1,4 @@
-"""Wide-desktop Candidate Lab controls for current-Pool stability evidence."""
+"""Wide-desktop Candidate Lab controls for current-策略池 stability evidence."""
 
 from __future__ import annotations
 
@@ -103,9 +103,9 @@ def test_pool_stability_launcher_collects_only_current_pool_type() -> None:
         const formHtml = indexHtml.slice(start, end);
         for (const marker of [
           'data-candidate-lab-field="pool_stability_strategy_type"',
-          "Strategy Pool 稳定性",
-          "development",
-          "validation",
+          "策略池稳定性",
+          "开发集",
+          "验证集",
           "OOT",
           "PSI",
           "分布漂移",
@@ -187,7 +187,7 @@ def test_pool_stability_type_uses_only_complete_unique_pool_projection() -> None
             strategyType,
           );
         }
-        assert.match(formHtml, /等待当前.*Pool.*投影/);
+        assert.match(formHtml, /等待当前.*策略池.*投影/);
 
         const uniqueHarness = makeHarness({
           payloads: new Map([[

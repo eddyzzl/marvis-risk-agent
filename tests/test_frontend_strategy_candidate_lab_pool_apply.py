@@ -1,4 +1,4 @@
-"""Wide-desktop Candidate Lab controls for governed Strategy Pool apply."""
+"""Wide-desktop Candidate Lab controls for governed 策略池 apply."""
 
 from __future__ import annotations
 
@@ -143,9 +143,9 @@ def test_pool_apply_form_collects_only_current_type_and_safe_optional_prefix() -
         for (const marker of [
           'data-candidate-lab-field="pool_apply_strategy_type"',
           'data-candidate-lab-field="pool_apply_output_prefix"',
-          "应用当前 Strategy Pool",
+          "应用当前策略池",
           "task-owned 派生数据集",
-          "不会修改 Pool",
+          "不会修改策略池",
           "不切换工作区数据集",
           "不采纳、发布或部署",
         ]) {
@@ -245,7 +245,7 @@ def test_pool_apply_form_collects_only_current_type_and_safe_optional_prefix() -
         );
         assert.throws(
           () => collectStrategyCandidateLabRequest(form),
-          /受认证|Strategy Pool/,
+          /受认证|策略池/,
         );
         """
     )
@@ -274,7 +274,7 @@ def test_pool_apply_select_tracks_only_nonempty_projected_pools() -> None:
         assert.equal(
           uniqueApply.strategyType.value,
           "approval",
-          "the only nonempty authenticated Pool may be selected by default",
+          "the only nonempty authenticated 策略池 may be selected by default",
         );
         assert.match(uniqueApply.help.textContent, /当前受认证|非空/);
 

@@ -1,6 +1,7 @@
 /** Candidate Lab state, network, event, and lifecycle coordination. */
 
-import { escapeHtml } from "../ui-utils.js";
+import { describeError, errorCode, errorDiagnostic } from "../error-messages.js";
+import { workflowErrorDiagnosticHtml } from "./workflow_error_card.js";
 import { revealStrategyToolLauncher, updateStrategyToolDirectory } from "./strategy-tool-directory.js";
 import { createStrategyWorkbenchStateController } from "./strategy_workbench_state_controller.js";
 import { mountStrategyAssetStabilityPanel } from "./strategy_asset_stability_panel.js";
@@ -144,17 +145,17 @@ const WORKFLOW_LABELS = Object.freeze({
   scorecard_band_build: "生成评分卡分档证据",
   scorecard_cutoff_selection: "记录评分卡 Cutoff 选择",
   candidate_monthly_stability: "测算候选逐月稳定性",
-  strategy_pool_add_candidate: "把已物化候选加入 Strategy Pool",
-  strategy_pool_compile: "编译预览当前 Strategy Pool",
-  strategy_pool_remove_entry: "从当前 Strategy Pool 移除条目",
-  strategy_pool_set_action: "修改当前 Strategy Pool 条目动作",
-  strategy_pool_reorder: "完整重排当前 Strategy Pool",
-  strategy_pool_apply: "应用当前 Strategy Pool",
-  strategy_pool_validation: "执行 Strategy Pool 独立样本回放验证",
-  strategy_pool_stability: "测算 Strategy Pool 稳定性",
-  strategy_pool_impact: "测算 Strategy Pool 影响",
+  strategy_pool_add_candidate: "把已物化候选加入策略池",
+  strategy_pool_compile: "编译预览当前策略池",
+  strategy_pool_remove_entry: "从当前策略池移除条目",
+  strategy_pool_set_action: "修改当前策略池条目动作",
+  strategy_pool_reorder: "完整重排当前策略池",
+  strategy_pool_apply: "应用当前策略池",
+  strategy_pool_validation: "执行策略池独立样本回放验证",
+  strategy_pool_stability: "测算策略池稳定性",
+  strategy_pool_impact: "测算策略池影响",
   strategy_impact_cube: "生成统一策略 ImpactCube",
-  strategy_pool_materialize: "把当前 Strategy Pool 物化为草稿策略",
+  strategy_pool_materialize: "把当前策略池物化为草稿策略",
   strategy_lifecycle_adopt: "提交策略本地采纳确认",
   strategy_dsl_delivery: "生成策略等价代码交付包",
   strategy_report_bundle_v2: "形成策略迭代评审报告",
@@ -196,9 +197,8 @@ function blockedReason(state, dependencies) {
 }
 
 function panelStatusText(state, dependencies) {
-  // The raw error text lives in the body's error card; the announced status
-  // line stays a plain sentence (batch 4 review U3).
-  if (state.error) return "策略候选读取失败，可在工作台里重新读取。";
+  // One error surface: the card when expanded, the summary when folded.
+  if (state.error) return "";
   const reason = blockedReason(state, dependencies);
   if (reason) return BLOCKED_REASON_COPY[reason] || "当前 Candidate Lab 暂不可启动新分析。";
   if (state.loading) return "正在刷新受认证候选证据…";
@@ -250,6 +250,8 @@ export function createStrategyCandidateLabController(dependencies = {}) {
     loading: false,
     submitting: false,
     error: "",
+    errorCode: "",
+    errorDiagnostic: "",
   };
   let operation = 0;
   let boundRoot = null;
@@ -426,6 +428,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
     const status = $("strategyCandidateLabStatus");
     if (status) {
       status.textContent = panelStatusText(state, dependencies);
+      status.hidden = !status.textContent;
       status.dataset.tone = state.error ? "error" : reason ? "blocked" : state.loading ? "loading" : "ready";
     }
     const retries = root.querySelectorAll?.("[data-candidate-lab-retry]") || [];
@@ -449,16 +452,14 @@ export function createStrategyCandidateLabController(dependencies = {}) {
     updateStrategyToolDirectory(root, state.payload, task.id);
     const results = $("strategyCandidateLabResults");
     if (results) {
-      if (state.payload) {
-        results.innerHTML = strategyCandidateLabResultsHtml(state.payload);
-      } else if (state.error) {
-        results.innerHTML = [
-          '<div class="candidate-lab-load-state" data-tone="error">',
-          "<strong>策略候选读取失败</strong>",
-          `<p>${escapeHtml(state.error)}</p>`,
-          '<button type="button" class="button compact secondary" data-candidate-lab-retry="1">重新读取</button>',
-          "</div>",
-        ].join("");
+      const errorHtml = state.error ? '<div class="candidate-lab-read-error">'
+        + workflowErrorDiagnosticHtml({
+          title: "策略候选读取失败", summary: state.error,
+          code: state.errorCode, technical_detail: state.errorDiagnostic,
+        })
+        + '<button type="button" class="button compact secondary" data-candidate-lab-retry="1">重新读取</button></div>' : "";
+      if (state.payload || state.error) {
+        results.innerHTML = errorHtml + (state.payload ? strategyCandidateLabResultsHtml(state.payload) : "");
       } else {
         results.innerHTML = [
           '<div class="candidate-lab-load-state">',
@@ -741,7 +742,10 @@ export function createStrategyCandidateLabController(dependencies = {}) {
           render();
           return stateSnapshot(state);
         }
-        state.error = error?.message || "Candidate Lab 读取失败。";
+        state.errorCode = errorCode(error);
+        state.errorDiagnostic = errorDiagnostic(error);
+        state.error = state.errorCode ? describeError(error, { localize: false })
+          : "候选证据没有加载出来，请重新读取。";
         render();
       } finally {
         if (activeRefresh === refreshToken) activeRefresh = null;
@@ -804,7 +808,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
         state.payload,
       )) {
         throw new Error(
-          "所选候选来源或当前 Pool 默认动作已过期、不完整或不属于受认证投影，请刷新 Candidate Lab 后重选。",
+          "所选候选来源或当前策略池默认动作已过期、不完整或不属于受认证投影，请刷新 Candidate Lab 后重选。",
         );
       }
       if (!strategyPoolOperationRequestIsCurrent(
@@ -812,7 +816,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
         state.payload,
       )) {
         throw new Error(
-          "当前 Strategy Pool 类型或 Entry 集合已过期、不完整或不属于受认证投影，请刷新 Candidate Lab 后重选。",
+          "当前策略池类型或 Entry 集合已过期、不完整或不属于受认证投影，请刷新 Candidate Lab 后重选。",
         );
       }
       if (!strategyPoolValidationRequestIsCurrent(
@@ -820,7 +824,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
         state.payload,
       )) {
         throw new Error(
-          "所选 Strategy Pool 已过期、为空或不属于当前任务受认证投影，请刷新 Candidate Lab 后重选。",
+          "所选策略池已过期、为空或不属于当前任务受认证投影，请刷新 Candidate Lab 后重选。",
         );
       }
       if (!strategyPoolStabilityRequestIsCurrent(
@@ -828,7 +832,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
         state.payload,
       )) {
         throw new Error(
-          "所选 Strategy Pool 已过期、为空或不属于当前任务受认证投影，请刷新 Candidate Lab 后重选。",
+          "所选策略池已过期、为空或不属于当前任务受认证投影，请刷新 Candidate Lab 后重选。",
         );
       }
       if (!strategyMeasurementRequestIsCurrent(
@@ -836,7 +840,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
         state.payload,
       )) {
         throw new Error(
-          "影响测算所选 Strategy Pool 已过期、为空或不属于当前任务受认证投影，请刷新 Candidate Lab 后重选。",
+          "影响测算所选策略池已过期、为空或不属于当前任务受认证投影，请刷新 Candidate Lab 后重选。",
         );
       }
       if (!strategyWorkbenchRequestIsCurrent(
@@ -844,7 +848,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
         state.payload,
       )) {
         throw new Error(
-          "所选 Pool 或策略版本已过期、不完整或不属于当前任务受认证投影，请刷新 Strategy Workbench 后重选。",
+          "所选策略池或策略版本已过期、不完整或不属于当前任务受认证投影，请刷新 Strategy Workbench 后重选。",
         );
       }
       if (!crossCandidateRequestIsCurrent(
@@ -872,7 +876,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
         )
       ) {
         throw new Error(
-          "所选 Strategy Pool 已过期、为空或不属于当前任务受认证投影，请刷新 Candidate Lab 后重选。",
+          "所选策略池已过期、为空或不属于当前任务受认证投影，请刷新 Candidate Lab 后重选。",
         );
       }
       if (
@@ -1057,7 +1061,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
       const reason = blockedReason(state, dependencies);
       if (reason) {
         const message = BLOCKED_REASON_COPY[reason]
-          || "当前 Candidate Lab 暂不可调整 Pool 顺序。";
+          || "当前 Candidate Lab 暂不可调整策略池顺序。";
         setFormError(form, message);
         dependencies.setActionStatus?.(message, "error");
         return true;
@@ -1071,7 +1075,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
         );
         if (!strategyPoolOrderMatches(pool, orderedIds)) {
           throw new Error(
-            "当前 Pool Entry 集合已过期，请刷新 Candidate Lab 后重试。",
+            "当前策略池条目集合已过期，请刷新 Candidate Lab 后重试。",
           );
         }
         const orderSelect = formField(form, "pool_reorder_ordered_ids");
@@ -1083,13 +1087,13 @@ export function createStrategyCandidateLabController(dependencies = {}) {
           || nonEmptyText(selected.dataset?.strategyType) !== strategyType
           || nonEmptyText(selected.dataset?.entryId) !== selectedEntryId
         ) {
-          throw new Error("请先选择一个当前受认证 Pool Entry 再调整顺序。");
+          throw new Error("请先选择一个当前受认证策略池条目再调整顺序。");
         }
         const direction = nonEmptyText(
           reorderMove.dataset?.candidateLabPoolReorderMove,
         );
         if (!["up", "down"].includes(direction)) {
-          throw new Error("Pool Entry 调整方向无效。");
+          throw new Error("策略池条目调整方向无效。");
         }
         const selectedIndex = orderedIds.indexOf(selectedEntryId);
         const targetIndex = direction === "up"
@@ -1110,7 +1114,7 @@ export function createStrategyCandidateLabController(dependencies = {}) {
         setFormError(form, "");
         renderAvailability();
       } catch (error) {
-        const message = error?.message || "无法调整当前 Pool Entry 顺序。";
+        const message = error?.message || "无法调整当前策略池条目顺序。";
         setFormError(form, message);
         dependencies.setActionStatus?.(message, "error");
       }

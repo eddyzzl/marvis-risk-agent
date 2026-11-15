@@ -1207,7 +1207,7 @@ export function syncCandidateStabilityControls(form, payload) {
   if (entrySelect) {
     const previousEntry = nonEmptyText(entrySelect.value);
     entrySelect.innerHTML = [
-      '<option value="">请选择当前 Pool 条目</option>',
+      '<option value="">请选择当前策略池条目</option>',
       ...entries.map((entry) => projectionOptionHtml(
         entry.entryId,
         `${entry.strategyType} · ${entry.ruleId || entry.entryId} · ${entry.assetType || "candidate"}`,
@@ -1239,7 +1239,7 @@ export function syncCandidateStabilityControls(form, payload) {
   if (assetSelect) {
     const previousAsset = nonEmptyText(assetSelect.value);
     assetSelect.innerHTML = [
-      '<option value="">请选择 Pool 中可见的单变量候选资产</option>',
+      '<option value="">请选择策略池中可见的单变量候选资产</option>',
       ...assets.map((entry) => projectionOptionHtml(
         entry.assetId,
         `${entry.assetId} · ${entry.strategyType}`,
@@ -1254,8 +1254,8 @@ export function syncCandidateStabilityControls(form, payload) {
   const empty = form.querySelector?.("[data-candidate-lab-stability-empty]");
   if (empty) {
     empty.textContent = entries.length
-      ? "必须明确选择当前受认证投影中的来源；平台会绑定完整 Pool revision、样本和月份口径。"
-      : "当前任务尚无可测算的 Strategy Pool 条目。";
+      ? "必须明确选择当前受认证投影中的来源；平台会绑定完整策略池 revision、样本和月份口径。"
+      : "当前任务尚无可测算的策略池条目。";
   }
 }
 
@@ -1522,7 +1522,7 @@ export function syncStrategyPoolAddControls(
   if (!typeSelect || !sourceSelect) return;
   const previousType = nonEmptyText(typeSelect.value);
   typeSelect.innerHTML = [
-    '<option value="">请选择 Strategy Pool 类型</option>',
+    '<option value="">请选择策略池类型</option>',
     ...STRATEGY_POOL_TYPES.map((strategyType) => projectionOptionHtml(
       strategyType,
       strategyType,
@@ -1592,12 +1592,12 @@ export function syncStrategyPoolAddControls(
   const help = form.querySelector?.("[data-candidate-lab-pool-add-help]");
   if (help) {
     help.textContent = !strategyType
-      ? "请先选择 Pool 类型；页面只允许选择受认证、已物化且属于当前任务的候选。"
+      ? "请先选择策略池类型；页面只允许选择受认证、已物化且属于当前任务的候选。"
       : !eligible.length
         ? "当前类型没有可入池的受认证已物化候选；请先完成候选选择或 Voting 构建。"
         : currentPool
-          ? "当前 Pool 默认动作已从完整受认证投影恢复并锁定；本操作不会修改默认动作。"
-          : "该类型当前没有 Pool；请明确设置首条入池的默认动作和命中动作。";
+          ? "当前策略池默认动作已从完整受认证投影恢复并锁定；本操作不会修改默认动作。"
+          : "该类型当前没有策略池；请明确设置首条入池的默认动作和命中动作。";
   }
 }
 
@@ -1691,7 +1691,7 @@ export function syncStrategyPoolApplyControls(form, payload) {
   const pools = strategyPoolApplyOptions(payload);
   const previousType = nonEmptyText(strategySelect.value);
   strategySelect.innerHTML = [
-    '<option value="">请选择当前非空 Strategy Pool</option>',
+    '<option value="">请选择当前非空策略池</option>',
     ...pools.map((pool) => projectionOptionHtml(
       pool.strategyType,
       `${pool.strategyType} · ${pool.entryCount} 条当前规则`,
@@ -1711,10 +1711,10 @@ export function syncStrategyPoolApplyControls(form, payload) {
   const help = form.querySelector?.("[data-candidate-lab-pool-apply-empty]");
   if (help) {
     help.textContent = pools.length === 0
-      ? "当前任务尚无可应用的受认证非空 Strategy Pool。"
+      ? "当前任务尚无可应用的受认证非空策略池。"
       : pools.length === 1
-        ? "已选择当前唯一的受认证非空 Strategy Pool；可直接应用或填写输出列前缀。"
-        : "当前存在多个受认证非空 Strategy Pool，请明确选择要应用的策略类型。";
+        ? "已选择当前唯一的受认证非空策略池；可直接应用或填写输出列前缀。"
+        : "当前存在多个受认证非空策略池，请明确选择要应用的策略类型。";
   }
 }
 
@@ -1844,7 +1844,7 @@ function syncStrategyPoolTypeSelect(select, pools) {
   if (!select) return "";
   const previousType = nonEmptyText(select.value);
   select.innerHTML = [
-    '<option value="">请选择当前非空 Strategy Pool</option>',
+    '<option value="">请选择当前非空策略池</option>',
     ...pools.map((pool) => projectionOptionHtml(
       pool.strategyType,
       `${pool.strategyType} · ${pool.entries.length} 条当前规则`,
@@ -1888,10 +1888,10 @@ export function syncStrategyPoolMaterializeControls(form, payload) {
   );
   if (help) {
     help.textContent = pools.length === 0
-      ? "当前任务尚无可物化的受认证非空 Strategy Pool。"
+      ? "当前任务尚无可物化的受认证非空策略池。"
       : pools.length === 1
-        ? `已选择当前唯一的 ${selectedType} Pool；物化后仍是 draft 策略。`
-        : "当前存在多个受认证非空 Pool，请明确选择要物化的策略类型。";
+        ? `已选择当前唯一的 ${selectedType} 策略池；物化后仍是 draft 策略。`
+        : "当前存在多个受认证非空策略池，请明确选择要物化的策略类型。";
   }
 }
 
@@ -1939,7 +1939,7 @@ export function syncStrategyDslDeliveryControls(form, payload) {
   );
   if (help) {
     help.textContent = strategies.length === 0
-      ? "当前任务尚无可交付的 canonical Strategy；请先物化当前 Pool。"
+      ? "当前任务尚无可交付的 canonical Strategy；请先物化当前策略池。"
       : strategies.length === 1
         ? "已选择当前唯一策略；平台会重新绑定活动数据并执行逐行等价验证。"
         : "当前有多个可交付策略版本，请明确选择完整版本。";
@@ -2059,7 +2059,7 @@ export function syncStrategyLifecycleAdoptionControls(form, payload) {
   const help = form.querySelector?.("[data-candidate-lab-adoption-help]");
   if (help) {
     help.textContent = strategies.length === 0
-      ? "当前任务尚无可提交采纳的 draft 策略；请先物化完整 Strategy Pool。"
+      ? "当前任务尚无可提交采纳的 draft 策略；请先物化完整策略池。"
       : strategies.length === 1
         ? "已选择当前唯一 draft 策略；提交后平台会重新回测并等待人工确认。"
         : "当前有多个 draft 策略版本，请明确选择要重新回测并提交人工确认的版本。";
@@ -2119,10 +2119,10 @@ export function syncStrategyPoolValidationControls(form, payload) {
   );
   if (help) {
     help.textContent = pools.length === 0
-      ? "当前任务尚无可验证的受认证非空 Strategy Pool。"
+      ? "当前任务尚无可验证的受认证非空策略池。"
       : pools.length === 1
-        ? `已选择当前唯一的 ${selectedType} Pool；请选择 validation 或 OOT 分区。`
-        : "当前存在多个可验证的非空 Pool，请明确选择策略类型。";
+        ? `已选择当前唯一的 ${selectedType} 策略池；请选择 validation 或 OOT 分区。`
+        : "当前存在多个可验证的非空策略池，请明确选择策略类型。";
   }
 }
 
@@ -2138,10 +2138,10 @@ export function syncStrategyPoolStabilityControls(form, payload) {
   );
   if (help) {
     help.textContent = pools.length === 0
-      ? "当前任务尚无可测算的受认证非空 Strategy Pool。"
+      ? "当前任务尚无可测算的受认证非空策略池。"
       : pools.length === 1
-        ? `已选择当前唯一的 ${selectedType} Pool；平台将自动比较 development 与所有可用 validation / OOT。`
-        : "当前存在多个受认证非空 Strategy Pool，请明确选择要测算稳定性的策略类型。";
+        ? `已选择当前唯一的 ${selectedType} 策略池；平台将自动比较开发集与所有可用 验证集 / OOT。`
+        : "当前存在多个受认证非空策略池，请明确选择要测算稳定性的策略类型。";
   }
 }
 
@@ -2159,10 +2159,10 @@ export function syncStrategyPoolImpactControls(form, payload) {
   );
   if (help) {
     help.textContent = pools.length === 0
-      ? "当前任务尚无可测算的受认证非空 approval / reject Pool。"
+      ? "当前任务尚无可测算的受认证非空 approval / reject 策略池。"
       : pools.length === 1
-        ? `已选择当前唯一的 ${selectedType} Pool；不会修改 Pool 或创建策略。`
-        : "当前存在多个可测算 Pool，请明确选择 approval 或 reject。";
+        ? `已选择当前唯一的 ${selectedType} 策略池；不会修改策略池或创建策略。`
+        : "当前存在多个可测算策略池，请明确选择 approval 或 reject。";
   }
 }
 
@@ -2178,10 +2178,10 @@ export function syncStrategyImpactCubeControls(form, payload) {
   );
   if (help) {
     help.textContent = pools.length === 0
-      ? "当前任务尚无可测算的受认证非空 Strategy Pool。"
+      ? "当前任务尚无可测算的受认证非空策略池。"
       : pools.length === 1
-        ? `已选择当前唯一的 ${selectedType} Pool；分区留空时由平台选择全部非空可用分区。`
-        : "当前存在多个受认证非空 Pool，请明确选择要测算的策略类型。";
+        ? `已选择当前唯一的 ${selectedType} 策略池；分区留空时由平台选择全部非空可用分区。`
+        : "当前存在多个受认证非空策略池，请明确选择要测算的策略类型。";
   }
 }
 
@@ -2221,7 +2221,7 @@ function syncStrategyPoolEntrySelect(
   );
   const entries = pool?.entries || [];
   select.innerHTML = [
-    '<option value="">请选择当前 Pool Entry</option>',
+    '<option value="">请选择当前策略池条目</option>',
     ...entries.map((entry) => projectionOptionHtml(
       entry.entryId,
       strategyPoolEntryLabel(entry),
@@ -2299,9 +2299,9 @@ function syncStrategyPoolCompileControls(form, pools) {
   if (help) {
     help.textContent = pools.length
       ? selectedType
-        ? "将编译当前受认证非空 Pool 的完整规则瀑布。"
-        : "当前存在多个非空 Pool，请明确选择要编译的策略类型。"
-      : "当前没有可编译的非空 Strategy Pool；确定性内核不能编译空 Pool。";
+        ? "将编译当前受认证非空策略池的完整规则瀑布。"
+        : "当前存在多个非空策略池，请明确选择要编译的策略类型。"
+      : "当前没有可编译的非空策略池；确定性内核不能编译空策略池。";
   }
 }
 
@@ -2326,8 +2326,8 @@ export function syncStrategyPoolRemoveEntryControls(
     help.textContent = pools.length
       ? selectedType
         ? "请明确选择一个当前受认证 Entry；平台不会按顺序自动代选。"
-        : "当前存在多个非空 Pool，请先明确选择策略类型。"
-      : "当前没有可移除条目的非空 Strategy Pool。";
+        : "当前存在多个非空策略池，请先明确选择策略类型。"
+      : "当前没有可移除条目的非空策略池。";
   }
 }
 
@@ -2359,9 +2359,9 @@ export function syncStrategyPoolSetActionControls(
   if (help) {
     help.textContent = pools.length
       ? selectedType
-        ? "请明确选择一个当前受认证 Entry，并设置与 Pool 类型兼容的动作。"
-        : "当前存在多个非空 Pool，请先明确选择策略类型。"
-      : "当前没有可修改动作的非空 Strategy Pool。";
+        ? "请明确选择一个当前受认证 Entry，并设置与策略池类型兼容的动作。"
+        : "当前存在多个非空策略池，请先明确选择策略类型。"
+      : "当前没有可修改动作的非空策略池。";
   }
 }
 
@@ -2378,8 +2378,8 @@ export function syncStrategyPoolReorderControls(form, pools) {
     help.textContent = pools.length
       ? selectedType
         ? "选择一个 Entry 后使用上移、下移；提交始终包含当前完整 Entry 集合。"
-        : "当前存在多个非空 Pool，请先明确选择策略类型。"
-      : "当前没有可重排的非空 Strategy Pool。";
+        : "当前存在多个非空策略池，请先明确选择策略类型。"
+      : "当前没有可重排的非空策略池。";
   }
 }
 
@@ -2422,7 +2422,7 @@ export function renderStrategyPoolReorderOrder(
           },
         );
       }).join("")
-      : '<option value="">请先选择 Strategy Pool</option>';
+      : '<option value="">请先选择策略池</option>';
     orderSelect.value = (
       selectedEntryId && selectContainsValue(orderSelect, selectedEntryId)
         ? selectedEntryId
@@ -2910,7 +2910,7 @@ export function syncVotingSearchControls(form, payload) {
   if (!strategySelect || !includeSelect || !excludeSelect) return;
   const previousType = nonEmptyText(strategySelect.value);
   strategySelect.innerHTML = [
-    '<option value="">请选择当前 Strategy Pool</option>',
+    '<option value="">请选择当前策略池</option>',
     ...pools.map((pool) => projectionOptionHtml(
       pool.strategyType,
       `${pool.strategyType} · revision ${stablePrimitiveText(pool.revision)} · ${pool.rules.length} 条可搜索规则`,
@@ -2948,9 +2948,9 @@ export function syncVotingSearchControls(form, payload) {
   if (empty) {
     empty.textContent = pools.length
       ? selectedType
-        ? "必须包含/排除项只能来自该 Pool 当前已启用且非 Voting 的受认证规则。"
-        : "当前存在多个可搜索 Pool，请明确选择策略类型。"
-      : "当前没有包含至少两条可搜索规则的 Strategy Pool。";
+        ? "必须包含/排除项只能来自该策略池当前已启用且非 Voting 的受认证规则。"
+        : "当前存在多个可搜索策略池，请明确选择策略类型。"
+      : "当前没有包含至少两条可搜索规则的策略池。";
   }
 }
 

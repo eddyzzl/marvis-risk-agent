@@ -52,13 +52,14 @@ calls.at(-1).reject(new Error('network unavailable'));
 await pending;
 controller.render({force:true,renderSignatures:{}});
 const failed=elements.get('workflowStepper').innerHTML;
-assert.match(failed,/计划读取失败/);
-assert.doesNotMatch(failed,/data-plan-rail-retry|上次缓存|skeleton/);
+assert.match(failed,/计划没有加载出来/);
+assert.match(failed,/data-plan-rail-retry/);
+assert.doesNotMatch(failed,/上次缓存|skeleton/);
 controller.resetFetchThrottle();
 const recovered=controller.maybeFetchPlan();
 calls.at(-1).resolve({plans:[]});await recovered;
 controller.render({force:true,renderSignatures:{}});
-assert.doesNotMatch(elements.get('workflowStepper').innerHTML,/计划读取失败|skeleton/);
+assert.doesNotMatch(elements.get('workflowStepper').innerHTML,/计划没有加载出来|skeleton/);
 assert.equal(session.plan,null);
 ''')
 

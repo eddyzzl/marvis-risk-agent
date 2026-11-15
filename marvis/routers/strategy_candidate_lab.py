@@ -25,7 +25,8 @@ def get_strategy_candidate_lab(task_id: str, request: Request) -> dict:
         return build_strategy_candidate_lab_projection(settings, task_id)
     except CandidateLabProjectionError as exc:
         raise conflict(
-            "strategy candidate lab evidence verification failed"
+            {"code": "strategy_candidate_evidence_invalid",
+             "message": "strategy candidate lab evidence verification failed"}
         ) from exc
 
 

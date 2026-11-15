@@ -170,7 +170,7 @@
   align-content: start;
 }
 
-.strategy-tool-directory { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: 12px; align-items: end; }
+.strategy-tool-directory { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto; gap: 12px; align-items: end; }
 .strategy-tool-directory label { display: grid; gap: 6px; font-size: var(--fs-xs); color: var(--text-secondary); }
 .strategy-tool-directory input, .strategy-tool-directory select { width: 100%; min-height: 36px; }
 .strategy-tool-directory [role="status"] { padding-bottom: 10px; font-size: var(--fs-xs); color: var(--text-secondary); }
@@ -891,8 +891,23 @@
   font-size: var(--fs-xs);
 }
 
-.candidate-lab-load-state[data-tone="error"] {
-  border-color: var(--danger-border, var(--danger));
+.candidate-lab-read-error {
+  display: grid;
+  gap: 8px;
+}
+
+.candidate-lab-read-error > button {
+  justify-self: start;
+}
+
+.candidate-lab-status[hidden] {
+  display: none;
+}
+
+.candidate-lab-preferences {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .strategy-candidate-lab[data-candidate-lab-blocked-reason="active_plan"]

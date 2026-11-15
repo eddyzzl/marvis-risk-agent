@@ -789,7 +789,7 @@ body[data-theme="dark"] .plan-driver-action-card {
 .driver-analysis-section {
   padding: 18px 4px;
   border-top: 1px solid var(--sep);
-  font-size: var(--fs-md);
+  font-size: var(--fs-read);
   line-height: 1.6;
   color: var(--text-primary);
 }

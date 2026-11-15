@@ -1915,7 +1915,6 @@
                 <header class="candidate-lab-head">
                   <div>
                     <h3>策略工作台</h3>
-                    <p>策略候选分析：从项目背景开始，按阶段查找操作。已有候选可直接查看证据、比较或加入策略池。</p>
                   </div>
                   <div class="candidate-lab-head-actions">
                     <button type="button" class="button compact secondary" data-candidate-lab-retry="1">
@@ -1944,9 +1943,9 @@
                      original indentation inside this fold wrapper. -->
                 <div id="strategyCandidateLabBody" class="candidate-lab-body" hidden>
                 <div id="strategyWorkbenchState" class="candidate-lab-status" aria-live="polite"></div>
-                <form data-candidate-lab-form data-candidate-lab-workflow="strategy_workbench_preferences" class="candidate-lab-form-grid">
+                <form data-candidate-lab-form data-candidate-lab-workflow="strategy_workbench_preferences" class="candidate-lab-preferences">
                   <label class="candidate-lab-field">字段显示
-                    <select data-candidate-lab-field="field_display_mode" aria-label="字段显示方式">
+                    <select data-candidate-lab-field="field_display_mode" class="pill-select" aria-label="字段显示方式">
                       <option value="both">业务名与物理名</option>
                       <option value="business">业务名</option>
                       <option value="physical">物理名</option>
@@ -2258,13 +2257,13 @@
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>Pool 影响测算</strong><small>approval / reject 逐月通过率与风险影响</small></span>
+                        <span><strong>策略池影响测算</strong><small>approval / reject 逐月通过率与风险影响</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_pool_impact">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool <b aria-hidden="true">*</b></span>
+                          <span>策略池 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_impact_strategy_type">
-                            <option value="">等待当前非空 Pool 受认证投影</option>
+                            <option value="">等待当前非空策略池受认证投影</option>
                           </select>
                         </label>
                         <div class="candidate-lab-form-grid">
@@ -2283,10 +2282,10 @@
                         <label class="candidate-lab-field candidate-lab-field-wide">
                           <span><input type="checkbox" data-candidate-lab-field="pool_impact_drop_nan_labels"> 明确授权剔除目标缺失行</span>
                         </label>
-                        <p class="candidate-lab-field-help" data-candidate-lab-pool-impact-help>当前任务尚无可测算的 approval / reject Pool。</p>
-                        <p class="candidate-lab-boundary-note">只生成只读影响证据，不修改 Pool，不采纳或部署策略。</p>
+                        <p class="candidate-lab-field-help" data-candidate-lab-pool-impact-help>当前任务尚无可测算的 approval / reject 策略池。</p>
+                        <p class="candidate-lab-boundary-note">只生成只读影响证据，不修改策略池，不采纳或部署策略。</p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
-                        <button type="submit" class="button compact primary">测算 Pool 影响</button>
+                        <button type="submit" class="button compact primary">测算策略池影响</button>
                       </form>
                     </details>
 
@@ -2296,9 +2295,9 @@
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_impact_cube">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool <b aria-hidden="true">*</b></span>
+                          <span>策略池 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="impact_cube_strategy_type">
-                            <option value="">等待当前非空 Pool 受认证投影</option>
+                            <option value="">等待当前非空策略池受认证投影</option>
                           </select>
                         </label>
                         <fieldset class="candidate-lab-methods">
@@ -2313,8 +2312,8 @@
                           <label class="candidate-lab-field"><span>分群维度</span><input autocomplete="off" data-candidate-lab-field="impact_cube_segment_col"></label>
                           <label class="candidate-lab-field"><span>当前策略 ID</span><input autocomplete="off" data-candidate-lab-field="impact_cube_current_strategy_id" placeholder="可选；用于新旧策略对比"></label>
                         </div>
-                        <p class="candidate-lab-field-help" data-candidate-lab-impact-cube-help>当前任务尚无可测算的非空 Strategy Pool。</p>
-                        <p class="candidate-lab-boundary-note">样本、目标、Pool revision 与指标由平台绑定和确定性计算；不会写回策略。</p>
+                        <p class="candidate-lab-field-help" data-candidate-lab-impact-cube-help>当前任务尚无可测算的非空策略池。</p>
+                        <p class="candidate-lab-boundary-note">样本、目标、策略池 revision 与指标由平台绑定和确定性计算；不会写回策略。</p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">生成 ImpactCube</button>
                       </form>
@@ -2322,18 +2321,18 @@
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>生成策略草稿</strong><small>把当前完整 Pool 冻结为可审计的 canonical Strategy</small></span>
+                        <span><strong>生成策略草稿</strong><small>把当前完整策略池冻结为可审计的 canonical Strategy</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_pool_materialize">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool <b aria-hidden="true">*</b></span>
+                          <span>策略池 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_materialize_strategy_type">
-                            <option value="">等待当前非空 Pool 受认证投影</option>
+                            <option value="">等待当前非空策略池受认证投影</option>
                           </select>
                         </label>
-                        <p class="candidate-lab-field-help" data-candidate-lab-pool-materialize-help>当前任务尚无可物化的非空 Strategy Pool。</p>
+                        <p class="candidate-lab-field-help" data-candidate-lab-pool-materialize-help>当前任务尚无可物化的非空策略池。</p>
                         <p class="candidate-lab-boundary-note">
-                          物化只创建 draft 策略并绑定 Pool revision、样本和运行要求；不会采纳、部署或启动监控。
+                          物化只创建 draft 策略并绑定策略池 revision、样本和运行要求；不会采纳、部署或启动监控。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">物化草稿策略</button>
@@ -2351,7 +2350,7 @@
                             <option value="">等待当前任务 draft 策略受认证投影</option>
                           </select>
                         </label>
-                        <p class="candidate-lab-field-help" data-candidate-lab-adoption-help>请先把完整 Strategy Pool 物化为 draft 草稿策略。</p>
+                        <p class="candidate-lab-field-help" data-candidate-lab-adoption-help>请先把完整策略池物化为 draft 草稿策略。</p>
                         <datalist id="strategyLifecycleAvailableColumns" data-candidate-lab-adoption-available-columns></datalist>
 
                         <fieldset class="candidate-lab-methods hidden" data-candidate-lab-adoption-economics>
@@ -2511,7 +2510,7 @@
                             <option value="">等待当前任务策略版本受认证投影</option>
                           </select>
                         </label>
-                        <p class="candidate-lab-field-help" data-candidate-lab-dsl-delivery-help>请先把当前 Pool 物化为草稿策略。</p>
+                        <p class="candidate-lab-field-help" data-candidate-lab-dsl-delivery-help>请先把当前策略池物化为草稿策略。</p>
                         <p class="candidate-lab-boundary-note">
                           交付会从受认证 Strategy DSL 和活动数据生成代码及等价性报告；不采纳、不部署策略。
                         </p>
@@ -2603,13 +2602,13 @@
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>加入 Strategy Pool</strong><small>从受认证、已物化候选中明确加入一条规则</small></span>
+                        <span><strong>加入策略池</strong><small>从受认证、已物化候选中明确加入一条规则</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_pool_add_candidate">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool 类型 <b aria-hidden="true">*</b></span>
+                          <span>策略池类型 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_add_strategy_type">
-                            <option value="">请选择 Strategy Pool 类型</option>
+                            <option value="">请选择策略池类型</option>
                             <option value="approval">approval</option>
                             <option value="reject">reject</option>
                             <option value="limit">limit</option>
@@ -2620,14 +2619,14 @@
                         <label class="candidate-lab-field candidate-lab-field-wide">
                           <span>已物化候选来源 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_add_source_id">
-                            <option value="">请先选择 Strategy Pool 类型</option>
+                            <option value="">请先选择策略池类型</option>
                           </select>
                         </label>
                         <div class="candidate-lab-form-grid">
                           <label class="candidate-lab-field">
-                            <span>Pool 默认动作 <b aria-hidden="true">*</b></span>
+                            <span>策略池默认动作 <b aria-hidden="true">*</b></span>
                             <select data-candidate-lab-field="pool_add_default_action_type">
-                              <option value="">请先选择 Strategy Pool 类型</option>
+                              <option value="">请先选择策略池类型</option>
                             </select>
                           </label>
                           <div class="hidden" data-candidate-lab-pool-add-default-value-panel aria-hidden="true">
@@ -2639,7 +2638,7 @@
                           <label class="candidate-lab-field">
                             <span>命中动作 <b aria-hidden="true">*</b></span>
                             <select data-candidate-lab-field="pool_add_action_type">
-                              <option value="">请先选择 Strategy Pool 类型</option>
+                              <option value="">请先选择策略池类型</option>
                             </select>
                           </label>
                           <div class="hidden" data-candidate-lab-pool-add-action-value-panel aria-hidden="true">
@@ -2664,13 +2663,13 @@
                           <textarea rows="2" maxlength="500" data-candidate-lab-field="pool_add_reason" placeholder="可选；记录本次候选治理理由"></textarea>
                         </label>
                         <p class="candidate-lab-field-help" data-candidate-lab-pool-add-help>
-                          请先选择 Pool 类型；页面只允许选择受认证、已物化且属于当前任务的候选。
+                          请先选择策略池类型；页面只允许选择受认证、已物化且属于当前任务的候选。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          已有 Pool 的默认动作从当前完整投影恢复并锁定；首条入池才由你明确设置。Voting 必须选择放置方式。操作只创建可逆 Pool revision，不会自动采纳、发布、应用或部署策略。
+                          已有策略池的默认动作从当前完整投影恢复并锁定；首条入池才由你明确设置。Voting 必须选择放置方式。操作只创建可逆策略池 revision，不会自动采纳、发布、应用或部署策略。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
-                        <button type="submit" class="button compact primary">加入 Strategy Pool</button>
+                        <button type="submit" class="button compact primary">加入策略池</button>
                       </form>
                     </details>
 
@@ -2933,7 +2932,7 @@
                           请先完成单变量分析；阈值、风险方向、缺失分支和哨兵排除由平台从认证证据恢复。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          搜索会展示全部已评估规则及排序，但不会把第一名当成冠军，不会自动构建、入 Pool、采纳或部署。
+                          搜索会展示全部已评估规则及排序，但不会把第一名当成冠军，不会自动构建、入策略池、采纳或部署。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">搜索 Cross 阈值规则</button>
@@ -2991,7 +2990,7 @@
                           请先完成单变量分析；这里不会让用户提交分箱方法、Candidate、Artifact 或哈希。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          按住 Command/Ctrl 明确选择 2–20 个不同字段。搜索只生成组合评估证据，不会自动构建 Cross Matrix、加入 Pool、采纳或部署。
+                          按住 Command/Ctrl 明确选择 2–20 个不同字段。搜索只生成组合评估证据，不会自动构建 Cross Matrix、加入策略池、采纳或部署。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">搜索字段组合</button>
@@ -3019,7 +3018,7 @@
                           页面会显示 eligible、空单元格和稀疏性信息，但不会按 rank 或指标自动代选。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          只提交当前投影中的完整 search_id 与 pair_id。构建结果仍是候选，不会自动入 Pool、采纳或部署。
+                          只提交当前投影中的完整 search_id 与 pair_id。构建结果仍是候选，不会自动入策略池、采纳或部署。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">构建所选 Cross Matrix</button>
@@ -3333,7 +3332,7 @@
                           </label>
                         </div>
                         <p class="candidate-lab-boundary-note">
-                          原始 PD 越高表示风险越高；评分卡分数越高表示更安全。这里只生成完整观测证据，不选择 Cutoff，也不进入 Strategy Pool。
+                          原始 PD 越高表示风险越高；评分卡分数越高表示更安全。这里只生成完整观测证据，不选择 Cutoff，也不进入策略池。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">生成评分卡分档证据</button>
@@ -3373,7 +3372,7 @@
                           ></textarea>
                         </label>
                         <p class="candidate-lab-boundary-note">
-                          Cutoff 仅是观测与候选指针，不等于通过或拒绝动作；平台不会推荐或自动选择某个 Cutoff，也不会自动进入 Strategy Pool。
+                          Cutoff 仅是观测与候选指针，不等于通过或拒绝动作；平台不会推荐或自动选择某个 Cutoff，也不会自动进入策略池。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">记录 Cutoff 选择</button>
@@ -3382,21 +3381,21 @@
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>候选逐月稳定性</strong><small>按完整 Pool 瀑布或独立单变量规则观察跨月漂移</small></span>
+                        <span><strong>候选逐月稳定性</strong><small>按完整策略池瀑布或独立单变量规则观察跨月漂移</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="candidate_monthly_stability">
                         <label class="candidate-lab-field candidate-lab-field-wide">
                           <span>测算来源</span>
                           <select data-candidate-lab-field="stability_source_mode">
-                            <option value="pool_entry" selected>当前 Strategy Pool 条目（增量 first-match）</option>
-                            <option value="univariate_asset">Pool 中的单变量候选资产（独立规则命中）</option>
+                            <option value="pool_entry" selected>当前策略池条目（增量 first-match）</option>
+                            <option value="univariate_asset">策略池中的单变量候选资产（独立规则命中）</option>
                           </select>
                         </label>
                         <div data-candidate-lab-stability-panel="pool_entry">
                           <label class="candidate-lab-field candidate-lab-field-wide">
-                            <span>Pool 条目 <b aria-hidden="true">*</b></span>
+                            <span>策略池条目 <b aria-hidden="true">*</b></span>
                             <select data-candidate-lab-field="stability_pool_entry">
-                              <option value="">请选择当前 Pool 条目</option>
+                              <option value="">请选择当前策略池条目</option>
                             </select>
                           </label>
                         </div>
@@ -3408,7 +3407,7 @@
                           <label class="candidate-lab-field candidate-lab-field-wide">
                             <span>单变量候选资产 <b aria-hidden="true">*</b></span>
                             <select data-candidate-lab-field="stability_asset_id">
-                              <option value="">请选择 Pool 中可见的单变量候选资产</option>
+                              <option value="">请选择策略池中可见的单变量候选资产</option>
                             </select>
                           </label>
                         </div>
@@ -3416,10 +3415,10 @@
                           class="candidate-lab-field-help"
                           data-candidate-lab-stability-empty
                         >
-                          当前任务尚无可测算的 Strategy Pool 条目。
+                          当前任务尚无可测算的策略池条目。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          这里只提交当前投影中的策略类型与 Entry ID，或单变量 Asset ID；Pool revision、hash、样本、目标与月份口径全部由平台重新绑定。测算不会改 Pool、采纳或部署策略。
+                          这里只提交当前投影中的策略类型与 Entry ID，或单变量 Asset ID；策略池 revision、hash、样本、目标与月份口径全部由平台重新绑定。测算不会改策略池、采纳或部署策略。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">测算逐月稳定性</button>
@@ -3428,36 +3427,36 @@
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>Strategy Pool 稳定性</strong><small>自动比较 development 与所有可用 validation / OOT 样本</small></span>
+                        <span><strong>策略池稳定性</strong><small>自动比较开发集与所有可用 验证集 / OOT 样本</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_pool_stability">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool 类型 <b aria-hidden="true">*</b></span>
+                          <span>策略池类型 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_stability_strategy_type">
-                            <option value="">等待当前非空 Pool 受认证投影</option>
+                            <option value="">等待当前非空策略池受认证投影</option>
                           </select>
                         </label>
                         <p class="candidate-lab-field-help" data-candidate-lab-pool-stability-help>
-                          当前任务尚无可测算的受认证非空 Strategy Pool。
+                          当前任务尚无可测算的受认证非空策略池。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          平台自动使用 development 作为基线，并对所有可用 validation / OOT 样本生成只读 PSI 分布漂移证据。本操作不修改 Pool、不做效果验证、不创建策略，也不晋级、采纳或部署。
+                          平台自动使用开发集作为基线，并对所有可用 验证集 / OOT 样本生成只读 PSI 分布漂移证据。本操作不修改策略池、不做效果验证、不创建策略，也不晋级、采纳或部署。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
-                        <button type="submit" class="button compact primary">测算 Strategy Pool 稳定性</button>
+                        <button type="submit" class="button compact primary">测算策略池稳定性</button>
                       </form>
                     </details>
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>Strategy Pool 独立样本回放验证</strong><small>在 validation 或 OOT 实际样本上复核当前 Pool</small></span>
+                        <span><strong>策略池独立样本回放验证</strong><small>在验证集或 OOT 实际样本上复核当前策略池</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_pool_validation">
                         <div class="candidate-lab-form-grid">
                           <label class="candidate-lab-field">
-                            <span>Strategy Pool 类型 <b aria-hidden="true">*</b></span>
+                            <span>策略池类型 <b aria-hidden="true">*</b></span>
                             <select data-candidate-lab-field="pool_validation_strategy_type">
-                              <option value="">等待当前非空 Strategy Pool 受认证投影</option>
+                              <option value="">等待当前非空策略池受认证投影</option>
                             </select>
                           </label>
                           <label class="candidate-lab-field">
@@ -3469,10 +3468,10 @@
                           </label>
                         </div>
                         <p class="candidate-lab-field-help" data-candidate-lab-pool-validation-help>
-                          当前任务尚无可验证的受认证非空 Strategy Pool。
+                          当前任务尚无可验证的受认证非空策略池。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          本操作只生成 independent replay evidence：审批/拒绝保留动作、风险、金额和逐月结果，额度/定价/分群保留原生数值或分群分布；不修改 Pool、不创建策略，也不晋级、采纳或部署。
+                          本操作只生成 independent replay evidence：审批/拒绝保留动作、风险、金额和逐月结果，额度/定价/分群保留原生数值或分群分布；不修改策略池、不创建策略，也不晋级、采纳或部署。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">执行独立样本回放验证</button>
@@ -3481,41 +3480,41 @@
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>编译预览当前 Pool</strong><small>生成当前完整规则瀑布的确定性策略设计</small></span>
+                        <span><strong>编译预览当前策略池</strong><small>生成当前完整规则瀑布的确定性策略设计</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_pool_compile">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool <b aria-hidden="true">*</b></span>
+                          <span>策略池 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_compile_strategy_type">
-                            <option value="">等待当前非空 Pool 受认证投影</option>
+                            <option value="">等待当前非空策略池受认证投影</option>
                           </select>
                         </label>
                         <p class="candidate-lab-field-help" data-candidate-lab-pool-compile-help>
-                          当前任务尚无可编译的非空 Strategy Pool。
+                          当前任务尚无可编译的非空策略池。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          编译只生成当前完整 Pool 的确定性预览，不修改 Pool，也不采纳、发布或部署策略。
+                          编译只生成当前完整策略池的确定性预览，不修改策略池，也不采纳、发布或部署策略。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
-                        <button type="submit" class="button compact primary">编译预览当前 Pool</button>
+                        <button type="submit" class="button compact primary">编译预览当前策略池</button>
                       </form>
                     </details>
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>移除当前 Pool 条目</strong><small>从受认证投影中明确选择一个 Entry</small></span>
+                        <span><strong>移除当前策略池条目</strong><small>从受认证投影中明确选择一个 Entry</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_pool_remove_entry">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool <b aria-hidden="true">*</b></span>
+                          <span>策略池 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_remove_strategy_type">
-                            <option value="">等待当前非空 Pool 受认证投影</option>
+                            <option value="">等待当前非空策略池受认证投影</option>
                           </select>
                         </label>
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Pool Entry <b aria-hidden="true">*</b></span>
+                          <span>策略池条目 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_remove_entry_id">
-                            <option value="">请先选择 Strategy Pool</option>
+                            <option value="">请先选择策略池</option>
                           </select>
                         </label>
                         <label class="candidate-lab-field candidate-lab-field-wide">
@@ -3523,10 +3522,10 @@
                           <textarea rows="2" maxlength="500" data-candidate-lab-field="pool_remove_reason" placeholder="可选；记录本次治理理由"></textarea>
                         </label>
                         <p class="candidate-lab-field-help" data-candidate-lab-pool-remove-help>
-                          当前任务尚无可移除条目的非空 Strategy Pool。
+                          当前任务尚无可移除条目的非空策略池。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          这是 task-scoped Pool 变更；只提交当前投影中的类型与 Entry ID，不采纳、发布或部署策略。
+                          这是 任务策略池变更；只提交当前投影中的类型与 Entry ID，不采纳、发布或部署策略。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">移除所选 Entry</button>
@@ -3535,25 +3534,25 @@
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>修改当前 Pool 条目动作</strong><small>按 Pool 类型设置最小 typed action</small></span>
+                        <span><strong>修改当前策略池条目动作</strong><small>按策略池类型设置最小 typed action</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_pool_set_action">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool <b aria-hidden="true">*</b></span>
+                          <span>策略池 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_action_strategy_type">
-                            <option value="">等待当前非空 Pool 受认证投影</option>
+                            <option value="">等待当前非空策略池受认证投影</option>
                           </select>
                         </label>
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Pool Entry <b aria-hidden="true">*</b></span>
+                          <span>策略池条目 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_action_entry_id">
-                            <option value="">请先选择 Strategy Pool</option>
+                            <option value="">请先选择策略池</option>
                           </select>
                         </label>
                         <label class="candidate-lab-field candidate-lab-field-wide">
                           <span>动作类型 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_action_type">
-                            <option value="">请先选择 Strategy Pool</option>
+                            <option value="">请先选择策略池</option>
                           </select>
                         </label>
                         <div class="hidden" data-candidate-lab-pool-action-value-panel aria-hidden="true">
@@ -3567,10 +3566,10 @@
                           <textarea rows="2" maxlength="500" data-candidate-lab-field="pool_action_reason" placeholder="可选；记录本次治理理由"></textarea>
                         </label>
                         <p class="candidate-lab-field-help" data-candidate-lab-pool-action-help>
-                          当前任务尚无可修改动作的非空 Strategy Pool。
+                          当前任务尚无可修改动作的非空策略池。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          审批与拒绝 Pool 只允许 approval、reject、review；额度、定价与分群 Pool 分别只允许 limit、pricing、segment。
+                          审批与拒绝策略池只允许 approval、reject、review；额度、定价与分群策略池分别只允许 limit、pricing、segment。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">修改所选 Entry 动作</button>
@@ -3579,22 +3578,22 @@
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>完整重排当前 Pool</strong><small>用上移、下移形成全部 Entry 的明确排列</small></span>
+                        <span><strong>完整重排当前策略池</strong><small>用上移、下移形成全部 Entry 的明确排列</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_pool_reorder">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool <b aria-hidden="true">*</b></span>
+                          <span>策略池 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_reorder_strategy_type">
-                            <option value="">等待当前非空 Pool 受认证投影</option>
+                            <option value="">等待当前非空策略池受认证投影</option>
                           </select>
                         </label>
                         <label class="candidate-lab-field candidate-lab-field-wide">
                           <span>完整 Entry 顺序 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_reorder_ordered_ids" size="7">
-                            <option value="">请先选择 Strategy Pool</option>
+                            <option value="">请先选择策略池</option>
                           </select>
                         </label>
-                        <div class="candidate-lab-form-actions" aria-label="调整 Pool Entry 顺序">
+                        <div class="candidate-lab-form-actions" aria-label="调整策略池条目顺序">
                           <button type="button" class="button compact secondary" data-candidate-lab-pool-reorder-move="up">上移</button>
                           <button type="button" class="button compact secondary" data-candidate-lab-pool-reorder-move="down">下移</button>
                         </div>
@@ -3603,10 +3602,10 @@
                           <textarea rows="2" maxlength="500" data-candidate-lab-field="pool_reorder_reason" placeholder="可选；记录瀑布顺序调整理由"></textarea>
                         </label>
                         <p class="candidate-lab-field-help" data-candidate-lab-pool-reorder-help>
-                          当前任务尚无可重排的非空 Strategy Pool。
+                          当前任务尚无可重排的非空策略池。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          页面始终提交当前 Pool 全部 Entry ID 的完整、无重复排列；遗漏不会被解释为删除。
+                          页面始终提交当前策略池全部 Entry ID 的完整、无重复排列；遗漏不会被解释为删除。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">提交完整重排</button>
@@ -3615,13 +3614,13 @@
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>应用当前 Strategy Pool</strong><small>把当前完整 Pool 写入非 active 的派生数据集</small></span>
+                        <span><strong>应用当前策略池</strong><small>把当前完整策略池写入非 active 的派生数据集</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="strategy_pool_apply">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool <b aria-hidden="true">*</b></span>
+                          <span>策略池 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="pool_apply_strategy_type">
-                            <option value="">等待当前非空 Pool 受认证投影</option>
+                            <option value="">等待当前非空策略池受认证投影</option>
                           </select>
                         </label>
                         <label class="candidate-lab-field candidate-lab-field-wide">
@@ -3634,25 +3633,25 @@
                           >
                         </label>
                         <p class="candidate-lab-field-help" data-candidate-lab-pool-apply-empty>
-                          当前任务尚无可应用的非空 Strategy Pool。
+                          当前任务尚无可应用的非空策略池。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          应用只生成非 active 的 task-owned 派生数据集；不会修改 Pool，不切换工作区数据集，不采纳、发布或部署策略。
+                          应用只生成非 active 的 task-owned 派生数据集；不会修改策略池，不切换工作区数据集，不采纳、发布或部署策略。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
-                        <button type="submit" class="button compact primary">应用当前 Strategy Pool</button>
+                        <button type="submit" class="button compact primary">应用当前策略池</button>
                       </form>
                     </details>
 
                     <details class="candidate-lab-launcher">
                       <summary>
-                        <span><strong>Voting 组合搜索</strong><small>在当前 Pool 规则中确定性枚举 n-of-k 组合</small></span>
+                        <span><strong>Voting 组合搜索</strong><small>在当前策略池规则中确定性枚举 n-of-k 组合</small></span>
                       </summary>
                       <form data-candidate-lab-form data-candidate-lab-workflow="voting_candidate_search">
                         <label class="candidate-lab-field candidate-lab-field-wide">
-                          <span>Strategy Pool <b aria-hidden="true">*</b></span>
+                          <span>策略池 <b aria-hidden="true">*</b></span>
                           <select data-candidate-lab-field="voting_strategy_type">
-                            <option value="">等待当前 Pool 受认证投影</option>
+                            <option value="">等待当前策略池受认证投影</option>
                           </select>
                         </label>
                         <div class="candidate-lab-form-grid">
@@ -3711,20 +3710,20 @@
                         <label class="candidate-lab-field candidate-lab-field-wide">
                           <span>必须包含的规则</span>
                           <select multiple size="5" data-candidate-lab-field="voting_include_rule_ids">
-                            <option value="" disabled>等待当前 Pool 规则投影</option>
+                            <option value="" disabled>等待当前策略池规则投影</option>
                           </select>
                         </label>
                         <label class="candidate-lab-field candidate-lab-field-wide">
                           <span>排除的规则</span>
                           <select multiple size="5" data-candidate-lab-field="voting_exclude_rule_ids">
-                            <option value="" disabled>等待当前 Pool 规则投影</option>
+                            <option value="" disabled>等待当前策略池规则投影</option>
                           </select>
                         </label>
                         <p class="candidate-lab-field-help" data-candidate-lab-voting-pool-empty>
-                          当前没有可搜索的受认证 Strategy Pool。
+                          当前没有可搜索的受认证策略池。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          页面只提交可见的搜索参数与当前 Pool 规则指针；样本、目标、Pool revision 和执行证据由平台重新绑定。搜索不会自动构建、选择、入池或部署。
+                          页面只提交可见的搜索参数与当前策略池规则指针；样本、目标、策略池 revision 和执行证据由平台重新绑定。搜索不会自动构建、选择、入池或部署。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">搜索 Voting 组合</button>
@@ -3752,7 +3751,7 @@
                           当前任务尚无受认证 Voting 搜索，请先运行组合搜索。
                         </p>
                         <p class="candidate-lab-boundary-note">
-                          必须人工明确选择搜索与组合指针；平台不会按名次、最好或冠军自动代选。构建结果仍是 development/backtested/unvalidated，不会自动加入或修改 Strategy Pool。
+                          必须人工明确选择搜索与组合指针；平台不会按名次、最好或冠军自动代选。构建结果仍是 development/backtested/unvalidated，不会自动加入或修改策略池。
                         </p>
                         <p class="candidate-lab-form-error" data-candidate-lab-form-error role="alert" aria-live="polite"></p>
                         <button type="submit" class="button compact primary">构建所选 Voting 候选</button>
@@ -3761,7 +3760,7 @@
                   </div>
                   <section class="candidate-lab-evidence" aria-label="受认证候选结果">
                     <header>
-                      <h4>受认证候选与 Strategy Pool</h4>
+                      <h4>受认证候选与策略池</h4>
                       <details><summary>查看证据来源说明</summary><p>证据 ID、hash 和下载来自当前任务的结构化结果，保留来源、版本与审计绑定。</p></details>
                     </header>
                     <div id="strategyCandidateLabResults" class="candidate-lab-results"></div>

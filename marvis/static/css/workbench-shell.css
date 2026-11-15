@@ -2797,7 +2797,9 @@ body[data-theme="dark"] .app-shell:not(.sidebar-collapsed) .nav-action {
 
 /* Native select insets vary between browsers. Keep the text and chevron
    aligned to the same fixed gutters on every settings row. */
-.settings-menu .settings-select {
+.settings-menu .settings-select,
+.candidate-lab-preferences .pill-select,
+.strategy-tool-directory .pill-select {
   appearance: none;
   -webkit-appearance: none;
   padding: 5px 30px 5px 10px;
@@ -3587,4 +3589,23 @@ body[data-theme="dark"] .button:not(.primary):not(.dialog-close-button):not(:dis
 
 .agent-composer-toolbar > .agent-send {
   flex: 0 0 auto;
+}
+
+/* Strategy view controls use the same chevron and gutters as settings. */
+.candidate-lab-preferences .pill-select,
+.strategy-tool-directory .pill-select {
+  width: auto;
+  max-width: 100%;
+  border-radius: var(--radius-pill);
+  font-size: var(--fs-md);
+  background-color: var(--fill);
+}
+
+.plan-rail-error {
+  display: grid;
+  gap: 8px;
+}
+
+.plan-rail-error > button {
+  justify-self: start;
 }

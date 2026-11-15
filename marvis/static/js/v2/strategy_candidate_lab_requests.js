@@ -129,7 +129,7 @@ function collectStrategyPoolMaterializeInputs(form) {
     || option?.dataset?.candidateLabProjection !== "1"
     || nonEmptyText(option?.dataset?.poolId) === ""
   ) {
-    throw new Error("请选择当前受认证的非空 Strategy Pool。");
+    throw new Error("请选择当前受认证的非空策略池。");
   }
   return { strategy_type: strategyType };
 }
@@ -420,7 +420,7 @@ function optionalProjectionValues(form, name, label) {
   const selected = Array.from(field?.selectedOptions || [])
     .filter((option) => nonEmptyText(option.value));
   if (selected.some((option) => option.dataset?.candidateLabProjection !== "1")) {
-    throw new Error(`${label}必须来自当前 Strategy Pool 的受认证投影。`);
+    throw new Error(`${label}必须来自当前策略池的受认证投影。`);
   }
   return uniqueValues(
     selected.map((option) => nonEmptyText(option.value)),
@@ -1131,11 +1131,11 @@ function collectCandidateMonthlyStabilityInputs(form) {
     const entry = selectedProjectionOption(
       form,
       "stability_pool_entry",
-      "当前 Strategy Pool 条目",
+      "当前策略池条目",
     );
     const strategyType = nonEmptyText(entry.dataset?.strategyType);
     if (!strategyType) {
-      throw new Error("当前 Pool 条目缺少受认证策略类型。");
+      throw new Error("当前策略池条目缺少受认证策略类型。");
     }
     return {
       strategy_type: strategyType,
@@ -1150,7 +1150,7 @@ function collectCandidateMonthlyStabilityInputs(form) {
     );
     return { asset_id: nonEmptyText(asset.value) };
   }
-  throw new Error("请选择当前 Pool 条目或单变量候选资产。");
+  throw new Error("请选择当前策略池条目或单变量候选资产。");
 }
 
 function collectStrategyPoolValidationInputs(form) {
@@ -1161,7 +1161,7 @@ function collectStrategyPoolValidationInputs(form) {
   const partition = formValue(form, "pool_validation_partition");
   if (!STRATEGY_POOL_TYPES.includes(strategyType)) {
     throw new Error(
-      "独立样本回放验证需要选择受认证的 Strategy Pool 类型。",
+      "独立样本回放验证需要选择受认证的策略池类型。",
     );
   }
   if (!["validation", "oot"].includes(partition)) {
@@ -1190,7 +1190,7 @@ function collectStrategyPoolImpactInputs(form) {
     "pool_impact_strategy_type",
   );
   if (!["approval", "reject"].includes(strategyType)) {
-    throw new Error("Pool Impact 只支持 approval 或 reject Pool。");
+    throw new Error("策略池 Impact 只支持 approval 或 reject 策略池。");
   }
   const comparisonMode = formValue(form, "pool_impact_comparison_mode")
     || "absolute";
@@ -1282,7 +1282,7 @@ function collectStrategyPoolApplyInputs(form) {
   const selected = selectedProjectionOption(
     form,
     "pool_apply_strategy_type",
-    "当前非空 Strategy Pool",
+    "当前非空策略池",
   );
   const strategyType = nonEmptyText(selected.value);
   if (
@@ -1290,7 +1290,7 @@ function collectStrategyPoolApplyInputs(form) {
     || nonEmptyText(selected.dataset?.strategyType) !== strategyType
   ) {
     throw new Error(
-      "Strategy Pool 必须来自当前任务受认证的非空 Pool 投影。",
+      "策略池必须来自当前任务受认证的非空策略池投影。",
     );
   }
   const inputs = { strategy_type: strategyType };
@@ -1310,7 +1310,7 @@ function selectedStrategyPoolType(form, fieldName) {
   const selected = selectedProjectionOption(
     form,
     fieldName,
-    "当前非空 Strategy Pool",
+    "当前非空策略池",
   );
   const strategyType = nonEmptyText(selected.value);
   if (
@@ -1318,7 +1318,7 @@ function selectedStrategyPoolType(form, fieldName) {
     || nonEmptyText(selected.dataset?.strategyType) !== strategyType
   ) {
     throw new Error(
-      "Strategy Pool 必须来自当前任务受认证的非空 Pool 投影。",
+      "策略池必须来自当前任务受认证的非空策略池投影。",
     );
   }
   return strategyType;
@@ -1328,7 +1328,7 @@ function selectedStrategyPoolEntry(form, fieldName, strategyType) {
   const selected = selectedProjectionOption(
     form,
     fieldName,
-    "当前 Strategy Pool 条目",
+    "当前策略池条目",
   );
   const entryId = nonEmptyText(selected.value);
   if (
@@ -1337,7 +1337,7 @@ function selectedStrategyPoolEntry(form, fieldName, strategyType) {
     || nonEmptyText(selected.dataset?.entryId) !== entryId
   ) {
     throw new Error(
-      "Strategy Pool 条目必须来自所选 Pool 的当前受认证投影。",
+      "策略池条目必须来自所选策略池的当前受认证投影。",
     );
   }
   return entryId;
@@ -1347,7 +1347,7 @@ function optionalStrategyPoolReason(inputs, form, fieldName) {
   const reason = formValue(form, fieldName);
   if (!reason) return;
   if (reason.length > 500) {
-    throw new Error("Strategy Pool 操作理由最多 500 个字符。");
+    throw new Error("策略池操作理由最多 500 个字符。");
   }
   inputs.reason = reason;
 }
@@ -1389,7 +1389,7 @@ function strategyPoolTypedAction(
   const allowed = STRATEGY_POOL_ACTION_TYPES[strategyType] || [];
   if (!allowed.includes(actionType)) {
     throw new Error(
-      `${actionType || "所选"}动作不适用于 ${strategyType} Strategy Pool。`,
+      `${actionType || "所选"}动作不适用于 ${strategyType} 策略池。`,
     );
   }
   if (
@@ -1402,14 +1402,14 @@ function strategyPoolTypedAction(
         typeControl.dataset.candidateLabPoolAddTypedAction,
       );
     } catch {
-      throw new Error("当前 Strategy Pool 默认动作投影无效，请刷新后重试。");
+      throw new Error("当前策略池默认动作投影无效，请刷新后重试。");
     }
     const exactAction = minimalProjectedPoolAction(
       projectedAction,
       strategyType,
     );
     if (!exactAction || exactAction.type !== actionType) {
-      throw new Error("当前 Strategy Pool 默认动作投影已过期，请刷新后重试。");
+      throw new Error("当前策略池默认动作投影已过期，请刷新后重试。");
     }
     return exactAction;
   }
@@ -1448,7 +1448,7 @@ function strategyPoolAction(form, strategyType) {
 function collectStrategyPoolAddCandidateInputs(form) {
   const strategyType = formValue(form, "pool_add_strategy_type");
   if (!STRATEGY_POOL_TYPES.includes(strategyType)) {
-    throw new Error("请选择一个受支持的 Strategy Pool 类型。");
+    throw new Error("请选择一个受支持的策略池类型。");
   }
   const selected = selectedProjectionOption(
     form,
@@ -1470,7 +1470,7 @@ function collectStrategyPoolAddCandidateInputs(form) {
     )
   ) {
     throw new Error(
-      "候选来源必须来自当前任务受认证、已物化的 Pool 入池投影。",
+      "候选来源必须来自当前任务受认证、已物化的策略池入池投影。",
     );
   }
   const sourceStrategyType = nonEmptyText(
@@ -1482,7 +1482,7 @@ function collectStrategyPoolAddCandidateInputs(form) {
       : Boolean(sourceStrategyType)
   ) {
     throw new Error(
-      "候选来源与所选 Strategy Pool 类型不兼容或投影绑定已漂移。",
+      "候选来源与所选策略池类型不兼容或投影绑定已漂移。",
     );
   }
   const inputs = {
@@ -1541,7 +1541,7 @@ function collectStrategyPoolReorderInputs(form) {
   const options = Array.from(orderField?.options || []);
   if (options.length < 1 || options.length > 200) {
     throw new Error(
-      "Strategy Pool 完整重排必须包含当前全部 1 到 200 个条目。",
+      "策略池完整重排必须包含当前全部 1 到 200 个条目。",
     );
   }
   const orderedIds = options.map((option) => {
@@ -1553,13 +1553,13 @@ function collectStrategyPoolReorderInputs(form) {
       || nonEmptyText(option.dataset?.entryId) !== entryId
     ) {
       throw new Error(
-        "Strategy Pool 完整重排只能使用当前受认证投影中的 Entry ID。",
+        "策略池完整重排只能使用当前受认证投影中的 Entry ID。",
       );
     }
     return entryId;
   });
   if (new Set(orderedIds).size !== orderedIds.length) {
-    throw new Error("Strategy Pool 完整重排不能包含重复 Entry ID。");
+    throw new Error("策略池完整重排不能包含重复 Entry ID。");
   }
   const inputs = {
     strategy_type: strategyType,
@@ -1622,7 +1622,7 @@ function collectVotingCandidateSearchInputs(form) {
   const strategy = selectedProjectionOption(
     form,
     "voting_strategy_type",
-    "当前 Strategy Pool",
+    "当前策略池",
   );
   const strategyType = nonEmptyText(strategy.value);
   const memberCount = optionalNumber(

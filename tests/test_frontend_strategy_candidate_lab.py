@@ -1459,7 +1459,7 @@ def test_scorecard_projection_has_dedicated_band_and_cutoff_evidence_tables():
           "原始 PD 越高表示风险越高",
           "评分卡分数越高表示更安全",
           "不等于通过或拒绝动作",
-          "不会自动进入 Strategy Pool",
+          "不会自动进入策略池",
         ]) {
           assert.ok(html.includes(expected), expected);
         }
@@ -2193,7 +2193,7 @@ def test_candidate_lab_renders_authenticated_collections_without_raw_json_or_pat
           "单变量候选",
           "Cross Matrix",
           "自动规则树",
-          "Strategy Pool",
+          "策略池",
           "candidate-univariate",
           "evidence-cross_matrix",
           "tree-result-hash",
@@ -2590,7 +2590,7 @@ def test_candidate_lab_refreshes_after_settle_once_but_never_per_poll_tick():
     assert '原始 PD 越高表示风险越高' in index_html
     assert '评分卡分数越高表示更安全' in index_html
     assert '不等于通过或拒绝动作' in index_html
-    assert '不会自动进入 Strategy Pool' in index_html
+    assert '不会自动进入策略池' in index_html
     assert '最佳 Cutoff' not in index_html
     assert '不会自动构建、选择、入池或部署' in index_html
     cross_search_start = index_html.index('data-candidate-lab-workflow="cross_matrix_candidate_search"')
@@ -2606,8 +2606,8 @@ def test_candidate_lab_refreshes_after_settle_once_but_never_per_poll_tick():
     for forbidden in ('method', 'candidate_id', 'artifact_id', 'content_hash', 'eligible', 'rank', 'interaction_gain_iv'):
         assert f'data-candidate-lab-field="{forbidden}"' not in cross_search_html
         assert f'data-candidate-lab-field="{forbidden}"' not in cross_build_html
-    assert '不会自动构建 Cross Matrix、加入 Pool、采纳或部署' in cross_search_html
-    assert '不会自动入 Pool、采纳或部署' in cross_build_html
+    assert '不会自动构建 Cross Matrix、加入策略池、采纳或部署' in cross_search_html
+    assert '不会自动入策略池、采纳或部署' in cross_build_html
     interactive_tree_start = index_html.index('data-candidate-lab-workflow="interactive_tree_revision"')
     interactive_tree_end = index_html.index('</form>', interactive_tree_start)
     interactive_tree_html = index_html[interactive_tree_start:interactive_tree_end]

@@ -258,7 +258,7 @@ function scorecardDirectionNoteHtml() {
     '<div class="candidate-lab-boundary-note" data-tone="info">',
     "<strong>方向口径</strong>",
     "<p>原始 PD 越高表示风险越高；评分卡分数越高表示更安全。</p>",
-    "<p>Cutoff 只记录观测边界，不等于通过或拒绝动作；平台不会推荐或自动选择某个 Cutoff，也不会自动进入 Strategy Pool。</p>",
+    "<p>Cutoff 只记录观测边界，不等于通过或拒绝动作；平台不会推荐或自动选择某个 Cutoff，也不会自动进入策略池。</p>",
     "</div>",
   ].join("");
 }
@@ -1030,7 +1030,7 @@ function candidateCollectionHtml(candidates, definition) {
 
 function poolEntryTableHtml(entries) {
   const rows = Array.isArray(entries) ? entries.filter(isRecord) : [];
-  if (!rows.length) return '<p class="candidate-lab-empty">当前 Pool 没有候选条目。</p>';
+  if (!rows.length) return '<p class="candidate-lab-empty">当前策略池没有候选条目。</p>';
   const columns = ["position", "rule_id", "source", "action", "execution", "enabled"];
   return [
     '<div class="candidate-lab-table-scroll">',
@@ -1048,7 +1048,7 @@ function poolEntryTableHtml(entries) {
 }
 
 function poolItemHtml(item) {
-  const title = `${nonEmptyText(item.strategy_type) || "策略"} Pool · revision ${stablePrimitiveText(item.revision)}`;
+  const title = `${nonEmptyText(item.strategy_type) || "策略"}策略池 · 版本 ${stablePrimitiveText(item.revision)}`;
   const facts = {
     pool_id: item.pool_id,
     strategy_type: item.strategy_type,
@@ -1066,20 +1066,20 @@ function poolItemHtml(item) {
     '<summary>',
     '<span class="candidate-lab-card-title">',
     `<strong>${escapeHtml(title)}</strong>`,
-    `<small>${escapeHtml(nonEmptyText(item.pool_id) || "task-scoped Pool")}</small>`,
+    `<small>${escapeHtml(nonEmptyText(item.pool_id) || "任务策略池")}</small>`,
     "</span>",
-    '<span class="candidate-lab-card-state">查看 Pool</span>',
+    '<span class="candidate-lab-card-state">查看策略池</span>',
     "</summary>",
     '<div class="candidate-lab-card-body">',
     evidenceIdentityHtml({ artifact: item.artifact }),
-    '<section class="candidate-lab-subsection"><h5>Pool 状态</h5>',
+    '<section class="candidate-lab-subsection"><h5>策略池状态</h5>',
     factsTableHtml(facts),
     "</section>",
     '<section class="candidate-lab-subsection"><h5>候选顺序与动作</h5>',
     poolEntryTableHtml(item.entries),
     "</section>",
     item.truncated
-      ? `<p class="candidate-lab-truncated">已显示 ${escapeHtml(visibleEntries)}${total === null ? "" : ` / ${escapeHtml(total)}`} 条，剩余 Pool 条目已由服务端截断。</p>`
+      ? `<p class="candidate-lab-truncated">已显示 ${escapeHtml(visibleEntries)}${total === null ? "" : ` / ${escapeHtml(total)}`} 条，剩余策略池条目已由服务端截断。</p>`
       : "",
     "</div>",
     "</details>",
@@ -1093,16 +1093,16 @@ function poolCollectionHtml(pools) {
   return [
     '<section class="candidate-lab-result-group">',
     '<header class="candidate-lab-result-head">',
-    "<div><h4>Strategy Pool</h4></div>",
+    "<div><h4>策略池</h4></div>",
     total === null ? "" : `<strong>${escapeHtml(total)} 个</strong>`,
     "</header>",
     collection.truncated
-      ? '<p class="candidate-lab-truncated">Pool 列表已由服务端截断。</p>'
+      ? '<p class="candidate-lab-truncated">策略池列表已由服务端截断。</p>'
       : "",
     '<div class="candidate-lab-result-list">',
     items.length
       ? items.map(poolItemHtml).join("")
-      : '<p class="candidate-lab-empty">当前还没有 Strategy Pool。</p>',
+      : '<p class="candidate-lab-empty">当前还没有策略池。</p>',
     "</div>",
     "</section>",
   ].join("");
@@ -1307,7 +1307,7 @@ function workflowEvidenceItemHtml(label, item) {
   return [
     `<article class="candidate-lab-evidence-card" data-status="${freshness}">`,
     `<strong>${escapeHtml(label)}</strong>`,
-    `<small>${freshness === "stale" ? "基于旧 Pool revision，需刷新" : "与当前 Pool 一致"}</small>`,
+    `<small>${freshness === "stale" ? "基于旧策略池 revision，需刷新" : "与当前策略池一致"}</small>`,
     factsTableHtml({
       strategy_type: item.strategy_type,
       pool_revision: item.pool_revision,
@@ -1409,7 +1409,7 @@ function strategyMaterializationHtml(materialization) {
     return [
       '<section class="candidate-lab-subsection">',
       "<h5>物化与运行要求</h5>",
-      '<p class="candidate-lab-empty">该版本没有 Strategy Pool 物化记录。</p>',
+      '<p class="candidate-lab-empty">该版本没有策略池物化记录。</p>',
       "</section>",
     ].join("");
   }
@@ -1540,7 +1540,7 @@ function strategyHistoryHtml(collection) {
       ? `<div class="candidate-lab-result-list">${strategies.map(
         (strategy) => strategyHistoryItemHtml(strategy, championIds),
       ).join("")}</div>`
-      : '<p class="candidate-lab-empty">尚无策略版本；请先把完整 Strategy Pool 物化为 draft 草稿策略。</p>',
+      : '<p class="candidate-lab-empty">尚无策略版本；请先把完整策略池物化为 draft 草稿策略。</p>',
     value.truncated === true
       ? `<p class="candidate-lab-truncated">已显示 ${escapeHtml(strategies.length)} / ${escapeHtml(stablePrimitiveText(value.total))} 个最新策略版本，其余历史已由服务端截断。</p>`
       : "",

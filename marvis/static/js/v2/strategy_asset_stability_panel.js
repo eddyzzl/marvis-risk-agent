@@ -14,7 +14,7 @@ export function mountStrategyAssetStabilityPanel(root, taskId) {
   const abort = new AbortController();
   state = { taskId, abort, catalogue: null, freeze: null, measured: null, busy: false, revision: 0 };
   panels.set(root, state);
-  root.innerHTML = '<details><summary>独立候选稳定性 · validation / OOT</summary><div data-asset-stability-body>正在核验候选来源…</div></details>';
+  root.innerHTML = '<details><summary>独立候选稳定性 · 验证集 / OOT</summary><div data-asset-stability-body>正在核验候选来源…</div></details>';
   const body = root.querySelector("[data-asset-stability-body]");
   const api = async (suffix = "", payload) => {
     const revision = state.revision;

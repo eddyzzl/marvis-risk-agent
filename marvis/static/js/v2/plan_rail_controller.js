@@ -633,7 +633,9 @@ export function createPlanRailController({
     v2PlanLastFetch.set(taskId, { view, time: Date.now() });
     const request = requests.begin("plan", { operation: "plan" });
     try {
-      const data = await apiClient(`/api/tasks/${encodeURIComponent(taskId)}/plans`, { signal: request.signal });
+      const data = await apiClient(`/api/tasks/${encodeURIComponent(taskId)}/plans`, {
+        signal: request.signal, timeoutMs: 10000,
+      });
       if (localeGeneration !== planLocaleGeneration || !requests.accepts(request) || !isCurrentView(view)) return null;
       const plans = data?.plans || [];
       const next = plans.length ? plans[plans.length - 1] : null;
@@ -844,7 +846,8 @@ export function createPlanRailController({
       // the user at the conversation message that explains what to fix.
       if (fetchError) {
         return '<div class="plan-rail-empty plan-rail-error">'
-          + '<strong>计划读取失败</strong>'
+          + '<strong>计划没有加载出来</strong>'
+          + '<button type="button" class="button compact secondary" data-plan-rail-retry>重新加载</button>'
           + "</div>";
       }
       if (blocked) {
@@ -1645,6 +1648,17 @@ export function createPlanRailController({
   }
 
   function handleClick(event) {
+    const readRetry = event.target?.closest?.("[data-plan-rail-retry]");
+    if (readRetry) {
+      event.preventDefault();
+      event.stopPropagation();
+      const taskId = selectedTaskId();
+      resetFetchThrottle(taskId);
+      v2PlanFetchErrors.delete(taskId);
+      void maybeFetchPlan(taskId);
+      renderWorkflowStepper?.({ force: true });
+      return true;
+    }
     const summary = event.target?.closest?.("[data-plan-phase-expansion] > summary");
     if (summary) {
       const details = summary.parentElement;

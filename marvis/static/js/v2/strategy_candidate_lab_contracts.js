@@ -201,7 +201,7 @@ export const FIELD_LABELS = Object.freeze({
   min_nonempty_cell_count: "最小非空单元格样本数",
   observation_stage: "观测阶段",
   origin_tool: "来源 Tool",
-  pool_id: "Pool ID",
+  pool_id: "策略池编号",
   position: "顺序",
   points: "分值",
   producer_version: "生成器版本",

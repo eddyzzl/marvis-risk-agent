@@ -39,7 +39,7 @@ export function updateStrategyToolDirectory(root, payload, taskId) {
   if (!state) {
     const directory = root.ownerDocument.createElement("div");
     directory.className = "strategy-tool-directory";
-    directory.innerHTML = '<label>工作阶段<select data-strategy-tool-stage>'
+    directory.innerHTML = '<label>工作阶段<select class="pill-select" data-strategy-tool-stage>'
       + STAGES.map(([id, title], i) => `<option value="${id}">${i + 1}. ${escapeHtml(title)}</option>`).join("")
       + '<option value="all">全部工具</option></select></label>'
       + '<label>查找工具<input type="search" data-strategy-tool-search placeholder="搜索名称或分析方法" /></label>'

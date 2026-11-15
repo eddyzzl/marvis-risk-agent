@@ -251,9 +251,9 @@ def test_fold_defaults_collapsed_toggles_and_remembers_per_task():
     assert data["onError"] == expanded
     assert data["storedAfterError"] == {}
     # Batch 4 review B8/U3: folding an error-opened body sticks, and the status
-    # line is a plain sentence instead of the raw error.
+    # line stays empty because the collapsed summary already shows the failure.
     assert data["errorClosed"] == collapsed
-    assert data["errorStatus"] == "策略候选读取失败，可在工作台里重新读取。"
+    assert data["errorStatus"] == ""
     assert "offline" not in data["errorStatus"]
     assert data["broken"] == collapsed
 

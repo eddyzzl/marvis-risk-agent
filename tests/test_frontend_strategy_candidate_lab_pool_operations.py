@@ -1,4 +1,4 @@
-"""Wide-desktop Candidate Lab controls for governed current-Pool operations."""
+"""Wide-desktop Candidate Lab controls for governed current-策略池 operations."""
 
 from __future__ import annotations
 
@@ -779,7 +779,7 @@ def test_pool_validation_type_follows_all_supported_current_pool_projections() -
         );
         assert.ok(!formHtml.includes('<option value="approval"'));
         assert.ok(!formHtml.includes('<option value="reject"'));
-        assert.match(formHtml, /等待当前.*Pool.*投影/);
+        assert.match(formHtml, /等待当前.*策略池.*投影/);
 
         const uniqueApproval = operationPool(
           "approval",

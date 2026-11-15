@@ -145,6 +145,12 @@ from tests.test_strategy_report_repository import (
 )
 
 
+CANDIDATE_LAB_VERIFICATION_ERROR = {
+    "code": "strategy_candidate_evidence_invalid",
+    "message": "strategy candidate lab evidence verification failed",
+}
+
+
 HASH_A = "a" * 64
 HASH_B = "b" * 64
 HASH_C = "c" * 64
@@ -1951,7 +1957,7 @@ def test_candidate_lab_replays_voting_with_nested_scorecard_requirements(
 
     assert drifted.status_code == 409
     assert drifted.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
+        CANDIDATE_LAB_VERIFICATION_ERROR
     )
 
 
@@ -2081,7 +2087,7 @@ def test_candidate_lab_scorecard_lineage_tampering_fails_closed(
 
     assert response.status_code == 409
     assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
+        CANDIDATE_LAB_VERIFICATION_ERROR
     )
 
 
@@ -2112,7 +2118,7 @@ def test_candidate_lab_scorecard_upstream_source_drift_fails_closed(
 
     assert response.status_code == 409
     assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
+        CANDIDATE_LAB_VERIFICATION_ERROR
     )
 
 
@@ -2138,7 +2144,7 @@ def test_candidate_lab_authoritative_scorecard_replay_failure_fails_closed(
 
     assert response.status_code == 409
     assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
+        CANDIDATE_LAB_VERIFICATION_ERROR
     )
 
 
@@ -3145,7 +3151,7 @@ def test_candidate_lab_fails_closed_when_registered_bytes_drift(
     response = client.get(f"/api/tasks/{task_id}/strategy-candidate-lab")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "strategy candidate lab evidence verification failed"
+    assert response.json()["detail"] == CANDIDATE_LAB_VERIFICATION_ERROR
 
 
 def test_candidate_lab_cross_rejects_source_at_noncanonical_path(
@@ -3494,7 +3500,7 @@ def test_candidate_lab_fails_closed_when_latest_voting_search_is_corrupt(
 
     assert response.status_code == 409
     assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
+        CANDIDATE_LAB_VERIFICATION_ERROR
     )
 
 
@@ -3520,7 +3526,7 @@ def test_candidate_lab_requires_authoritative_voting_search_replay(
 
     assert response.status_code == 409
     assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
+        CANDIDATE_LAB_VERIFICATION_ERROR
     )
 
 
@@ -3714,7 +3720,7 @@ def test_candidate_lab_enforces_one_aggregate_artifact_byte_budget(
 
     assert response.status_code == 409
     assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
+        CANDIDATE_LAB_VERIFICATION_ERROR
     )
 
 
