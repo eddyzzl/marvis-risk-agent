@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from pathlib import Path
+import sqlite3
 
 from marvis.db_schema import connect
 
 
-OPERATIONS_SCHEMA_VERSION = 3
+OPERATIONS_SCHEMA_VERSION = 4
 
 
 class OperationsSchemaVersionError(RuntimeError):
@@ -245,9 +246,22 @@ def install_operations_schema(db_path: Path) -> None:
                 f"found {int(row['schema_version'])}, expected "
                 f"{OPERATIONS_SCHEMA_VERSION}"
             )
-        conn.executescript(_OPERATIONS_SCHEMA)
+        # execute() retains the surrounding transaction; executescript() would
+        # commit before v4, leaving a partial upgrade after a migration failure.
+        statement = ""
+        for line in _OPERATIONS_SCHEMA.splitlines(keepends=True):
+            statement += line
+            if sqlite3.complete_statement(statement):
+                conn.execute(statement)
+                statement = ""
+        if statement.strip():
+            raise OperationsSchemaVersionError("incomplete operations schema statement")
         from marvis.operations.extension_schema import create_operations_extensions_schema
         create_operations_extensions_schema(conn)
+        previous = int(row["schema_version"]) if row is not None else 0
+        if previous < 4:
+            from marvis.operations.delivery_schema import migrate_delivery_v4
+            migrate_delivery_v4(conn)
         conn.execute(
             """
             INSERT INTO operations_schema_meta(singleton_id, schema_version, installed_at)

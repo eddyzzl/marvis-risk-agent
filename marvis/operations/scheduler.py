@@ -15,7 +15,7 @@ from marvis.operations.contracts import (
     MonitoringOutcome,
     RetryPolicy,
 )
-from marvis.operations.notifications import NotificationAdapter, NotificationRedactor
+from marvis.operations.notifications import NotificationAdapter, NotificationRedactor, NotificationDeliveryError
 from marvis.operations.repository import (
     OperationsStore,
     OutcomeRecord,
@@ -280,6 +280,26 @@ class LocalScheduler:
             stop.set()
             thread.join(timeout=2)
 
+    @contextmanager
+    def _renewing_notification_lease(self, claim):
+        seconds = (claim.lease_expires_at - claim.notification.updated_at).total_seconds()
+        stop = threading.Event()
+
+        def heartbeat():
+            while not stop.wait(max(0.1, seconds / 3)):
+                try:
+                    self._store.renew_notification_lease(claim, lease_seconds=max(1, int(seconds)))
+                except Exception:
+                    return  # final completion remains fenced by the DB lease
+
+        thread = threading.Thread(target=heartbeat, name="notification-lease", daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            thread.join(timeout=2)
+
     def _flush_notifications(self, budget: int) -> tuple[int, int, int, int]:
         if self._notification_adapter is None or budget == 0:
             return (0, 0, 0, 0)
@@ -294,12 +314,17 @@ class LocalScheduler:
                 break
             attempted += 1
             try:
-                self._notification_adapter.send(claim.notification.notification)
-            except Exception:
+                with self._renewing_notification_lease(claim):
+                    from marvis.operations.delivery import DurableFanoutAdapter
+                    if isinstance(self._notification_adapter, DurableFanoutAdapter):
+                        self._notification_adapter.send_claim(claim)
+                    else:
+                        self._notification_adapter.send(claim.notification.notification)
+            except Exception as exc:
                 try:
                     self._store.fail_notification(
                         claim,
-                        error_code="notification_delivery_failed",
+                        error_code=exc.code if isinstance(exc, NotificationDeliveryError) else "notification_delivery_failed",
                     )
                 except StaleNotificationLeaseError:
                     pass

@@ -33,6 +33,8 @@ from marvis.operations.scheduler import (
 from marvis.settings import Settings
 from marvis.operations.monitoring import BUILTIN_MONITORS, BuiltinMonitoringExecutor
 from marvis.operations.local_inbox import LocalInboxAdapter
+from marvis.operations.delivery import DurableFanoutAdapter
+from marvis.operations.outbound import load_notification_outlets
 from marvis.operations.lifecycle import OperationsLoop
 from marvis.operations.portfolio import BuiltinPortfolioExecutor, PORTFOLIO_REF
 from marvis.operations.decision_feedback import (
@@ -109,6 +111,8 @@ class OperationsRuntime:
                 )
         self._executors = MappingProxyType(bound)
         self.local_inbox = None
+        self.external_delivery_store = None
+        self.notification_channels = ()
         self.loop = None
         self._scheduler = LocalScheduler(
             self.store,
@@ -222,18 +226,24 @@ def build_operations_runtime(
     Explicit custom allowlists remain available for host integrations; they do
     not resolve user-controlled imports and are not enabled by schedule data.
     """
+    outlets = load_notification_outlets(settings.workspace)
+    if notification_secret is None and outlets.channels:
+        from marvis.routers.plugins import ensure_plugin_admin_token
+        notification_secret = ensure_plugin_admin_token(settings.plugin_admin_token_path).encode()
+    secret = notification_secret or secrets.token_bytes(32)
     inbox = LocalInboxAdapter(settings.db_path, clock=clock)
+    fanout = DurableFanoutAdapter(inbox, outlets, secret=secret, clock=clock)
     runtime = OperationsRuntime(
         settings,
         executor_allowlist=executor_allowlist or {},
         clock=clock,
         builtin_tool_runner=tool_runner if executor_allowlist is None else None,
-        notification_adapter=inbox,
-        notification_redactor=NotificationRedactor(
-            notification_secret or secrets.token_bytes(32)
-        ),
+        notification_adapter=fanout,
+        notification_redactor=NotificationRedactor(secret),
     )
     runtime.local_inbox = inbox
+    runtime.external_delivery_store = fanout.store
+    runtime.notification_channels = tuple({"id": channel.id, "kind": channel.kind} for channel in outlets.channels)
     runtime.loop = OperationsLoop(runtime)
     return runtime
 

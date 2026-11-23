@@ -178,6 +178,7 @@ def capabilities(request: Request) -> dict:
         "monitoring_refs": list(runtime.allowed_monitoring_refs),
         "monitoring_binding_schema": MonitoringBinding.model_json_schema(),
         "notification_target": "local_application_inbox",
+        "external_notification_channels": list(runtime.notification_channels),
         "runtime": runtime.loop.status() if runtime.loop else None,
         "scheduler_mode": request.app.state.operations_scheduler_mode,
     }
@@ -428,7 +429,13 @@ def get_period(
         "outcome": None if outcome is None else _outcome_record(outcome),
         "runs": [_run_record(record) for record in runs],
         "events": [_event_record(record) for record in events],
-        "notifications": [_notification_record(record) for record in notifications],
+        "notifications": [
+            {**_notification_record(record), "external_delivery": (
+                _runtime(request).external_delivery_store.records(record.notification_id)
+                if _runtime(request).external_delivery_store else None
+            )}
+            for record in notifications
+        ],
     }
 
 

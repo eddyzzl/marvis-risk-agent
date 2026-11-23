@@ -978,6 +978,21 @@ class OperationsStore:
                 lease_expires_at=lease_expires_at,
             )
 
+    def renew_notification_lease(self, claim: NotificationClaim, *, lease_seconds: int) -> None:
+        if type(lease_seconds) is not int or lease_seconds < 1:
+            raise ValueError("lease_seconds must be a positive integer")
+        now = _utc_datetime(self._clock(), "clock")
+        expires = now + timedelta(seconds=lease_seconds)
+        with connect(self.db_path) as conn:
+            cursor = conn.execute(
+                """UPDATE operations_notification_outbox SET lease_expires_at=?, updated_at=?
+                WHERE notification_id=? AND status='sending' AND lease_token=? AND lease_expires_at>?""",
+                (_iso_z(expires), _iso_z(now), claim.notification.notification_id,
+                 claim.lease_token, _iso_z(now)),
+            )
+            if cursor.rowcount != 1:
+                raise StaleNotificationLeaseError("notification lease is no longer current")
+
     def complete_notification(self, claim: NotificationClaim) -> NotificationRecord:
         return self._finish_notification(claim, error_code=None)
 
@@ -1115,6 +1130,29 @@ class OperationsStore:
                         str(row["notification_id"]),
                     ),
                 )
+                abandoned = conn.execute(
+                    "SELECT attempt_id,channel_id FROM operations_notification_channel_attempts WHERE notification_id=? AND status='sending'",
+                    (row["notification_id"],),
+                ).fetchall()
+                for attempt in abandoned:
+                    conn.execute(
+                        "UPDATE operations_notification_channel_attempts SET status='unknown',finished_at=?,error_code='delivery_acknowledgement_unknown' WHERE attempt_id=?",
+                        (_iso_z(now), attempt["attempt_id"]),
+                    )
+                    _write_event(
+                        conn,
+                        schedule_id=row["schedule_id"],
+                        period_key=row["period_key"],
+                        run_id=row["run_id"],
+                        event_type="notification_channel_unknown",
+                        payload={
+                            "notification_id": row["notification_id"],
+                            "channel_id": attempt["channel_id"],
+                            "attempt_id": attempt["attempt_id"],
+                            "error_code": "delivery_acknowledgement_unknown",
+                        },
+                        created_at=now,
+                    )
                 _write_event(
                     conn,
                     schedule_id=str(row["schedule_id"]),

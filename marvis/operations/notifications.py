@@ -93,6 +93,24 @@ class RedactedNotification:
         )
 
 
+class NotificationDeliveryError(RuntimeError):
+    """A bounded, content-free delivery reason safe for the event ledger."""
+
+    CODES = frozenset({
+        "notification_secret_unavailable", "notification_endpoint_invalid",
+        "notification_transport_failed", "notification_recipient_rejected",
+        "notification_http_rejected", "notification_response_invalid",
+        "notification_provider_rejected", "notification_route_changed",
+        "notification_payload_changed", "notification_payload_invalid", "notification_lease_lost",
+    })
+
+    def __init__(self, code):
+        if code not in self.CODES:
+            code = "notification_transport_failed"
+        self.code = code
+        super().__init__(code)
+
+
 class NotificationAdapter(Protocol):
     """External delivery seam; adapters never receive raw monitoring records."""
 

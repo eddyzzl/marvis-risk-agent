@@ -956,7 +956,7 @@ HTML 门禁仍为 139 模块／3,673 点，未决／诊断／失效记录均为 
 |---|---|---|---|
 | ⬜ P4-1 | 把走不到的工具接进模板 | 20 个 manifest 工具不在任何模板里（如 `modeling.calibrate_model`、`modeling.reject_inference`、`feature.woe_encode_categorical`、`strategy.diagnose_time_leakage`）。先确认每个在对话主路径上是否真的不可达；再决定是加成现有模板的可选步骤，还是新建模板 | `marvis/orchestrator/templates/` |
 | ⬜ P4-2 | 逐户原因码 | 评分卡：按各特征分值相对中性分的贡献排序取前 N；树模型：SHAP（`shap.TreeExplainer`）。输出进模型报告、打分结果和导出物。原因码文案走数据字典 | `packs/modeling/scoring.py`、数据字典 |
-| 🟨 P4-3 | 监控可靠化（独立 tick 完成，外部通知继续开发） | 调度从应用内守护线程（`operations/lifecycle.py`）拆成可独立运行的命令 `python -m marvis operations-tick`，由 launchd/cron/任务计划程序驱动；告警加出口（邮件、企业 IM webhook），带重试和送达记录 | `operations/` 现有的 SQLite 租约 |
+| ✅ P4-3 | 监控可靠化（本地软件与传输验收完成） | 调度从应用内守护线程（`operations/lifecycle.py`）拆成可独立运行的命令 `python -m marvis operations-tick`，由 launchd/cron/任务计划程序驱动；告警加出口（邮件、企业 IM webhook），带重试和送达记录 | `operations/` 现有的 SQLite 租约 |
 | ⬜ P4-4 | 明细级特征工厂 | 流水/征信明细 → 按实体、按多个时间窗（7/30/90/180/360 天）的聚合（次数、金额、最大、最近一次距今、去重计数、占比、趋势）；强制观察点截断防泄漏；配数仓连接器并去掉 100 万行上限（改流式落盘） | `risk_context/event_contracts.py`、`data/sql_ingest.py` |
 | ⬜ P4-5 | 贷后 | 早期预警（行为评分 + 规则）、调额（提额/降额策略与影响测算）、催收评分卡（滚动率/回款率模型）。三者都是"换标签和样本定义后的建模 + 策略" | 建模、策略、`collection/` |
 | ⬜ P4-6 | 闭环决策经济学引擎 | 第 4 节的四步；第 1 步替换 P1-1 的最小修法 | `packs/strategy/profit.py`、`pricing.py`、`typed_backtest.py` |
@@ -968,6 +968,14 @@ HTML 门禁仍为 139 模块／3,673 点，未决／诊断／失效记录均为 
 `serve --operations-scheduler external` 明确关闭应用内监控循环，保留默认 embedded 兼容模式。实际桌面对话框显示外部调度模式，不把本机循环状态、旧巡检时间或旧错误当作外部进程证据。31 项命令／独立监控检查通过（22.39 秒），包含真实 ToolRunner 与 SQLite 产物、停止进程后补投通知、既有租约不抢占；50 项相关监控／通知／应用消费者通过（41.00 秒），1 项真实 Chromium 中英往返通过（5.71 秒），截图已检查。上述集合有重叠，不相加。JS语法／ESLint／typecheck、受影响 Ruff/diff 通过；HTML guard 144文件／3,674条目／2,092审阅，零待审/错误，74条精确owner/expression仅更新经过复核的状态显示依赖。
 
 运行说明见 `docs/operations-worker.md`，归档 `.omc/eval-artifacts/current-plan/p4-operations-tick-20261116/`。没有安装或启用任何真实 cron/launchd/Windows计划任务，没有向外部发送通知；SMTP／企业IM适配器与外部收据仍继续开发，P4-3整体未完成。
+
+**P4-3 外发通知完成（2026-11-23，本地软件验收）**：显式工作区配置支持验证证书的 SMTP TLS／STARTTLS、飞书文本机器人及通用 HTTPS webhook。只发送现有脱敏通知白名单；URL／凭据只从环境引用读取，禁重定向与隐式代理，错误账本只写稳定代码。应用与独立命令共用租约续期、每通道重试及不可变回执；先保证应用内通知可用，一个坏通道不阻断健康通道。首次尝试冻结目标，旧通知不能随配置改变重新绑定，首次无法解析的目标也不自动重绑；新通知可采用修好后的配置。
+
+独立审查发现并修复三处边界：全量端点解析阻断健康通道、最终重试崩溃遗留 sending、失租后仍开始下一通道。过期 attempt 结束为 unknown，迟到确认独立留痕且不恢复租约；已确认通道重试跳过。operations v3→v4 升级原子回滚，旧 DDL 保留；角色保护的周期 API 返回送达尝试与回执。首次尝试前尚未绑定目标的通知使用该次运行配置，不承诺通知创建时已冻结路由。
+
+最终通知／TLS传输／迁移组 **39 passed / 10.77s**，随后补充失效租约不能冻结目标的 **2 项通过**；既有调度／通知／仓库／API／独立命令等 **63 passed / 88.37s**，与前组重叠，不相加。真实本地 SMTPS、HTTPS 拒收后重试、重定向拒绝，以及独立 CLI 子进程发送→授权 API 读回执均通过。新子进程测试初轮缺必填重试配置失败，已修复夹具并保留原日志；受影响 Ruff/diff 通过。证据及源码哈希在 `.omc/eval-artifacts/current-plan/p4-outbound-20261123/`，配置与协议边界见 `docs/operations-worker.md` 和 `docs/superpowers/specs/2026-11-23-operations-outbound-delivery.md`。
+
+上述确认仅表示 SMTP 服务器或 webhook 服务接受，不是最终收件或人工已读；崩溃后的重试可能重复投递。没有向真实收件人发消息、没有安装系统定时任务，未验证外部供应商账号／机构生产环境；飞书签名校验型机器人尚未配置支持。P4-3 的本地软件能力闭合，实际投产另行配置验收。
 
 ### 界面与体验改进点（2026-11-12 补充，U1-U17）
 
