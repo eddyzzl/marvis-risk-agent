@@ -103,6 +103,14 @@ from marvis.agent.strategy_setup import preview_strategy_dataset_context
 from marvis.agent.strategy_workflows import StrategyWorkflowPreparationContext
 from marvis.agent.strategy_workflows import StrategyWorkflowValidationError
 from marvis.agent.strategy_workflows import prepare_strategy_plan
+from marvis.agent.strategy_workflows._diagnostics import DIAGNOSTIC_WORKFLOWS
+from marvis.agent.strategy_request_compiler.diagnostics import diagnostic_intent
+from .strategy_diagnostics import (
+    compile_chinese_diagnostic,
+    decorate_diagnostic_overview,
+    diagnostic_plan_slots,
+    diagnostic_workspace_digest,
+)
 from marvis.agent.workflow_recovery import is_explicit_workflow_retry
 from marvis.agent.workflow_recovery import latest_unresolved_workflow_failure
 from marvis.data.errors import DatasetContentDriftError
@@ -466,6 +474,7 @@ def _is_strategy_request_intent(text: str) -> bool:
     from marvis.agent.asset_stability_request import is_asset_stability_command
     return bool(
         is_asset_stability_command(text)
+        or diagnostic_intent(text)
         or
         utterance_targets_candidate_monthly_stability(text)
         or utterance_targets_model_score_comparison_v2(text)
@@ -970,16 +979,26 @@ def _maybe_handle_strategy_request_turn(
             message=preview_error or "样本设计要求先确认活动 DataWorkspace。",
         )
 
-    compilation = compile_strategy_request(
-        text,
-        allowed_columns=strategy_evidence_lane._strategy_request_allowed_columns(
-            preview
-        ),
-        target_col=None if preview is None else preview.target_col,
-        field_aliases=() if preview is None else getattr(preview, "field_aliases", ()),
-        field_directions=None if preview is None else getattr(preview, "field_directions", None),
-        llm=runtime.llm_client,
-    )
+    if diagnostic_intent(text):
+        # Runtime-only intake provenance is never supplied by a model or user.
+        # Carry the pre-parse identity through the existing source-message path
+        # so "当前数据" cannot be rebound to a new workspace during preparation.
+        source_message = {**source_message, "diagnostic_workspace_sha256":
+                          diagnostic_workspace_digest(runtime.settings.db_path, task.id)}
+        compilation = compile_chinese_diagnostic(runtime, task, text)
+    else:
+        compilation = None
+    if compilation is None:
+        compilation = compile_strategy_request(
+            text,
+            allowed_columns=strategy_evidence_lane._strategy_request_allowed_columns(
+                preview
+            ),
+            target_col=None if preview is None else preview.target_col,
+            field_aliases=() if preview is None else getattr(preview, "field_aliases", ()),
+            field_directions=None if preview is None else getattr(preview, "field_directions", None),
+            llm=runtime.llm_client,
+        )
     if compilation.draft is None:
         if is_strategy_development_request(text):
             # A development request needs only business slots; read them from
@@ -2318,6 +2337,12 @@ def _run_validated_strategy_request(
             workflow_id: str,
             normalized_inputs: Mapping[str, object],
         ) -> Mapping[str, object]:
+            if workflow_id in DIAGNOSTIC_WORKFLOWS:
+                return diagnostic_plan_slots(
+                    runtime, task, workflow_id, normalized_inputs,
+                    expected_workspace_sha256=(source_message or {}).get("diagnostic_workspace_sha256"),
+                )
+
             def evidence_only(
                 bound_slots: Mapping[str, object],
                 *canonical_fields: str,
@@ -2699,7 +2724,7 @@ def _run_validated_strategy_request(
             task,
             template_id=prepared.template_id,
             slots=prepared.to_runtime_slots(),
-            auto_start=auto_start,
+            auto_start=auto_start and draft.workflow not in DIAGNOSTIC_WORKFLOWS,
             **start_kwargs,
         )
 
@@ -3231,6 +3256,7 @@ def _start_confirmed_strategy_plan(
         tier=runtime.tier,
         **start_kwargs,
     )
+    decorate_diagnostic_overview(start, template_id, slots, runtime=runtime)
     from marvis.strategy_workbench.service import register_plan
     register_plan(runtime.settings, start.plan_id, getattr(runtime.local_principal, "id", None))
     shared_lane.append_driver_messages(repo, task, start, runtime=runtime)

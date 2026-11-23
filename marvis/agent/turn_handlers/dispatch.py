@@ -720,9 +720,14 @@ def _dispatch_legacy_text_turn(
     # detector.  References to an already-fixed SampleDesign do not match
     # utterance_targets_strategy_sample_design(), so genuine data-processing
     # requests retain the transform route and its existing safety checks.
+    # Diagnostic population declarations likewise contain "筛选" without
+    # authorizing data mutation; their closed request grammar owns the clause.
     if (
         task.task_type == TASK_TYPE_STRATEGY
-        and utterance_targets_strategy_sample_design(text)
+        and (
+            utterance_targets_strategy_sample_design(text)
+            or strategy_request_lane.diagnostic_intent(text)
+        )
     ):
         strategy_sample_design_request = (
             strategy_request_lane._maybe_handle_strategy_request_turn(

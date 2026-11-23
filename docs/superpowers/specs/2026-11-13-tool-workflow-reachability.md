@@ -1,0 +1,121 @@
+# P4-1：Tool 到 Workflow 的可达性审计与最小接线设计
+
+日期：2026-11-13。审计工作树：`risk_manager`，分支 `codex/audit-plan-development`，代码基线 `9e9f00848138b7a6a9d193748fd1438e8086f216`。本文是实施前设计；本轮没有修改运行时代码、总计划或已发布行为。
+
+## 一页设计
+
+**不能把“未出现在模板步骤中”直接算作“用户不能使用”。** 实际加载的 85 个内置 Workflow 直接引用 117 个不同 Tool；156 个 manifest Tool 中有 39 个未被直接引用。所有内置步骤的 `granted_tools` 合计为 0，没有隐藏的内置子 Agent 授权覆盖。39 项进一步分为：
+
+| 分类 | 数量 | 当前结论 |
+| --- | ---: | --- |
+| D：动态组合已覆盖 | 2 | 建模交付经 `post_training_action` 执行同一底层能力；不补重复模板 |
+| S：专用入口已存在 | 8 | Draft HTTP 5、候选稳定性命令/API 2、决策反馈治理调度 1；保留各自执行边界 |
+| G：通用规划候选 | 20 | 在启用且版本兼容的 Tool catalog 中可供通用规划选择；未找到该 Tool 的标准对话模板步骤，部分能力已有更高层入口 |
+| B：标准入口缺口 | 4 | strategy 诊断 3 与业务上下文绑定 1；通用建计划明确拒绝非受信 strategy 计划，不能算作自由 LLM 可达 |
+| T：测试工具 | 5 | `_sample` 故障、超时、随机和资源测试工具；不作为产品补齐目标 |
+
+因此当前需逐项作产品处置的是 **24 个原子 Tool**，不是新建 39 个模板；其中 20 与旧记录中的“20”数值相同，**不代表已恢复旧清单或旧统计口径**。没有可复核的旧逐项清单，不回填历史结论。
+
+**入口契约。** 普通任务对话按已识别任务/请求选择固定模板，走 `PlanDriver.start → Planner.from_template → PlanValidator → Executor → ToolRunner`。另有通用 `POST /api/tasks/{task_id}/plans` 的新颖意图走 `Planner.generate → PlanValidator`，经过策略入口限制、读权限检查、计划确认及执行；catalog 可见只是候选资格，不证明 LLM 一定选中、参数足够或实际执行成功。专用 HTTP/调度/命令路径单独记账，不伪装成同一模板链路。
+
+**最小实施顺序。**
+
+1. 先补 B 类三个只读诊断的受信领域请求与小模板，以及 G 类独立分群诊断、CSI 趋势的显式入口。请求只接受确定的操作枚举和任务内证据引用；服务端绑定数据/模型身份，缺关键语义先澄清。结果沿已有对话结果卡片呈现。
+2. 再补六种可复用特征预处理（数值/类别 WOE、One-hot、标准化、缺失填补、截尾）。用每种操作固定 ToolRef 的小模板，组合时显式串联上一步 `result_dataset_id`；拟合范围、列、方法和顺序可审阅，训练参数可回放。日期衍生优先复用已有显式 recipe 的特征衍生入口。
+3. 拒绝推断、校准、坏定义建议、业务上下文绑定分别做有语义约束的入口：推断假设不能变成观察标签；校准拟合与评估口径不能混写；定坏建议不能自动采用；独立业务声明保留现有人工决策门。实现不得仅在宽泛关键词中注入 Tool 名称。
+4. Excel/字段信息/对齐/格式/去重等与现有入口重叠的能力，先按下表登记“复用”或“有差异才补”，不为了降低静态差集重跑导入、拼接或数据加工。D/S/T 类本轮不新增模板。
+
+**安全与验收。** 所有新模板仍经过 `PlanValidator`，不放宽通用 strategy 拦截、不引入新 runtime。任务、数据字节、模型/样本版本与当前 workspace 状态由平台绑定；业务阈值、日期和推断假设来自明确请求，不能由 LLM 补成事实。最小验收是“用户请求 → 正确模板/澄清 → 真实 ToolRunner → 结构化结果/产物”，并覆盖缺参、跨任务、源变化、非法 fit、拒绝/过期确认不产生副作用。纯函数或 schema 单测不能替代这条入口证据；本次只完成静态盘点和设计，尚未执行新增入口验收。
+
+## 全部 39 项处置表
+
+下表的“必需”先列 manifest 必需项，再列实现中的关键前置；并非只满足 JSON schema 就能执行。G 表示通用规划的潜在执行路径，不能标成普通对话已支持。风险和最小措施合列，避免把同一事实重复计算为多个缺口。
+
+### D：动态组合已覆盖（2）
+
+| Tool | 必需输入及执行前置 | 当前入口、风险与最小处置 |
+| --- | --- | --- |
+| `modeling.export_pmml` | `artifact_id`；任务内模型及实验，模型能力支持 PMML | 三个建模模板的 `post_training_action.actions` 已包含导出，使用相同 `_pmml_path`。保留原子 Tool；不加自动重复导出。native-only 模型的 `skipped` 及原因不能报成失败或成功导出。 |
+| `modeling.handoff_to_validation` | `experiment_id, sample_dataset_id`；任务内产物/样本，支持验证交付 | 同一 `post_training_action` 已调用 `handoff_to_validation`。有新建验证任务副作用；沿现有交付动作和能力检查，不补第二条隐式创建路径。 |
+
+### S：专用入口已存在（8）
+
+| Tool | 必需输入及执行前置 | 当前入口、风险与最小处置 |
+| --- | --- | --- |
+| `drafts.web_search` | `query`；有界结果数、网络允许性 | `/api/drafts/web-search`；离线/拒绝必须如实显示。保留研究入口，不自动附加到信贷数据处理流程。 |
+| `drafts.fetch_url` | `url`；地址及字节数限制 | `/api/drafts/fetch-url`；外部内容只作为不受信资料。保留专用入口和网络限制。 |
+| `drafts.distill_learning` | `query, contents, sources`；非空来源/内容、可用模型 | `/api/drafts/learning-notes`；写学习笔记并调用 LLM。保留来源关联，不把摘要当确定性指标。 |
+| `drafts.draft_script` | `goal`；HTTP 还要求有效 `task_id`，可选学习笔记/模型 | `/api/drafts/author`；写 Draft，存在任意执行边界检查。保留草稿状态和后续治理，不能自动成为正式 Tool。 |
+| `drafts.run_draft` | `draft_id, inputs`；草稿状态及 sandbox 接受 | `/api/drafts/{id}/run`，工具面板有运行控件；走 Draft sandbox。若编排进计划，仍须通过 `PlanValidator` 的 Draft 确认检查，不能借模板绕过。 |
+| `strategy.freeze_candidate_asset_stability` | `source_ref, sample_design_ref, partitions`；当前、认证的候选与 V2 样本设计完整哈希引用；显式 validation/OOT 分区 | 任务 API `/strategy-asset-stability/freeze`、准确 ID 的“冻结候选资产稳定性”命令；写冻结证据。保留原入口，禁止推断候选、默认选 OOT 或顺便采纳/部署。 |
+| `strategy.measure_candidate_asset_stability` | `frozen_ref`；冻结证据身份及来源保持有效 | `/strategy-asset-stability/measure` 和准确 ID 的“测量候选资产稳定性”命令；固定 development 基线，只测冻结对象。无需新标准模板才能使用。 |
+| `analysis.decision_ledger_feedback` | `binding, starts_at, ends_at, evaluated_at`；任务/环境/包哈希、来源完整截止与标签成熟期、阈值、明确时区窗口 | 治理调度 `BuiltinDecisionFeedbackExecutor → invoke_scheduled → ToolRunner`，有运行租约和执行身份绑定。保持独立调度入口；不可移除绑定后当成任意对话统计，也不允许自动改变策略。 |
+
+### G：通用规划候选、标准入口需处置（20）
+
+| Tool | 必需输入及执行前置 | 当前能力重叠、风险与最小安全入口 |
+| --- | --- | --- |
+| `analysis.feature_csi_trend` | `experiment_id`；训练产物有基准分布，另需 `dataset_ids` 或 `dataset_id + month_col`，月份和特征可确定 | 有 renderer，未被 portfolio/monitoring 模板直接引用。增加显式趋势小模板，冻结实验/基准、月表身份与完整月份映射；缺基准/月份不伪造序号日期。监控中相近 CSI 计算不等于本 Tool 已接线。 |
+| `labeling.suggest_bad_definition` | `states, matrix, at_mob`；矩阵维度匹配、有来源的状态顺序/MOB | 没有普通对话入口。以已保存 roll-rate 输出的引用生成候选，不能让模型自由填写测量矩阵；单独展示建议及阈值，采用仍走现有标签构造语义确认。 |
+| `modeling.reject_inference` | `dataset_id, target_col, decision_col`；原始观察通过样本和拒绝样本、二分类标签；方法、拒绝坏率/权重/分数方向明确 | 无标准建模步骤。独立 opt-in 派生数据模板，回显假设并保留推断来源/权重列；不能自动替换目标、把推断标签当观察标签或混入独立验证集。 |
+| `modeling.calibrate_model` | `artifact_id, dataset_id`；任务内二分类模型、有效观察标签和分区、每个拟合集最小样本及双类别；原生产收据校验 | 无标准步骤；会更新模型校准文件/元数据。单独校准模板必须绑定模型版本、拟合口径、评估分区和 `evaluated_on`；默认 train 内切校准 fold 不等于证明该 fold 未参与原模型训练，显式 split 路径也会同集拟合/评估。不得声称无泄漏提升；PMML 是否含校准依返回标志。 |
+| `modeling.segment_value_evaluation` | `artifact_id, dataset_id, segment_col`；二分类模型、任务内数据、有效观察标签、明确 test/OOT 和小组门槛 | 无独立对话入口。单步骤诊断模板，绑定同一模型和评估分区；结果是同一模型分群表现，小群合并，不能表述为已经训练分群模型或证明收益。 |
+| `data_ops.ingest_excel` | `path`；任务材料路径、Excel 大小/行数/工作表限制 | 上传入口已通过同一 `ingest_sheet` 核导入。优先复用材料上传与数据登记；仅在明确多 sheet 自动编排需求时补固定导入模板，不能把任意路径变成新读取权限。 |
+| `data_ops.infer_schema` | `dataset_id`；已登记数据及列画像 | 已是规划 catalog 核心工具，标准界面有数据结构。优先复用画像/字段信息；需要独立查询时用只读固定模板，服务端核验任务归属和内容身份。 |
+| `data_ops.align_columns` | `anchor_id, feature_ids`；已登记表、可对齐字段 | JOIN proposer 内已有字段对齐能力。保持“诊断候选键”与“执行 JOIN”分离；单独入口只回显对齐证据，不能跳过 JOIN 确认、行数和粒度约束。 |
+| `data_ops.clean_format` | `dataset_id, ops`；操作列存在且 op 受支持 | 现有 `dataset_transform` 已有更强的版本/血缘边界，但不等价于所有旧 `ops`。优先把必要的格式操作编译到受信加工入口；有语义差异才补模板，禁止静默转换关键字段或覆盖源数据。 |
+| `data_ops.dedup_rows` | `dataset_id, keys`；键存在；同键值冲突须显式处理策略 | 现有加工入口支持显式排序的 deduplicate；旧 Tool 有“完全重复安全删除 + 同键冲突报告”语义。明确用户需要哪种，保留未决冲突；不自动使用 first/last，也不为了接线再去重一次。 |
+| `feature.bin_feature` | `dataset_id, feature, target_col, method`；数值特征、有效标签、缺失标签处理明确，分箱配置有效 | 标准特征分析已有 `analyze_feature_bins`，但配置不完全等价。独立单变量分箱模板只在用户要求其特定方法/单调约束时调用，绑定分析范围，结果不得自动改变训练编码。 |
+| `feature.compute_psi` | `dataset_id, feature`；数值字段、明确基准/比较过滤器及足量样本 | 标准特征指标有 PSI 能力，但原子 Tool 默认过滤器可落在同一全集。新增入口须显式基准/比较人群，不把两次同全集的 0 当稳定性证明。 |
+| `feature.correlation_analysis` | `dataset_id, features`；列存在、支持的相关方法/阈值 | 标准特征指标已有共线性结果。按需提供固定只读诊断模板；输出相关结构，不直接删列、不把相关当因果。 |
+| `feature.woe_encode` | `dataset_id, features, target_col`；数值特征、标签确认、明确训练拟合成员及 fit-time 检查 | 无独立标准预处理步骤。数值 WOE 小模板，拟合参数/边界只来自训练成员，产出新 dataset 与可回放映射；全量拟合只能来自显式授权。 |
+| `feature.woe_encode_categorical` | `dataset_id, features, target_col`；类别列、标签确认、训练拟合成员和时间边界，平滑/小类口径 | 同上，类别 WOE 固定模板；必须回放未知类别/缺失类别规则，不能从 OOT 学习类别坏率。 |
+| `feature.onehot_encode` | `dataset_id, columns`；训练拟合成员和时间边界、类别上限 | One-hot 固定模板，训练阶段冻结类别词表并保留映射；不能用全量类别集偷看评估分区。 |
+| `feature.normalize` | `dataset_id, columns, method`；数值列、训练拟合成员和时间边界、minmax/zscore 参数 | 标准化固定模板；新数据集保留训练拟合参数/特殊值处理，评分回放不重新 fit。 |
+| `feature.impute_missing` | `dataset_id, columns, strategy`；拟合范围；非 constant 统计量需时间边界，constant 需明确值 | 数据加工已有填补能力，但不等同于可复用模型预处理。预处理小模板保留训练统计量、sentinel 与缺失指示列顺序；禁止静默全量统计。 |
+| `feature.cap_outliers` | `dataset_id, columns`；数值列、训练拟合成员/时间边界、iqr 或 quantile 范围 | 截尾小模板；训练阈值回放到其它分区，原数据不变，返回边界及拟合行数。 |
+| `feature.derive_date_features` | `dataset_id, recipe`；只接受 month/datediff/tenure_months，日期字段及固定 anchor 明确 | `feature_derivation → cross_features → derive_with_parameters` 已支持相同日期 recipe 核。优先复用显式 recipe 入口；日期只在用户选择时进入模型，不能用“今天”替代历史观察点。 |
+
+### B：通用 strategy 入口明确阻断（4）
+
+| Tool | 必需输入及执行前置 | 风险与最小安全入口 |
+| --- | --- | --- |
+| `strategy.diagnose_time_leakage` | `dataset_id, feature_cols`；任务内数据，特征观测时间映射/统一观测时间与标签窗口语义 | 新增受信只读诊断模板及结构化请求；时间缺失返回未知/缺证据，不自动给“无泄漏”结论，不改变准入。 |
+| `strategy.diagnose_selection_bias` | `approval_dataset_id, risk_dataset_id, columns, target`；两表均属任务，样本总体/标签值/成熟度口径可比较 | 新增受信只读两总体比较模板；先确认两总体含义及选择阶段，报告数量/率/分布证据，不声称已校正选择偏差。 |
+| `strategy.segment_disparity_evidence` | `dataset_id, segment_col, action_col, target_col`；任务内应用结果，必要时原因码列 | 新增受信只读分群证据模板；保留 `evidence_only` 和中性文案，缺失/小组样本可见，不输出合规或公平性通过结论，不自动调策略。 |
+| `strategy.bind_business_context` | `sample_design_ref, declaration`；完整认证 V2 样本成员/包引用，独立业务声明；可选认证标签生产收据 | 新增受信业务声明模板，保留 manifest `human_decision_gate=required`、精确版本确认；只是绑定声明，不能凭 `declared_label_origin=observed` 证明真实观察标签、历史成熟或因果效果。 |
+
+### T：测试工具，不新增产品 Workflow（5）
+
+| Tool | 必需输入/用途 | 处置 |
+| --- | --- | --- |
+| `_sample.fail` | 无；故意抛执行错误 | 保留故障测试用途，不加业务入口。 |
+| `_sample.bad_output` | 无；故意违反输出 schema | 保留输出校验测试用途。 |
+| `_sample.sleep` | `seconds`；超时测试 | 保留超时测试用途。 |
+| `_sample.random` | `key`；随机/seed 测试 | 保留确定性与 seed 测试用途。 |
+| `_sample.memory_hog` | `megabytes`；内存约束测试 | 保留资源测试用途。 |
+
+## 实施验收清单与证据边界
+
+| 验收族 | 必须增加/复用的真实消费路径断言 |
+| --- | --- |
+| 入口和策略限制 | 新请求进入指定固定模板；不完整/歧义请求仅澄清；不相关请求不误触发；通用非受信 strategy 计划仍 422；现有模板与 dedicated 路径不倒退。 |
+| 只读诊断 | 真实 Runner 输出与确定性核一致；跨任务/源变化拒绝；基准、月份、样本/分区和过滤器不足不能返回貌似成功的业务结论。 |
+| 特征预处理 | train-only fit；改动 holdout 不能改变拟合参数；缺 split 不默认全量；WOE 缺失标签需明确处理；产物登记、原始数据不变、保存参数评分回放一致。 |
+| 拒绝推断/校准 | 假设、版本、方向与拟合/评估范围绑定；推断标签不能混入观察验证；校准回显同样本评估限制和 PMML 标志；拒绝/过期确认无写入，失败回滚产物。 |
+| 建议和业务声明 | 建议读取已保存生产者证据而非模型编造矩阵；声明须独立明确且确认精确引用；建议不自动成为标签，声明不升级证据可信级别。 |
+| UI 结果 | 在对话流展示真实 step output/产物；字段和值不靠解析 Agent 自由文本；新状态/错误/恢复动作需真实桌面浏览器检查，不新增页面或常驻说明块。 |
+
+盘点方法：加载 `marvis.orchestrator.templates.load_builtin_templates()` 后枚举 `list_templates()` 的 `steps[*].tool_ref` 和 `granted_tools`，与 `marvis/packs/*/manifest.json` 的 `name + tools[*].name` 作集合差；再审查间接调用、领域 HTTP、对话路由和调度。精确 ToolRef 计数与“同一底层核已在其它入口使用”分别记录。本次未连接真实业务数据、未调用外部模型、未运行新入口 E2E；现有测试代码仅作设计定位，不宣称本轮已通过。
+
+关键代码定位（均为上述基线）：
+
+- catalog/规划/执行边界：`marvis/plugins/registry.py:192`、`marvis/orchestrator/planner.py:284`、`marvis/routers/plans.py:111` 和 `:750`、`marvis/agent/plan_driver.py:1854`、`marvis/orchestrator/validator.py:62`、`marvis/orchestrator/subagent.py:110`。
+- 动态和专用入口：`marvis/packs/modeling/delivery_tools.py:158`、`marvis/orchestrator/templates/modeling.py:155`、`marvis/routers/drafts.py:74`、`marvis/agent/asset_stability_request.py:28`、`marvis/routers/strategy_asset_stability.py:50`、`marvis/operations/decision_feedback.py:332`、`marvis/operations/native_invocations.py:32`。
+- 原子工具与重叠能力：`marvis/packs/data_ops/tools.py`、`marvis/routers/data.py:552`、`marvis/orchestrator/templates/data_transform.py`、`marvis/packs/feature/tools.py:1006`、`marvis/orchestrator/templates/feature.py:191`、`marvis/packs/modeling/prepare_tools.py:46`、`marvis/packs/modeling/calibrate_tools.py:57` 和 `:366`、`marvis/packs/analysis/tools.py:219`、`marvis/packs/labeling/tools.py:219`、`marvis/packs/strategy/diagnostics_tools.py`、`marvis/business_context.py:59`。
+- 可复用测试定位：`tests/test_data_ops_pack.py`、`tests/test_feature_pack.py`、`tests/test_modeling_pack.py`、`tests/test_modeling_reject_inference_isolation.py`、`tests/test_strategy_diagnostics_tools.py`、`tests/test_business_context_producers.py`、`tests/test_strategy_asset_stability.py`、`tests/test_drafts_api.py`。这些底层测试不替代上表要求的新入口验收。
+
+
+## 实施跟进（2026-11-23）
+
+B 类三项诊断已通过固定模板接入中文请求、审阅确认、实际 ToolRunner 与对话结果。任务内来源、内容版本、明确坏类/动作编码、用户声明和当前活动数据在平台绑定；声明与成熟度不升级为实证。Agent 模式保留双遍语义授权；三个 validated 模板的开始按钮走带 CAS 的会话启动，其他 manual 计划保持旧路径。46 项原工作流与 5 项 Agent 授权补充、69 项相关、22 项前端路由、14 个真实 HTTP 场景和六个实际 Chromium 执行链路通过；Agent 模型响应为显式合成夹具。证据 `.omc/eval-artifacts/current-plan/p4-diagnostics-20261123/FINAL-MANIFEST.json`。此段仅更新三个 B 类 Tool，其他处置和待办仍按上述设计推进。

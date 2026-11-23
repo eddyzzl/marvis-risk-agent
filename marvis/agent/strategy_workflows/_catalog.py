@@ -18,6 +18,7 @@ from ._analytics import (
     validate_roll_rate_inputs,
 )
 from ._cross_voting import CROSS_VOTING_WORKFLOW_SPECS
+from ._diagnostics import DIAGNOSTIC_WORKFLOW_SPECS
 from ._foundation_delivery import (
     FOUNDATION_DELIVERY_SPECS,
     validate_sample_design_v2_replay_inputs,
@@ -125,6 +126,9 @@ _TREE_WORKFLOW_IDS = frozenset(
     spec.workflow_id for spec in TREE_WORKFLOW_SPECS
 )
 _PRESENTER_REFS_BY_WORKFLOW: Mapping[str, tuple[str, ...]] = {
+    "diagnose_time_leakage": ("diagnose_time_leakage",),
+    "diagnose_selection_bias": ("diagnose_selection_bias",),
+    "segment_disparity_evidence": ("segment_disparity_evidence",),
     "strategy_project_context": ("materialize_project_context",),
     "strategy_sample_design_v2": (
         "materialize_sample_design",
@@ -411,6 +415,7 @@ def build_catalog() -> tuple[StrategyWorkflowSpec, ...]:
         ),
     }
     for imported_spec in (
+        *DIAGNOSTIC_WORKFLOW_SPECS,
         *FOUNDATION_DELIVERY_SPECS,
         *TREE_WORKFLOW_SPECS,
         *CROSS_VOTING_WORKFLOW_SPECS,

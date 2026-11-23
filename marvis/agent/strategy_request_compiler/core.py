@@ -42,6 +42,7 @@ from marvis.strategy_adoption import AdoptionReasonError, normalize_adoption_rea
 from . import contracts as _contracts
 from . import refinement_report as _refinement_report
 from . import sample_design as _sample_design
+from .diagnostics import DIAGNOSTIC_PROMPT_CONTRACT
 
 _SYSTEM = STRATEGY_REQUEST_COMPILER_SYS.text
 
@@ -1692,6 +1693,8 @@ def _outbound_error_type():
 def _installed_user_contract() -> str:
     utterance, whitelist, target_col = "", (), None
     return (
+        DIAGNOSTIC_PROMPT_CONTRACT
+        +
         "【数据集列白名单】\n"
         f"{json.dumps(list(whitelist), ensure_ascii=False)}\n"
         "【任务当前目标列（仅可作为 limit_pricing_matrix 的 target_col 风险来源，"

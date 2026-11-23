@@ -5,6 +5,45 @@
   "positive_integer": {"type": "integer", "minimum": 1},
   "boolean": {"type": "boolean"},
   "evidence_only_tool_policy": {"schema_version": "tool-policy.v1", "human_decision_gate": "none", "effect_authorization": "none"},
+  "diagnostic_sources": {
+    "type": "array", "minItems": 1, "maxItems": 2,
+    "items": {
+      "type": "object",
+      "properties": {"dataset_id": {"$use": "nonempty_string"}, "content_hash": {"$use": "sha256"}},
+      "required": ["dataset_id", "content_hash"], "additionalProperties": false
+    }
+  },
+  "diagnostic_declarations": {
+    "type": "object", "minProperties": 1, "maxProperties": 5,
+    "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 1000}
+  },
+  "diagnostic_binding": {
+    "type": "object",
+    "properties": {
+      "schema_version": {"const": {"$version": "STRATEGY_DIAGNOSTIC_BINDING_V1"}},
+      "task_id": {"$use": "nonempty_string"},
+      "workflow": {"enum": ["diagnose_time_leakage", "diagnose_selection_bias", "segment_disparity_evidence"]},
+      "datasets": {"$use": "diagnostic_sources"},
+      "target_col": {"type": ["string", "null"]},
+      "tool_inputs_sha256": {"$use": "sha256"},
+      "workspace_sha256": {"$use": "sha256"},
+      "declarations": {"$use": "diagnostic_declarations"}
+    },
+    "required": ["schema_version", "task_id", "workflow", "datasets", "target_col", "tool_inputs_sha256", "workspace_sha256", "declarations"],
+    "additionalProperties": false
+  },
+  "diagnostic_context": {
+    "type": "object",
+    "properties": {
+      "declarations": {"$use": "diagnostic_declarations"},
+      "declaration_status": {"const": "unverified"},
+      "label_maturity": {"const": "unknown"},
+      "sources": {"$use": "diagnostic_sources"},
+      "target_col": {"type": ["string", "null"]}
+    },
+    "required": ["declarations", "declaration_status", "label_maturity", "sources", "target_col"],
+    "additionalProperties": false
+  },
   "legacy_sample_design_ref": {
     "type": "object",
     "properties": {

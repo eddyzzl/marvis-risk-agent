@@ -33,6 +33,14 @@ export const PLAN_RAIL_TASK_TYPES = new Set(["data_join", "feature_analysis", "m
 const PLAN_RETRY_REFRESH_MAX_ATTEMPTS = 300;
 const PLAN_RETRY_REFRESH_INTERVAL_MS = 1000;
 const PLAN_RECONCILIATION_MESSAGE = "执行结果尚未核对，已暂停重试。请先核对执行记录与实际产物，完成核对后再继续。";
+// These reviewed diagnostic workflows publish their deterministic evidence
+// through the conversation driver, including in manual mode. Generic manual
+// plans keep their existing confirm/run path.
+const CONVERSATION_DIAGNOSTIC_TEMPLATES = new Set([
+  "strategy_diagnose_time_leakage",
+  "strategy_diagnose_selection_bias",
+  "strategy_segment_disparity_evidence",
+]);
 
 export function taskUsesPlanRail(task) {
   if (task?.blind_oot && task.blind_oot.viewer_role !== "develop") return false;
@@ -1276,6 +1284,10 @@ export function createPlanRailController({
     }
     const awaitingStart = plan?.status === "validated" || (!agentMode && plan?.status === "confirmed");
     if (awaitingStart) {
+      const conversationStartAttr = selectedTask()?.task_type === "strategy"
+        && plan?.status === "validated"
+        && CONVERSATION_DIAGNOSTIC_TEMPLATES.has(String(plan?.template_id || ""))
+        ? ' data-driver-conversation-start="1"' : "";
       const snapshotAttrs = confirmationSnapshotAttributes(
         plan?.confirmation_snapshot || {},
       );
@@ -1298,7 +1310,7 @@ export function createPlanRailController({
         `<span class="plan-driver-action-title">${agentMode ? "Agent 已生成执行计划；请复核后授权开始。" : "计划已生成，确认后开始逐步执行。"}</span>`,
         "</header>",
         '<div class="plan-driver-action-row">',
-        `<button type="button" class="button compact primary plan-step-confirm driver-confirm" data-driver-confirm="1" data-expected-plan-id="${escapeHtml(String(plan?.id || ""))}"${snapshotAttrs}${startBusyAttrs}>开始执行</button>`,
+        `<button type="button" class="button compact primary plan-step-confirm driver-confirm" data-driver-confirm="1" data-expected-plan-id="${escapeHtml(String(plan?.id || ""))}"${snapshotAttrs}${conversationStartAttr}${startBusyAttrs}>开始执行</button>`,
         agentMode ? '<span class="plan-driver-action-hint">也可以直接说要先改哪一步。</span>' : "",
         "</div>",
         "</section>",
@@ -1349,6 +1361,7 @@ export function createPlanRailController({
     const serverBusy = Boolean(activeJobKind);
     return JSON.stringify({
       plan_id: String(plan?.id || ""),
+      template_id: String(plan?.template_id || ""),
       start: plan?.status === "validated" || (!isAgentMode?.() && plan?.status === "confirmed"),
       plan_confirmation_snapshot: plan?.confirmation_snapshot || null,
       authorization_busy: activeJobKind,

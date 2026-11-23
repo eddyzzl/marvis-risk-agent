@@ -6,16 +6,18 @@ evidence, Pool replay, and lifecycle analytics can evolve independently.
 
 from __future__ import annotations
 
-from . import strategy_candidates, strategy_evidence, strategy_lifecycle, strategy_pool
+from . import strategy_candidates, strategy_diagnostics, strategy_evidence, strategy_lifecycle, strategy_pool
 
 
 _DOMAIN_MODULES = (
+    strategy_diagnostics,
     strategy_candidates,
     strategy_evidence,
     strategy_lifecycle,
     strategy_pool,
 )
 _DOMAIN_REGISTRIES = (
+    strategy_diagnostics.DIAGNOSTIC_PRESENTERS,
     strategy_candidates.CANDIDATE_PRESENTERS,
     strategy_evidence.EVIDENCE_PRESENTERS,
     strategy_lifecycle.LIFECYCLE_PRESENTERS,

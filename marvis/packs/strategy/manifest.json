@@ -12,6 +12,52 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "diagnostic_binding": {
+            "type": "object",
+            "properties": {
+              "schema_version": {"const": "strategy-diagnostic-binding.v1"},
+              "task_id": {"type": "string", "minLength": 1},
+              "workflow": {
+                "enum": ["diagnose_time_leakage", "diagnose_selection_bias", "segment_disparity_evidence"]
+              },
+              "datasets": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dataset_id": {"type": "string", "minLength": 1},
+                    "content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+                  },
+                  "required": ["dataset_id", "content_hash"],
+                  "additionalProperties": false
+                }
+              },
+              "target_col": {
+                "type": ["string", "null"]
+              },
+              "tool_inputs_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "workspace_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "declarations": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 5,
+                "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 1000}
+              }
+            },
+            "required": [
+              "schema_version",
+              "task_id",
+              "workflow",
+              "datasets",
+              "target_col",
+              "tool_inputs_sha256",
+              "workspace_sha256",
+              "declarations"
+            ],
+            "additionalProperties": false
+          },
           "dataset_id": {"type": "string", "minLength": 1},
           "feature_cols": {
             "type": "array",
@@ -39,6 +85,38 @@
         "type": "object",
         "properties": {
           "evidence_only": {"const": true},
+          "diagnostic_context": {
+            "type": "object",
+            "properties": {
+              "declarations": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 5,
+                "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 1000}
+              },
+              "declaration_status": {"const": "unverified"},
+              "label_maturity": {"const": "unknown"},
+              "sources": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dataset_id": {"type": "string", "minLength": 1},
+                    "content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+                  },
+                  "required": ["dataset_id", "content_hash"],
+                  "additionalProperties": false
+                }
+              },
+              "target_col": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["declarations", "declaration_status", "label_maturity", "sources", "target_col"],
+            "additionalProperties": false
+          },
           "window": {"type": "object"},
           "features": {
             "type": "array",
@@ -66,6 +144,52 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "diagnostic_binding": {
+            "type": "object",
+            "properties": {
+              "schema_version": {"const": "strategy-diagnostic-binding.v1"},
+              "task_id": {"type": "string", "minLength": 1},
+              "workflow": {
+                "enum": ["diagnose_time_leakage", "diagnose_selection_bias", "segment_disparity_evidence"]
+              },
+              "datasets": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dataset_id": {"type": "string", "minLength": 1},
+                    "content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+                  },
+                  "required": ["dataset_id", "content_hash"],
+                  "additionalProperties": false
+                }
+              },
+              "target_col": {
+                "type": ["string", "null"]
+              },
+              "tool_inputs_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "workspace_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "declarations": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 5,
+                "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 1000}
+              }
+            },
+            "required": [
+              "schema_version",
+              "task_id",
+              "workflow",
+              "datasets",
+              "target_col",
+              "tool_inputs_sha256",
+              "workspace_sha256",
+              "declarations"
+            ],
+            "additionalProperties": false
+          },
           "approval_dataset_id": {"type": "string", "minLength": 1},
           "risk_dataset_id": {"type": "string", "minLength": 1},
           "columns": {
@@ -85,6 +209,38 @@
         "type": "object",
         "properties": {
           "evidence_only": {"const": true},
+          "diagnostic_context": {
+            "type": "object",
+            "properties": {
+              "declarations": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 5,
+                "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 1000}
+              },
+              "declaration_status": {"const": "unverified"},
+              "label_maturity": {"const": "unknown"},
+              "sources": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dataset_id": {"type": "string", "minLength": 1},
+                    "content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+                  },
+                  "required": ["dataset_id", "content_hash"],
+                  "additionalProperties": false
+                }
+              },
+              "target_col": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["declarations", "declaration_status", "label_maturity", "sources", "target_col"],
+            "additionalProperties": false
+          },
           "target": {"type": "string"},
           "target_bad_value": {
             "type": ["integer", "string"]
@@ -113,6 +269,52 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "diagnostic_binding": {
+            "type": "object",
+            "properties": {
+              "schema_version": {"const": "strategy-diagnostic-binding.v1"},
+              "task_id": {"type": "string", "minLength": 1},
+              "workflow": {
+                "enum": ["diagnose_time_leakage", "diagnose_selection_bias", "segment_disparity_evidence"]
+              },
+              "datasets": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dataset_id": {"type": "string", "minLength": 1},
+                    "content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+                  },
+                  "required": ["dataset_id", "content_hash"],
+                  "additionalProperties": false
+                }
+              },
+              "target_col": {
+                "type": ["string", "null"]
+              },
+              "tool_inputs_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "workspace_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "declarations": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 5,
+                "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 1000}
+              }
+            },
+            "required": [
+              "schema_version",
+              "task_id",
+              "workflow",
+              "datasets",
+              "target_col",
+              "tool_inputs_sha256",
+              "workspace_sha256",
+              "declarations"
+            ],
+            "additionalProperties": false
+          },
           "dataset_id": {"type": "string", "minLength": 1},
           "segment_col": {"type": "string", "minLength": 1},
           "action_col": {"type": "string", "minLength": 1},
@@ -126,6 +328,38 @@
         "type": "object",
         "properties": {
           "evidence_only": {"const": true},
+          "diagnostic_context": {
+            "type": "object",
+            "properties": {
+              "declarations": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 5,
+                "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 1000}
+              },
+              "declaration_status": {"const": "unverified"},
+              "label_maturity": {"const": "unknown"},
+              "sources": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 2,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dataset_id": {"type": "string", "minLength": 1},
+                    "content_hash": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+                  },
+                  "required": ["dataset_id", "content_hash"],
+                  "additionalProperties": false
+                }
+              },
+              "target_col": {
+                "type": ["string", "null"]
+              }
+            },
+            "required": ["declarations", "declaration_status", "label_maturity", "sources", "target_col"],
+            "additionalProperties": false
+          },
           "segment_column": {"type": "string"},
           "action_column": {"type": "string"},
           "reason_code_column": {

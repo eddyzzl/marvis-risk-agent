@@ -2058,6 +2058,9 @@ class ManualStrategyRequest(BaseModel):
                 strict=True,
             )
         user_owned_identity_fields = {
+            "diagnose_time_leakage": {"dataset_id"},
+            "diagnose_selection_bias": {"approval_dataset_id", "risk_dataset_id"},
+            "segment_disparity_evidence": {"dataset_id", "target_col"},
             "univariate_candidate_refinement": {"source_candidate_id"},
             "scorecard_cutoff_selection": {"asset_id", "cutoff_id"},
             "candidate_monthly_stability": {"asset_id", "entry_id"},

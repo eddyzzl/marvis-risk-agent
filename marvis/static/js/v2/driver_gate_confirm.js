@@ -496,7 +496,8 @@ export async function submitDriverConfirm(button, context = {}) {
     setActionStatus("拼接键有未应用的改动：请先点「应用拼接键并重新诊断」，或撤回勾选。", "error");
     return;
   }
-  if (!expectedStepId && context.getSelectedTask?.()?.run_mode === "manual") {
+  const conversationStart = button?.getAttribute?.("data-driver-conversation-start") === "1";
+  if (!expectedStepId && !conversationStart && context.getSelectedTask?.()?.run_mode === "manual") {
     button.disabled = true;
     setDriverExecutionBusy(true, taskId);
     setActionStatus("正在确认并启动计划…", "busy");

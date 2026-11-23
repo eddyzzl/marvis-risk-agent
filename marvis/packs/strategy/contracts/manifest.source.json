@@ -12,6 +12,7 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "diagnostic_binding": {"$use": "diagnostic_binding"},
           "dataset_id": {"$use": "nonempty_string"},
           "feature_cols": {
             "type": "array",
@@ -39,6 +40,7 @@
         "type": "object",
         "properties": {
           "evidence_only": {"const": true},
+          "diagnostic_context": {"$use": "diagnostic_context"},
           "window": {"type": "object"},
           "features": {
             "type": "array",
@@ -66,6 +68,7 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "diagnostic_binding": {"$use": "diagnostic_binding"},
           "approval_dataset_id": {"$use": "nonempty_string"},
           "risk_dataset_id": {"$use": "nonempty_string"},
           "columns": {
@@ -85,6 +88,7 @@
         "type": "object",
         "properties": {
           "evidence_only": {"const": true},
+          "diagnostic_context": {"$use": "diagnostic_context"},
           "target": {"type": "string"},
           "target_bad_value": {
             "type": ["integer", "string"]
@@ -113,6 +117,7 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "diagnostic_binding": {"$use": "diagnostic_binding"},
           "dataset_id": {"$use": "nonempty_string"},
           "segment_col": {"$use": "nonempty_string"},
           "action_col": {"$use": "nonempty_string"},
@@ -126,6 +131,7 @@
         "type": "object",
         "properties": {
           "evidence_only": {"const": true},
+          "diagnostic_context": {"$use": "diagnostic_context"},
           "segment_column": {"type": "string"},
           "action_column": {"type": "string"},
           "reason_code_column": {

@@ -6,6 +6,7 @@ import re
 from collections.abc import Sequence
 
 from . import contracts as _contracts
+from .diagnostics import ground_diagnostic_request
 from . import cross as _cross
 from . import grounding as _grounding
 from . import impact as _impact
@@ -344,6 +345,9 @@ def _ground_refinement_request(
     target_col: str | None,
 ) -> _contracts.StrategyRequestCompilation:
     draft = result.draft
+    diagnostic = ground_diagnostic_request(utterance, result)
+    if diagnostic is not None:
+        return diagnostic
     if _voting._utterance_targets_voting_search_selection(utterance):
         if not (
             isinstance(draft, _contracts.StandardWorkflowRequestDraft)

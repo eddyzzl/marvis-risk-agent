@@ -1,6 +1,7 @@
 {
   "format_version": 1,
   "versions": {
+    "STRATEGY_DIAGNOSTIC_BINDING_V1": "strategy-diagnostic-binding.v1",
     "STRATEGY_ARTIFACT_PROVENANCE_V1": "strategy-artifact-provenance.v1",
     "STRATEGY_ADOPTION_EVIDENCE_V1": "strategy.adoption-evidence.v1",
     "STRATEGY_APPLY_AUTOMATIC_TREE_TOOL_V1": "strategy.apply-automatic-tree-tool.v1",
@@ -185,6 +186,7 @@
     "UNIVARIATE_ANALYSIS_RESULT_V2": "univariate-analysis-result.v2"
   },
   "python_bindings": {
+    "diagnostic_binding.py": {"DIAGNOSTIC_BINDING_SCHEMA_VERSION": "STRATEGY_DIAGNOSTIC_BINDING_V1"},
     "automatic_tree_apply.py": {"AUTOMATIC_TREE_APPLY_SCHEMA_VERSION": "STRATEGY_AUTOMATIC_TREE_APPLY_RESULT_V1"},
     "automatic_tree_apply_tools.py": {
       "TOOL_SCHEMA_VERSION": "STRATEGY_APPLY_AUTOMATIC_TREE_TOOL_V1",
