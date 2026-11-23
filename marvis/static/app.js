@@ -1,3 +1,5 @@
+import { createComposerPreferences } from "./js/composer-preferences.js";
+import { createComposerPreferencesController, agentModelConfigurationErrorMessage } from "./js/composer-preferences-controller.js";
 import { createActionFeedback, humanizeActionError, validationBatchErrorTitle } from "./js/action-feedback.js";
 import { createTaskListController } from "./js/task-list-controller.js";
 import { createTaskListModel } from "./js/task-list-model.js";
@@ -7,7 +9,7 @@ import { createPetCompanion } from "./js/pet-companion.js";
 import { createWorkbenchSidebar } from "./js/workbench-sidebar.js";
 import { createDriverResultTables } from "./js/driver-result-tables.js";
 import { createExecutionEnvironmentController } from "./js/execution-environment.js";
-import { mountComposerControls, syncComposerModelControl } from "./js/composer-controls.js";
+import { mountComposerControls } from "./js/composer-controls.js";
 import { renderAgentMemoryReferences as agentMemoryReferencesHtml, memoryCitationContent } from "./js/agent-memory-references.js";
 import { createAgentMessageDisplay } from "./js/agent-message-display.js";
 import { createFrozenEvidenceCard as createAgentFrozenSnapshotElement, syncAgentEvidenceCards } from "./js/agent-evidence-presentation.js";
@@ -26,7 +28,7 @@ import { createInstitutionAdapterPanel } from "./js/institution-adapter-panel.js
 import { createInstitutionPanel } from "./js/institution_panel.js";
 import { createInstanceSynchronizationPanel } from "./js/instance_sync_panel.js";
 import { handleBusinessObjectiveEvent } from "./js/business-objective.js";
-import { api, sleep, describeError, errorCode } from "./js/api.js";
+import { api, sleep, describeError } from "./js/api.js";
 import { installUiFeedback, reportUiError } from "./js/ui-feedback.js";
 import {
   getUiLocale,
@@ -257,8 +259,6 @@ import { createStrategyCandidateLabController } from "./js/v2/strategy_candidate
 import { getSelectedTier, onSelectedTierChange } from "./js/v2/state_v2.js";
 import {
   activeValidationStatuses,
-  agentComposerPreferenceStorageKey,
-  agentTaskComposerStorageKey,
   createRenderSignatures,
   defaultBranding,
   requiredMaterialRoles,
@@ -321,7 +321,7 @@ const actionFeedback = createActionFeedback({
   $, taskSession, status: workbenchStatus, onLayout: syncTaskHeroGlassLayout,
 });
 const {
-  setActionStatus, setActionStatusOverride, clearActionStatusOverride,
+  setActionStatus,
   setTaskFailureActionStatus, setWorkspaceActionStatus, restoreValidationBatchActionStatusAfterRecovery,
 } = actionFeedback;
 const taskRequests = taskSession.requests;
@@ -369,10 +369,9 @@ const {
 let llmSettings = { default_model_id: "", models: [], enabled_models: [] };
 let llmSettingsLoaded = false;
 let llmEditingIndex = null;
-const agentComposerPreferences = restoreAgentComposerPreferences();
-let agentSelectedModelId = agentComposerPreferences.model_id || "";
-let agentSelectedEffort = agentComposerPreferences.effort || "high";
-let agentAcceptanceMode = agentComposerPreferences.acceptance_mode || "normal";
+const composerPreferences = createComposerPreferences({ taskSession, findTaskInCache });
+const { applyAgentTaskComposerPreferences, resetAgentComposerToGlobalDefaults } = composerPreferences;
+
 let agentBatchAutoRunGeneration = 0;
 let agentBatchAutoRunPromise = null;
 let lastAgentRenderSignature = null;
@@ -430,6 +429,15 @@ let taskHeroGlassActive = null;
 let taskHeroCanScroll = false;
 const platformConfirm = createPlatformConfirmController({ getElementById: $ });
 const showPlatformConfirm = platformConfirm.showPlatformConfirm;
+const composerPreferenceController = createComposerPreferencesController({
+  $, taskSession, preferences: composerPreferences, getLLMSettings: () => llmSettings,
+  feedback: actionFeedback, showPlatformConfirm, onClearance: syncAgentComposerClearance,
+});
+const {
+  renderAgentModelOptions, setAgentComposerNotice, agentModelUnavailableMessage, showAgentModelGuidance,
+  renderAgentEffortPreference, renderAgentAcceptanceModePreference, syncHomeComposerChips,
+  agentEffort, agentAcceptanceModeValue,
+} = composerPreferenceController;
 const bindPlatformConfirmDialog = platformConfirm.bindPlatformConfirmDialog;
 const { showComingSoonToast } = createComingSoonToastController({
   body: document.body,
@@ -499,8 +507,6 @@ const homeComposer = createHomeComposer({
 // The sentence behind an open 高级设置 dialog, so creating from the dialog
 // still hands it to the new task's Agent (cleared when the dialog closes).
 let homeAdvancedDraft = null;
-
-
 
 const validationBatchPanelController = createValidationBatchPanelController({
   api,
@@ -848,8 +854,8 @@ const AGENT_TYPEWRITER_CHARS_PER_TICK = 2;
 // across at most this many ticks so big late chunks still feel like a reveal
 // instead of a dump, but finish in well under a second.
 const AGENT_TYPEWRITER_CATCHUP_TICKS = 15;
-const AGENT_NO_ENABLED_MODEL_MESSAGE = "请先在设置中配置并启用大模型，再发送 Agent 消息。";
-const AGENT_NO_SELECTED_MODEL_MESSAGE = "请先选择一个可用大模型，再发送 Agent 消息。";
+
+
 // Follow-mode state machine: the typewriter only pulls the viewport to the
 // bottom while agentAutoScrollFollows is true. recomputeAgentAutoScrollFollow
 // runs on scroll events that arrive within AGENT_USER_SCROLL_INPUT_WINDOW_MS
@@ -996,7 +1002,6 @@ function workflowStepperSignature(task) {
   ]);
 }
 
-
 function metricPreviewSignature(taskId, metricValues, tableSections, emptyMessage = "") {
   return signatureFromParts([
     taskId || "",
@@ -1016,7 +1021,6 @@ function resetReproducibilityRenderSignatures() {
 function taskTypeDefinition(taskType = createTaskDialog.activeTaskType()) {
   return createTaskDialog.taskTypeDefinition(taskType);
 }
-
 
 function syncCreateTaskTierDefault() {
   createTaskDialog.syncCreateTaskTierDefault();
@@ -1635,123 +1639,6 @@ function normalizeLLMSettings(payload = {}) {
     models: Array.isArray(payload.models) ? payload.models : [],
     enabled_models: Array.isArray(payload.enabled_models) ? payload.enabled_models : [],
   };
-}
-
-function normalizeAgentEffort(value) {
-  return ["low", "medium", "high"].includes(value) ? value : "high";
-}
-
-function normalizeAgentAcceptanceMode(value) {
-  return value === "auto_accept" ? "auto_accept" : "normal";
-}
-
-function restoreAgentComposerPreferences() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(agentComposerPreferenceStorageKey) || "{}");
-    return {
-      model_id: typeof stored.model_id === "string" ? stored.model_id : "",
-      effort: normalizeAgentEffort(stored.effort),
-      acceptance_mode: normalizeAgentAcceptanceMode(stored.acceptance_mode),
-    };
-  } catch (_) {
-    return { model_id: "", effort: "high", acceptance_mode: "normal" };
-  }
-}
-
-function saveAgentComposerPreferences() {
-  const preferences = {
-    model_id: agentSelectedModelId || "",
-    effort: normalizeAgentEffort(agentSelectedEffort),
-    acceptance_mode: normalizeAgentAcceptanceMode(agentAcceptanceMode),
-  };
-  // The in-memory copy is the seed for new tasks and for tasks without their
-  // own override; keep it in step with what was just chosen (home chips write
-  // here while no task is selected).
-  Object.assign(agentComposerPreferences, preferences);
-  try {
-    localStorage.setItem(agentComposerPreferenceStorageKey, JSON.stringify(preferences));
-  } catch (_) {
-    // Restricted browsers keep the in-memory preference for this session.
-  }
-}
-
-function loadAgentTaskComposerOverrides() {
-  try {
-    const stored = JSON.parse(localStorage.getItem(agentTaskComposerStorageKey) || "{}");
-    if (stored && typeof stored === "object" && !Array.isArray(stored)) return stored;
-  } catch (_) {
-    /* fall through */
-  }
-  return {};
-}
-
-let agentTaskComposerOverrides = loadAgentTaskComposerOverrides();
-
-function persistAgentTaskComposerOverrides() {
-  try {
-    localStorage.setItem(
-      agentTaskComposerStorageKey,
-      JSON.stringify(agentTaskComposerOverrides),
-    );
-  } catch (_) {
-    /* swallow quota errors */
-  }
-}
-
-function getAgentTaskComposerOverride(taskId) {
-  if (!taskId) return null;
-  const entry = agentTaskComposerOverrides[taskId];
-  if (!entry || typeof entry !== "object") return null;
-  const result = {};
-  if (typeof entry.model_id === "string") result.model_id = entry.model_id;
-  if (entry.effort) result.effort = normalizeAgentEffort(entry.effort);
-  if (entry.acceptance_mode) {
-    result.acceptance_mode = normalizeAgentAcceptanceMode(entry.acceptance_mode);
-  }
-  return result;
-}
-
-function updateAgentTaskComposerOverride(taskId, patch) {
-  if (!taskId || !patch) return;
-  // Re-read from localStorage so a sibling tab's overrides for OTHER tasks
-  // are not silently clobbered. We still own the entry for `taskId`.
-  const latest = loadAgentTaskComposerOverrides();
-  const current = latest[taskId] || {};
-  agentTaskComposerOverrides = { ...latest, [taskId]: { ...current, ...patch } };
-  persistAgentTaskComposerOverrides();
-}
-
-function applyAgentTaskComposerPreferences(taskId) {
-  // Called whenever a task becomes the selected one. Falls back to the
-  // global seed preferences when no override exists so the composer always
-  // shows a coherent state.
-  const fallback = {
-    model_id: agentComposerPreferences.model_id || "",
-    effort: normalizeAgentEffort(agentComposerPreferences.effort),
-    acceptance_mode: normalizeAgentAcceptanceMode(agentComposerPreferences.acceptance_mode),
-  };
-  const override = getAgentTaskComposerOverride(taskId) || {};
-  agentSelectedModelId = override.model_id !== undefined
-    ? override.model_id
-    : fallback.model_id;
-  agentSelectedEffort = override.effort !== undefined
-    ? override.effort
-    : fallback.effort;
-  agentAcceptanceMode = override.acceptance_mode !== undefined
-    ? override.acceptance_mode
-    : fallback.acceptance_mode;
-  const task = taskSession.taskId === taskId && taskSession.task
-    ? taskSession.task
-    : findTaskInCache(taskId);
-  if (override.acceptance_mode === undefined && usesAgentValidationWorkbench(task)) {
-    agentAcceptanceMode = "auto_accept";
-  }
-}
-
-function resetAgentComposerToGlobalDefaults() {
-  agentSelectedModelId = agentComposerPreferences.model_id || "";
-  agentSelectedEffort = normalizeAgentEffort(agentComposerPreferences.effort);
-  agentAcceptanceMode = normalizeAgentAcceptanceMode(agentComposerPreferences.acceptance_mode);
 }
 
 function renderLLMSettingsSummary() {
@@ -2495,8 +2382,6 @@ function syncAgentComposerClearance() {
   if (!Number.isFinite(composerHeight) || composerHeight <= 0) return;
   workspace.style.setProperty("--agent-composer-clearance", `${Math.ceil(composerHeight + composerGap)}px`);
 }
-
-
 
 function renderCurrentTask({ force = false } = {}) {
   blindOotController.refresh();
@@ -4346,145 +4231,6 @@ function renderChangedValidationViews() {
   updateAgentSendDisabled();
 }
 
-function renderAgentModelOptions() {
-  const select = $("agentModelSelect");
-  if (!select) return;
-  const enabledModels = llmSettings.enabled_models || [];
-  const configureModel = $("configureAgentModelButton");
-  if (configureModel) configureModel.hidden = enabledModels.length > 0;
-  syncComposerModelControl(select, enabledModels.length > 0);
-  const preferred = agentPreferredModelId(enabledModels);
-  const signature = JSON.stringify({
-    default_model_id: llmSettings.default_model_id || "",
-    models: enabledModels.map((model) => ({
-      model_id: model.model_id || "",
-      display_name: model.display_name || "",
-      model_name: model.model_name || "",
-    })),
-  });
-  if (select.dataset.agentModelOptionsSignature === signature) {
-    select.disabled = enabledModels.length === 0;
-    const preferredStillAvailable = Array.from(select.options).some((option) => option.value === preferred);
-    if (document.activeElement !== select && preferred && preferredStillAvailable && select.value !== preferred) {
-      select.value = preferred;
-    }
-    return;
-  }
-  select.dataset.agentModelOptionsSignature = signature;
-  select.innerHTML = "";
-  if (enabledModels.length === 0) {
-    const option = document.createElement("option");
-    option.value = "";
-    option.textContent = "未配置大模型";
-    select.appendChild(option);
-    select.disabled = true;
-    return;
-  }
-  select.disabled = false;
-  enabledModels.forEach((model) => {
-    const option = document.createElement("option");
-    option.value = model.model_id;
-    option.translate = false;
-    option.textContent = model.display_name || model.model_name || model.model_id;
-    if (option.value === preferred) option.selected = true;
-    select.appendChild(option);
-  });
-}
-
-function agentPreferredModelId(enabledModels = llmSettings.enabled_models || []) {
-  const enabledIds = new Set(
-    enabledModels
-      .map((model) => model.model_id || "")
-      .filter(Boolean),
-  );
-  if (agentSelectedModelId && enabledIds.has(agentSelectedModelId)) return agentSelectedModelId;
-  if (llmSettings.default_model_id && enabledIds.has(llmSettings.default_model_id)) {
-    return llmSettings.default_model_id;
-  }
-  return enabledModels.find((model) => model.model_id)?.model_id || "";
-}
-
-function setAgentComposerNotice(message = "", kind = "info") {
-  const notice = $("agentComposerNotice");
-  if (!notice) return;
-  if (!message) clearActionStatusOverride();
-  notice.textContent = message || "";
-  notice.className = `agent-composer-notice ${message ? kind : ""}`.trim();
-  notice.setAttribute("role", kind === "error" ? "alert" : "status");
-  notice.setAttribute("aria-live", kind === "error" ? "assertive" : "polite");
-  requestAnimationFrame(syncAgentComposerClearance);
-}
-
-function agentModelUnavailableMessage() {
-  const enabledModels = llmSettings.enabled_models || [];
-  if (enabledModels.length === 0) return AGENT_NO_ENABLED_MODEL_MESSAGE;
-  const selectedId = $("agentModelSelect")?.value || "";
-  if (!selectedId) return AGENT_NO_SELECTED_MODEL_MESSAGE;
-  return "";
-}
-
-function agentModelConfigurationErrorMessage(error) {
-  const code = errorCode(error);
-  if (["llm_no_enabled_model", "llm_selected_model_unavailable", "llm_model_configuration_incomplete"].includes(code)) return describeError(error, { localize: false });
-  if (code) return "";
-  // One-version compatibility with plain-text errors from older servers.
-  const message = String(error?.message || error || "");
-  if (!message) return "";
-  if (message.includes("请先在设置中配置至少一个启用的大模型")) {
-    return AGENT_NO_ENABLED_MODEL_MESSAGE;
-  }
-  if (message.includes("当前选择的模型不可用")) {
-    return "当前选择的模型不可用，请重新选择或到设置中检查配置。";
-  }
-  if (message.includes("当前选择的模型缺少 API Base URL 或模型名")) {
-    return "当前选择的模型缺少 API Base URL 或模型名，请到设置中补全配置。";
-  }
-  return "";
-}
-
-function showAgentModelGuidance(message) {
-  if (!message) return false;
-  setAgentComposerNotice(message, "error");
-  setActionStatusOverride(message, "error");
-  (llmSettings.enabled_models?.length ? $("agentModelSelect") : $("configureAgentModelButton"))?.focus();
-  return true;
-}
-
-function renderAgentEffortPreference() {
-  const select = $("agentEffortSelect");
-  if (!select) return;
-  agentSelectedEffort = normalizeAgentEffort(agentSelectedEffort);
-  if (select.value !== agentSelectedEffort) select.value = agentSelectedEffort;
-}
-
-function renderAgentAcceptanceModePreference() {
-  const select = $("agentAcceptanceModeSelect");
-  if (!select) return;
-  agentAcceptanceMode = normalizeAgentAcceptanceMode(agentAcceptanceMode);
-  if (select.value !== agentAcceptanceMode) select.value = agentAcceptanceMode;
-  const chip = select.closest(".agent-composer-acceptance");
-  if (chip) chip.dataset.acceptanceMode = agentAcceptanceMode;
-  // Relabel the auto-accept option per task type so the chip reads naturally for the
-  // current flow (自动拼接/分析/建模) instead of always "自动审查".
-  const autoOption = select.querySelector('option[value="auto_accept"]');
-  if (autoOption) autoOption.textContent = autoAcceptLabel(taskSession.task?.task_type);
-}
-
-function autoAcceptLabel(taskType) {
-  switch (taskType) {
-    case "data_join":
-      return "自动拼接";
-    case "feature_analysis":
-      return "自动分析";
-    case "modeling":
-      return "自动建模";
-    case "portfolio":
-      return "自动组合分析";
-    default:
-      return "自动审查";
-  }
-}
-
 function requestAgentConversationScrollToLatest() {
   if (!selectedTaskIsAgentMode()) return;
   if (taskSession.panels.reportDraft.expanded) return;
@@ -5236,7 +4982,6 @@ function agentTimelineDependencies() {
     ),
   };
 }
-
 
 function renderAgentTimeline(messages = []) {
   renderAgentTimelineDom(messages, agentTimelineDependencies());
@@ -6979,7 +6724,7 @@ async function runContinueAgentValidationBatch({ resumeChildId = "" } = {}) {
   const generation = agentBatchAutoRunGeneration;
   const parentId = taskSession.taskId;
   if (!parentId || !usesAgentValidationWorkbench(taskSession.task)) return;
-  agentAcceptanceMode = "auto_accept";
+  composerPreferences.acceptanceMode = "auto_accept";
   renderAgentAcceptanceModePreference();
   let payload;
   try {
@@ -7857,7 +7602,6 @@ async function runAction(action, options = {}) {
   }
 }
 
-
 async function copyText(text) {
   if (!text) return;
   try {
@@ -8175,143 +7919,8 @@ $("llmModelProfiles").addEventListener("keydown", (event) => {
   event.preventDefault();
   openLLMEngineEdit(Number(editItem.dataset.llmEdit));
 });
-$("agentModelSelect").onchange = (event) => {
-  agentSelectedModelId = event.target.value;
-  setAgentComposerNotice("");
-  persistCurrentAgentComposerPreference({ model_id: agentSelectedModelId });
-  event.target.blur();
-};
-$("agentEffortSelect").onchange = (event) => {
-  agentSelectedEffort = normalizeAgentEffort(event.target.value);
-  event.target.value = agentSelectedEffort;
-  persistCurrentAgentComposerPreference({ effort: agentSelectedEffort });
-  event.target.blur();
-};
-$("agentAcceptanceModeSelect").onchange = (event) => {
-  const previousMode = agentAcceptanceMode;
-  agentAcceptanceMode = normalizeAgentAcceptanceMode(event.target.value);
-  event.target.blur();
-  // Phase 0B: AUTO only operates low-risk nodes.  Mandatory business decisions
-  // and effect authorizations always stay with the local human principal.
-  // V3 UI-23: switching into AUTO asks first (every task type and the home
-  // composer, which mirrors this select); cancel returns to 默认权限.
-  if (agentAcceptanceMode === "auto_accept" && previousMode !== "auto_accept") {
-    applyAgentAcceptanceMode(previousMode, { persist: false });
-    void confirmAutoAcceptanceMode();
-    return;
-  }
-  applyAgentAcceptanceMode(agentAcceptanceMode);
-};
 
-async function confirmAutoAcceptanceMode() {
-  const confirmed = await showPlatformConfirm({
-    title: "开启自动审查",
-    message: "自动模式仅处理低风险节点；强制业务决策与副作用授权始终需要人工操作。",
-    confirmText: "开启",
-    cancelText: "取消",
-  });
-  applyAgentAcceptanceMode(confirmed ? "auto_accept" : "normal");
-}
-
-function applyAgentAcceptanceMode(mode, { persist = true } = {}) {
-  agentAcceptanceMode = normalizeAgentAcceptanceMode(mode);
-  $("agentAcceptanceModeSelect").value = agentAcceptanceMode;
-  renderAgentAcceptanceModePreference();
-  syncHomeComposerChips();
-  if (persist) persistCurrentAgentComposerPreference({ acceptance_mode: agentAcceptanceMode });
-}
-
-// Per-task overrides take precedence; without a selected task the change
-// belongs in the global preference store (used as the seed for new tasks).
-function persistCurrentAgentComposerPreference(patch) {
-  if (taskSession.taskId) {
-    updateAgentTaskComposerOverride(taskSession.taskId, patch);
-  } else {
-    saveAgentComposerPreferences();
-  }
-}
-function blurChipSelectIfFocused() {
-  const focused = document.activeElement;
-  if (!focused) return;
-  if (!agentComposerSelectIds.includes(focused.id)) return;
-  focused.blur();
-}
-const agentComposerSelectIds = ["agentAcceptanceModeSelect", "agentModelSelect", "agentEffortSelect"];
-
-// Mockup home composer (2026-10-19): its chips mirror the task composer's
-// selects in both directions. A pick on the home screen goes through the task
-// composer's own change handler, so it persists as the seed for the new task.
-function syncHomeComposerChip(home) {
-  const source = $(home?.dataset?.mirrors || "");
-  if (!home || !source) return;
-  const options = [...source.options].map((option) => [option.value, option.textContent]);
-  const current = [...home.options].map((option) => [option.value, option.textContent]);
-  if (JSON.stringify(options) !== JSON.stringify(current)) {
-    home.replaceChildren(...options.map(([value, label]) => {
-      const option = new Option(label, value);
-      if (home.dataset.mirrors === "agentModelSelect" && value) option.translate = false;
-      return option;
-    }));
-  }
-  if (home.value !== source.value) home.value = source.value;
-  home.disabled = source.disabled;
-  if (home.dataset.mirrors === "agentModelSelect") syncComposerModelControl(home, !source.disabled);
-  const chip = home.closest(".agent-composer-chip");
-  if (chip) {
-    chip.hidden = !source.options.length;
-    if (chip.classList.contains("agent-composer-acceptance")) chip.dataset.acceptanceMode = source.value;
-  }
-}
-
-function bindHomeComposerChips() {
-  document.querySelectorAll("#homeComposer select[data-mirrors]").forEach((home) => {
-    const source = $(home.dataset.mirrors);
-    if (!source) return;
-    home.addEventListener("change", () => {
-      if (source.value === home.value) return;
-      source.value = home.value;
-      source.dispatchEvent(new Event("change", { bubbles: true }));
-      syncHomeComposerChip(home);
-    });
-    source.addEventListener("change", () => syncHomeComposerChip(home));
-    if (typeof MutationObserver === "function") {
-      new MutationObserver(() => syncHomeComposerChip(home)).observe(source, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["disabled"],
-      });
-    }
-    syncHomeComposerChip(home);
-  });
-}
-
-// Programmatic value changes on the task composer fire no event; the home
-// screen re-syncs whenever it is shown.
-function syncHomeComposerChips() {
-  if (typeof document === "undefined") return;
-  document.querySelectorAll("#homeComposer select[data-mirrors]").forEach(syncHomeComposerChip);
-}
-bindHomeComposerChips();
-document.addEventListener(
-  "mousedown",
-  (event) => {
-    const focused = document.activeElement;
-    if (!focused) return;
-    if (!agentComposerSelectIds.includes(focused.id)) return;
-    const chip = focused.closest(".agent-composer-chip");
-    if (chip && !chip.contains(event.target)) focused.blur();
-  },
-  true,
-);
-window.addEventListener("focus", () => {
-  setTimeout(blurChipSelectIfFocused, 0);
-});
-for (const id of agentComposerSelectIds) {
-  $(id).addEventListener("keyup", (event) => {
-    if (event.key === "Escape") event.currentTarget.blur();
-  });
-}
+composerPreferenceController.bind();
 $("riskMaterialUploadButton").onclick = () => {
   if (
     (
@@ -8480,15 +8089,6 @@ if (typeof document !== "undefined") {
 
 updateAgentSendDisabled();
 
-function agentEffort() {
-  agentSelectedEffort = normalizeAgentEffort($("agentEffortSelect")?.value || agentSelectedEffort);
-  return agentSelectedEffort;
-}
-
-function agentAcceptanceModeValue() {
-  agentAcceptanceMode = normalizeAgentAcceptanceMode($("agentAcceptanceModeSelect")?.value || agentAcceptanceMode);
-  return agentAcceptanceMode;
-}
 bindRunModeDeselectableCards();
 bindDialogBackdropDismissal();
 bindPlatformConfirmDialog();

@@ -3232,8 +3232,6 @@ def test_agent_label_uses_validator_aliases_from_workspace_config():
 def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task_type):
     app_js = _read_static("app.js")
 
-    helpers_start = app_js.index("function setAgentComposerNotice")
-    helpers_end = app_js.index("function renderAgentEffortPreference", helpers_start)
     send_start = app_js.index("async function startAgentValidation")
     send_end = app_js.index("async function dispatchAgentValidation", send_start)
     script = "\n".join(
@@ -3255,7 +3253,7 @@ def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task
             "const configureButton = { focus() { focusedConfiguration = true; } };",
             "const notice = { textContent: '', className: '', attrs: {}, setAttribute(name, value) { this.attrs[name] = value; } };",
             "function $(id) { if (id === 'agentComposerInput') return input; if (id === 'agentModelSelect') return modelSelect; if (id === 'configureAgentModelButton') return configureButton; if (id === 'agentComposerNotice') return notice; return null; }",
-            "function requestAnimationFrame(fn) { fn(); }",
+            "globalThis.requestAnimationFrame=fn=>fn();",
             "function syncAgentComposerClearance() {}",
             "function setActionStatus(message, kind = 'info', detail = '') { statuses.push({ message, kind, detail }); }",
             "function setActionStatusOverride(message, kind = 'info', detail = '') { setActionStatus(message, kind, detail); }",
@@ -3263,7 +3261,10 @@ def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task
             "function autoGrowComposerInput() { throw new Error('composer should not clear before model guidance'); }",
             "function updateAgentSendDisabled() { throw new Error('send state should not update before model guidance'); }",
             "async function api() { apiCalls += 1; throw new Error('network should not be called'); }",
-            app_js[helpers_start:helpers_end],
+            "await import('./marvis/static/js/pet_catalog.js');",
+            "const {createComposerPreferences}=await import('./marvis/static/js/composer-preferences.js');",
+            "const {createComposerPreferencesController}=await import('./marvis/static/js/composer-preferences-controller.js');",
+            "const {setAgentComposerNotice,agentModelUnavailableMessage,showAgentModelGuidance}=createComposerPreferencesController({$ ,taskSession, preferences:createComposerPreferences({taskSession,findTaskInCache:()=>null}),getLLMSettings:()=>llmSettings,feedback:{setActionStatusOverride,clearActionStatusOverride},showPlatformConfirm:async()=>false,onClearance:syncAgentComposerClearance});",
             app_js[send_start:send_end],
             "await startAgentValidation();",
             "process.stdout.write(JSON.stringify({ apiCalls, focusedModel, focusedConfiguration, inputValue: input.value, noticeText: notice.textContent, noticeClass: notice.className, status: statuses[statuses.length - 1] }));",
@@ -3520,35 +3521,6 @@ def test_agent_stop_aborts_in_flight_message_request_and_clears_optimistic_state
     assert payload["finalMessages"] == 0
     assert payload["hasController"] is False
     assert payload["statuses"][-1]["message"] == "已停止当前动作，请问有什么指示？"
-
-
-def test_agent_model_preference_ignores_disabled_saved_model():
-    app_js = _read_static("app.js")
-    preference_start = app_js.index("function agentPreferredModelId")
-    preference_end = app_js.index("function renderAgentEffortPreference", preference_start)
-    script = "\n".join(
-        [
-            "let agentSelectedModelId = 'disabled-model';",
-            "let llmSettings = { default_model_id: 'enabled-default', enabled_models: [] };",
-            app_js[preference_start:preference_end],
-            "const enabledModels = [{ model_id: 'enabled-default' }, { model_id: 'other-model' }];",
-            "const first = agentPreferredModelId(enabledModels);",
-            "llmSettings.default_model_id = 'also-disabled';",
-            "const second = agentPreferredModelId(enabledModels);",
-            "agentSelectedModelId = 'other-model';",
-            "const third = agentPreferredModelId(enabledModels);",
-            "process.stdout.write(JSON.stringify([first, second, third]));",
-        ]
-    )
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-
-    assert json.loads(result.stdout) == ["enabled-default", "enabled-default", "other-model"]
 
 
 def test_agent_markdown_rejects_browser_normalization_origin_bypasses():
@@ -3931,7 +3903,7 @@ globalThis.fetch = async () => ({ ok: true, json: async () => ({}), text: async 
 
 def test_reproducibility_pass_status_hides_score_compare_rows():
     app_js = _read_static("app.js")
-    boot_marker = 'document.addEventListener(\n  "mousedown"'
+    boot_marker = 'composerPreferenceController.bind();'
     boot_idx = app_js.index(boot_marker)
     app_js = _prepare_app_module_for_node(app_js[:boot_idx])
 
@@ -3998,7 +3970,7 @@ def test_reproducibility_render_skips_replay_and_disables_animation_on_rebuild()
     # Cut the module-level boot block (DOM listeners, restorePet*, etc.). The
     # marker is the first `document.addEventListener("mousedown", ...)` block
     # bound to the agent-composer-chip blur logic.
-    boot_marker = 'document.addEventListener(\n  "mousedown"'
+    boot_marker = 'composerPreferenceController.bind();'
     boot_idx = app_js.index(boot_marker)
     app_js = _prepare_app_module_for_node(app_js[:boot_idx])
 
@@ -4076,7 +4048,7 @@ def test_reproducibility_render_handles_task_switch_animation_policy():
       task's chart.
     """
     app_js = _read_static("app.js")
-    boot_marker = 'document.addEventListener(\n  "mousedown"'
+    boot_marker = 'composerPreferenceController.bind();'
     app_js = _prepare_app_module_for_node(app_js[: app_js.index(boot_marker)])
 
     populated = {
@@ -4663,7 +4635,7 @@ def test_agent_mode_latest_gate_keeps_typed_controls_interactive_with_chat():
        text remains a second channel alongside the structured controls.
     """
     app_js = _read_static("app.js")
-    boot_marker = 'document.addEventListener(\n  "mousedown"'
+    boot_marker = 'composerPreferenceController.bind();'
     app_js = _prepare_app_module_for_node(app_js[: app_js.index(boot_marker)])
 
     messages = [
@@ -4765,7 +4737,7 @@ def test_agent_mode_plain_gate_uses_natural_language_without_confirm_button():
     use the conversation channel and never offer a parallel click path.
     """
     app_js = _read_static("app.js")
-    boot_marker = 'document.addEventListener(\n  "mousedown"'
+    boot_marker = 'composerPreferenceController.bind();'
     app_js = _prepare_app_module_for_node(app_js[: app_js.index(boot_marker)])
 
     message = {
@@ -4793,7 +4765,7 @@ def test_agent_mode_plain_gate_uses_natural_language_without_confirm_button():
 
 def test_agent_mode_plan_overview_explains_semantic_authorization_without_keywords():
     app_js = _read_static("app.js")
-    boot_marker = 'document.addEventListener(\n  "mousedown"'
+    boot_marker = 'composerPreferenceController.bind();'
     app_js = _prepare_app_module_for_node(app_js[: app_js.index(boot_marker)])
 
     message = {
@@ -6217,7 +6189,7 @@ def test_task_list_reconciliation_preserves_hovered_row_node_across_poll_ticks()
     keep the same .task-row-shell / .task-row node objects (so a :hover under
     the cursor never drops), not wipe the list via innerHTML="" and rebuild."""
     app_js = _read_static("app.js")
-    boot_marker = 'document.addEventListener(\n  "mousedown"'
+    boot_marker = 'composerPreferenceController.bind();'
     app_js = _prepare_app_module_for_node(app_js[: app_js.index(boot_marker)])
 
     stubs = _MINI_DOM_JS + r"""

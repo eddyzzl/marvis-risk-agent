@@ -35,7 +35,7 @@ def _app(body):
     app = (ROOT / "marvis/static/app.js").read_text(encoding="utf-8")
     # Stop before browser event installation, retaining the real controllers,
     # imports, renderers and session state used by those events.
-    marker = 'document.addEventListener(\n  "mousedown"'
+    marker = 'composerPreferenceController.bind();'
     return _run_node_capture_json(
         _BROWSER_STUBS + "\n" + _prepare_app_module_for_node(app[:app.index(marker)]) + "\n" + body
     )

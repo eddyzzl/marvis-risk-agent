@@ -204,7 +204,10 @@ export function driverManualAnalysisHtml(messages, renderers = {}) {
     const messageStatus = String(stepStatus(message) || "");
     const isHistoricalFailure = messageStatus === "historical"
       && (Boolean(meta.error) || hasWorkflowErrorDiagnostic(meta));
-    if (meta.kind === "overview" || meta.kind === "plan_overview") continue;
+    // Reviewed input tables must remain visible before the plan is started.
+    // Plain plan summaries still belong to the existing plan rail.
+    if (meta.kind === "overview" || (meta.kind === "plan_overview"
+      && !(Array.isArray(meta.tables) && meta.tables.length))) continue;
     // Canonical C1 role proposals are emitted before PlanDriver creates a plan
     // and intentionally carry `join_c1` without `kind: "gate"`. Treat that
     // structured pre-plan proposal as the pending gate too; otherwise Manual

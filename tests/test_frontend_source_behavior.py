@@ -65,27 +65,24 @@ assert.equal(session.plan,null);
 
 
 def test_composer_model_options_keep_existing_nodes_and_focused_choice_during_poll():
-    run_node(r'''
-import {syncComposerModelControl} from './marvis/static/js/composer-controls.js';
-const llmSettings={default_model_id:'a',enabled_models:[{model_id:'a'},{model_id:'b'}]};
-let agentSelectedModelId='b';let writes=0;
-const select={dataset:{},options:[],value:'',closest(){return null;},appendChild(option){this.options.push(option);if(option.selected)this.value=option.value;},
-  set innerHTML(value){writes++;this.options=[];}};
-const configure={hidden:false};
-const $=id=>id==='agentModelSelect'?select:id==='configureAgentModelButton'?configure:null;
-globalThis.document={activeElement:null,createElement:()=>({})};
-renderAgentModelOptions();const original=[...select.options];
-assert.equal(writes,1);assert.equal(select.value,'b');assert.equal(configure.hidden,true);
-renderAgentModelOptions();assert.equal(writes,1);assert.equal(select.options[0],original[0]);
-document.activeElement=select;select.value='a';renderAgentModelOptions();
+    run_node(r"""
+const {createComposerPreferencesFixture}=await import('./tests/js/composer-preferences-fixture.mjs');
+const {controller,preferences,elements,settings}=createComposerPreferencesFixture(taskSession,{settings:{default_model_id:'a',enabled_models:[{model_id:'a'},{model_id:'b'}]}});
+preferences.modelId='b';const select=elements.agentModelSelect,configure=elements.configureAgentModelButton;
+controller.renderAgentModelOptions();const original=[...select.options];
+assert.equal(select.writes,1);assert.equal(select.value,'b');assert.equal(configure.hidden,true);
+controller.renderAgentModelOptions();assert.equal(select.writes,1);assert.equal(select.options[0],original[0]);
+document.activeElement=select;select.value='a';controller.renderAgentModelOptions();
 assert.equal(select.value,'a','polling cannot replace a selection while it has focus');
-document.activeElement=null;renderAgentModelOptions();assert.equal(select.value,'b');
-llmSettings.enabled_models=[{model_id:'a'}];renderAgentModelOptions();
-assert.equal(writes,2);assert.equal(select.value,'a','disabled saved model falls back to an enabled model');
-llmSettings.enabled_models=[];renderAgentModelOptions();
+document.activeElement=null;controller.renderAgentModelOptions();assert.equal(select.value,'b');
+settings.enabled_models=[{model_id:'a'}];controller.renderAgentModelOptions();
+assert.equal(select.writes,2);assert.equal(select.value,'a','disabled saved model falls back to an enabled model');
+settings.default_model_id='also-disabled';settings.enabled_models=[{model_id:'a'},{model_id:'c'}];controller.renderAgentModelOptions();
+assert.equal(select.value,'a','an unavailable default falls back to the first enabled choice');
+preferences.modelId='c';controller.renderAgentModelOptions();assert.equal(select.value,'c');
+settings.enabled_models=[];controller.renderAgentModelOptions();
 assert.equal(select.disabled,true);assert.equal(configure.hidden,false);assert.equal(select.options[0].value,'');
-''', 'function renderAgentModelOptions(', 'function agentPreferredModelId(')
-
+""")
 
 def test_task_labels_and_acceptance_chips_use_current_task_values():
     run_node(r'''
@@ -94,18 +91,19 @@ import {taskDisplayName} from './marvis/static/js/task-labels.js';
 assert.equal(taskDisplayName({model_name:' 用户模型 ',model_version:''}),'用户模型');
 assert.equal(taskDisplayName({model_name:'用户模型',model_version:'v2'}),'用户模型 · v2');
 assert.equal(taskDisplayName({task_type:'validation_batch',created_at:'2026-11-04',item_count:3}),formatValidationBatchTaskName('2026-11-04',3));
-const chip={dataset:{}},option={};const select={value:'',closest:()=>chip,querySelector:()=>option};
-const $=()=>select;let agentAcceptanceMode='auto_accept';const normalizeAgentAcceptanceMode=value=>value;
+const {createComposerPreferencesFixture}=await import('./tests/js/composer-preferences-fixture.mjs');
+const {controller,preferences,elements}=createComposerPreferencesFixture(taskSession);
+const select=elements.agentAcceptanceModeSelect,chip=select.chip,option=select.querySelector('auto_accept');
+preferences.acceptanceMode='auto_accept';
 for(const [type,label] of [['data_join','自动拼接'],['feature_analysis','自动分析'],['modeling','自动建模'],['portfolio','自动组合分析'],['validation','自动审查']]) {
-  taskSession.selectTask({id:type,task_type:type});renderAgentAcceptanceModePreference();
+  taskSession.selectTask({id:type,task_type:type});controller.renderAgentAcceptanceModePreference();
   assert.equal(option.textContent,label);assert.equal(chip.dataset.acceptanceMode,'auto_accept');
 }
 const planRailController={planStep:(meta,id)=>{assert.equal(id,'validation');return {phase:'登记阶段',title:'原始步骤'};}};
 const agentStageLabel=()=> 'Agent';
 assert.equal(agentMessageMetaLabel({metadata:{step_id:'s',run_seq:2}}),'Agent · 登记阶段 · 原始步骤 · 第 2 轮');
 assert.equal(agentMessageMetaLabel({metadata:{phase:'用户阶段',step_title:'用户步骤',run_seq:0}}),'Agent · 用户阶段 · 用户步骤');
-''', 'function autoAcceptLabel(',
-             'function renderAgentAcceptanceModePreference(', 'function agentMessageMetaLabel(', 'function agentMessagePlanStep(')
+''', 'function agentMessageMetaLabel(', 'function agentMessagePlanStep(')
 
 
 def test_batch_count_refresh_preserves_duplicate_sequence_and_shared_task_name():
@@ -155,28 +153,25 @@ storage.set(key,'malformed');assert.doesNotThrow(()=>controller.restorePetPositi
 
 
 def test_composer_preferences_persist_by_task_and_preserve_sibling_updates():
-    run_node(r'''
-const storage=new Map();const localStorage={getItem:key=>storage.get(key),setItem:(key,value)=>storage.set(key,value)};
-const agentComposerPreferenceStorageKey='global',agentTaskComposerStorageKey='tasks';
-storage.set('global',JSON.stringify({model_id:'seed',effort:'low',acceptance_mode:'normal'}));
-const agentComposerPreferences=restoreAgentComposerPreferences();
-let agentSelectedModelId='',agentSelectedEffort='',agentAcceptanceMode='';
-let agentTaskComposerOverrides=loadAgentTaskComposerOverrides();
-const usesAgentValidationWorkbench=()=>false,findTaskInCache=()=>null;
-taskSession.selectTask({id:'a'});applyAgentTaskComposerPreferences('a');
-assert.deepEqual([agentSelectedModelId,agentSelectedEffort],['seed','low']);
-persistCurrentAgentComposerPreference({model_id:'A',effort:'medium',acceptance_mode:'auto_accept'});
-storage.set('tasks',JSON.stringify({...JSON.parse(storage.get('tasks')),b:{model_id:'B',effort:'high'}}));
-persistCurrentAgentComposerPreference({effort:'low'});
-agentTaskComposerOverrides=loadAgentTaskComposerOverrides();
-applyAgentTaskComposerPreferences('b');assert.deepEqual([agentSelectedModelId,agentSelectedEffort],['B','high']);
-applyAgentTaskComposerPreferences('a');assert.deepEqual([agentSelectedModelId,agentSelectedEffort,agentAcceptanceMode],['A','low','auto_accept']);
-resetAgentComposerToGlobalDefaults();assert.deepEqual([agentSelectedModelId,agentSelectedEffort],['seed','low']);
-assert.equal(JSON.parse(storage.get('global')).model_id,'seed');
-storage.set('tasks','broken json');assert.deepEqual(loadAgentTaskComposerOverrides(),{});
-storage.set('global','broken json');assert.deepEqual(restoreAgentComposerPreferences(),{model_id:'',effort:'high',acceptance_mode:'normal'});
-''', 'function normalizeAgentEffort(', 'function normalizeAgentAcceptanceMode(', 'function restoreAgentComposerPreferences(', 'function loadAgentTaskComposerOverrides(', 'function persistAgentTaskComposerOverrides(', 'function getAgentTaskComposerOverride(', 'function updateAgentTaskComposerOverride(', 'function persistCurrentAgentComposerPreference(', 'function applyAgentTaskComposerPreferences(', 'function resetAgentComposerToGlobalDefaults(')
-
+    run_node(r"""
+const {createComposerPreferencesFixture}=await import('./tests/js/composer-preferences-fixture.mjs');
+const {agentComposerPreferenceStorageKey:globalKey,agentTaskComposerStorageKey:taskKey}=await import('./marvis/static/js/state.js');
+const storage=new Map([[globalKey,JSON.stringify({model_id:'seed',effort:'low',acceptance_mode:'normal'})]]);
+const {preferences}=createComposerPreferencesFixture(taskSession,{storage});
+const state=()=>[preferences.modelId,preferences.effort,preferences.acceptanceMode];
+taskSession.selectTask({id:'a'});preferences.applyAgentTaskComposerPreferences('a');
+assert.deepEqual(state(),['seed','low','normal']);
+preferences.persistCurrentAgentComposerPreference({model_id:'A',effort:'medium',acceptance_mode:'auto_accept'});
+storage.set(taskKey,JSON.stringify({...JSON.parse(storage.get(taskKey)),b:{model_id:'B',effort:'high'}}));
+preferences.persistCurrentAgentComposerPreference({effort:'low'});
+preferences.applyAgentTaskComposerPreferences('b');assert.deepEqual(state(),['B','high','normal']);
+preferences.applyAgentTaskComposerPreferences('a');assert.deepEqual(state(),['A','low','auto_accept']);
+preferences.resetAgentComposerToGlobalDefaults();assert.deepEqual(state(),['seed','low','normal']);
+assert.equal(JSON.parse(storage.get(globalKey)).model_id,'seed');
+storage.set(taskKey,'broken json');storage.set(globalKey,'broken json');
+const fresh=createComposerPreferencesFixture(taskSession,{storage}).preferences;
+fresh.applyAgentTaskComposerPreferences('a');assert.deepEqual([fresh.modelId,fresh.effort,fresh.acceptanceMode],['','high','normal']);
+""")
 
 def test_status_snapshots_keep_stage_detail_and_failures_do_not_clear_success():
     run_node(r'''
