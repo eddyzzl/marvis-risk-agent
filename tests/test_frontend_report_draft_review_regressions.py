@@ -12,16 +12,18 @@ import fs from 'node:fs';
 import { sendAgentMessage, agentMessageTimeoutMs } from './marvis/static/js/agent-message-submission.js';
 import { createTaskActivityOwner } from './marvis/static/js/task-activity.js';
 import { createTaskSession } from './marvis/static/js/task-session.js';
+import { createLLMSettingsFixture } from './tests/js/llm-settings-fixture.mjs';
 const app=fs.readFileSync('./marvis/static/app.js','utf8');
 const source=app.slice(app.indexOf('async function startAgentValidation()'),app.indexOf('async function uploadRiskAnalysisMaterials('));
-function setup(save) {
+async function setup(save) {
   const input={value:'请只修订结论'};
   const calls=[];
   const activity=createTaskActivityOwner();
   const taskSession=createTaskSession(); taskSession.selectTask({id:'a'});
   const taskRequests=taskSession.requests;
-  const llmSettings={enabled_models:[{model_id:"model",turn_max_seconds:1800}]};
-  const context={sendAgentMessage,agentMessageTimeoutMs,llmSettings,taskSession,taskRequests,claimBusy:(action,_message,taskId,operation)=>activity.claim(taskId,action,operation),releaseBusy:activity.release,workbenchTaskId:()=> 'a',$:(id)=>id==='agentComposerInput'?input:{value:'model'},
+  const llmSettingsController=createLLMSettingsFixture({settings:{enabled_models:[{model_id:"model",turn_max_seconds:1800}]}}).controller;
+  await llmSettingsController.loadLLMSettings();
+  const context={sendAgentMessage,agentMessageTimeoutMs,llmSettingsController,taskSession,taskRequests,claimBusy:(action,_message,taskId,operation)=>activity.claim(taskId,action,operation),releaseBusy:activity.release,workbenchTaskId:()=> 'a',$:(id)=>id==='agentComposerInput'?input:{value:'model'},
     selectedTaskNeedsManualRiskIntake:()=>false,selectedTaskNeedsDeterministicPortfolioTurn:()=>false,
     agentModelUnavailableMessage:()=>'',showAgentModelGuidance:()=>false,setAgentComposerNotice:()=>{},
     autoGrowComposerInput:()=>{},updateAgentSendDisabled:()=>{},appendOptimisticAgentUserMessage:()=>({id:'user'}),
@@ -33,7 +35,7 @@ function setup(save) {
   return {input,calls,context,start:new Function('ctx',`with(ctx){${source};return startAgentValidation;}`)(context)};
 }
 let finishSave;
-const success=setup(()=>new Promise(resolve=>{finishSave=resolve;}));
+const success=await setup(()=>new Promise(resolve=>{finishSave=resolve;}));
 const pending=success.start();
 assert.equal(success.calls.length,0);
 finishSave();await pending;
@@ -41,12 +43,12 @@ assert.equal(success.calls.length,1);
 assert.equal(success.calls[0][1].content,'请只修订结论');
 assert.equal(success.calls[0][2],1860000);
 assert.ok(success.calls[0][1].client_message_id);
-const failure=setup(async()=>{throw new Error('保存失败');});
+const failure=await setup(async()=>{throw new Error('保存失败');});
 await assert.rejects(failure.start(),/保存失败/);
 assert.equal(failure.calls.length,0);
 assert.equal(failure.input.value,'请只修订结论');
 let finishOldSave;
-const changed=setup(()=>new Promise(resolve=>{finishOldSave=resolve;}));
+const changed=await setup(()=>new Promise(resolve=>{finishOldSave=resolve;}));
 const oldRequest=changed.start();
 changed.context.taskRequests.select('b');
 changed.input.value='新任务指令';

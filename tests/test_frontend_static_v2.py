@@ -37,7 +37,6 @@ def _with_workbench_context(script: str, app_js: str) -> str:
         "projectedValidationChildTaskId": "''",
         "agentBatchAutoRunGeneration": "0",
         "validationBatchTaskType": "'validation_batch'",
-        "llmSettings": '{ default_model_id: "", models: [], enabled_models: [] }',
         # These fixtures do not open a report editor. Draft-save lifecycle is
         # exercised separately with populated state in the behavior regressions.
         "reportDraftState": "{ get: () => null }",
@@ -53,6 +52,10 @@ def _with_workbench_context(script: str, app_js: str) -> str:
         for name, value in states.items()
         if not re.search(rf"\b(?:let|const|var)\s+{name}\b", script)
     ]
+    settings_fixture_url = (STATIC_DIR.parents[1] / "tests/js/llm-settings-fixture.mjs").as_uri()
+    prefix.insert(0, f"import {{ createLLMSettingsFixture }} from {json.dumps(settings_fixture_url)};")
+    if not re.search(r"\b(?:let|const|var)\s+llmSettingsController\b", script):
+        prefix.append("const llmSettingsController = createLLMSettingsFixture().controller;")
     submission_url = (STATIC_DIR / "js/agent-message-submission.js").as_uri()
     prefix.insert(0, f"import {{ sendAgentMessage, agentMessageTimeoutMs }} from {json.dumps(submission_url)};")
     scope_url = (STATIC_DIR / "js/task-request-scope.js").as_uri()
@@ -3241,7 +3244,6 @@ def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task
             "function taskUsesPlanRail(t) { const type = t && t.task_type; return Boolean(type) && type !== 'validation'; }",
             "function selectedTaskNeedsManualRiskIntake() { return false; }",
             "function selectedTaskNeedsDeterministicPortfolioTurn() { return false; }",
-            "let llmSettings = { enabled_models: [] };",
             "let apiCalls = 0;",
             "let focusedModel = false;",
             "let focusedConfiguration = false;",
@@ -3264,7 +3266,7 @@ def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task
             "await import('./marvis/static/js/pet_catalog.js');",
             "const {createComposerPreferences}=await import('./marvis/static/js/composer-preferences.js');",
             "const {createComposerPreferencesController}=await import('./marvis/static/js/composer-preferences-controller.js');",
-            "const {setAgentComposerNotice,agentModelUnavailableMessage,showAgentModelGuidance}=createComposerPreferencesController({$ ,taskSession, preferences:createComposerPreferences({taskSession,findTaskInCache:()=>null}),getLLMSettings:()=>llmSettings,feedback:{setActionStatusOverride,clearActionStatusOverride},showPlatformConfirm:async()=>false,onClearance:syncAgentComposerClearance});",
+            "const {setAgentComposerNotice,agentModelUnavailableMessage,showAgentModelGuidance}=createComposerPreferencesController({$ ,taskSession, preferences:createComposerPreferences({taskSession,findTaskInCache:()=>null}),getLLMSettings:()=>llmSettingsController.settings,feedback:{setActionStatusOverride,clearActionStatusOverride},showPlatformConfirm:async()=>false,onClearance:syncAgentComposerClearance});",
             app_js[send_start:send_end],
             "await startAgentValidation();",
             "process.stdout.write(JSON.stringify({ apiCalls, focusedModel, focusedConfiguration, inputValue: input.value, noticeText: notice.textContent, noticeClass: notice.className, status: statuses[statuses.length - 1] }));",

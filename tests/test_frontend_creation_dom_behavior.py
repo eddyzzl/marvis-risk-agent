@@ -286,7 +286,7 @@ def test_sidebar_preferences_settings_navigation_and_model_test_execute_in_brows
             page.wait_for_selector("#governanceSettingsDialog[open]")
             assert not page.locator("#sidebarSettings").evaluate("element=>element.open")
             page.click('[data-governance-nav="llm"]')
-            page.click("#addLLMModelButton")
+            page.click("#llmModelProfiles [data-add-llm-model]")
             page.wait_for_selector("#llmEngineEditDialog[open]")
             page.click("#testLLMEngineConnectionButton")
             assert "请先填写 API 地址与模型名称" in page.locator("#llmEngineTestResult").inner_text()
@@ -295,7 +295,7 @@ def test_sidebar_preferences_settings_navigation_and_model_test_execute_in_brows
             page.fill("#llmEngineModelName", "test-model")
             page.fill("#llmEngineApiKey", "synthetic-test-value")
             page.click("#testLLMEngineConnectionButton")
-            page.wait_for_function("document.getElementById('llmEngineTestResult').textContent.includes('连接成功')")
+            playwright.expect(page.locator("#llmEngineTestResult")).to_contain_text("连接成功")
             assert requests == [{"api_base_url": "https://example.invalid/v1", "model_name": "test-model", "api_key": "synthetic-test-value"}]
             assert errors == []
         finally:
