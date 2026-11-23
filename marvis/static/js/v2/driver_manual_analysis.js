@@ -320,13 +320,13 @@ export function driverManualAnalysisHtml(messages, renderers = {}) {
       continue;
     }
     const tables = renderTables(message);
+    const downloads = renderReportDownload(message);
     // A plain gate (no widget) still needs its confirm control; render it in this
-    // middle section. Non-gate plain sections with no text and no tables are
-    // skipped as before.
+    // middle section. A download-only delivery is meaningful without prose.
     const confirm = isPendingGate ? renderGateConfirm(message) : "";
     const hasIngestNotices = Array.isArray(meta.ingest_notices) && meta.ingest_notices.length > 0;
-    if (!String(message.content || "").trim() && !tables && !confirm && !hasIngestNotices) continue;
-    sections.push(`<section class="${sectionClass}"${gateAttr}>${intro}${tables}${renderResultDataset(message)}${renderReportDownload(message)}${confirm}</section>`);
+    if (!String(message.content || "").trim() && !tables && !downloads && !confirm && !hasIngestNotices) continue;
+    sections.push(`<section class="${sectionClass}"${gateAttr}>${intro}${tables}${renderResultDataset(message)}${downloads}${confirm}</section>`);
   }
   return sections.join("") || '<div class="plan-rail-empty">还没有分析结果，计划跑完的步骤会显示在这里。</div>';
 }

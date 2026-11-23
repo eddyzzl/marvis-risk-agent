@@ -1,5 +1,6 @@
 import { escapeHtml } from "./ui-utils.js";
 import { safeSameOriginApiHref } from "./url-safety.js";
+import { renderReasonDownloadCard } from "./reason-download-card.js";
 
 function reportName(report, task, multiple) {
   if (report.model_name) return { text: String(report.model_name), raw: true };
@@ -29,13 +30,14 @@ function bundleHref(reports, task) {
 }
 
 export function renderReportDownloadCard(message, { task = null } = {}) {
+  const reasonDownloads = renderReasonDownloadCard(message);
   const multiple = Array.isArray(message?.metadata?.report_downloads)
     ? message.metadata.report_downloads
     : [];
   const reports = (multiple.length ? multiple : [message?.metadata?.report_download])
     .map((report) => ({ ...report, download_url: safeSameOriginApiHref(report?.download_url) }))
     .filter((report) => report.download_url);
-  if (!reports.length) return "";
+  if (!reports.length) return reasonDownloads;
   const allHref = bundleHref(reports, task);
   const links = reports.map((report, index) => {
     const name = reportName(report, task, reports.length > 1);
@@ -59,5 +61,5 @@ export function renderReportDownloadCard(message, { task = null } = {}) {
     '</div>',
     `<div class="report-result-download-list">${links}</div>`,
     '</section>',
-  ].join("");
+  ].join("") + reasonDownloads;
 }

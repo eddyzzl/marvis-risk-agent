@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pandas as pd
 import re
+import uuid
 from marvis.artifacts import ArtifactUnitOfWork, TransactionalArtifactStore
 from marvis.data.inferred_labels import (
     INFERENCE_EVALUATION_NOTE, INFERENCE_PROVENANCE_COLUMNS,
@@ -35,6 +36,12 @@ from marvis.packs.modeling._runtime import (
     _task_experiment,
 )
 from marvis.packs.modeling.scoring import _ModelArtifactScorer, _artifact_calibration_rows
+from marvis.packs.modeling.reason_delivery import (
+    attach_reason_columns, reason_provenance, reason_summary,
+    reason_top_n, reject_score_attachment, require_reason_evidence, stage_reason_outputs,
+    unavailable_reason_summary,
+    register_reason_outputs,
+)
 
 
 def tool_generate_model_report(inputs: dict, ctx) -> dict:
@@ -82,6 +89,8 @@ def tool_generate_model_reports(inputs: dict, ctx) -> dict:
             "experiment_id": experiment_id,
             "recipe": recipe,
             "report_path": generated["report_path"],
+            **({"reason_codes": generated["reason_codes"], "reason_outputs": generated["reason_outputs"]}
+               if "reason_codes" in generated else {}),
         })
     primary_output = primary_output or {}
     return {
@@ -93,6 +102,8 @@ def tool_generate_model_reports(inputs: dict, ctx) -> dict:
         "section_status": primary_output.get("section_status") or [],
         "scorecard_table": primary_output.get("scorecard_table") or [],
         "score_bands": primary_output.get("score_bands") or [],
+        **({"reason_codes": primary_output["reason_codes"], "reason_outputs": primary_output["reason_outputs"]}
+           if "reason_codes" in primary_output else {}),
         **({"development_refit_scope": primary_output["development_refit_scope"],
             "dataset_split": primary_output["dataset_split"]}
            if primary_output.get("development_refit_scope") else {}),
@@ -113,8 +124,21 @@ def _report_filename(recipe: str, experiment_id: str) -> str:
 
 
 def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict, report_path: Path) -> dict:
+    reason_uow = ArtifactUnitOfWork() if reason_top_n(inputs) is not None else None
+    try:
+        return _generate_model_report_for_impl(runtime, ctx, experiment, inputs, report_path, reason_uow)
+    except Exception:
+        if reason_uow is not None:
+            reason_uow.rollback()
+        raise
+
+
+def _generate_model_report_for_impl(runtime, ctx, experiment, inputs, report_path, reason_uow):
     """Render a report using artifacts owned by the active task only."""
     dataset = _task_dataset(runtime, ctx, inputs["dataset_id"])
+    top_n = reason_top_n(inputs)
+    if top_n is None and (inputs.get("export_formats") or inputs.get("require_reason_codes")):
+        raise ModelingError("reason_top_n is required for reason exports")
     dictionary_id = str(inputs.get("feature_dictionary_id") or "").strip()
     if dictionary_id:
         _task_dataset(runtime, ctx, dictionary_id)
@@ -136,13 +160,19 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
             {"section": "汇总", "status": "ok"},
             {"section": "模型指标", "status": "ok"},
         ]
-        uow = ArtifactUnitOfWork()
+        if top_n is not None and inputs.get("require_reason_codes"):
+            raise ModelingError("reason_codes_unavailable: non_binary_model")
+        unavailable = unavailable_reason_summary(dataset, top_n, "non_binary_model") if top_n is not None else None
+        if unavailable:
+            statuses.append({"section": "原因码", "status": "unavailable", "reason": "non_binary_model"})
+        uow = reason_uow or ArtifactUnitOfWork()
         staged_report = uow.stage_file(report_path.parent, report_path.name)
         try:
             render_minimal_model_report(
                 experiment,
                 staged_report.path,
                 artifact=artifact,
+                reason_codes=unavailable,
             )
             _finalize_model_report_write(
                 runtime,
@@ -159,13 +189,21 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
             "section_status": statuses,
             "scorecard_table": [],
             "score_bands": [],
+            **({"reason_codes": unavailable, "reason_outputs": []} if unavailable else {}),
         }
     dataset_path = runtime.registry.resolve_path(dataset.id)
+    source_positions = None
+    if top_n is not None:
+        authenticated = runtime.registry.read_authenticated_parquet_snapshot(dataset.id)
+        source_positions = np.arange(len(authenticated), dtype=int)
+        runtime = _cached_dataset_runtime(runtime, dataset_path, frame=authenticated)
     inference_meta = {}
     if set(INFERENCE_PROVENANCE_COLUMNS) & set(runtime.backend.column_names(dataset_path)):
         report_source = runtime.backend.read_frame(dataset_path)
         inferred_rows = int(inferred_label_mask(report_source).sum())
         if inferred_rows:
+            if source_positions is not None:
+                source_positions = source_positions[~inferred_label_mask(report_source).to_numpy()]
             runtime = _cached_dataset_runtime(
                 runtime, dataset_path, frame=observed_label_rows(report_source),
             )
@@ -196,6 +234,8 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
             amount_col=business.loan_amount_col,
         )
 
+    reasons = []
+    staged_scores = []
     report_dataset_path, score_col, report_frame = _report_scored_dataset(
         runtime,
         dataset_path,
@@ -206,7 +246,13 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
         experiment_id=experiment.id,
         dataset_id=dataset.id,
         force_artifact_score=refit_scope is not None,
+        reason_inputs=inputs if top_n is not None else None,
+        reason_sink=reasons,
+        reason_source_positions=source_positions,
+        reason_uow=reason_uow,
+        staged_score_sink=staged_scores,
     )
+    reason_payload = reasons[0] if reasons else None
     report_runtime = _cached_dataset_runtime(runtime, report_dataset_path, frame=report_frame)
     low_pricing = None
     if _section_available(statuses, "low_pricing") and business.interest_rate_col:
@@ -310,10 +356,20 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
             ),
             structured_summary,
         )
-    scored_dataset_path = report_dataset_path if report_dataset_path != dataset_path else None
-    uow = ArtifactUnitOfWork()
+    scored_dataset_path = (
+        staged_scores[0].final_path if staged_scores
+        else report_dataset_path if report_dataset_path != dataset_path else None
+    )
+    uow = reason_uow or ArtifactUnitOfWork()
     staged_report = uow.stage_file(report_path.parent, report_path.name)
+    reason_outputs = []
     try:
+        if reason_payload is not None:
+            reason_outputs = stage_reason_outputs(
+                uow, report_path.parent, report_path.stem + "_" + uuid.uuid4().hex,
+                payload=reason_payload, parquet_path=report_dataset_path,
+                formats=inputs.get("export_formats", ["csv"]),
+            )
         render_model_report(
             ModelReportPayload(
                 project_meta=structured_summary["project_meta"],
@@ -332,6 +388,7 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
                 narratives=narratives,
                 section_status=statuses,
                 display_labels=display_labels,
+                reason_codes=reason_payload,
             ),
             staged_report.path,
         )
@@ -342,6 +399,7 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
             report_path=staged_report.final_path,
             section_status=statuses,
             scored_dataset_path=scored_dataset_path,
+            reason_outputs=reason_outputs,
         )
     except Exception:
         uow.rollback()
@@ -351,7 +409,7 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
         # scored parquet with no matching report is not useful on its own), not a
         # transaction-boundary bug, so it stays a best-effort unlink rather than
         # joining the report's UoW.
-        if scored_dataset_path is not None and scored_dataset_path.name == "model_report_scored.parquet":
+        if reason_uow is None and scored_dataset_path is not None and scored_dataset_path.name == "model_report_scored.parquet":
             scored_dataset_path.unlink(missing_ok=True)
         raise
     return {
@@ -360,6 +418,8 @@ def _generate_model_report_for(runtime: _Runtime, ctx, experiment, inputs: dict,
         "scorecard_table": structured_summary["scorecard_table"],
         "score_bands": structured_summary["score_bands"],
         "calibration": structured_summary["calibration"],
+        **({"reason_codes": reason_summary(reason_payload), "reason_outputs": reason_outputs}
+           if reason_payload is not None else {}),
         **({"development_refit_scope": refit_scope["metadata"],
             "dataset_split": dataset_split} if refit_scope is not None else {}),
     }
@@ -371,6 +431,7 @@ def _model_report_audit_kwargs(
     report_path: Path,
     section_status: list[dict],
     scored_dataset_path: Path | None = None,
+    reason_outputs: list | None = None,
 ) -> dict:
     artifact_id = experiment.artifact_id or ""
     return {
@@ -382,6 +443,7 @@ def _model_report_audit_kwargs(
             "report_path": str(report_path),
             "scored_dataset_path": str(scored_dataset_path) if scored_dataset_path else "",
             "section_status": [_jsonable(status) for status in section_status],
+            **({"reason_outputs": reason_outputs} if reason_outputs else {}),
         },
     }
 
@@ -394,6 +456,7 @@ def _finalize_model_report_write(
     report_path: Path,
     section_status: list[dict],
     scored_dataset_path: Path | None = None,
+    reason_outputs: list | None = None,
 ) -> None:
     """LT-5: promote the staged report file and write its audit row as one unit --
     a process kill between "report bytes written" and "audit row committed" must
@@ -406,15 +469,26 @@ def _finalize_model_report_write(
         report_path=report_path,
         section_status=section_status,
         scored_dataset_path=scored_dataset_path,
+        reason_outputs=reason_outputs,
     )
     write_audit_on_connection = getattr(runtime.repo, "write_audit_on_connection", None)
     transaction = getattr(runtime.repo, "transaction", None)
     if callable(write_audit_on_connection) and callable(transaction):
+        def publish(conn):
+            if reason_outputs:
+                register_reason_outputs(
+                    conn, runtime.settings.db_path, task_id=experiment.task_id,
+                    outputs=reason_outputs, origin_tool="modeling.generate_model_report",
+                    provenance={"experiment_id": experiment.id},
+                )
+            return write_audit_on_connection(conn, **audit_kwargs)
         uow.finalize_with_connection(
             transaction,
-            lambda conn: write_audit_on_connection(conn, **audit_kwargs),
+            publish,
         )
     else:
+        if reason_outputs:
+            raise ModelingError("reason_outputs_require_atomic_registry")
         uow.finalize(lambda: runtime.repo.write_audit(**audit_kwargs))
 
 
@@ -871,6 +945,11 @@ def _report_scored_dataset(
     experiment_id: str,
     dataset_id: str,
     force_artifact_score: bool = False,
+    reason_inputs: dict | None = None,
+    reason_sink: list | None = None,
+    reason_source_positions=None,
+    reason_uow: ArtifactUnitOfWork | None = None,
+    staged_score_sink: list | None = None,
 ) -> tuple[Path, str, pd.DataFrame | None]:
     columns = runtime.backend.column_names(dataset_path)
     has_input_score = "score" in columns and not force_artifact_score
@@ -878,7 +957,7 @@ def _report_scored_dataset(
         artifact is not None
         and artifact.algorithm == "scorecard"
     )
-    if has_input_score and not needs_scorecard_points:
+    if has_input_score and not needs_scorecard_points and reason_inputs is None:
         return dataset_path, "score", None
     if artifact is None:
         # No trained artifact and no explicit `score` column: there is no real model
@@ -912,15 +991,57 @@ def _report_scored_dataset(
             dataset_path,
             columns=scoring_columns,
         )
-    scorer = _ModelArtifactScorer(artifact, base_dir=_artifact_model_base_dir(runtime, artifact))
+    scorer = _ModelArtifactScorer(
+        artifact, base_dir=_artifact_model_base_dir(runtime, artifact),
+        capture_model_hash=reason_inputs is not None,
+    )
+    scored_with_reasons = None
+    if reason_inputs is not None:
+        dataset = runtime.registry.get(dataset_id)
+        # Dictionary ownership is checked by the report entry before this call.
+        dictionary_id = reason_inputs.get("feature_dictionary_id")
+        if dictionary_id:
+            from marvis.data.reason_dictionary import parse_reason_dictionary
+            dictionary_dataset = runtime.registry.get(dictionary_id)
+            if dictionary_dataset.task_id != task_id:
+                raise ModelingError("dictionary does not belong to the active task")
+            dictionary = parse_reason_dictionary(runtime.registry.read_authenticated_parquet_snapshot(dictionary_id))
+            dictionary_hash = dictionary_dataset.content_hash
+        else:
+            dictionary, dictionary_hash = {}, ""
+        scored_with_reasons = scorer.score_with_reasons(
+            frame, top_n=reason_top_n(reason_inputs), dictionary=dictionary,
+            provenance=reason_provenance(dataset, artifact, scorer.model_content_hash, dictionary_hash),
+        )
+        reason_payload = scored_with_reasons["reason_codes"]
+        if has_input_score and not np.allclose(
+            pd.to_numeric(frame["score"], errors="raise").to_numpy(dtype=float),
+            scored_with_reasons["scores"], rtol=1e-7, atol=1e-9, equal_nan=False,
+        ):
+            reject_score_attachment(reason_payload)
+        require_reason_evidence(reason_payload, reason_inputs)
+        if reason_source_positions is not None:
+            if len(reason_source_positions) != len(reason_payload["rows"]):
+                raise ModelingError("reason_source_row_count_mismatch")
+            for row, position in zip(reason_payload["rows"], reason_source_positions, strict=True):
+                row["source_row_position"] = int(position)
+        attach_reason_columns(frame, reason_payload)
+        if reason_sink is not None:
+            reason_sink.append(reason_payload)
     score_col = "score" if has_input_score else MODEL_REPORT_SCORE_COL
     if not has_input_score:
-        frame[MODEL_REPORT_SCORE_COL] = scorer.score(frame)
+        frame[MODEL_REPORT_SCORE_COL] = scored_with_reasons["scores"] if scored_with_reasons is not None else scorer.score(frame)
     if needs_scorecard_points or not has_input_score:
-        scorecard_points = scorer.scorecard_points(frame)
+        scorecard_points = scored_with_reasons["points"] if scored_with_reasons is not None else scorer.scorecard_points(frame)
         if scorecard_points is not None:
             frame[SCORECARD_POINTS_COL] = scorecard_points
     out_path = Path(runtime.settings.tasks_dir) / task_id / "outputs" / "model_report_scored.parquet"
+    if reason_uow is not None:
+        staged = reason_uow.stage_file(out_path.parent, out_path.name)
+        frame.to_parquet(staged.path, index=False)
+        if staged_score_sink is not None:
+            staged_score_sink.append(staged)
+        return staged.path, score_col, frame
     staged_artifact = TransactionalArtifactStore(out_path.parent).stage(out_path.name)
     try:
         frame.to_parquet(staged_artifact.path, index=False)

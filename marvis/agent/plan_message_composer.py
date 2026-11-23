@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import quote, urlencode
 
 from marvis.api_report_helpers import driver_report_download_metadata
+from marvis.agent.presenters.modeling_reasons import reason_download_metadata
 from marvis.data.errors import DataLayerError
 from marvis.error_kinds import ErrorKind
 from marvis.agent.driver_turn import DriverMessage
@@ -257,6 +258,7 @@ class PlanMessageComposer:
                 report_step=report_step,
                 report_output=report_output,
             )
+        self._attach_reason_downloads(meta, plan)
         if rendered.feature_binning is not None:
             meta["feature_binning"] = rendered.feature_binning
         if rendered.special_values is not None:
@@ -334,6 +336,7 @@ class PlanMessageComposer:
         result_dataset = self.latest_result_dataset_metadata(plan)
         if result_dataset is not None:
             meta["result_dataset"] = result_dataset
+        self._attach_reason_downloads(meta, plan)
         report_details = self._latest_report_details(plan)
         if report_details is not None:
             report_step, report_output = report_details
@@ -519,6 +522,25 @@ class PlanMessageComposer:
             if report_path:
                 return step, output
         return None
+
+    def _attach_reason_downloads(self, meta, plan):
+        for step in sorted(plan.steps, key=lambda item: item.index, reverse=True):
+            if step.tool_ref.plugin != "modeling" or step.tool_ref.tool not in {
+                "score_dataset", "generate_model_report", "generate_model_reports",
+            }:
+                continue
+            if step.status != StepStatus.DONE:
+                continue
+            output = self._safe_step_output(step, plan=plan)
+            if not isinstance(output, dict):
+                continue
+            downloads = reason_download_metadata(
+                output, task_id=plan.task_id, tasks_root=self._tasks_root,
+                load_task_artifact=self._load_task_artifact,
+            )
+            if downloads:
+                meta["reason_downloads"] = downloads
+                return
 
     def _attach_report_download_metadata(
         self,

@@ -1,6 +1,8 @@
 import sys
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
@@ -10,7 +12,7 @@ from marvis.data.backend import DataBackend
 from marvis.data.registry import DatasetRegistry
 from marvis.db import DatasetRepository, PluginRepository, TaskRepository, init_db
 from marvis.domain import TaskCreate
-from marvis.db_schema import connect
+from marvis.repositories.tasks import _task_record_from_create
 from marvis.feature.metrics import feature_metrics
 from marvis.packs.feature import tools as feature_tools
 from marvis.plugins.loader import load_builtin_packs
@@ -23,12 +25,14 @@ from marvis.settings import build_settings
 def _runtime(tmp_path):
     settings = build_settings(tmp_path / "workspace")
     init_db(settings.db_path)
-    task = TaskRepository(settings.db_path).create_task(TaskCreate(
-        model_name="Feature test", model_version="v1", validator="test",
-        source_dir=str(tmp_path), task_type="feature_analysis",
-    ))
-    with connect(settings.db_path) as conn:
-        conn.execute("UPDATE tasks SET id=? WHERE id=?", ("task-feature", task.id))
+    # Choose the fixture identity before insertion so task-owned rows keep
+    # their real foreign keys; never rename an already initialized task.
+    with patch("marvis.repositories.tasks._task_record_from_create",
+               side_effect=lambda payload: replace(_task_record_from_create(payload), id="task-feature")):
+        TaskRepository(settings.db_path).create_task(TaskCreate(
+            model_name="Feature test", model_version="v1", validator="test",
+            source_dir=str(tmp_path), task_type="feature_analysis",
+        ))
     plugin_repo = PluginRepository(settings.db_path)
     plugin_registry = PluginRegistry(plugin_repo)
     packs_root = Path(__file__).parents[1] / "marvis" / "packs"

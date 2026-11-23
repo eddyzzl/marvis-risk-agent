@@ -323,6 +323,9 @@ def present_table(table: dict, *, workspace: Path | str | None = None,
         return table
     title = str(table.get("title") or "")
     raw_headers, raw_columns, number_columns = _column_hints(table, columns)
+    hints = table.get("presentation_hints") or {}
+    platform_columns = hints.get("platform_columns", []) if isinstance(hints, dict) else []
+    platform_columns = {index for index in platform_columns if type(index) is int} if isinstance(platform_columns, list) else set()
     cells = []
     for row in rows:
         if not isinstance(row, (list, tuple)):
@@ -335,6 +338,11 @@ def present_table(table: dict, *, workspace: Path | str | None = None,
                 continue
             if index in number_columns:
                 specs.append({"type": "number", "decimals": 4} if _number(value) else {"type": "text"})
+                continue
+            if index in platform_columns and isinstance(value, str):
+                # The producer explicitly marks system copy. Source rows stay
+                # unchanged; user names remain raw unless separately declared.
+                specs.append({"type": "text", "label": value})
                 continue
             role = str(columns[index]) if index < len(columns) else ""
             if index == 0 and title in {"模型交付", "训练后交付状态"}:

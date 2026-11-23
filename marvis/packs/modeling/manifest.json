@@ -522,9 +522,20 @@
             "type": "integer",
             "minimum": 0
           },
-          "fit_rows": {"type": "integer", "minimum": 0},
-          "fit_split": {"type": "string", "enum": ["train", "full"]},
-          "fit_warning": {"type": "string"},
+          "fit_rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "fit_split": {
+            "type": "string",
+            "enum": [
+              "train",
+              "full"
+            ]
+          },
+          "fit_warning": {
+            "type": "string"
+          },
           "nan_labels_dropped": {
             "type": "integer",
             "minimum": 0
@@ -3758,6 +3769,25 @@
           },
           "seed": {
             "type": "integer"
+          },
+          "reason_top_n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "require_reason_codes": {
+            "type": "boolean"
+          },
+          "export_formats": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "csv",
+                "xlsx"
+              ]
+            },
+            "uniqueItems": true,
+            "maxItems": 2
           }
         },
         "required": [
@@ -3858,6 +3888,159 @@
             "items": {
               "type": "object"
             }
+          },
+          "reason_codes": {
+            "type": "object",
+            "properties": {
+              "schema_version": {
+                "const": "modeling.reason_codes.v1"
+              },
+              "status": {
+                "enum": [
+                  "available",
+                  "unavailable"
+                ]
+              },
+              "unavailable_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "method": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "output_space": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "top_n": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20
+              },
+              "row_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rows_with_reasons": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "dictionary_missing_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "validation": {
+                "type": "object",
+                "properties": {
+                  "max_abs_residual": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max_pd_residual": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "atol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "rtol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "pd_atol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "pd_rtol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "max_abs_residual",
+                  "max_pd_residual",
+                  "atol",
+                  "rtol"
+                ],
+                "additionalProperties": false
+              },
+              "provenance": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "scoring_uses_calibration": {
+                "type": "boolean"
+              },
+              "explains_calibrated_score": {
+                "const": false
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "schema_version",
+              "status",
+              "unavailable_reason",
+              "method",
+              "output_space",
+              "top_n",
+              "row_count",
+              "rows_with_reasons",
+              "dictionary_missing_count",
+              "validation",
+              "provenance",
+              "scoring_uses_calibration",
+              "explains_calibrated_score"
+            ]
+          },
+          "reason_outputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "reason_evidence",
+                    "csv",
+                    "xlsx"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "content_hash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "content_hash"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -3876,7 +4059,8 @@
         "read:model",
         "read:dataset",
         "write:report",
-        "llm"
+        "llm",
+        "write:artifact"
       ],
       "memory_limit_mb": 4096
     },
@@ -3918,6 +4102,25 @@
           },
           "seed": {
             "type": "integer"
+          },
+          "reason_top_n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "require_reason_codes": {
+            "type": "boolean"
+          },
+          "export_formats": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "csv",
+                "xlsx"
+              ]
+            },
+            "uniqueItems": true,
+            "maxItems": 2
           }
         },
         "required": [
@@ -3942,6 +4145,159 @@
                 },
                 "report_path": {
                   "type": "string"
+                },
+                "reason_codes": {
+                  "type": "object",
+                  "properties": {
+                    "schema_version": {
+                      "const": "modeling.reason_codes.v1"
+                    },
+                    "status": {
+                      "enum": [
+                        "available",
+                        "unavailable"
+                      ]
+                    },
+                    "unavailable_reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "method": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "output_space": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "top_n": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 20
+                    },
+                    "row_count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "rows_with_reasons": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "dictionary_missing_count": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "validation": {
+                      "type": "object",
+                      "properties": {
+                        "max_abs_residual": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "max_pd_residual": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "atol": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "rtol": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "pd_atol": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        },
+                        "pd_rtol": {
+                          "type": [
+                            "number",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "max_abs_residual",
+                        "max_pd_residual",
+                        "atol",
+                        "rtol"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "provenance": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      }
+                    },
+                    "scoring_uses_calibration": {
+                      "type": "boolean"
+                    },
+                    "explains_calibrated_score": {
+                      "const": false
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "schema_version",
+                    "status",
+                    "unavailable_reason",
+                    "method",
+                    "output_space",
+                    "top_n",
+                    "row_count",
+                    "rows_with_reasons",
+                    "dictionary_missing_count",
+                    "validation",
+                    "provenance",
+                    "scoring_uses_calibration",
+                    "explains_calibrated_score"
+                  ]
+                },
+                "reason_outputs": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "reason_evidence",
+                          "csv",
+                          "xlsx"
+                        ]
+                      },
+                      "path": {
+                        "type": "string"
+                      },
+                      "content_hash": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{64}$"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "path",
+                      "content_hash"
+                    ],
+                    "additionalProperties": false
+                  }
                 }
               },
               "required": [
@@ -4029,6 +4385,159 @@
             "items": {
               "type": "object"
             }
+          },
+          "reason_codes": {
+            "type": "object",
+            "properties": {
+              "schema_version": {
+                "const": "modeling.reason_codes.v1"
+              },
+              "status": {
+                "enum": [
+                  "available",
+                  "unavailable"
+                ]
+              },
+              "unavailable_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "method": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "output_space": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "top_n": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20
+              },
+              "row_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rows_with_reasons": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "dictionary_missing_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "validation": {
+                "type": "object",
+                "properties": {
+                  "max_abs_residual": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max_pd_residual": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "atol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "rtol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "pd_atol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "pd_rtol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "max_abs_residual",
+                  "max_pd_residual",
+                  "atol",
+                  "rtol"
+                ],
+                "additionalProperties": false
+              },
+              "provenance": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "scoring_uses_calibration": {
+                "type": "boolean"
+              },
+              "explains_calibrated_score": {
+                "const": false
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "schema_version",
+              "status",
+              "unavailable_reason",
+              "method",
+              "output_space",
+              "top_n",
+              "row_count",
+              "rows_with_reasons",
+              "dictionary_missing_count",
+              "validation",
+              "provenance",
+              "scoring_uses_calibration",
+              "explains_calibrated_score"
+            ]
+          },
+          "reason_outputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "reason_evidence",
+                    "csv",
+                    "xlsx"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "content_hash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "content_hash"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -4048,7 +4557,8 @@
         "read:model",
         "read:dataset",
         "write:report",
-        "llm"
+        "llm",
+        "write:artifact"
       ],
       "memory_limit_mb": 4096
     },
@@ -4079,6 +4589,29 @@
           },
           "monitoring_binding": {
             "type": "object"
+          },
+          "reason_top_n": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20
+          },
+          "require_reason_codes": {
+            "type": "boolean"
+          },
+          "export_formats": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "csv",
+                "xlsx"
+              ]
+            },
+            "uniqueItems": true,
+            "maxItems": 2
+          },
+          "feature_dictionary_id": {
+            "type": "string",
+            "minLength": 1
           }
         },
         "required": [
@@ -4162,6 +4695,159 @@
               "number",
               "null"
             ]
+          },
+          "reason_codes": {
+            "type": "object",
+            "properties": {
+              "schema_version": {
+                "const": "modeling.reason_codes.v1"
+              },
+              "status": {
+                "enum": [
+                  "available",
+                  "unavailable"
+                ]
+              },
+              "unavailable_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "method": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "output_space": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "top_n": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 20
+              },
+              "row_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "rows_with_reasons": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "dictionary_missing_count": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "validation": {
+                "type": "object",
+                "properties": {
+                  "max_abs_residual": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "max_pd_residual": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "atol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "rtol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "pd_atol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "pd_rtol": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "max_abs_residual",
+                  "max_pd_residual",
+                  "atol",
+                  "rtol"
+                ],
+                "additionalProperties": false
+              },
+              "provenance": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "scoring_uses_calibration": {
+                "type": "boolean"
+              },
+              "explains_calibrated_score": {
+                "const": false
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "schema_version",
+              "status",
+              "unavailable_reason",
+              "method",
+              "output_space",
+              "top_n",
+              "row_count",
+              "rows_with_reasons",
+              "dictionary_missing_count",
+              "validation",
+              "provenance",
+              "scoring_uses_calibration",
+              "explains_calibrated_score"
+            ]
+          },
+          "reason_outputs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "reason_evidence",
+                    "csv",
+                    "xlsx"
+                  ]
+                },
+                "path": {
+                  "type": "string"
+                },
+                "content_hash": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                }
+              },
+              "required": [
+                "kind",
+                "path",
+                "content_hash"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
@@ -4185,7 +4871,8 @@
       "side_effects": [
         "read:model",
         "read:dataset",
-        "write:dataset"
+        "write:dataset",
+        "write:artifact"
       ],
       "memory_limit_mb": 4096
     },
@@ -4248,8 +4935,16 @@
               "null"
             ]
           },
-          "psi_version": {"type": "string", "enum": ["psi.v1_without_missing", "psi.v2_with_missing"]},
-          "psi_comparison_policy": {"const": "same_version_only"},
+          "psi_version": {
+            "type": "string",
+            "enum": [
+              "psi.v1_without_missing",
+              "psi.v2_with_missing"
+            ]
+          },
+          "psi_comparison_policy": {
+            "const": "same_version_only"
+          },
           "overall_level": {
             "type": "string",
             "enum": [
@@ -4321,10 +5016,31 @@
                 "feature": {
                   "type": "string"
                 },
-                "psi_version": {"type": "string", "enum": ["psi.v1_without_missing", "psi.v2_with_missing"]},
-                "missing_rate_expected": {"type": ["number", "null"]},
-                "missing_rate_actual": {"type": ["number", "null"]},
-                "missing_rate_delta": {"type": ["number", "null"]},
+                "psi_version": {
+                  "type": "string",
+                  "enum": [
+                    "psi.v1_without_missing",
+                    "psi.v2_with_missing"
+                  ]
+                },
+                "missing_rate_expected": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "missing_rate_actual": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "missing_rate_delta": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
                 "csi": {
                   "type": "number"
                 },

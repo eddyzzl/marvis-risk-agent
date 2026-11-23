@@ -46,6 +46,9 @@ dependencies = [
   "xgboost>=2.0,<4",
   "lightgbm>=4.0,<5",
   "catboost>=1.2,<2",
+  "shap>=0.51,<0.53",
+  # SHAP's Intel mac Numba/LLVM line requires NumPy < 2.4.
+  "numpy<2.4; sys_platform == 'darwin' and platform_machine == 'x86_64'",
   "jsonschema>=4.0,<5",
   "defusedxml>=0.7.1,<1",
   "cryptography>=50.0.1,<51",

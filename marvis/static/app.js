@@ -6104,6 +6104,7 @@ function agentMessageIsResult(message) {
   const metadata = message?.metadata || {};
   if (Array.isArray(metadata.tables) && metadata.tables.length) return true;
   if (Array.isArray(metadata.report_downloads) && metadata.report_downloads.length) return true;
+  if (Array.isArray(metadata.reason_downloads) && metadata.reason_downloads.length) return true;
   if (metadata.report_download?.download_url) return true;
   if (metadata.result_dataset?.dataset_id) return true;
   if (["sql_query_result", "monitoring_schedule_created"].includes(metadata.conversation_action?.kind)) return true;

@@ -47,6 +47,7 @@ class ModelReportPayload:
     # "values": {code_key: {code: label}}}. The payload keeps its codes; the
     # workbook shows the labels (a development-refit report's split codes).
     display_labels: dict = field(default_factory=dict)
+    reason_codes: dict | None = None
 
 
 def render_model_report(payload: ModelReportPayload, out_path: Path) -> Path:
@@ -79,6 +80,8 @@ def render_model_report(payload: ModelReportPayload, out_path: Path) -> Path:
     )
     _write_section_sheet(workbook, "单变量分析", payload.univariate, None)
     _write_stress_sheet(workbook, payload)
+    if payload.reason_codes is not None:
+        _write_reason_sheets(workbook, payload.reason_codes)
     artifact = TransactionalArtifactStore(out_path.parent).stage(out_path.name)
     try:
         workbook.save(artifact.path)
@@ -88,6 +91,45 @@ def render_model_report(payload: ModelReportPayload, out_path: Path) -> Path:
     except Exception:
         artifact.rollback()
         raise
+
+
+def _write_reason_sheets(workbook, evidence):
+    """Render full structured attribution, splitting at Excel's sheet limit."""
+    from marvis.packs.modeling.reason_codes import flatten_reason_code_rows
+
+    summary = workbook.create_sheet("原因码说明")
+    notes = [
+        ("状态", evidence["status"]),
+        ("不可用原因", evidence["unavailable_reason"]),
+        ("方法", evidence["method"]),
+        ("贡献单位", evidence["output_space"]),
+        ("每行最多原因数", evidence["top_n"]),
+        ("覆盖行数", len(evidence["rows"])),
+        ("解释边界", "模型相对参考值的贡献；不是审批结论或业务拒绝阈值。"),
+        ("校准边界", "解释未校准模型；不将原始贡献视为校准后概率贡献。"),
+        *[(str(key), value) for key, value in evidence["provenance"].items()],
+        *[(str(key), value) for key, value in evidence["validation"].items()],
+    ]
+    _write_rows(summary, notes)
+    flat_rows = flatten_reason_code_rows(evidence)
+    if not flat_rows:
+        sheet = workbook.create_sheet("逐户原因码")
+        sheet.append(["无评分行"])
+        return
+    sheet = None
+    for index, (flat, row) in enumerate(zip(flat_rows, evidence["rows"], strict=True)):
+        values = {
+            "源数据行序_从0开始": row.get("source_row_position", row["row_position"]),
+            "未校准PD": row["raw_pd"],
+            "评分卡分": row["points"],
+            **flat,
+        }
+        if index % 1_048_575 == 0:
+            number = index // 1_048_575 + 1
+            sheet = workbook.create_sheet("逐户原因码" if number == 1 else f"逐户原因码_{number}")
+            sheet.append([safe_xlsx_cell(key) for key in values])
+            sheet.freeze_panes = "A2"
+        sheet.append([safe_xlsx_cell(value) for value in values.values()])
 
 
 def _write_summary(workbook: Workbook, payload: ModelReportPayload) -> None:

@@ -21,6 +21,16 @@ from marvis.packs.modeling._runtime import (
 )
 from marvis.packs.modeling.delivery_tools import _monitoring_check_status
 from marvis.packs.modeling.scoring import _ModelArtifactScorer
+from marvis.packs.modeling.reason_delivery import (
+    attach_reason_columns,
+    load_reason_dictionary,
+    reason_provenance,
+    reason_summary,
+    reason_top_n,
+    register_reason_outputs,
+    require_reason_evidence,
+    stage_reason_outputs,
+)
 from marvis.packs.modeling.monitor_binding import (
     monitoring_binding_hash,
     monitoring_model_directory,
@@ -89,6 +99,9 @@ def tool_score_dataset(inputs: dict, ctx) -> dict:
     re-inferred) and a ``modeling.dataset.scored`` audit entry.
     """
     runtime = _runtime(ctx)
+    top_n = reason_top_n(inputs)
+    if top_n is None and (inputs.get("export_formats") or inputs.get("require_reason_codes")):
+        raise ModelingError("reason_top_n is required for reason exports")
     binding = _validate_bound_inputs(inputs, runtime, ctx)
     experiment = _task_experiment(runtime, ctx, inputs["experiment_id"])
     if experiment.artifact_id is None:
@@ -102,15 +115,34 @@ def tool_score_dataset(inputs: dict, ctx) -> dict:
     dataset_path = runtime.registry.resolve_path(dataset.id)
     frame = (
         runtime.registry.read_authenticated_parquet_snapshot(dataset.id)
-        if binding is not None else runtime.backend.read_frame(dataset_path)
+        if binding is not None or top_n is not None else runtime.backend.read_frame(dataset_path)
     )
     row_count = int(len(frame))
+    reason_payload = None
+    dictionary, dictionary_hash = load_reason_dictionary(
+        runtime, ctx, inputs.get("feature_dictionary_id")
+    ) if top_n is not None else ({}, "")
 
     with monitoring_model_directory(runtime.settings, str(ctx.task_id), binding, base_dir) as model_dir:
         target_type = str(
             getattr(experiment.config, "target_type", "binary") or "binary"
         )
-        scorer = _ModelArtifactScorer(artifact, base_dir=model_dir, replay_preprocessing=True)
+        scorer = _ModelArtifactScorer(
+            artifact, base_dir=model_dir, replay_preprocessing=True,
+            capture_model_hash=top_n is not None,
+        )
+        scored_with_reasons = None
+        if top_n is not None:
+            if target_type != "binary":
+                raise ModelingError("reason codes require a binary model")
+            scored_with_reasons = scorer.score_with_reasons(
+                frame,
+                top_n=top_n,
+                dictionary=dictionary,
+                provenance=reason_provenance(dataset, artifact, scorer.model_content_hash, dictionary_hash),
+            )
+            reason_payload = scored_with_reasons["reason_codes"]
+            require_reason_evidence(reason_payload, inputs)
         prediction_col = None
         probability_columns: list[dict] = []
         if target_type == "multiclass":
@@ -151,7 +183,7 @@ def tool_score_dataset(inputs: dict, ctx) -> dict:
                 or default_output_col
             )
             _assert_scoring_output_columns_available(frame, [score_col])
-            scores = scorer.score(frame)
+            scores = scored_with_reasons["scores"] if scored_with_reasons is not None else scorer.score(frame)
             frame[score_col] = scores
             prediction_col = score_col if target_type == "continuous" else None
             score_missing_rate = (
@@ -162,7 +194,7 @@ def tool_score_dataset(inputs: dict, ctx) -> dict:
 
         points_col = None
         points_missing_rate = None
-        scorecard_points = scorer.scorecard_points(frame)
+        scorecard_points = scored_with_reasons["points"] if scored_with_reasons is not None else scorer.scorecard_points(frame)
         if scorecard_points is not None:
             points_col = str(inputs.get("points_col") or "scorecard_points").strip() or "scorecard_points"
             _assert_scoring_output_columns_available(
@@ -174,12 +206,25 @@ def tool_score_dataset(inputs: dict, ctx) -> dict:
             points_missing_rate = (
                 float(np.mean(~np.isfinite(np.asarray(scorecard_points, dtype=float)))) if row_count else 0.0
             )
+        if reason_payload is not None:
+            attach_reason_columns(frame, reason_payload)
 
     out_dir = runtime.datasets_root / str(ctx.task_id) / "modeling"
     uow = ArtifactUnitOfWork()
-    staged = uow.stage_file(out_dir, f"scored_{uuid.uuid4().hex}.parquet")
+    stem = f"scored_{uuid.uuid4().hex}"
+    staged = uow.stage_file(out_dir, stem + ".parquet")
+    reason_outputs = []
     try:
         frame.to_parquet(staged.path, index=False)
+        if reason_payload is not None:
+            reason_outputs = stage_reason_outputs(
+                uow,
+                runtime.settings.tasks_dir / str(ctx.task_id) / "outputs",
+                stem,
+                payload=reason_payload,
+                parquet_path=staged.path,
+                formats=inputs.get("export_formats", ["csv"]),
+            )
 
         def audit_factory(registered_dataset):
             return {
@@ -199,6 +244,7 @@ def tool_score_dataset(inputs: dict, ctx) -> dict:
                     "points_direction": artifact.points_direction,
                     "row_count": row_count,
                     "score_missing_rate": score_missing_rate,
+                    **({"reason_codes": reason_summary(reason_payload), "reason_outputs": reason_outputs} if reason_payload is not None else {}),
                     **({
                         "source_content_hash": dataset.content_hash,
                         "scored_content_hash": registered_dataset.content_hash,
@@ -209,6 +255,11 @@ def tool_score_dataset(inputs: dict, ctx) -> dict:
 
         def publish(conn):
             _validate_bound_inputs(inputs, runtime, ctx)
+            register_reason_outputs(
+                conn, runtime.settings.db_path, task_id=ctx.task_id, outputs=reason_outputs,
+                origin_tool="modeling.score_dataset",
+                provenance={"source_dataset_id": dataset.id, "experiment_id": experiment.id},
+            )
             result = runtime.registry.register_existing_with_audit_on_connection(
                 conn,
                 staged.final_path,
@@ -241,6 +292,7 @@ def tool_score_dataset(inputs: dict, ctx) -> dict:
         "row_count": row_count,
         "score_missing_rate": score_missing_rate,
         "points_missing_rate": points_missing_rate,
+        **({"reason_codes": reason_summary(reason_payload), "reason_outputs": reason_outputs} if reason_payload is not None else {}),
     }
 
 

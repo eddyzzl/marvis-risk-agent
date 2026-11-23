@@ -16,6 +16,7 @@ from typing import Any
 from marvis.agent.presenters.modeling_evidence import (
     MODELING_EVIDENCE_PRESENTERS,
 )
+from marvis.agent.presenters.modeling_reasons import reason_status_table
 from marvis.agent.presenters.runtime import build_trusted_presenter_runtime
 from marvis.agent.presenters.table_presentation import present_tables
 from marvis.agent.presenters.strategy_exploration import (
@@ -972,6 +973,9 @@ def _render_report(o: dict):
     score_band_table = _score_band_table(o.get("score_bands"))
     if score_band_table:
         tables.append(score_band_table)
+    reason_table = reason_status_table(o)
+    if reason_table:
+        tables.append(reason_table)
     return text, tables
 
 
@@ -1001,6 +1005,11 @@ def _render_reports(o: dict):
                 ],
             }
         )
+    for index, report in enumerate(reports, 1):
+        reason_table = reason_status_table(report)
+        if reason_table:
+            reason_table["rows"].insert(0, ["实验", index])
+            tables.append(reason_table)
     return text, tables
 
 
@@ -2805,7 +2814,11 @@ def _render_score_dataset(o: dict):
         text += f" 评分卡 points 列 `{o.get('points_col')}`。"
         rows.append(["points 列", o.get("points_col") or ""])
         rows.append(["points 缺失率", _pct(o.get("points_missing_rate"))])
-    return text, [{"title": "打分结果摘要", "columns": ["项", "值"], "rows": rows}]
+    tables = [{"title": "打分结果摘要", "columns": ["项", "值"], "rows": rows}]
+    reason_table = reason_status_table(o)
+    if reason_table:
+        tables.append(reason_table)
+    return text, tables
 
 
 def _render_monitor_run(o: dict):

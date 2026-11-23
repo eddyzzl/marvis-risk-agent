@@ -260,7 +260,9 @@ def _localize_metadata(value: Any, depth: int = 0) -> Any:
     typed_table = isinstance(presentation, dict) and presentation.get("version") == 1
     out: dict[str, Any] = {}
     for key, item in value.items():
-        if key in _SKIP_KEYS:
+        if key in _SKIP_KEYS or key == "reason_downloads":
+            # The browser translates only explicitly system-owned download
+            # labels; an unmarked detail_label may be a user's own name.
             out[key] = item
         elif typed_table and key in {"rows", "columns"}:
             # Versioned tables carry raw evidence and an independent display

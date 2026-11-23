@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import replace
 from pathlib import Path
+import shutil
+import tempfile
 
 import joblib
 import numpy as np
@@ -9,6 +12,7 @@ import pandas as pd
 
 from marvis.feature.encode import woe_encode
 from marvis.feature.preprocessing import apply_preprocessing_steps
+from marvis.files import sha256_file
 from marvis.packs.modeling._common import CALIBRATION_PARAMS_KEY, _optional_str, _resolve_artifact_path
 from marvis.packs.modeling.artifact import load_model
 from marvis.packs.modeling.contracts import ModelArtifact
@@ -304,10 +308,22 @@ class _ModelArtifactScorer:
         base_dir: Path,
         load_calibration: bool = True,
         replay_preprocessing: bool = False,
+        capture_model_hash: bool = False,
     ):
         self.artifact = artifact
         self.base_dir = Path(base_dir)
-        self.model = load_model(artifact, base_dir=base_dir)
+        self.model_content_hash = None
+        if capture_model_hash:
+            # Prediction and attribution use the object loaded from these exact
+            # snapshot bytes. A later replacement of the source cannot relabel it.
+            source = self.base_dir / artifact.model_path
+            with tempfile.TemporaryDirectory(prefix="marvis-reason-model-") as directory:
+                snapshot = Path(directory) / ("model" + source.suffix)
+                shutil.copyfile(source, snapshot)
+                self.model_content_hash = sha256_file(snapshot)
+                self.model = load_model(replace(artifact, model_path=snapshot.name), base_dir=Path(directory))
+        else:
+            self.model = load_model(artifact, base_dir=base_dir)
         self.calibration = (
             _load_calibration_payload(artifact, base_dir=self.base_dir)
             if load_calibration
@@ -331,6 +347,75 @@ class _ModelArtifactScorer:
         if use_calibration and self.calibration is not None:
             scores = _apply_calibrator(str(self.calibration["method"]), self.calibration["calibrator"], scores)
         return [float(value) for value in scores]
+
+    def score_with_reasons(
+        self,
+        dataframe: pd.DataFrame,
+        *,
+        top_n: int,
+        dictionary=None,
+        provenance=None,
+        use_calibration: bool = True,
+    ) -> dict:
+        """Score and explain one shared matrix; raw margins never explain calibration.
+
+        Existing scalar and multiclass interfaces retain their contracts. This
+        binary explanation entry owns a single preprocessing pass and reuses
+        its exact matrix for model prediction, points and attribution.
+        """
+        from marvis.packs.modeling.reason_codes import compute_reason_codes
+        from marvis.packs.modeling.reason_inputs import prepare_reason_inputs
+
+        if "multiclass" in self.artifact.algorithm:
+            raise ModelingError("multiclass artifacts do not expose binary reason codes")
+        matrix, lineage, missing = prepare_reason_inputs(
+            dataframe,
+            self.artifact,
+            self.model,
+            replay_preprocessing=self.replay_preprocessing,
+        )
+        features = list(self.artifact.feature_list)
+        points = None
+        if self.artifact.algorithm == "scorecard" and isinstance(self.model, dict):
+            estimator = self.model["model"]
+            raw = np.asarray(estimator.predict_proba(matrix)[:, 1], dtype=float)
+            params = self.model.get("params") or {}
+            if "factor" in params and "offset" in params:
+                logits = float(estimator.intercept_[0]) + matrix.to_numpy(dtype=float) @ estimator.coef_[0]
+                points = [float(value) for value in float(params["offset"]) - float(params["factor"]) * logits]
+        elif self.artifact.algorithm == "ensemble" and isinstance(self.model, dict):
+            raw = np.asarray(self._ensemble_raw_score(matrix, features), dtype=float)
+        elif self.artifact.algorithm == "xgb" and not hasattr(self.model, "predict_proba"):
+            import xgboost as xgb
+
+            raw = np.asarray(self.model.predict(xgb.DMatrix(matrix, feature_names=features)), dtype=float)
+        elif hasattr(self.model, "predict_proba"):
+            raw = np.asarray(self.model.predict_proba(matrix)[:, 1], dtype=float)
+        else:
+            raw = np.asarray(self.model.predict(matrix), dtype=float)
+        reasons = compute_reason_codes(
+            artifact=self.artifact,
+            model=self.model,
+            feature_frame=matrix,
+            raw_pd=raw,
+            points=points,
+            top_n=top_n,
+            dictionary=dictionary,
+            feature_lineage=lineage,
+            missing_states=missing,
+            provenance=provenance,
+        )
+        scores = raw
+        if use_calibration and self.calibration is not None:
+            scores = _apply_calibrator(str(self.calibration["method"]), self.calibration["calibrator"], raw)
+        reasons["explains_calibrated_score"] = False
+        reasons["scoring_uses_calibration"] = bool(use_calibration and self.calibration is not None)
+        return {
+            "scores": [float(value) for value in scores],
+            "raw_scores": [float(value) for value in raw],
+            "points": points,
+            "reason_codes": reasons,
+        }
 
     def raw_score(self, dataframe: pd.DataFrame) -> list[float]:
         dataframe = self._replay_preprocessing(dataframe)

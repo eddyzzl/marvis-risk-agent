@@ -28,7 +28,7 @@ function messageStepKey(message) {
 
 function deliveryMessage(message) {
   const meta = message?.metadata || {};
-  return Boolean(meta.model_delivery || meta.report_download || meta.report_downloads?.length
+  return Boolean(meta.model_delivery || meta.report_download || meta.report_downloads?.length || meta.reason_downloads?.length
     || meta.result_dataset || meta.risk_analysis_report || meta.summary_download_url
     || message?.stage === "word_conclusion_draft");
 }

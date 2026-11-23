@@ -142,6 +142,7 @@ STANDARD_MODELING = WorkflowTemplate(
                 "business_columns": "{slot:business_columns}",
                 "feature_dictionary_id": "{slot:feature_dictionary_id}",
                 "project_meta": "{slot:project_meta}",
+                "reason_top_n": 3,
             },
             depends_on_titles=("选择实验",),
             post_checks=(
@@ -477,6 +478,7 @@ MODELING = WorkflowTemplate(
                 "business_columns": "{slot:business_columns}",
                 "feature_dictionary_id": "{slot:feature_dictionary_id}",
                 "project_meta": "{slot:project_meta}",
+                "reason_top_n": 3,
             },
             # depends on 调参 too so the model gate shows the trials leaderboard (G4)
             # alongside the trained-model metrics before the report is finalized.
@@ -816,6 +818,7 @@ MODELING_WITH_JOIN = WorkflowTemplate(
                 "business_columns": "{slot:business_columns}",
                 "feature_dictionary_id": "{slot:feature_dictionary_id}",
                 "project_meta": "{slot:project_meta}",
+                "reason_top_n": 3,
             },
             depends_on_titles=("治理特殊值", "调参", "训练模型", "选择实验"),
             post_checks=(

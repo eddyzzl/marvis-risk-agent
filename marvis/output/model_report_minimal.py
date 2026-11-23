@@ -25,7 +25,7 @@ _METRIC_SPECS: dict[str, list[tuple[str, str]]] = {
 _TARGET_LABEL = {"continuous": "回归(连续型)", "multiclass": "多分类"}
 
 
-def render_minimal_model_report(experiment, out_path: Path, *, artifact=None) -> Path:
+def render_minimal_model_report(experiment, out_path: Path, *, artifact=None, reason_codes=None) -> Path:
     out_path = Path(out_path)
     config = experiment.config
     metrics = experiment.metrics
@@ -46,6 +46,11 @@ def render_minimal_model_report(experiment, out_path: Path, *, artifact=None) ->
     for offset, (key, value) in enumerate(summary_rows, start=3):
         summary[f"A{offset}"] = key
         summary[f"B{offset}"] = safe_xlsx_cell(value)
+    if reason_codes is not None:
+        reason_sheet = workbook.create_sheet("原因码说明")
+        reason_sheet.append(["状态", "不适用"])
+        reason_sheet.append(["原因", "逐户风险原因码仅支持二分类评分卡和树模型。"])
+        reason_sheet.append(["原因代码", safe_xlsx_cell(reason_codes["unavailable_reason"])])
 
     for title in MODEL_REPORT_SHEETS:
         if title == "汇总":
