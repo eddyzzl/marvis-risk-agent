@@ -1,6 +1,6 @@
 """Business interactions previously mixed into HTML/CSS source-contract tests."""
 
-from tests.test_frontend_completion_behavior import APP, _run
+from tests.test_frontend_completion_behavior import _run
 
 
 def test_quick_reply_click_uses_composer_send_and_structured_metadata_marks_results():
@@ -149,18 +149,21 @@ assert.deepEqual(calls.at(-1),['diagnostic','child']);assert.equal(button.disabl
 
 
 def test_batch_and_single_validation_share_icon_and_rows_preserve_raw_name():
-    glyphs = APP[APP.index('const TASK_KIND_GLYPHS ='):APP.index('function taskKindIconKind(')]
     _run(r'''
-const defaultTaskType='validation';const taskStatusDot=()=> 'wait',taskDisplayName=task=>task.model_name;
+const {createTaskListFixture}=await import('./tests/js/task-list-fixture.mjs');
+const task={id:'single',task_type:'validation',model_name:'<用户原始名称>',status:'scanned'};
+const {controller,list}=await createTaskListFixture(taskSession,{tasks:[task]});
+const {taskKindIconHtml}=controller;
 assert.equal(taskKindIconHtml('validation_batch'),taskKindIconHtml('validation'));
 const hostileClass = taskKindIconHtml('validation', '\"><image href="x" onerror="evil()"/>');
 assert.doesNotMatch(hostileClass, /<image|class="task-kind-icon ">/);
 assert.match(hostileClass, /&quot;&gt;&lt;image/);
-const row=taskRowInnerHtml({task_type:'validation_batch',model_name:'<用户原始名称>'});
+controller.renderTaskList();
+const row=list.querySelector('.task-row').sourceHtml;
 const name=row.match(/<strong[^>]*translate="no"[^>]*>(.*?)<\/strong>/)[1].replace(/<[^>]*>/g,'');
 assert.equal(name,'&lt;用户原始名称&gt;');
 assert.doesNotMatch(row,/task-row-meta|task-row-date/);assert.match(row,/data-kind="validation"/);
-''', 'function taskKindIconKind(', 'function taskKindIconHtml(', 'function taskRowInnerHtml(', declarations=glyphs)
+''')
 
 
 def test_metric_preview_consumer_keeps_original_detail_table_inside_native_summary_card():

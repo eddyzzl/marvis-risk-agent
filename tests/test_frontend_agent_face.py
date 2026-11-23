@@ -260,7 +260,7 @@ def test_waiting_rail_steps_show_the_review_mark_and_keep_the_review_class():
     assert "check-icon review" in data["substepCheckers"], data
 
     app_js = (STATIC / "app.js").read_text(encoding="utf-8")
-    stepper = app_js[app_js.index("function renderWorkflowStepper"):app_js.index("function formatDate")]
+    stepper = slice_function(app_js, "function renderWorkflowStepper(")
     assert "agentFaceHtml" not in stepper
     assert "stepCheckerHtml(stepStatus)," in stepper
     # The shared review glyph stays for substeps and other callers.

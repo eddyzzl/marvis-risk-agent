@@ -100,10 +100,10 @@ def test_batch_name_and_count_invalidate_rows_and_child_completion_reveals_evide
 const parent={id:'parent',task_type:'validation_batch',run_mode:'agent',created_at:'2026-11-12',
   model_name:'2026-11-12 模型验证批次 (2个模型)',item_count:2,status:'created'};
 taskSession.selectTask(parent);taskCache=[parent];
-const first={row:taskRowContentSignature(parent),list:taskListSignature(taskCache, taskCache.length)};
-parent.item_count=3;const count={row:taskRowContentSignature(parent),list:taskListSignature(taskCache, taskCache.length)};
+const first={row:taskListModel.taskRowContentSignature(parent),list:taskListModel.taskListSignature(taskCache, taskCache.length)};
+parent.item_count=3;const count={row:taskListModel.taskRowContentSignature(parent),list:taskListModel.taskListSignature(taskCache, taskCache.length)};
 parent.model_name='2026-11-12 模型验证批次 (3个模型) · 2';
-const name={row:taskRowContentSignature(parent),list:taskListSignature(taskCache, taskCache.length)};
+const name={row:taskListModel.taskRowContentSignature(parent),list:taskListModel.taskListSignature(taskCache, taskCache.length)};
 for(const id of ['notebookSection','metricSection','scanSection']) {
   const element=__getOrMakeElement(id);element.classes=new Set(['hidden']);
   element.classList={add:name=>element.classes.add(name),remove:name=>element.classes.delete(name),
@@ -158,7 +158,7 @@ def test_batch_detail_recovery_clears_only_its_own_rendered_transient_error():
 const parent={id:'parent',task_type:'validation_batch',run_mode:'manual',status:'created',
   active_job_kind:'validation_batch',created_at:'2026-11-12',item_count:1};
 taskSession.selectTask(parent);taskCache=[parent];
-renderCurrentTask=()=>{};renderTaskList=()=>{};renderWorkflowStepper=()=>{};
+renderCurrentTask=()=>{};renderWorkflowStepper=()=>{};
 globalThis.setTimeout=()=>0;globalThis.clearTimeout=()=>{};
 let fail=true;
 globalThis.fetch=async()=>{
@@ -190,7 +190,7 @@ def test_batch_gate_poll_refreshes_real_parent_and_stops_after_server_releases_j
 const parent={id:'parent',task_type:'validation_batch',run_mode:'manual',status:'created',
   active_job_kind:'validation_batch',created_at:'2026-11-12',item_count:1};
 taskSession.selectTask(parent);taskCache=[parent];
-renderCurrentTask=()=>{};renderTaskList=()=>{};renderWorkflowStepper=()=>{};renderChangedValidationViews=()=>{};
+renderCurrentTask=()=>{};renderWorkflowStepper=()=>{};renderChangedValidationViews=()=>{};
 const timers=new Map(),reads=[];let handle=0,detailStatus='running',serverBusy=true,clock=0;
 Date.now=()=>clock;
 globalThis.setTimeout=callback=>{timers.set(++handle,callback);return handle;};

@@ -818,3 +818,30 @@ def test_driver_result_folds_survive_locale_redraw_and_preserve_raw_cells(visual
         page.evaluate("() => import('./static/js/i18n.js').then(module => module.setUiLocale('en'))")
         page.wait_for_function("() => document.documentElement.lang === 'en'")
         assert not detail.evaluate("node => node.open")
+
+
+def test_task_list_preferences_and_locale_keep_row_focus_and_raw_name(visual_browser):
+    task = {
+        "task_type": "validation", "run_mode": "manual", "status": "scanned",
+        "workflow_status": None, "active_job_kind": None,
+        "model_name": "用户名称_原样", "model_version": "", "validator": "用户负责人",
+    }
+    with visual_page(visual_browser, task=task) as page:
+        row = page.locator("#taskList .task-row")
+        assert "待继续" in row.get_attribute("aria-label")
+        page.evaluate("window.listRowBefore = document.querySelector('#taskList .task-row')")
+        page.locator("#sidebarSettings > summary").click()
+        page.locator("#settingsSortSelect").select_option("name_asc")
+        page.locator("#settingsGroupSelect").select_option("validator")
+        assert page.locator(".task-group-title").inner_text() == "用户负责人"
+        assert page.evaluate("JSON.parse(localStorage.getItem('marvis_task_list_settings'))") == {
+            "sort": "name_asc", "group": "validator", "groupVersion": 2,
+        }
+        page.locator("#currentTaskTitle").click()
+        row.focus()
+        for locale, word in (("en", "Awaiting continue"), ("zh", "待继续")):
+            page.evaluate("locale => import('./static/js/i18n.js').then(module => module.setUiLocale(locale))", locale)
+            page.wait_for_function("word => document.querySelector('#taskList .task-row').getAttribute('aria-label').includes(word)", arg=word)
+            assert row.locator(".task-row-name").text_content() == "用户名称_原样"
+            assert page.locator(".task-group-title").inner_text() == "用户负责人"
+            assert row.evaluate("node => node === window.listRowBefore && node === document.activeElement")

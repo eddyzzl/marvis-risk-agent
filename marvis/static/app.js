@@ -1,3 +1,6 @@
+import { createTaskListController } from "./js/task-list-controller.js";
+import { createTaskListModel } from "./js/task-list-model.js";
+import { taskDisplayName, reportTitleForTask } from "./js/task-labels.js";
 import { createWorkbenchStatus } from "./js/workbench-status.js";
 import { createPetCompanion } from "./js/pet-companion.js";
 import { createWorkbenchSidebar } from "./js/workbench-sidebar.js";
@@ -28,7 +31,6 @@ import {
   getUiLocale,
   installUiLanguage,
   localizeHtml,
-  localizeText,
   onUiLocaleChange,
   seedReplyLanguage,
   setQuickReplyCommands,
@@ -121,13 +123,12 @@ import {
 } from "./js/task-workspace-view.js";
 import { createTaskSearchController } from "./js/task-search.js";
 import { createTaskHistoryController } from "./js/task-history.js";
-import { actionStatusPresentation, resolveTaskStatus } from "./js/task-status.js";
+import { actionStatusPresentation } from "./js/task-status.js";
 import { defaultTaskType, taskTypeDefinitions, taskTypeDisplayOrder } from "./js/task-types.js";
 import { createThemeController } from "./js/theme.js";
 import { createComingSoonToastController } from "./js/toast.js";
 import {
   createValidationBatchPanelController,
-  formatValidationBatchTaskName,
   isValidationBatchTask,
   normalizeValidationBatchPayload,
   parseTaskDeepLink,
@@ -228,7 +229,6 @@ import {
 import {
   createPlanRailController,
   taskUsesPlanRail,
-  workflowStatusSnapshot,
 } from "./js/v2/plan_rail_controller.js";
 import { renderPluginManager } from "./js/v2/plugin_manager.js";
 import {
@@ -282,6 +282,11 @@ import {
 mountComposerControls(document);
 
 const taskSession = createTaskSession();
+const workbenchStatus = createWorkbenchStatus({
+  taskSession, workbenchTask, latestOpenGateMessage,
+  planStatusSnapshot: (taskId) => planRailController.statusSnapshot(taskId),
+  batchPayloadForTask: (taskId) => validationBatchPanelController.batchPayload(taskId),
+});
 const {
   usesPmmlScoringWorkflow,
   stepWorkflowStage,
@@ -302,11 +307,9 @@ const {
   actionCancelledStatusTitle,
   taskActionStatusSnapshot,
   taskPlanWorkflowStatusSnapshot,
-  taskStatusContext,
   taskResolvedStatus,
   taskStatusLabel,
   taskStatusTone,
-  taskStatusDot,
   notebookReproducibilityComplete,
   metricOverviewComplete,
   workflowIndex,
@@ -317,11 +320,7 @@ const {
   notebookStepTone,
   notebookStepToneForRail,
   workflowStageCompleteFromEvidence,
-} = createWorkbenchStatus({
-  taskSession, workbenchTask, latestOpenGateMessage,
-  planStatusSnapshot: (taskId) => planRailController.statusSnapshot(taskId),
-  batchPayloadForTask: (taskId) => validationBatchPanelController.batchPayload(taskId),
-});
+} = workbenchStatus;
 const taskRequests = taskSession.requests;
 const { renderTables: agentMessageTablesHtml, handleToggle: handleResultTableToggle } = createDriverResultTables({
   getTaskId: workbenchTaskId,
@@ -351,9 +350,6 @@ let liveAgentFace = "idle";
 const themeController = createThemeController({
   onChange: () => renderSettingsState(),
 });
-let taskSearchQuery = "";
-let taskSortMode = "created_desc";
-let taskGroupMode = "attention";
 const executionEnvironmentController = createExecutionEnvironmentController({
   $, api,
   onSaved: async () => {
@@ -455,6 +451,16 @@ const createTaskDialog = createCreateTaskDialogController({
     setActionStatus(message, "info", "这个入口会继续展示在任务启动页，但当前不会打开创建弹窗。");
   },
 });
+const taskListModel = createTaskListModel({
+  taskSession, getTasks: () => taskCache, status: workbenchStatus, taskTypeDefinition,
+});
+const { taskTypeLabel, restoreTaskListSettings } = taskListModel;
+const taskListController = createTaskListController({
+  $, taskSession, getTasks: () => taskCache, status: workbenchStatus, model: taskListModel,
+  requestTaskSelection, deleteTask,
+  onRenderHome: () => { homeComposer.renderContinue(); syncHomeComposerChips(); },
+});
+const { renderTaskList, taskKindIconHtml, handleTaskListKeydown } = taskListController;
 const materialBindingDialog = createMaterialBindingDialogController({ $, api });
 const notebookTrustController = createNotebookTrustController({
   container: $("notebookTrustPanel"), request: api,
@@ -845,10 +851,8 @@ const institutionPanel = createLazyRefreshPanel(() => createInstitutionPanel({ c
 const instanceSynchronizationPanel = createLazyRefreshPanel(() => createInstanceSynchronizationPanel({ container: $("instanceSynchronizationPanel"), getTaskId: () => taskSession.taskId }));
 const taskSearchController = createTaskSearchController({
   getElementById: $,
-  getQuery: () => taskSearchQuery,
-  setQuery: (value) => {
-    taskSearchQuery = value;
-  },
+  getQuery: taskListModel.getQuery,
+  setQuery: taskListModel.setQuery,
   renderTaskList: () => renderTaskList(),
 });
 const openTaskSearch = taskSearchController.openTaskSearch;
@@ -890,8 +894,6 @@ const workbenchChrome = createWorkbenchChrome();
 const workbenchViewport = createWorkbenchViewport({
   applySidebarCollapsed, setRailCollapsed: workbenchChrome.setRailCollapsed,
 });
-const taskSortModes = new Set(["created_desc", "created_asc", "name_asc", "name_desc"]);
-const taskGroupModes = new Set(["attention", "none", "task_type", "validator", "created_month"]);
 const petCatalog = globalThis.MarvisPetCatalog;
 
 // Real validator name -> display alias, populated from the workspace brand.json
@@ -1012,33 +1014,6 @@ function workflowStepperSignature(task) {
   ]);
 }
 
-function taskListSignature(tasks, totalTaskCount) {
-  const list = Array.isArray(tasks) ? tasks : [];
-  return signatureFromParts([
-    list.map((task) => [
-      task.id || "",
-      task.name || "",
-      task.model_name || "",
-      task.item_count || "",
-      task.task_type || "",
-      task.status || "",
-      // Driver task rows display the active plan's derived status while the
-      // task record itself commonly remains `created`.  Include that derived
-      // state so a recovered plan (failed -> running) invalidates the list's
-      // render guard instead of leaving the old failure pill behind.
-      taskStatusLabel(task),
-      taskStatusTone(task),
-      task.updated_at || "",
-      task.active_job_kind || "",
-      task.validator || "",
-    ]),
-    Number.isFinite(totalTaskCount) ? totalTaskCount : 0,
-    taskSearchQuery || "",
-    taskSortMode || "",
-    taskGroupMode || "",
-    taskSession.taskId || "",
-  ]);
-}
 
 function metricPreviewSignature(taskId, metricValues, tableSections, emptyMessage = "") {
   return signatureFromParts([
@@ -1060,10 +1035,6 @@ function taskTypeDefinition(taskType = createTaskDialog.activeTaskType()) {
   return createTaskDialog.taskTypeDefinition(taskType);
 }
 
-function taskTypeLabel(taskOrType = taskSession.task) {
-  const taskType = typeof taskOrType === "string" ? taskOrType : taskOrType?.task_type;
-  return taskTypeDefinition(taskType).label;
-}
 
 function syncCreateTaskTierDefault() {
   createTaskDialog.syncCreateTaskTierDefault();
@@ -1383,61 +1354,28 @@ function latestOpenGateMessage() {
 }
 
 function renderSettingsState() {
-  if ($("settingsSortSelect")) $("settingsSortSelect").value = taskSortMode;
-  if ($("settingsGroupSelect")) $("settingsGroupSelect").value = taskGroupMode;
+  if ($("settingsSortSelect")) $("settingsSortSelect").value = taskListModel.getSortMode();
+  if ($("settingsGroupSelect")) $("settingsGroupSelect").value = taskListModel.getGroupMode();
   if ($("settingsThemeSelect")) $("settingsThemeSelect").value = themeController.preference;
   if ($("settingsPetSelect")) $("settingsPetSelect").value = petCompanion.getPreference();
   renderExecutionEnvironmentSummary();
   renderLLMSettingsSummary();
 }
 
-function normalizeTaskSortMode(value) {
-  return taskSortModes.has(value) ? value : "created_desc";
-}
 
-function normalizeTaskGroupMode(value) {
-  return taskGroupModes.has(value) ? value : "attention";
-}
 
-function saveTaskListSettings() {
-  try {
-    localStorage.setItem("marvis_task_list_settings", JSON.stringify({
-      sort: taskSortMode,
-      group: taskGroupMode,
-      groupVersion: 2,
-    }));
-  } catch (_) {
-    // Sidebar list preferences are optional in restricted notebook browsers.
-  }
-}
 
-function restoreTaskListSettings() {
-  try {
-    const stored = JSON.parse(localStorage.getItem("marvis_task_list_settings") || "{}");
-    taskSortMode = normalizeTaskSortMode(stored.sort);
-    // 2026-10-19: grouping by what needs you became the default (mockup
-    // sidebar). A "none" saved before that was the old default, not a choice.
-    taskGroupMode = stored.groupVersion === 2 || stored.group !== "none"
-      ? normalizeTaskGroupMode(stored.group)
-      : "attention";
-  } catch (_) {
-    taskSortMode = "created_desc";
-    taskGroupMode = "attention";
-  }
-}
 
 function handleSettingsMenuChange(event) {
   const target = event.target;
   if (target.id === "settingsSortSelect") {
-    taskSortMode = normalizeTaskSortMode(target.value);
-    saveTaskListSettings();
+    taskListModel.setSortMode(target.value);
     renderTaskList();
     renderSettingsState();
     return;
   }
   if (target.id === "settingsGroupSelect") {
-    taskGroupMode = normalizeTaskGroupMode(target.value);
-    saveTaskListSettings();
+    taskListModel.setGroupMode(target.value);
     renderTaskList();
     renderSettingsState();
     return;
@@ -1450,30 +1388,9 @@ function handleSettingsMenuChange(event) {
   }
 }
 
-function taskDisplayName(task) {
-  if (!task) return "";
-  if (isValidationBatchTask(task)) {
-    const stored = String(task.model_name || "").trim();
-    const generated = stored.match(/^\d{4}-\d{2}-\d{2} 模型验证批次(?: \(\d+个模型\))?( · [1-9]\d*)?$/);
-    if (Number.isInteger(Number(task.item_count)) && Number(task.item_count) > 0) {
-      return formatValidationBatchTaskName(task.created_at, task.item_count) + (generated?.[1] || "");
-    }
-    if (generated) return stored;
-    return formatValidationBatchTaskName(task.created_at, task.item_count);
-  }
-  const name = String(task.model_name || "").trim();
-  const version = displayModelVersion(task.model_version);
-  return version ? `${name} · ${version}` : name;
-}
 
 // Tasks the modeling delivery creates carry the internal artifact id as their
 // version (kept for traceability); the name shows what the task is instead.
-function displayModelVersion(value) {
-  const version = String(value || "").trim();
-  if (/^artifact_[0-9a-f]{8,}-challenger-backtest$/i.test(version)) return "挑战者回测";
-  if (/^artifact_[0-9a-f]{8,}$/i.test(version)) return "交付验证";
-  return version;
-}
 
 function stampValidationBatchItemCount(itemCount) {
   const count = Number(itemCount);
@@ -1489,10 +1406,6 @@ function stampValidationBatchItemCount(itemCount) {
   renderTaskList();
 }
 
-function reportTitleForTask(task) {
-  const displayName = taskDisplayName(task);
-  return displayName ? `${displayName}模型验证文档` : "未选择任务";
-}
 
 function setCreateStatus(message, kind = "info") {
   createTaskDialog.setCreateStatus(message, kind);
@@ -3367,228 +3280,37 @@ function renderWorkflowStepper({ force = false } = {}) {
   refreshWorkflowStepperElapsedTimes();
 }
 
-function formatDate(value) {
-  if (!value) return "";
-  try {
-    return new Intl.DateTimeFormat("zh-CN", {
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(value));
-  } catch (_) {
-    return value;
-  }
-}
 
-function taskCreatedMonth(task) {
-  const rawDate = task.created_at || task.updated_at || "";
-  const date = new Date(rawDate);
-  if (Number.isNaN(date.getTime())) return "未知创建月份";
-  return `${date.getFullYear()}年${String(date.getMonth() + 1).padStart(2, "0")}月`;
-}
 
-function sortMonthGroups([left], [right]) {
-  if (left === right) return 0;
-  if (left === "未知创建月份") return 1;
-  if (right === "未知创建月份") return -1;
-  const direction = taskSortMode === "created_asc" ? 1 : -1;
-  return left.localeCompare(right, "zh-CN") * direction;
-}
 
-function sortTaskTypeGroups([left], [right]) {
-  const leftType = left || defaultTaskType;
-  const rightType = right || defaultTaskType;
-  const leftRank = taskTypeDisplayOrder.indexOf(leftType);
-  const rightRank = taskTypeDisplayOrder.indexOf(rightType);
-  if (leftRank >= 0 && rightRank >= 0) return leftRank - rightRank;
-  if (leftRank >= 0) return -1;
-  if (rightRank >= 0) return 1;
-  return taskTypeLabel(leftType).localeCompare(taskTypeLabel(rightType), "zh-CN");
-}
 
-function compareTasks(left, right) {
-  if (taskSortMode === "name_asc") {
-    return taskDisplayName(left).localeCompare(taskDisplayName(right), "zh-CN");
-  }
-  if (taskSortMode === "name_desc") {
-    return taskDisplayName(right).localeCompare(taskDisplayName(left), "zh-CN");
-  }
-  const leftDate = Date.parse(left.created_at || left.updated_at || "") || 0;
-  const rightDate = Date.parse(right.created_at || right.updated_at || "") || 0;
-  return taskSortMode === "created_asc" ? leftDate - rightDate : rightDate - leftDate;
-}
 
-function applyTaskFilters(tasks = taskCache) {
-  const query = taskSearchQuery.trim().toLowerCase();
-  return tasks
-    .filter((task) => {
-      if (!query) return true;
-      return [
-        taskDisplayName(task),
-        task.model_name,
-        task.model_version,
-        task.validator,
-        task.status_message,
-        task.source_dir,
-      ].some((value) => String(value || "").toLowerCase().includes(query));
-    })
-    .sort(compareTasks);
-}
 
 // Layered, multi-tone glyphs for task kinds — one shared source used by
 // the sidebar rows and the task-hero snapshot. Mirrors the welcome-card icons
 // in index.html; classes (back/mid/cut/cs/cst/ln) are themed in styles.css.
-const TASK_KIND_GLYPHS = {
-  data_join:
-    '<rect class="back" x="3" y="8" width="10.5" height="10.5" rx="3"></rect><rect class="mid" x="6.75" y="6.75" width="10.5" height="10.5" rx="3"></rect><rect x="10.5" y="5.5" width="10.5" height="10.5" rx="3"></rect><rect class="cut" x="13" y="8.7" width="5.5" height="1.3" rx="0.65"></rect><rect class="cut" x="13" y="11.2" width="3.8" height="1.3" rx="0.65"></rect>',
-  feature_analysis:
-    '<rect class="back" x="4.4" y="16.6" width="17" height="3.4" rx="1.6"></rect><rect x="5" y="10.5" width="3.2" height="6.6" rx="1"></rect><rect x="9.2" y="7.5" width="3.2" height="9.6" rx="1"></rect><rect x="13.4" y="5" width="3.2" height="12.1" rx="1"></rect><rect x="17.6" y="9" width="3.2" height="8.1" rx="1"></rect>',
-  vintage:
-    '<rect class="back" x="3.5" y="6" width="17" height="12.5" rx="2"></rect><path class="ln vintage-calendar-binding" d="M7.2 4.8v2.8M16.8 4.8v2.8"></path><path class="ln" d="M6.3 15.5 9.6 12.7 13 14.1 17.8 10"></path>',
-  modeling:
-    '<rect x="2.6" y="4.6" width="18.8" height="14.8" rx="2.6"></rect><path class="mid" d="M2.6 8 V7 Q2.6 4.6 5 4.6 H19 Q21.4 4.6 21.4 7 V8 Z"></path><circle class="cut" cx="5.5" cy="6.2" r="0.82"></circle><circle class="cut" cx="7.7" cy="6.2" r="0.82"></circle><circle class="cut" cx="9.9" cy="6.2" r="0.82"></circle><path class="cs" d="M8.2 11.2 11 13.8 8.2 16.4"></path><rect class="cut" x="12" y="14.9" width="4" height="1.5" rx="0.75"></rect>',
-  validation:
-    '<rect class="back" x="7" y="3.5" width="11.5" height="16" rx="2.2"></rect><rect x="5" y="5" width="11.5" height="15.5" rx="2.2"></rect><rect class="mid" x="7.75" y="3.7" width="6" height="2.2" rx="1.1"></rect><rect class="cut" x="7.4" y="9" width="6.6" height="1.2" rx="0.6"></rect><rect class="cut" x="7.4" y="12" width="6.6" height="1.2" rx="0.6"></rect><rect class="cut" x="7.4" y="15" width="4.4" height="1.2" rx="0.6"></rect><circle class="cut" cx="16.6" cy="17.6" r="4.9"></circle><circle cx="16.6" cy="17.6" r="4"></circle><path class="cst" d="M14.8 17.7 16 18.9 18.4 16.4"></path>',
-  strategy:
-    '<rect class="back" x="4" y="13.8" width="16" height="4.6" rx="1.8"></rect><rect class="mid" x="4" y="9.6" width="16" height="4.6" rx="1.8"></rect><rect x="4" y="5" width="16" height="5.6" rx="1.8"></rect><rect class="cut" x="6.6" y="6.2" width="7.2" height="1.3" rx="0.65"></rect><rect class="cut" x="6.6" y="8.1" width="4.6" height="1.3" rx="0.65"></rect>',
-  portfolio:
-    '<circle class="back" cx="10" cy="12" r="7.2"></circle><path class="mid" d="M10 4.8a7.2 7.2 0 0 1 6.24 10.8L10 12Z"></path><path d="M11.5 3.5a8.7 8.7 0 0 1 7.53 13.05l-2.79-.95A7.2 7.2 0 0 0 10 4.8Z"></path><circle class="cut" cx="10" cy="12" r="2.35"></circle>',
-};
 
-function taskKindIconKind(taskOrType = taskSession.task) {
-  const kind = typeof taskOrType === "string" ? taskOrType : taskOrType?.task_type;
-  // N≥2 仍是模型验证工作台，侧栏/标题图标与单模型验证共用剪贴板勾选。
-  if (kind === "validation_batch") return "validation";
-  return TASK_KIND_GLYPHS[kind] ? kind : defaultTaskType;
-}
 
-function taskKindIconHtml(taskOrType = taskSession.task, extraClass = "") {
-  const safeKind = taskKindIconKind(taskOrType);
-  const cls = "task-kind-icon" + (extraClass ? ` ${extraClass}` : "");
-  return `<svg class="${escapeHtml(cls)}" data-kind="${escapeHtml(safeKind)}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${TASK_KIND_GLYPHS[safeKind] || ""}</svg>`;
-}
 
 // Per-row content fingerprint. When two poll ticks produce the same value the
 // row's inner DOM is left untouched, so the :hover target node under the cursor
 // is never rebuilt (the flicker fix) — only the shell node's mutable children
 // (name/status/selected/aria-label) refresh when this actually changes.
-function taskRowContentSignature(task) {
-  return signatureFromParts([
-    task.id === taskSession.taskId ? 1 : 0,
-    taskDisplayName(task),
-    task.item_count || "",
-    task.task_type || "",
-    taskStatusTone(task),
-    taskStatusLabel(task),
-    task.validator || "-",
-    formatDate(task.created_at || task.updated_at),
-  ]);
-}
 
-function taskRowAriaLabel(task) {
-  const ownerLabel = taskTypeDefinition(task.task_type).validatorLabel || "负责人";
-  const createdText = formatDate(task.created_at || task.updated_at);
-  return [
-    taskDisplayName(task),
-    localizeText(taskStatusLabel(task)),
-    `${localizeText(ownerLabel)} ${task.validator || "-"}`,
-    createdText ? localizeText(`创建于 ${createdText}`) : "",
-  ].filter(Boolean).join("，");
-}
 
 // Builds the innerHTML for the `.task-row` button. Shared by fresh creation and
 // in-place content refresh so both paths stay byte-for-byte identical.
 // D6 (batch 4): a status dot replaces the word pill (blue pulse running, amber
 // waiting on the user, red failed, nothing otherwise); the word lives in the
 // row's aria-label and the hover card.
-function taskRowInnerHtml(task) {
-  const dot = taskStatusDot(task);
-  const displayName = taskDisplayName(task);
-  const characters = Array.from(displayName);
-  const tail = characters.length > 6 ? characters.splice(-6).join("") : "";
-  return [
-    '<span class="task-row-top">',
-    '<span class="task-row-title">',
-    taskKindIconHtml(task),
-    `<strong class="task-row-name" translate="no"><span class="task-row-name-head">${escapeHtml(characters.join(""))}</span><span class="task-row-name-tail">${escapeHtml(tail)}</span></strong>`,
-    "</span>",
-    `<span class="task-row-status" aria-hidden="true">${dot && dot !== "none" ? `<span class="task-status-dot ${escapeHtml(dot)}"></span>` : ""}</span>`,
-    "</span>",
-  ].join("");
-}
 
 // Creates a brand-new `.task-row-shell` node for a task (used when a row first
 // appears). The returned node carries data-task-id / data-row-signature so the
 // reconciler can key on it and skip untouched rows on later ticks.
-function createTaskRowShell(task) {
-  const item = document.createElement("div");
-  item.className = "task-row-shell";
-  item.setAttribute("role", "listitem");
-  item.dataset.taskId = task.id || "";
-
-  const row = document.createElement("button");
-  row.type = "button";
-  row.className = "task-row" + (task.id === taskSession.taskId ? " selected" : "");
-  row.setAttribute("aria-current", task.id === taskSession.taskId ? "true" : "false");
-  row.setAttribute("aria-label", taskRowAriaLabel(task));
-  row.innerHTML = taskRowInnerHtml(task);
-  row.onclick = () => requestTaskSelection(task);
-
-  const deleteButton = document.createElement("button");
-  deleteButton.type = "button";
-  deleteButton.className = "delete-task-button";
-  deleteButton.title = "删除任务";
-  deleteButton.setAttribute("aria-label", `删除任务 ${taskDisplayName(task)}`);
-  deleteButton.innerHTML = [
-    '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">',
-    '<path d="M5 7h14"></path>',
-    '<path d="M9.5 7V5.5h5V7"></path>',
-    '<path d="M6.5 7 7.4 19h9.2L17.5 7"></path>',
-    '<path d="M10 10.5v5"></path>',
-    '<path d="M14 10.5v5"></path>',
-    "</svg>",
-  ].join("");
-  deleteButton.onclick = (event) => {
-    event.stopPropagation();
-    deleteTask(task);
-  };
-
-  item.appendChild(row);
-  item.appendChild(deleteButton);
-  item.dataset.rowSignature = taskRowContentSignature(task);
-  return item;
-}
 
 // Refreshes an existing `.task-row-shell` in place: the shell/row/delete-button
 // nodes are all preserved (so :hover never drops), and the row's inner content +
 // selected class + click closure are rewritten only when the signature changed.
-function updateTaskRowShell(item, task) {
-  const nextSignature = taskRowContentSignature(task);
-  const row = item.querySelector(".task-row");
-  // The click closure captures the task object; refresh it every tick so a
-  // click always requests the latest task snapshot through the workspace
-  // navigation guard even when the visible signature is unchanged.
-  if (row) {
-    row.onclick = () => requestTaskSelection(task);
-    row.setAttribute("aria-label", taskRowAriaLabel(task));
-  }
-  const deleteButton = item.querySelector(".delete-task-button");
-  if (deleteButton) {
-    deleteButton.onclick = (event) => {
-      event.stopPropagation();
-      deleteTask(task);
-    };
-    deleteButton.setAttribute("aria-label", `删除任务 ${taskDisplayName(task)}`);
-  }
-  if (item.dataset.rowSignature === nextSignature) return;
-  item.dataset.rowSignature = nextSignature;
-  if (row) {
-    row.className = "task-row" + (task.id === taskSession.taskId ? " selected" : "");
-    row.setAttribute("aria-current", task.id === taskSession.taskId ? "true" : "false");
-    row.innerHTML = taskRowInnerHtml(task);
-  }
-}
 
 // Keyed reconciliation of task-row shells inside a container. Existing rows are
 // reused (kept as the same node object so hover survives), new rows inserted,
@@ -3605,41 +3327,6 @@ function updateTaskRowShell(item, task) {
 // rendering this MUST be false — the same container holds other groups' rows, so
 // per-group removal would nuke sibling groups. The grouped caller
 // (reconcileTaskListGroups) does one authoritative removal pass instead.
-function reconcileTaskRows(container, tasks, { anchor = null, stopBefore = null, removeMissing = true } = {}) {
-  // Index the shells currently present in this container by task id.
-  const existing = new Map();
-  for (const node of Array.from(container.children)) {
-    if (node === stopBefore) break;
-    if (node.classList && node.classList.contains("task-row-shell") && node.dataset.taskId) {
-      existing.set(node.dataset.taskId, node);
-    }
-  }
-  let cursor = anchor;
-  for (const task of tasks) {
-    const key = task.id || "";
-    let node = existing.get(key);
-    if (node) {
-      updateTaskRowShell(node, task);
-      existing.delete(key);
-    } else {
-      node = createTaskRowShell(task);
-    }
-    const desiredNext = cursor ? cursor.nextSibling : container.firstChild;
-    if (node !== desiredNext) {
-      container.insertBefore(node, desiredNext);
-    } else if (!node.parentNode) {
-      container.insertBefore(node, desiredNext);
-    }
-    cursor = node;
-  }
-  // Any shell left in `existing` corresponds to a task that vanished.
-  if (removeMissing) {
-    for (const node of existing.values()) {
-      node.remove();
-    }
-  }
-  return cursor;
-}
 
 function renderTaskSnapshot() {
   renderTaskSnapshotView({
@@ -3661,190 +3348,17 @@ function renderTaskSnapshot() {
 // Computes the ordered group plan for the current group mode: an array of
 // { key, name, tasks } entries. Plain (ungrouped) mode returns a single
 // synthetic group so the reconciler has one uniform shape to consume.
-const TASK_ATTENTION_GROUPS = [
-  { key: "attention:needs_you", name: "需要你" },
-  { key: "attention:running", name: "进行中" },
-  { key: "attention:recent", name: "最近" },
-];
 
 // Mockup sidebar: tasks waiting on the user first, then running ones, then the
 // rest, each keeping the chosen sort. Reads the same resolved status as the
 // row's dot, so a task never sits under a heading its dot contradicts.
-function taskAttentionGroupKey(task) {
-  // Grouped from the list payload only: an open gate is only known for the
-  // selected task, and a row must not jump groups when it is clicked.
-  // The plan rail's live snapshot and a loaded batch payload exist only for
-  // the selected task too, so the group reads the list's workflow_status and
-  // batch_summary instead.
-  const context = typeof taskStatusContext === "function" ? taskStatusContext(task) : {};
-  const tone = resolveTaskStatus(task, {
-    ...context,
-    openGate: false,
-    planStatus: workflowStatusSnapshot(task?.workflow_status),
-    batch: task?.task_type === "validation_batch" && task.batch_summary ? task.batch_summary : null,
-    batchItem: null,
-    batchStatus: "",
-  })?.tone;
-  if (tone === "review" || tone === "fail") return "attention:needs_you";
-  if (tone === "run") return "attention:running";
-  return "attention:recent";
-}
 
-function taskListGroupPlan(tasks) {
-  if (taskGroupMode === "attention") {
-    const buckets = new Map(TASK_ATTENTION_GROUPS.map((group) => [group.key, []]));
-    for (const task of tasks) buckets.get(taskAttentionGroupKey(task)).push(task);
-    // Every status group is listed, so the user sees the categories at once;
-    // an empty one says so (2026-10-19 user feedback).
-    return TASK_ATTENTION_GROUPS.map((group) => ({
-      ...group,
-      tasks: buckets.get(group.key),
-      showEmpty: true,
-    }));
-  }
-  if (taskGroupMode === "validator") {
-    const groups = new Map();
-    for (const task of tasks) {
-      const key = task.validator || "未填写验证人员";
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(task);
-    }
-    return [...groups.entries()]
-      .sort(([left], [right]) => left.localeCompare(right, "zh-CN"))
-      .map(([key, groupTasks]) => ({ key: `validator:${key}`, name: key, tasks: groupTasks }));
-  }
-  if (taskGroupMode === "task_type") {
-    const groups = new Map();
-    for (const task of tasks) {
-      const key = task.task_type || defaultTaskType;
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(task);
-    }
-    return [...groups.entries()]
-      .sort(sortTaskTypeGroups)
-      .map(([taskType, groupTasks]) => ({
-        key: `task_type:${taskType}`,
-        name: taskTypeLabel(taskType),
-        tasks: groupTasks,
-      }));
-  }
-  if (taskGroupMode === "created_month") {
-    const groups = new Map();
-    for (const task of tasks) {
-      const key = taskCreatedMonth(task);
-      if (!groups.has(key)) groups.set(key, []);
-      groups.get(key).push(task);
-    }
-    return [...groups.entries()]
-      .sort(sortMonthGroups)
-      .map(([key, groupTasks]) => ({ key: `created_month:${key}`, name: key, tasks: groupTasks }));
-  }
-  return [{ key: "__all__", name: null, tasks }];
-}
 
 // Reconciles the whole task list against the desired group plan without ever
 // replacing the shell node under the cursor. Group headings are keyed by their
 // group key and task rows by task id, so a poll tick that only bumps updated_at
 // touches nothing structural — the :hover'd card node survives intact.
-function reconcileTaskListGroups(list, plan) {
-  // Existing headings (by key) so a group that persists keeps its heading node.
-  const existingHeadings = new Map();
-  for (const node of Array.from(list.children)) {
-    if (node.classList && node.classList.contains("task-group-title") && node.dataset.groupKey) {
-      existingHeadings.set(node.dataset.groupKey, node);
-    }
-  }
-  // Drop any stale empty-state placeholder left over from a previous render;
-  // per-group "没有对应的任务" lines are kept by key and reused below.
-  const existingGroupEmpties = new Map();
-  for (const node of Array.from(list.children)) {
-    if (node.classList && node.classList.contains("empty-state")) node.remove();
-    if (node.classList && node.classList.contains("task-group-empty") && node.dataset.groupKey) {
-      existingGroupEmpties.set(node.dataset.groupKey, node);
-    }
-  }
-  const keptTaskIds = new Set();
-  let cursor = null;
-  for (const group of plan) {
-    if (group.name !== null) {
-      let heading = existingHeadings.get(group.key);
-      if (!heading) {
-        heading = document.createElement("div");
-        heading.className = "task-group-title";
-        heading.dataset.groupKey = group.key;
-      }
-      setTextIfChanged(heading, group.name);
-      const desiredNext = cursor ? cursor.nextSibling : list.firstChild;
-      if (heading !== desiredNext) list.insertBefore(heading, desiredNext);
-      existingHeadings.delete(group.key);
-      cursor = heading;
-    }
-    if (group.showEmpty && !group.tasks.length) {
-      let empty = existingGroupEmpties.get(group.key);
-      if (!empty) {
-        empty = document.createElement("div");
-        empty.className = "task-group-empty";
-        empty.dataset.groupKey = group.key;
-        empty.textContent = "没有对应的任务";
-      }
-      const desiredNext = cursor ? cursor.nextSibling : list.firstChild;
-      if (empty !== desiredNext) list.insertBefore(empty, desiredNext);
-      existingGroupEmpties.delete(group.key);
-      cursor = empty;
-      continue;
-    }
-    for (const task of group.tasks) keptTaskIds.add(task.id || "");
-    cursor = reconcileTaskRows(list, group.tasks, { anchor: cursor, removeMissing: false });
-  }
-  // Remove headings and empty lines for groups that disappeared or filled.
-  for (const heading of existingHeadings.values()) heading.remove();
-  for (const empty of existingGroupEmpties.values()) empty.remove();
-  // Remove task-row shells whose task is no longer present anywhere in the plan.
-  for (const node of Array.from(list.children)) {
-    if (
-      node.classList
-      && node.classList.contains("task-row-shell")
-      && !keptTaskIds.has(node.dataset.taskId || "")
-    ) {
-      node.remove();
-    }
-  }
-}
 
-function renderTaskList(tasks = applyTaskFilters(taskCache), { force = false } = {}) {
-  // The home page's 接着做 list follows the same task list and status words;
-  // it is only worked out while the home page shows (renderAll renders the
-  // workspace first, so returning home refreshes it).
-  if ($("validationWorkspace")?.classList.contains("is-empty")) {
-    homeComposer.renderContinue();
-    if (typeof syncHomeComposerChips === "function") syncHomeComposerChips();
-  }
-  const nextSignature = taskListSignature(tasks, taskCache.length);
-  if (!force && renderSignatures.taskList === nextSignature) return;
-  renderSignatures.taskList = nextSignature;
-
-  const list = $("taskList");
-  if (taskCache.length === 0) {
-    list.innerHTML = '<div class="empty-state">暂无任务</div>';
-    return;
-  }
-  if (tasks.length === 0) {
-    list.innerHTML = '<div class="empty-state">没有匹配的任务。</div>';
-    return;
-  }
-
-  reconcileTaskListGroups(list, taskListGroupPlan(tasks));
-  const selectedId = taskSession.taskId || "";
-  if (list.dataset.visibleTaskId !== selectedId) {
-    const selected = list.querySelector('.task-row[aria-current="true"]');
-    if (selected) {
-      selected.scrollIntoView?.({ block: "nearest" });
-      list.dataset.visibleTaskId = selectedId;
-    } else {
-      delete list.dataset.visibleTaskId;
-    }
-  }
-}
 
 function reportDataWorkspaceError(error) {
   const detail = error?.message || "数据工作区同步失败。";
@@ -8565,17 +8079,6 @@ async function runAction(action, options = {}) {
   }
 }
 
-function handleTaskListKeydown(event) {
-  if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
-  const rows = Array.from(document.querySelectorAll(".task-row"));
-  if (rows.length === 0) return;
-  event.preventDefault();
-  const currentIndex = rows.indexOf(document.activeElement);
-  const nextIndex = event.key === "ArrowDown"
-    ? Math.min(rows.length - 1, currentIndex + 1)
-    : Math.max(0, currentIndex - 1);
-  rows[nextIndex < 0 ? 0 : nextIndex].focus();
-}
 
 async function copyText(text) {
   if (!text) return;
@@ -8798,7 +8301,7 @@ $("planRetryPanel").onclick = (event) => {
   planRailController.handleClick(event);
 };
 $("taskSearchInput").oninput = (event) => {
-  taskSearchQuery = event.target.value;
+  taskListModel.setQuery(event.target.value);
   renderTaskList();
 };
 $("taskSearchToggle").onclick = toggleTaskSearch;
@@ -9301,7 +8804,7 @@ onUiLocaleChange(async (_locale, { initial = false } = {}) => {
   const redrawLocalizedWidgets = () => {
     // Accessible row labels combine raw task names with localized status and
     // owner labels; rebuild those attributes even when task data is unchanged.
-    renderSignatures.taskList = null;
+    taskListController.invalidate();
     // The streaming fast path updates prose only. Fixed tables and widgets
     // need a structural render when their API-provided labels change.
     lastAgentRenderSignature = null;

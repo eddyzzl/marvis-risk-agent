@@ -89,7 +89,8 @@ assert.equal(select.disabled,true);assert.equal(configure.hidden,false);assert.e
 
 def test_task_labels_and_acceptance_chips_use_current_task_values():
     run_node(r'''
-import {formatValidationBatchTaskName,isValidationBatchTask} from './marvis/static/js/validation-batch.js';
+import {formatValidationBatchTaskName} from './marvis/static/js/validation-batch.js';
+import {taskDisplayName} from './marvis/static/js/task-labels.js';
 assert.equal(taskDisplayName({model_name:' 用户模型 ',model_version:''}),'用户模型');
 assert.equal(taskDisplayName({model_name:'用户模型',model_version:'v2'}),'用户模型 · v2');
 assert.equal(taskDisplayName({task_type:'validation_batch',created_at:'2026-11-04',item_count:3}),formatValidationBatchTaskName('2026-11-04',3));
@@ -103,13 +104,14 @@ const planRailController={planStep:(meta,id)=>{assert.equal(id,'validation');ret
 const agentStageLabel=()=> 'Agent';
 assert.equal(agentMessageMetaLabel({metadata:{step_id:'s',run_seq:2}}),'Agent · 登记阶段 · 原始步骤 · 第 2 轮');
 assert.equal(agentMessageMetaLabel({metadata:{phase:'用户阶段',step_title:'用户步骤',run_seq:0}}),'Agent · 用户阶段 · 用户步骤');
-''', 'function taskDisplayName(', 'function displayModelVersion(', 'function autoAcceptLabel(',
+''', 'function autoAcceptLabel(',
              'function renderAgentAcceptanceModePreference(', 'function agentMessageMetaLabel(', 'function agentMessagePlanStep(')
 
 
 def test_batch_count_refresh_preserves_duplicate_sequence_and_shared_task_name():
     run_node(r'''
-import {formatValidationBatchTaskName,isValidationBatchTask} from './marvis/static/js/validation-batch.js';
+import {formatValidationBatchTaskName} from './marvis/static/js/validation-batch.js';
+import {taskDisplayName} from './marvis/static/js/task-labels.js';
 const selectedTaskIsValidationBatch=()=>true;
 const renderCurrentTask=()=>{},renderTaskList=()=>{};
 taskSession.selectTask({id:'batch',task_type:'validation_batch',created_at:'2026-11-04',
@@ -119,7 +121,7 @@ stampValidationBatchItemCount(3);
 assert.equal(taskSession.task.model_name,'2026-11-04 模型验证批次 (3个模型) · 2');
 assert.equal(taskCache[0].model_name,taskSession.task.model_name);
 assert.equal(taskDisplayName(taskCache[0]),taskSession.task.model_name);
-''', 'function taskDisplayName(', 'function displayModelVersion(', 'function stampValidationBatchItemCount(')
+''', 'function stampValidationBatchItemCount(')
 
 
 def test_pet_reaction_expiry_cannot_reset_a_newer_task_reaction():

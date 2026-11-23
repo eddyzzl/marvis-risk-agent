@@ -989,7 +989,7 @@ def test_main_module_keeps_versioned_es_module_bootstrap():
     index_html = _read_static("index.html")
 
     assert "static/app.js?v=__MARVIS_STATIC_VERSION__" in index_html
-    assert '<script type="module" src="static/app.js?v=__MARVIS_STATIC_VERSION__"></script>' in index_html
+    assert '<script nonce="__MARVIS_CSP_NONCE__" type="module" src="static/app.js?v=__MARVIS_STATIC_VERSION__"></script>' in index_html
 
 
 def test_form_control_focus_ring_guard_handles_pointer_and_label_focus():
@@ -1098,6 +1098,7 @@ import assert from 'node:assert/strict';
 const taskSession = { taskId: null, task: null };
 let failure;
 const statuses = [], createStatuses = [], finished = [];
+const uiLanguageReady = Promise.resolve(), brandingReady = Promise.resolve();
 const refreshTasks = async () => { throw failure; };
 const setActionStatus = (...args) => statuses.push(args);
 const setCreateStatus = (...args) => createStatuses.push(args);
@@ -1557,11 +1558,22 @@ def test_task_list_signature_tracks_plan_derived_status():
     itself commonly remains ``created``.  The list signature therefore has to
     change when only the cached plan state changes (failed -> running).
     """
-    app_js = _read_static("app.js")
-    start = app_js.index("function taskListSignature")
-    end = app_js.index("function metricPreviewSignature", start)
-    signature_source = app_js[start:end]
-    script = f"function signatureFromParts(parts) {{ return JSON.stringify(parts); }}\nlet taskSearchQuery = '';\nlet taskSortMode = 'created_desc';\nlet taskGroupMode = 'none';\nlet selectedTaskId = 'task-1';\nlet derivedLabel = '失败';\nlet derivedTone = 'danger';\nfunction taskStatusLabel() {{ return derivedLabel; }}\nfunction taskStatusTone() {{ return derivedTone; }}\n{signature_source}\nconst task = {{ id: 'task-1', name: '恢复任务', task_type: 'modeling', status: 'created', updated_at: '2026-07-19T00:00:00Z', active_job_kind: 'driver', validator: 'QA' }};\nconst failed = taskListSignature([task], 1);\nderivedLabel = '执行中';\nderivedTone = 'run';\nconst running = taskListSignature([task], 1);\nconsole.log(JSON.stringify({{ failed, running }}));"
+    script = """
+import { createTaskSession } from './marvis/static/js/task-session.js';
+import { workflowStatusSnapshot } from './marvis/static/js/task-status.js';
+import { createTaskListFixture } from './tests/js/task-list-fixture.mjs';
+const taskSession = createTaskSession();
+const task = {id:'task-1', model_name:'恢复任务', task_type:'modeling', status:'created', validator:'QA'};
+taskSession.selectTask(task);
+let plan = workflowStatusSnapshot('failed');
+const {model} = await createTaskListFixture(taskSession, {
+  tasks:[task], statusOptions:{planStatusSnapshot:()=>plan},
+});
+const failed = model.taskListSignature([task], 1);
+plan = workflowStatusSnapshot('running');
+const running = model.taskListSignature([task], 1);
+console.log(JSON.stringify({failed, running}));
+"""
 
     data = _run_node_capture_json(script)
     assert data["failed"] != data["running"], data
@@ -1575,8 +1587,6 @@ def test_global_settings_actions_do_not_mark_selected_task_busy():
     app_js = _read_static("app.js")
     set_busy_start = app_js.index("function renderBusyActivity")
     set_busy_end = app_js.index("function setAgentMemoryStatus", set_busy_start)
-    run_action_start = app_js.index("async function runAction")
-    run_action_end = app_js.index("function handleTaskListKeydown", run_action_start)
     script = "\n".join(
         [
             "const taskBusyActions = new Map();",
@@ -1596,7 +1606,7 @@ def test_global_settings_actions_do_not_mark_selected_task_busy():
             "function actionFailureStatusTitle(actionId) { return `${actionId} failed`; }",
             "async function refreshTasks() { events.push(['refresh']); }",
             app_js[set_busy_start:set_busy_end],
-            app_js[run_action_start:run_action_end],
+            _slice_function(app_js, "async function runAction("),
             "await runAction(async () => { events.push(['global-action', taskActivities.action('task-done')]); }, {",
             "  actionId: 'executionEnvironment',",
             "  taskScoped: false,",
@@ -1973,7 +1983,7 @@ process.stdout.write(JSON.stringify(context.MarvisPetCatalog));
     pyproject = (STATIC_DIR.parents[1] / "pyproject.toml").read_text(encoding="utf-8")
     pets_dir = STATIC_DIR / "pets"
 
-    catalog_script = '<script src="static/js/pet_catalog.js?v=__MARVIS_STATIC_VERSION__"></script>'
+    catalog_script = '<script nonce="__MARVIS_CSP_NONCE__" src="static/js/pet_catalog.js?v=__MARVIS_STATIC_VERSION__"></script>'
     assert index_html.count(catalog_script) == 1
     assert index_html.index(catalog_script) < index_html.index('id="petCompanion"')
     assert index_html.index(catalog_script) < index_html.index('type="module" src="static/app.js')
@@ -6217,163 +6227,11 @@ def test_driver_table_chart_html_mounts_above_table_and_skips_when_absent():
 # differs only by a churny timestamp field.
 # ---------------------------------------------------------------------------
 
-_MINI_DOM_JS = r"""
-// Minimal DOM good enough for the task-list + plan-rail keyed reconcilers.
-function makeDocument() {
-  class ClassList {
-    constructor(el) { this._el = el; }
-    _list() { return (this._el._className || "").split(/\s+/).filter(Boolean); }
-    _set(list) { this._el._className = list.join(" "); }
-    contains(c) { return this._list().includes(c); }
-    add(c) { const l = this._list(); if (!l.includes(c)) { l.push(c); this._set(l); } }
-    remove(c) { this._set(this._list().filter((x) => x !== c)); }
-    toggle(c, force) {
-      const has = this.contains(c);
-      const want = force === undefined ? !has : force;
-      if (want) this.add(c); else this.remove(c);
-      return want;
-    }
-  }
-
-  class El {
-    constructor(tag) {
-      this.tagName = String(tag || "div").toUpperCase();
-      this._className = "";
-      this.dataset = {};
-      this.attributes = {};
-      this.childNodes = [];
-      this.parentNode = null;
-      this.classList = new ClassList(this);
-      this.onclick = null;
-      this._textContent = "";
-    }
-    get className() { return this._className; }
-    set className(v) { this._className = String(v == null ? "" : v); }
-    get children() { return this.childNodes.filter((n) => n instanceof El); }
-    get firstChild() { return this.childNodes[0] || null; }
-    get firstElementChild() { return this.children[0] || null; }
-    get nextSibling() {
-      if (!this.parentNode) return null;
-      const sibs = this.parentNode.childNodes;
-      const i = sibs.indexOf(this);
-      return i >= 0 ? sibs[i + 1] || null : null;
-    }
-    setAttribute(name, value) { this.attributes[name] = String(value); }
-    getAttribute(name) { return name in this.attributes ? this.attributes[name] : null; }
-    appendChild(node) {
-      if (node.parentNode) node.parentNode.removeChild(node);
-      node.parentNode = this;
-      this.childNodes.push(node);
-      return node;
-    }
-    insertBefore(node, ref) {
-      if (node.parentNode) node.parentNode.removeChild(node);
-      node.parentNode = this;
-      if (ref == null) { this.childNodes.push(node); return node; }
-      const i = this.childNodes.indexOf(ref);
-      if (i < 0) this.childNodes.push(node);
-      else this.childNodes.splice(i, 0, node);
-      return node;
-    }
-    removeChild(node) {
-      const i = this.childNodes.indexOf(node);
-      if (i >= 0) this.childNodes.splice(i, 1);
-      node.parentNode = null;
-      return node;
-    }
-    remove() { if (this.parentNode) this.parentNode.removeChild(this); }
-    addEventListener() {}
-    removeEventListener() {}
-    contains() { return false; }
-    getBoundingClientRect() { return { width: 0, height: 0, top: 0, left: 0, right: 0, bottom: 0 }; }
-    focus() {}
-    scrollIntoView() {}
-    get textContent() { return this._textContent || this.children.map((c) => c.textContent).join(""); }
-    set textContent(v) { this._textContent = String(v == null ? "" : v); this.childNodes = []; }
-    set innerHTML(html) { this._textContent = ""; this.childNodes = parseHtml(String(html), this); }
-    get innerHTML() { return serialize(this); }
-    _match(sel) {
-      sel = sel.trim();
-      if (sel.startsWith(".")) return this.classList.contains(sel.slice(1));
-      return this.tagName === sel.toUpperCase();
-    }
-    _descendants() {
-      const out = [];
-      for (const c of this.children) { out.push(c); out.push(...c._descendants()); }
-      return out;
-    }
-    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
-    querySelectorAll(sel) {
-      sel = sel.trim();
-      if (sel.startsWith(":scope >")) {
-        const rest = sel.slice(":scope >".length).trim();
-        return this.children.filter((c) => c._match(rest));
-      }
-      return this._descendants().filter((c) => c._match(sel));
-    }
-  }
-
-  function parseHtml(html, ownerParent) {
-    const nodes = [];
-    let i = 0;
-    const stack = [];
-    let current = null;
-    const push = (node) => {
-      node.parentNode = current || ownerParent;
-      if (current) current.childNodes.push(node);
-      else nodes.push(node);
-    };
-    const voidTags = new Set(["br", "img", "input", "hr", "path", "circle", "rect"]);
-    while (i < html.length) {
-      if (html[i] === "<") {
-        const close = html[i + 1] === "/";
-        const end = html.indexOf(">", i);
-        if (end < 0) break;
-        const selfClose = html[end - 1] === "/";
-        const tagContent = html.slice(i + (close ? 2 : 1), end).replace(/\/$/, "").trim();
-        i = end + 1;
-        if (close) { current = stack.pop() || null; continue; }
-        const spaceIdx = tagContent.search(/\s/);
-        const tag = (spaceIdx < 0 ? tagContent : tagContent.slice(0, spaceIdx)).toLowerCase();
-        const el = new El(tag);
-        const attrStr = spaceIdx < 0 ? "" : tagContent.slice(spaceIdx);
-        const attrRe = /([a-zA-Z0-9_-]+)(?:="([^"]*)")?/g;
-        let m;
-        while ((m = attrRe.exec(attrStr))) {
-          const name = m[1];
-          const val = m[2] == null ? "" : m[2];
-          if (name === "class") el.className = val;
-          else if (name.startsWith("data-")) {
-            const key = name.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase());
-            el.dataset[key] = val;
-          } else el.setAttribute(name, val);
-        }
-        push(el);
-        if (!voidTags.has(tag) && !selfClose) { stack.push(current); current = el; }
-      } else {
-        const next = html.indexOf("<", i);
-        const text = html.slice(i, next < 0 ? html.length : next);
-        i = next < 0 ? html.length : next;
-        if (text && current) current._textContent += text;
-      }
-    }
-    return nodes;
-  }
-
-  function serialize(el) {
-    let out = el._textContent || "";
-    for (const n of el.childNodes) {
-      if (!(n instanceof El)) continue;
-      const cls = n._className ? ` class="${n._className}"` : "";
-      out += `<${n.tagName.toLowerCase()}${cls}>${serialize(n)}</${n.tagName.toLowerCase()}>`;
-    }
-    return out;
-  }
-
-  return { createElement: (t) => new El(t), El };
-}
-
-"""
+_MINI_DOM_JS = (
+    "import { makeDocument } from "
+    + json.dumps((Path(__file__).parent / "js/dom-fixture.mjs").as_uri())
+    + ";\n"
+)
 
 
 def test_task_list_reconciliation_preserves_hovered_row_node_across_poll_ticks():
@@ -6405,21 +6263,21 @@ globalThis.__taskList = __taskList;
 """
 
     driver = r"""
-taskGroupMode = "none";
+taskListModel.setGroupMode("none");
 taskSession.selectTask(null, "t1");
 function mk(u) { return [
   { id: "t1", model_name: "模型A", task_type: "modeling", status: "running", validator: "张三", updated_at: u },
   { id: "t2", model_name: "模型B", task_type: "validation", status: "scanned", validator: "李四", updated_at: u },
 ]; }
 taskCache = mk("2026-07-05T10:00:00Z");
-renderTaskList(applyTaskFilters(taskCache), { force: true });
+renderTaskList(undefined, { force: true });
 const shellsA = globalThis.__taskList.querySelectorAll(".task-row-shell");
 const firstShellA = shellsA[0];
 const firstRowA = firstShellA.querySelector(".task-row");
 // Second render: identical shape, only the churny updated_at differs (same
 // minute -> even the formatted date text is unchanged).
 taskCache = mk("2026-07-05T10:00:30Z");
-renderTaskList(applyTaskFilters(taskCache), { force: true });
+renderTaskList(undefined, { force: true });
 const shellsB = globalThis.__taskList.querySelectorAll(".task-row-shell");
 const firstShellB = shellsB[0];
 const firstRowB = firstShellB.querySelector(".task-row");

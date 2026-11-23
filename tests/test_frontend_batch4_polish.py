@@ -5,7 +5,6 @@ import json
 import subprocess
 from pathlib import Path
 
-from tests.javascript_source import slice_function
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "marvis" / "static"
@@ -24,37 +23,27 @@ def _run_module(script: str):
 
 
 def test_status_group_ignores_selection_only_status_inputs():
-    app = (STATIC / "app.js").read_text(encoding="utf-8")
-    group_key = slice_function(app, "function taskAttentionGroupKey(task)")
-    data = _run_module(
-        """
-import { resolveTaskStatus, workflowStatusSnapshot } from "./marvis/static/js/task-status.js";
+    data = _run_module("""
+import { createTaskSession } from './marvis/static/js/task-session.js';
+import { workflowStatusSnapshot } from './marvis/static/js/task-status.js';
+import { createTaskListFixture } from './tests/js/task-list-fixture.mjs';
+const taskSession = createTaskSession();
 let selected = false;
-// Opening a task adds the plan rail's live snapshot, an open gate and the
-// loaded batch payload; none of them may move the row to another group.
-function taskStatusContext(task) {
-  return {
-    usesPlanWorkflow: true,
-    planStatus: selected ? { key: "awaiting_confirm" } : workflowStatusSnapshot(task.workflow_status),
-    openGate: selected,
-    batch: selected && task.task_type === "validation_batch" ? { status: "failed", items: [] } : null,
-    batchItem: null,
-    batchStatus: "",
-  };
-}
-"""
-        + group_key
-        + """
 const tasks = [
-  { id: "plan", task_type: "modeling", status: "created", workflow_status: "running" },
-  { id: "idle", task_type: "modeling", status: "created", workflow_status: null },
+  {id:'plan', task_type:'modeling', status:'created', workflow_status:'running'},
+  {id:'idle', task_type:'modeling', status:'created', workflow_status:null},
 ];
-const before = tasks.map(taskAttentionGroupKey);
-selected = true;
-const after = tasks.map(taskAttentionGroupKey);
-process.stdout.write(JSON.stringify({ before, after }));
-"""
-    )
+const {model} = await createTaskListFixture(taskSession, {tasks, statusOptions:{
+  planStatusSnapshot:()=>selected ? workflowStatusSnapshot('awaiting_confirm') : null,
+  latestOpenGateMessage:()=>selected ? {id:'gate'} : null,
+  batchPayloadForTask:()=>selected ? {status:'failed', items:[]} : null,
+}});
+const groupKeys = () => tasks.map(task => model.taskListGroupPlan([task]).find(group=>group.tasks.length).key);
+const before = groupKeys();
+selected = true; taskSession.selectTask(tasks[0]);
+const after = groupKeys();
+console.log(JSON.stringify({before, after}));
+""")
     assert data["before"] == ["attention:running", "attention:recent"]
     assert data["after"] == data["before"]
 

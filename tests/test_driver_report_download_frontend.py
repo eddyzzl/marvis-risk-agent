@@ -135,19 +135,16 @@ def test_report_card_bundle_uses_only_same_task_report_handles():
 
 
 def test_delivery_created_tasks_are_named_without_artifact_ids():
-    app_js = _read("app.js")
-    script = f"""
+    script = """
       import assert from "node:assert/strict";
-      const isValidationBatchTask = () => false;
-      {_slice_function(app_js, "function taskDisplayName")}
-      {_slice_function(app_js, "function displayModelVersion")}
+      import { taskDisplayName } from './marvis/static/js/task-labels.js';
       const artifact = "artifact_5995" + "a".repeat(28);
-      assert.equal(taskDisplayName({{ model_name: "贷前A卡 建模", model_version: artifact }}), "贷前A卡 建模 · 交付验证");
+      assert.equal(taskDisplayName({ model_name: "贷前A卡 建模", model_version: artifact }), "贷前A卡 建模 · 交付验证");
       assert.equal(
-        taskDisplayName({{ model_name: "贷前A卡 建模", model_version: `${{artifact}}-challenger-backtest` }}),
+        taskDisplayName({ model_name: "贷前A卡 建模", model_version: `${artifact}-challenger-backtest` }),
         "贷前A卡 建模 · 挑战者回测",
       );
-      assert.equal(taskDisplayName({{ model_name: "A卡", model_version: "v2" }}), "A卡 · v2");
+      assert.equal(taskDisplayName({ model_name: "A卡", model_version: "v2" }), "A卡 · v2");
     """
     subprocess.run(
         ["node", "--input-type=module", "-e", textwrap.dedent(script)],

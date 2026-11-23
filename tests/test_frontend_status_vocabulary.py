@@ -394,20 +394,20 @@ def _surface_harness() -> str:
             *(slice_function(app_js, f"function {name}(") for name in (
                 "latestOpenGateMessage",
                 "workbenchTask",
-                "taskRowAriaLabel",
-                "taskRowInnerHtml",
                 "syncRailStatus",
             )),
             app_js[pill_start:pill_end],
             workbench_status_fixture(
                 "taskStopped, taskActionStatusSnapshot, taskPlanWorkflowStatusSnapshot, taskResolvedStatus, "
-                "taskStatusLabel, taskStatusTone, taskStatusDot, usesPmmlScoringWorkflow, "
+                "taskStatusContext, taskStatusLabel, taskStatusTone, taskStatusDot, usesPmmlScoringWorkflow, "
                 "notebookStepsForRail, metricStepsForRail, notebookStepTone, taskFailureActionStatusMessage, "
                 "taskFailureActionStatusTitle, taskStoppedActionStatusMessage, taskStoppedActionStatusTitle",
                 options="workbenchTask, planStatusSnapshot:id=>planRailController.statusSnapshot(id), "
                 "batchPayloadForTask:id=>validationBatchPanelController.batchPayload(id), latestOpenGateMessage",
             ),
             slice_function(app_js, "function setTaskFailureActionStatus("),
+            "const {createTaskListFixture} = await import('./tests/js/task-list-fixture.mjs');",
+            "const sidebar = await createTaskListFixture(taskSession, {status:{taskStatusContext, taskStatusLabel, taskStatusTone, taskStatusDot}});",
             # The title follows renderCurrentTaskWorkspace: failure path, else the snapshot.
             "function titlePill(task) {",
             "  captured = null;",
@@ -419,9 +419,11 @@ def _surface_harness() -> str:
             "  return pill && { label: pill.label, tone: pill.tone };",
             "}",
             "function sidebarRow(task) {",
-            "  const html = taskRowInnerHtml(task);",
+            "  sidebar.state.tasks = [task]; sidebar.controller.renderTaskList();",
+            "  const row = sidebar.list.querySelector('.task-row');",
+            "  const html = row.sourceHtml;",
             "  const dot = (html.match(/task-status-dot (\\w+)/) || [])[1] || 'none';",
-            "  return { label: taskStatusLabel(task), tone: taskStatusTone(task), dot, aria: taskRowAriaLabel(task) };",
+            "  return { label: taskStatusLabel(task), tone: taskStatusTone(task), dot, aria: row.getAttribute('aria-label') };",
             "}",
             "function railCapsule() {",
             "  syncRailStatus();",
