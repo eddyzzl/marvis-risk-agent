@@ -360,8 +360,6 @@ process.stdout.write(JSON.stringify({
 
 def _surface_harness() -> str:
     app_js = (STATIC / "app.js").read_text(encoding="utf-8")
-    pill_start = app_js.index("function actionStatusPill")
-    pill_end = app_js.index("function describeActionStatus", pill_start)
     return "\n".join(
         [
             'import { normalizeValidationBatchPayload, renderValidationBatchSwitcher, usesAgentValidationWorkbench } from "./marvis/static/js/validation-batch.js";',
@@ -389,14 +387,11 @@ def _surface_harness() -> str:
             "function taskDisplayName(task) { return task?.name || ''; }",
             "function taskTypeDefinition() { return { validatorLabel: '负责人' }; }",
             "function formatDate() { return ''; }",
-            "let captured = null;",
-            "function setActionStatus(message, kind, detail) { captured = { message, kind, detail }; }",
             *(slice_function(app_js, f"function {name}(") for name in (
                 "latestOpenGateMessage",
                 "workbenchTask",
                 "syncRailStatus",
             )),
-            app_js[pill_start:pill_end],
             workbench_status_fixture(
                 "taskStopped, taskActionStatusSnapshot, taskPlanWorkflowStatusSnapshot, taskResolvedStatus, "
                 "taskStatusContext, taskStatusLabel, taskStatusTone, taskStatusDot, usesPmmlScoringWorkflow, "
@@ -405,18 +400,18 @@ def _surface_harness() -> str:
                 options="workbenchTask, planStatusSnapshot:id=>planRailController.statusSnapshot(id), "
                 "batchPayloadForTask:id=>validationBatchPanelController.batchPayload(id), latestOpenGateMessage",
             ),
-            slice_function(app_js, "function setTaskFailureActionStatus("),
+            "const {createActionFeedbackFixture}=await import('./tests/js/action-feedback-fixture.mjs');",
+            "const feedback=await createActionFeedbackFixture(taskSession,{statusOptions:{workbenchTask,planStatusSnapshot:id=>planRailController.statusSnapshot(id),batchPayloadForTask:id=>validationBatchPanelController.batchPayload(id),latestOpenGateMessage}});",
             "const {createTaskListFixture} = await import('./tests/js/task-list-fixture.mjs');",
             "const sidebar = await createTaskListFixture(taskSession, {status:{taskStatusContext, taskStatusLabel, taskStatusTone, taskStatusDot}});",
             # The title follows renderCurrentTaskWorkspace: failure path, else the snapshot.
             "function titlePill(task) {",
-            "  captured = null;",
-            "  if (!setTaskFailureActionStatus(task)) {",
+            "  if (!feedback.controller.setTaskFailureActionStatus(task)) {",
             "    const snapshot = taskActionStatusSnapshot(task);",
-            "    captured = { message: snapshot.message, kind: snapshot.kind };",
+            "    feedback.controller.setActionStatus(snapshot.message,snapshot.kind,snapshot.detail);",
             "  }",
-            "  const pill = actionStatusPill(captured.message, captured.kind, task);",
-            "  return pill && { label: pill.label, tone: pill.tone };",
+            "  const pill=feedback.rendered();",
+            "  return pill.label ? {label:pill.label,tone:pill.tone} : null;",
             "}",
             "function sidebarRow(task) {",
             "  sidebar.state.tasks = [task]; sidebar.controller.renderTaskList();",

@@ -1,3 +1,4 @@
+import { createActionFeedback, humanizeActionError, validationBatchErrorTitle } from "./js/action-feedback.js";
 import { createTaskListController } from "./js/task-list-controller.js";
 import { createTaskListModel } from "./js/task-list-model.js";
 import { taskDisplayName, reportTitleForTask } from "./js/task-labels.js";
@@ -84,7 +85,7 @@ import {
   quickReplyBubbleText,
   quickReplyLabelsByCommand,
 } from "./js/agent-quick-replies.js";
-import { agentFaceForStatus, agentFaceHtml, syncLiveAgentFaces } from "./js/agent-face.js";
+import { agentFaceHtml } from "./js/agent-face.js";
 import { createPlatformConfirmController } from "./js/platform-confirm.js";
 import { claimProgressPoll, createProgressPollRegistry, releaseProgressPoll, createVisiblePollScheduler, createTaskPulseController } from "./js/polling.js";
 import { renderAgentMarkdown } from "./js/render-agent.js";
@@ -123,7 +124,6 @@ import {
 } from "./js/task-workspace-view.js";
 import { createTaskSearchController } from "./js/task-search.js";
 import { createTaskHistoryController } from "./js/task-history.js";
-import { actionStatusPresentation } from "./js/task-status.js";
 import { defaultTaskType, taskTypeDefinitions, taskTypeDisplayOrder } from "./js/task-types.js";
 import { createThemeController } from "./js/theme.js";
 import { createComingSoonToastController } from "./js/toast.js";
@@ -296,13 +296,9 @@ const {
   taskBusyAction,
   taskServerBusyAction,
   selectedTaskIsBusy,
-  taskFailureActionStatusMessage,
-  taskStoppedActionStatusMessage,
   taskFailureWasRestartReclaim,
   taskFailureStage,
   taskFailedDuringNotebook,
-  taskFailureActionStatusTitle,
-  taskStoppedActionStatusTitle,
   actionFailureStatusTitle,
   actionCancelledStatusTitle,
   taskActionStatusSnapshot,
@@ -321,6 +317,13 @@ const {
   notebookStepToneForRail,
   workflowStageCompleteFromEvidence,
 } = workbenchStatus;
+const actionFeedback = createActionFeedback({
+  $, taskSession, status: workbenchStatus, onLayout: syncTaskHeroGlassLayout,
+});
+const {
+  setActionStatus, setActionStatusOverride, clearActionStatusOverride,
+  setTaskFailureActionStatus, setWorkspaceActionStatus, restoreValidationBatchActionStatusAfterRecovery,
+} = actionFeedback;
 const taskRequests = taskSession.requests;
 const { renderTables: agentMessageTablesHtml, handleToggle: handleResultTableToggle } = createDriverResultTables({
   getTaskId: workbenchTaskId,
@@ -343,10 +346,6 @@ const resultScrollPositionsByTask = new Map();
 const conversationResultFolds = createConversationResultFolds({
   onChange: () => { scheduleTaskHeroGlassState(); },
 });
-let actionStatusOverride = null;
-// D6: expression of the newest Agent avatar and the title face, from the
-// resolved task status (js/task-status.js face field).
-let liveAgentFace = "idle";
 const themeController = createThemeController({
   onChange: () => renderSettingsState(),
 });
@@ -500,25 +499,8 @@ const homeComposer = createHomeComposer({
 // The sentence behind an open 高级设置 dialog, so creating from the dialog
 // still hands it to the new task's Agent (cleared when the dialog closes).
 let homeAdvancedDraft = null;
-const validationBatchErrorTitle = "批次操作失败。";
 
-function restoreValidationBatchActionStatusAfterRecovery({ parentTaskId, message } = {}) {
-  const normalizedParentTaskId = String(parentTaskId || "");
-  if (!normalizedParentTaskId || taskSession.taskId !== normalizedParentTaskId) return false;
-  const info = actionStatusPill(validationBatchErrorTitle, "error", taskSession.task);
-  const transientErrorSignature = signatureFromParts([
-    taskSession.taskId,
-    validationBatchErrorTitle,
-    "error",
-    message || "",
-    info?.label || "",
-    info?.tone || "",
-  ]);
-  if (renderSignatures.actionStatus !== transientErrorSignature) return false;
-  const snapshot = taskActionStatusSnapshot(taskSession.task);
-  setActionStatus(snapshot.message, snapshot.kind, snapshot.detail);
-  return true;
-}
+
 
 const validationBatchPanelController = createValidationBatchPanelController({
   api,
@@ -1362,10 +1344,6 @@ function renderSettingsState() {
   renderLLMSettingsSummary();
 }
 
-
-
-
-
 function handleSettingsMenuChange(event) {
   const target = event.target;
   if (target.id === "settingsSortSelect") {
@@ -1388,10 +1366,6 @@ function handleSettingsMenuChange(event) {
   }
 }
 
-
-// Tasks the modeling delivery creates carry the internal artifact id as their
-// version (kept for traceability); the name shows what the task is instead.
-
 function stampValidationBatchItemCount(itemCount) {
   const count = Number(itemCount);
   if (!selectedTaskIsValidationBatch() || !Number.isInteger(count) || count < 1) return;
@@ -1406,135 +1380,8 @@ function stampValidationBatchItemCount(itemCount) {
   renderTaskList();
 }
 
-
 function setCreateStatus(message, kind = "info") {
   createTaskDialog.setCreateStatus(message, kind);
-}
-
-function actionStatusPill(
-  message,
-  kind,
-  task = typeof taskSession.task !== "undefined" ? taskSession.task : null,
-) {
-  const usesPlanWorkflow = Boolean(task && taskUsesPlanRail(task));
-  return actionStatusPresentation(message, kind, {
-    task,
-    stopped: taskStopped(task),
-    usesPlanWorkflow,
-    workflowSnapshot: usesPlanWorkflow ? taskPlanWorkflowStatusSnapshot(task) : null,
-    // The word comes from the same resolver as the sidebar row and the rail.
-    status: task ? taskResolvedStatus(task) : null,
-  });
-}
-
-function describeActionStatus(message, kind, detail) {
-  if (!message) return "";
-  // typeof guard: test harnesses slice this function without its helper.
-  const compactDetail = typeof compactActionStatusDetail === "function"
-    ? compactActionStatusDetail(detail)
-    : String(detail || "").split(/\r?\n/, 1)[0].trim();
-  if (compactDetail && compactDetail !== message) return `${message} · ${compactDetail}`;
-  return message;
-}
-
-function compactActionStatusDetail(value, maxChars = 180) {
-  const firstLine = String(value || "").split(/\r?\n/, 1)[0].trim();
-  if (firstLine.length <= maxChars) return firstLine;
-  return `${firstLine.slice(0, Math.max(0, maxChars - 1)).trimEnd()}…`;
-}
-
-function setActionErrorDetail(message = "", kind = "info", parts = null) {
-  const detail = $("actionErrorDetail");
-  if (!detail) return;
-  if (parts) {
-    // Each platform phrase keeps its own canonical text node so locale
-    // changes can translate and restore it independently of the separator.
-    detail.innerHTML = parts.map((part) => `<span>${escapeHtml(part)}</span>`).join(" · ");
-  } else {
-    detail.textContent = message || "";
-  }
-  detail.setAttribute("role", kind === "error" ? "alert" : "status");
-  detail.setAttribute("aria-live", kind === "error" ? "assertive" : "polite");
-  detail.className = `action-error-detail ${kind === "error" ? "error" : ""}`.trim();
-}
-
-function setActionStatus(message, kind = "info", detail = "") {
-  const info = actionStatusPill(message, kind, taskSession.task);
-  const nextSignature = signatureFromParts([
-    taskSession.taskId || "",
-    message || "",
-    kind || "info",
-    detail || "",
-    info?.label || "",
-    info?.tone || "",
-  ]);
-  if (renderSignatures.actionStatus === nextSignature) return;
-  renderSignatures.actionStatus = nextSignature;
-
-  const pill = $("actionStatus");
-  if (pill) {
-    pill.textContent = info ? info.label : "";
-    pill.className = `task-pill ${info ? info.tone : ""}`.trim();
-    if (pill.dataset) pill.dataset.status = info ? info.key : "";
-    const hero = pill.closest(".task-hero");
-    if (hero) hero.dataset.tone = info ? info.tone : "";
-  }
-  liveAgentFace = agentFaceForStatus(info);
-  const statusFace = $("taskStatusFace");
-  if (statusFace) {
-    statusFace.hidden = !info;
-    statusFace.dataset.face = liveAgentFace;
-  }
-  syncLiveAgentFaces($("resultScrollContent"), liveAgentFace);
-  const compactDetail = typeof compactActionStatusDetail === "function"
-    ? compactActionStatusDetail(detail)
-    : String(detail || "").split(/\r?\n/, 1)[0].trim();
-  const detailParts = [message, compactDetail !== message ? compactDetail : ""].filter(Boolean);
-  setActionErrorDetail(describeActionStatus(message, kind, detail), kind, detailParts);
-  requestAnimationFrame(syncTaskHeroGlassLayout);
-}
-
-function setActionStatusOverride(message, kind = "info", detail = "") {
-  if (!taskSession.taskId) {
-    setActionStatus(message, kind, detail);
-    return;
-  }
-  actionStatusOverride = { taskId: taskSession.taskId, message, kind, detail };
-  setActionStatus(message, kind, detail);
-}
-
-function clearActionStatusOverride(taskId = taskSession.taskId) {
-  if (!actionStatusOverride) return;
-  if (!taskId || actionStatusOverride.taskId === taskId) actionStatusOverride = null;
-}
-
-function setTaskFailureActionStatus(task = taskSession.task) {
-  if (taskStopped(task)) {
-    setActionStatus(
-      taskStoppedActionStatusTitle(task),
-      "stopped",
-      taskStoppedActionStatusMessage(task),
-    );
-    return true;
-  }
-  const message = taskFailureActionStatusMessage(task);
-  if (!message) return false;
-  const kind = task.status === "review_required" ? "review" : "error";
-  setActionStatus(taskFailureActionStatusTitle(task), kind, message);
-  return true;
-}
-
-// Platform refusals that reach the user verbatim.
-const ACTION_ERROR_TEXT = [
-  [/validation input contract requires confirmation/i, "请先确认上面的验证字段，再运行。"],
-  [/task already has an active stage/i, "这个任务正在执行另一步，请等它结束。"],
-];
-
-function humanizeActionError(error) {
-  if (errorCode(error)) return describeError(error, { localize: false });
-  const text = String(error?.message || error || "");
-  const match = ACTION_ERROR_TEXT.find(([pattern]) => pattern.test(text));
-  return match ? match[1] : text;
 }
 
 function shouldShowReproducibilitySection() {
@@ -2649,13 +2496,7 @@ function syncAgentComposerClearance() {
   workspace.style.setProperty("--agent-composer-clearance", `${Math.ceil(composerHeight + composerGap)}px`);
 }
 
-function setWorkspaceActionStatus(message, kind = "info", detail = undefined) {
-  const snapshot = taskActionStatusSnapshot(taskSession.task);
-  const persistentDetail = detail === undefined && snapshot.message === message
-    ? snapshot.detail || ""
-    : detail || "";
-  setActionStatus(message, kind, persistentDetail);
-}
+
 
 function renderCurrentTask({ force = false } = {}) {
   blindOotController.refresh();
@@ -2672,7 +2513,7 @@ function renderCurrentTask({ force = false } = {}) {
     renderTaskSnapshot,
     setActionStatus: setWorkspaceActionStatus,
     updateGreeting: updateWorkspaceGreetingView,
-    statusOverride: actionStatusOverride?.taskId === taskSession.taskId ? actionStatusOverride : null,
+    statusOverride: actionFeedback.currentOverride(),
     setTaskFailureActionStatus,
     taskActionStatusSnapshot,
     syncTaskHeroGlassLayout,
@@ -3280,54 +3121,6 @@ function renderWorkflowStepper({ force = false } = {}) {
   refreshWorkflowStepperElapsedTimes();
 }
 
-
-
-
-
-
-
-// Layered, multi-tone glyphs for task kinds — one shared source used by
-// the sidebar rows and the task-hero snapshot. Mirrors the welcome-card icons
-// in index.html; classes (back/mid/cut/cs/cst/ln) are themed in styles.css.
-
-
-
-// Per-row content fingerprint. When two poll ticks produce the same value the
-// row's inner DOM is left untouched, so the :hover target node under the cursor
-// is never rebuilt (the flicker fix) — only the shell node's mutable children
-// (name/status/selected/aria-label) refresh when this actually changes.
-
-
-// Builds the innerHTML for the `.task-row` button. Shared by fresh creation and
-// in-place content refresh so both paths stay byte-for-byte identical.
-// D6 (batch 4): a status dot replaces the word pill (blue pulse running, amber
-// waiting on the user, red failed, nothing otherwise); the word lives in the
-// row's aria-label and the hover card.
-
-// Creates a brand-new `.task-row-shell` node for a task (used when a row first
-// appears). The returned node carries data-task-id / data-row-signature so the
-// reconciler can key on it and skip untouched rows on later ticks.
-
-// Refreshes an existing `.task-row-shell` in place: the shell/row/delete-button
-// nodes are all preserved (so :hover never drops), and the row's inner content +
-// selected class + click closure are rewritten only when the signature changed.
-
-// Keyed reconciliation of task-row shells inside a container. Existing rows are
-// reused (kept as the same node object so hover survives), new rows inserted,
-// removed rows dropped, and order fixed with insertBefore. `stopBefore` marks
-// the first node that is NOT a managed task row (e.g. the next group heading),
-// so grouped rendering can reconcile one group's slice without disturbing the
-// rest of the list.
-// Splices `tasks` into `container` as keyed `.task-row-shell` nodes starting
-// right after `anchor`. Existing shells (matched by data-task-id) are reused so
-// the hovered node survives; missing/new/reordered rows are handled by move or
-// create. Returns the last node placed (the next group's anchor).
-//
-// `removeMissing`: when true, shells left unmatched are removed here. In grouped
-// rendering this MUST be false — the same container holds other groups' rows, so
-// per-group removal would nuke sibling groups. The grouped caller
-// (reconcileTaskListGroups) does one authoritative removal pass instead.
-
 function renderTaskSnapshot() {
   renderTaskSnapshotView({
     selectedTask: taskSession.task,
@@ -3344,21 +3137,6 @@ function renderTaskSnapshot() {
   const fullTitle = String(title?.textContent || "").trim();
   if (title && title.title !== fullTitle) title.title = fullTitle;
 }
-
-// Computes the ordered group plan for the current group mode: an array of
-// { key, name, tasks } entries. Plain (ungrouped) mode returns a single
-// synthetic group so the reconciler has one uniform shape to consume.
-
-// Mockup sidebar: tasks waiting on the user first, then running ones, then the
-// rest, each keeping the chosen sort. Reads the same resolved status as the
-// row's dot, so a task never sits under a heading its dot contradicts.
-
-
-// Reconciles the whole task list against the desired group plan without ever
-// replacing the shell node under the cursor. Group headings are keyed by their
-// group key and task rows by task id, so a poll tick that only bumps updated_at
-// touches nothing structural — the :hover'd card node survives intact.
-
 
 function reportDataWorkspaceError(error) {
   const detail = error?.message || "数据工作区同步失败。";
@@ -5165,7 +4943,7 @@ function renderAgentConversation() {
   lastAgentStructuralSignature = structuralSignature;
   if (appended) {
     lastAgentTimelineMessages = displayedMessages;
-    syncLiveAgentFaces($("resultScrollContent"), liveAgentFace);
+    actionFeedback.syncFaces();
     attachCalibrationInteractions($("agentMessages"));
     syncConversationResultFolds();
     requestAgentConversationScrollToLatest();
@@ -5180,7 +4958,7 @@ function renderAgentConversation() {
   renderAgentTimeline(displayedMessages);
   lastAgentTimelineMessages = displayedMessages;
   placeReportDraftCard();
-  syncLiveAgentFaces($("resultScrollContent"), liveAgentFace);
+  actionFeedback.syncFaces();
   attachCalibrationInteractions($("agentMessages"));
   syncConversationResultFolds();
   requestAgentConversationScrollToLatest();

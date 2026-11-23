@@ -151,7 +151,7 @@ const updateAgentMessageContentsInPlace=()=>false;
 const freezeAgentSectionSnapshotsForReruns=()=>{},clearAgentStageMessages=()=>{};
 const parkReportDraftCard=()=>{},placeReportDraftCard=()=>{};
 const renderAgentTimeline=messages=>rendered.push(messages.map(m=>m.id));
-const syncLiveAgentFaces=()=>{},liveAgentFace='idle',attachCalibrationInteractions=()=>{};
+const actionFeedback={syncFaces:()=>{}},attachCalibrationInteractions=()=>{};
 const requestAgentConversationScrollToLatest=()=>{};
 '''
 
@@ -189,26 +189,20 @@ assert.deepEqual(rendered.at(-1),['failure','done']);assert.equal(rails,3);
 
 
 def test_error_status_updates_accessibility_and_clears_prior_content():
-    _node(r'''
-const detail={attrs:{},textContent:'',innerHTML:'',setAttribute(key,value){this.attrs[key]=value;}};
-const $=id=>id==='actionErrorDetail'?detail:null;
-const renderSignatures={};let liveAgentFace='';
-const actionStatusPill=()=>null,agentFaceForStatus=()=> 'idle',syncLiveAgentFaces=()=>{};
-const requestAnimationFrame=()=>{},syncTaskHeroGlassLayout=()=>{};
-setActionErrorDetail('输入错误','error');
-assert.equal(detail.textContent,'输入错误');assert.equal(detail.className,'action-error-detail error');
+    _node(r"""
+const {createActionFeedbackFixture}=await import('./tests/js/action-feedback-fixture.mjs');
+const {controller,detail}=await createActionFeedbackFixture(taskSession);
+controller.setActionStatus('输入错误','error');
+assert.equal(detail.innerHTML,'<span>输入错误</span>');assert.equal(detail.className,'action-error-detail error');
 assert.deepEqual(detail.attrs,{role:'alert','aria-live':'assertive'});
-setActionStatus('任务失败','error','<input>第一行\n不应出现在顶栏');
+controller.setActionStatus('任务失败','error','<input>第一行\n不应出现在顶栏');
 assert.equal(detail.innerHTML,'<span>任务失败</span> · <span>&lt;input&gt;第一行</span>');
 assert.deepEqual(detail.attrs,{role:'alert','aria-live':'assertive'});
-setActionStatus('已恢复','info');
+controller.setActionStatus('已恢复','info');
 assert.equal(detail.innerHTML,'<span>已恢复</span>');assert.equal(detail.className,'action-error-detail');
 assert.deepEqual(detail.attrs,{role:'status','aria-live':'polite'});
-setActionStatus('');assert.equal(detail.innerHTML,'');
-setActionErrorDetail();assert.equal(detail.textContent,'');
-''', 'function setActionErrorDetail(', 'function setActionStatus(',
-          'function describeActionStatus(', 'function compactActionStatusDetail(')
-
+controller.setActionStatus('');assert.equal(detail.innerHTML,'');
+""")
 
 def test_agent_wait_executes_idle_termination_and_releases_busy_state():
     _node(r'''

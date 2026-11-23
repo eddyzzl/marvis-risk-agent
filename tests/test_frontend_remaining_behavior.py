@@ -132,9 +132,8 @@ assert.match(stepActionButtonHtml({action:'notebook'},'pending'),/请先完成�
 
 
 def test_failed_manual_action_toasts_reason_and_always_releases_busy():
-    # Load the real translation table as well as the function consuming it.
-    constants = APP[APP.index('const ACTION_ERROR_TEXT ='):APP.index('\n];', APP.index('const ACTION_ERROR_TEXT ='))+3]
-    app_node(constants + '''
+    app_node('''
+import {humanizeActionError} from './marvis/static/js/action-feedback.js';
 import { describeError, errorCode } from './marvis/static/js/api.js';
 const calls=[];const taskSession={taskId:'t'};
 let current=true;
@@ -155,7 +154,7 @@ for (const actionId of ['scan','notebook','metrics','report']) {
 current=false;calls.length=0;
 await runAction(async()=>{throw Error('stale task');},{actionId:'notebook'});
 assert.deepEqual(calls,[['released',1]]);
-''', 'function humanizeActionError(', 'async function runAction(')
+''', 'async function runAction(')
 
 
 def test_scan_contract_text_updates_only_ready_owner_and_preserves_errors():

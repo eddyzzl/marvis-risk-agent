@@ -401,17 +401,16 @@ def _normalized_notebook_steps_for(notebook_steps: list[dict], notebook_cells: l
 
 
 def _task_action_status_for(task: dict) -> dict | None:
-    app_js = _read_static("app.js")
     script = "\n".join([
-        f"let selectedTask = {json.dumps(task, ensure_ascii=False)};",
-        "let captured = null;",
-        "function setActionStatus(title, kind, detail) { captured = { title, kind, detail }; }",
-        workbench_status_fixture("taskStopped, taskStoppedActionStatusTitle, taskStoppedActionStatusMessage, taskFailureActionStatusMessage, taskFailureActionStatusTitle"),
-        _slice_function(app_js, "function setTaskFailureActionStatus("),
-        "setTaskFailureActionStatus(selectedTask);",
-        "process.stdout.write(JSON.stringify(captured));",
+        "import {createTaskSession} from './marvis/static/js/task-session.js';",
+        "import {createActionFeedbackFixture} from './tests/js/action-feedback-fixture.mjs';",
+        "const taskSession=createTaskSession();",
+        f"taskSession.selectTask({json.dumps({'id': 'test', **task}, ensure_ascii=False)});",
+        "const {controller,rendered}=await createActionFeedbackFixture(taskSession);",
+        "const failed=controller.setTaskFailureActionStatus();",
+        "process.stdout.write(JSON.stringify(failed?rendered():null));",
     ])
-    result = subprocess.run(["node", "--input-type=module", "-e", session_projection_fixture(script)],
+    result = subprocess.run(["node", "--input-type=module", "-e", script],
                             check=True, capture_output=True, text=True)
     return json.loads(result.stdout)
 
@@ -421,33 +420,20 @@ def _task_display_status_for(
     action_message: str = "已停止当前动作。",
     action_kind: str = "stopped",
 ) -> dict:
-    app_js = _read_static("app.js")
-    script = "\n".join(
-        [
-            'import { actionStatusPresentation, resolveTaskStatus } from "./marvis/static/js/task-status.js";',
-            f"const task = {json.dumps(task, ensure_ascii=False)};",
-            'import { taskUsesPlanRail } from "./marvis/static/js/v2/plan_rail_controller.js";',
-            workbench_status_fixture("taskStopped, taskPlanWorkflowStatusSnapshot, taskResolvedStatus, taskStatusLabel, taskStatusTone"),
-            _slice_function(app_js, "function actionStatusPill("),
-            f"const pill = actionStatusPill({json.dumps(action_message, ensure_ascii=False)}, {json.dumps(action_kind)}, task);",
-            "process.stdout.write(JSON.stringify({",
-            "  rowLabel: taskStatusLabel(task),",
-            "  rowTone: taskStatusTone(task),",
-            # Batch 4: the presentation also carries key/face/dot/checker; the pins compare the word and tone.
-            "  heroPill: pill && { label: pill.label, tone: pill.tone },",
-            "}));",
-        ]
-    )
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "--input-type=module", "-e", script],
-        cwd=Path(__file__).resolve().parents[1],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    script = "\n".join([
+        "import {createTaskSession} from './marvis/static/js/task-session.js';",
+        "import {createActionFeedbackFixture} from './tests/js/action-feedback-fixture.mjs';",
+        "const taskSession=createTaskSession();",
+        f"const task={json.dumps({'id': 'test', **task}, ensure_ascii=False)};taskSession.selectTask(task);",
+        "const {controller,status,rendered}=await createActionFeedbackFixture(taskSession);",
+        f"controller.setActionStatus({json.dumps(action_message, ensure_ascii=False)}, {json.dumps(action_kind)});",
+        "const hero=rendered();",
+        "process.stdout.write(JSON.stringify({rowLabel:status.taskStatusLabel(task),",
+        " rowTone:status.taskStatusTone(task),heroPill:hero.label?{label:hero.label,tone:hero.tone}:null}));",
+    ])
+    result = subprocess.run(["node", "--input-type=module", "-e", script],
+                            cwd=Path(__file__).resolve().parents[1],check=True,capture_output=True,text=True)
     return json.loads(result.stdout)
-
 
 def test_plan_rail_phase_rows_keep_modeling_spec_before_feature_screen():
     module_url = (STATIC_DIR / "js" / "v2" / "plan_rail_controller.js").as_uri()
@@ -2202,9 +2188,8 @@ def test_review_required_status_bar_uses_completed_green_copy_not_failure_detail
 
     # Batch 4 (2026-10-14 redesign): review_required is sent with its own kind, not success.
     assert result == {
-        "title": "验证已完成，需复核报告。",
-        "kind": "review",
-        "detail": "验证已完成，需复核报告。",
+        "label": "需复核", "tone": "review", "role": "status",
+        "detailHtml": "<span>验证已完成，需复核报告。</span>",
     }
     rendered = json.dumps(result, ensure_ascii=False).lower()
     assert "failed" not in rendered
@@ -2292,9 +2277,8 @@ def test_stopped_agent_task_status_copy_is_not_failure_or_busy():
         "heroPill": {"label": "已停止", "tone": "neutral"},
     }
     assert result == {
-        "title": "已停止当前动作。",
-        "kind": "stopped",
-        "detail": "已停止当前动作，请问有什么指示？",
+        "label": "已停止", "tone": "neutral", "role": "status",
+        "detailHtml": "<span>已停止当前动作。</span> · <span>已停止当前动作，请问有什么指示？</span>",
     }
 
 
@@ -2370,19 +2354,13 @@ def test_later_started_substep_clears_stale_running_rail_tone():
 
 
 def test_current_status_error_detail_is_compact_accessible_and_collapsible():
-    app_js = _read_static("app.js")
-
-
-    describe_body = _slice_function(app_js, "function describeActionStatus")
-    compact_body = _slice_function(app_js, "function compactActionStatusDetail")
 
     # The task hero owns only a concise first-line summary. The raw trace stays
     # in the middle timeline/error card and cannot expand this sticky header.
     long_detail = "No match for C0: " + "schema-field " * 80 + "\nsecond line"
     script = "\n".join(
         [
-            compact_body,
-            describe_body,
+            "import {compactActionStatusDetail,describeActionStatus} from './marvis/static/js/action-feedback.js';",
             f"const raw = {json.dumps(long_detail)};",
             "process.stdout.write(JSON.stringify({",
             "  compact: compactActionStatusDetail(raw),",
@@ -2392,7 +2370,7 @@ def test_current_status_error_detail_is_compact_accessible_and_collapsible():
     )
     script = session_projection_fixture(script)
     result = subprocess.run(
-        ["node", "-e", script],
+        ["node", "--input-type=module", "-e", script],
         check=True,
         capture_output=True,
         text=True,

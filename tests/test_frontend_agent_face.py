@@ -162,59 +162,34 @@ def test_agent_messages_show_one_avatar_per_agent_run_without_the_speaker_word()
 
 
 def test_title_status_face_tracks_the_resolved_status():
-    app_js = (STATIC / "app.js").read_text(encoding="utf-8")
-    body = slice_function(app_js, "function setActionStatus(")
-    script = "\n".join(
-        [
-            'import { agentFaceForStatus, syncLiveAgentFaces } from "./marvis/static/js/agent-face.js";',
-            'import { statusPresentation } from "./marvis/static/js/task-status.js";',
-            "let liveAgentFace = 'idle';",
-            "const renderSignatures = {};",
-            "const taskSession = { taskId: 't1', task: { id: 't1' } };",
-            "let next = statusPresentation('awaiting_confirm');",
-            "function actionStatusPill() { return next; }",
-            "function signatureFromParts(parts) { return parts.join('|'); }",
-            "function setActionErrorDetail() {}",
-            "function describeActionStatus() { return ''; }",
-            "function requestAnimationFrame() {}",
-            "function syncTaskHeroGlassLayout() {}",
-            "const avatars = [{ dataset: { face: 'idle' } }, { dataset: { face: 'idle' } }];",
-            "const els = {",
-            "  actionStatus: { dataset: {}, closest: () => null },",
-            "  taskStatusFace: { hidden: true, dataset: { face: 'idle' } },",
-            "  resultScrollContent: { querySelectorAll: () => avatars },",
-            "};",
-            "function $(id) { return els[id] || null; }",
-            body,
-            "const seen = [];",
-            "const snap = () => seen.push([els.taskStatusFace.hidden, els.taskStatusFace.dataset.face, avatars.map((a) => a.dataset.face).join(',')]);",
-            "setActionStatus('等待确认', 'info'); snap();",
-            "next = statusPresentation('running'); setActionStatus('执行中', 'busy'); snap();",
-            "next = statusPresentation('failed'); setActionStatus('失败', 'error'); snap();",
-            "next = null; setActionStatus('', 'info'); snap();",
-            "process.stdout.write(JSON.stringify(seen));",
-        ]
-    )
+    script = r"""
+import {createTaskSession} from './marvis/static/js/task-session.js';
+import {createActionFeedbackFixture} from './tests/js/action-feedback-fixture.mjs';
+const taskSession=createTaskSession();
+const {controller,elements,avatars}=await createActionFeedbackFixture(taskSession);
+const seen=[];
+const snap=()=>seen.push([elements.taskStatusFace.hidden,elements.taskStatusFace.dataset.face,avatars.map(a=>a.dataset.face).join(',')]);
+taskSession.selectTask({id:'t1',task_type:'validation',status:'scanned',awaiting_input_confirmation:true});
+controller.setActionStatus('等待确认','info');snap();
+taskSession.selectTask({id:'t1',task_type:'validation',status:'running'});
+controller.setActionStatus('执行中','busy');snap();
+taskSession.selectTask({id:'t1',task_type:'validation',status:'failed'});
+controller.setActionStatus('失败','error');snap();
+avatars[1].dataset.face='idle';controller.syncFaces();snap();
+taskSession.selectTask(null);controller.setActionStatus('','info');snap();
+process.stdout.write(JSON.stringify(seen));
+"""
     assert _run_module(script) == [
         [False, "wait", "idle,wait"],
         [False, "busy", "idle,busy"],
         [False, "fail", "idle,fail"],
+        [False, "fail", "idle,fail"],
         [True, "idle", "idle,idle"],
     ]
-
     index_html = (STATIC / "index.html").read_text(encoding="utf-8")
-    # 2026-10-19 (mockup parity): face and status word sit in the title capsule.
     right = index_html[index_html.index('<span class="task-hero-state">'):]
     assert right.index('id="taskStatusFace"') < right.index('id="actionStatus"')
     assert '<span id="taskStatusFace" class="agent-face" data-face="idle" data-size="sm" aria-hidden="true" hidden></span>' in right
-    # The full timeline rebuild re-applies the live face; the streaming fast
-    # path only patches message content, so faces survive it untouched.
-    render = slice_function(app_js, "function renderAgentConversation(")
-    rebuild = render[render.index("renderAgentTimeline(displayedMessages);"):]
-    assert rebuild.index('syncLiveAgentFaces($("resultScrollContent"), liveAgentFace);') < rebuild.index(
-        'attachCalibrationInteractions($("agentMessages"));'
-    )
-
 
 def test_waiting_rail_steps_show_the_review_mark_and_keep_the_review_class():
     module_url = (STATIC / "js" / "v2" / "plan_rail_controller.js").as_uri()

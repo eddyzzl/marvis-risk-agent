@@ -117,27 +117,17 @@ assert.deepEqual(calls, [["metricsSection", "a"]]);
 
 
 def test_action_status_repaints_when_the_same_copy_belongs_to_another_task():
-    run_node('''
-const renderSignatures = {};
-const pill = { textContent: "", className: "", dataset: {}, closest: () => null };
-const $ = id => (id === "actionStatus" ? pill : null);
-const actionStatusPill = message => ({ label: message, tone: "info", key: "k" });
-const agentFaceForStatus = () => "idle";
-let liveAgentFace = "idle";
-const syncLiveAgentFaces = () => {};
-const describeActionStatus = message => message;
-const setActionErrorDetail = () => calls.push("detail");
-const syncTaskHeroGlassLayout = () => {};
-taskSession.selectTask({ id: "a" });
-setActionStatus("运行中");
-setActionStatus("运行中");
-assert.equal(calls.length, 1, "an identical status for the same task is not repainted");
-taskSession.selectTask({ id: "b" });
-setActionStatus("运行中");
-assert.equal(calls.length, 2, "the same copy on a newly selected task repaints");
-assert.equal(pill.textContent, "运行中");
-''', "function setActionStatus(")
-
+    run_node("""
+const {createActionFeedbackFixture}=await import('./tests/js/action-feedback-fixture.mjs');
+const {controller,writes,elements}=await createActionFeedbackFixture(taskSession);
+taskSession.selectTask({id:'a',task_type:'validation',status:'running'});
+controller.setActionStatus('运行中');controller.setActionStatus('运行中');
+assert.equal(writes.length,1,'identical status for the same task is not repainted');
+taskSession.selectTask({id:'b',task_type:'validation',status:'running'});
+controller.setActionStatus('运行中');
+assert.equal(writes.length,2,'the same copy on a new task repaints');
+assert.equal(elements.actionStatus.textContent,'执行中');
+""")
 
 def test_pet_mood_treats_idle_writing_artifacts_as_complete():
     run_node('''

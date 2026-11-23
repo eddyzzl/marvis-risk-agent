@@ -180,19 +180,21 @@ storage.set('global','broken json');assert.deepEqual(restoreAgentComposerPrefere
 
 def test_status_snapshots_keep_stage_detail_and_failures_do_not_clear_success():
     run_node(r'''
-const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
-const {taskActionStatusSnapshot,taskStopped,taskStoppedActionStatusTitle,taskStoppedActionStatusMessage,taskFailureActionStatusMessage,taskFailureActionStatusTitle}=await createWorkbenchStatusFixture(taskSession);
-const setActionStatus=(...args)=>calls.push(args);
+const {createActionFeedbackFixture}=await import('./tests/js/action-feedback-fixture.mjs');
+const {controller,status,rendered,writes}=await createActionFeedbackFixture(taskSession);
+const {taskActionStatusSnapshot}=status;
+const {setTaskFailureActionStatus}=controller;
 for(const [status,kind,detail] of [['created','info','等待材料识别'],['scanned','success','下一步：PMML打分测试'],['running','busy','PMML解析与全量评分'],['executed','success','下一步：模型效果'],['computing_metrics','busy','模型效果、稳定性与压力测试'],['writing_artifacts','success','下一步：报告输出'],['succeeded','success','已完成：材料识别、PMML打分、模型验证与报告输出'],['review_required','review','等待人工复核']]){
  const snapshot=taskActionStatusSnapshot({status,validation_workflow_version:2});assert.equal(snapshot.kind,kind);assert.ok(snapshot.detail.includes(detail));
 }
 assert.equal(taskActionStatusSnapshot({status:'writing_artifacts',active_job_kind:'report'}).kind,'busy');
 assert.equal(taskActionStatusSnapshot({status:'running',validation_workflow_version:1}).detail,'当前步骤：执行 Notebook 与分数一致性验证。');
-assert.equal(setTaskFailureActionStatus({status:'succeeded'}),false);assert.equal(calls.length,0);
+assert.equal(setTaskFailureActionStatus({status:'succeeded'}),false);assert.equal(writes.length,0);
 setTaskFailureActionStatus({status:'failed',failure_stage:'metrics',status_message:'bad input: 用户字段'});
-assert.deepEqual(calls.at(-1),['模型效果&稳定性验证失败。','error','bad input: 用户字段']);
-setTaskFailureActionStatus({status:'review_required'});assert.equal(calls.at(-1)[1],'review');
-''','function setTaskFailureActionStatus(')
+assert.equal(rendered().detailHtml,'<span>模型效果&amp;稳定性验证失败。</span> · <span>bad input: 用户字段</span>');
+assert.equal(rendered().role,'alert');
+taskSession.selectTask({id:'task',status:'review_required'});setTaskFailureActionStatus();assert.equal(rendered().tone,'review');
+''')
 
 
 def test_create_flow_routes_manual_scan_agent_composer_and_preserves_typed_goal():

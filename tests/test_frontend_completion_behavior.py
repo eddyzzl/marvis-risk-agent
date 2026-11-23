@@ -115,7 +115,7 @@ const agentStructuralSignature=messages=>messages.map(message=>message.id).join(
 const updateAgentMessageContentsInPlace=()=>{fastPatches++;return true;};
 const layout=[];const freezeAgentSectionSnapshotsForReruns=noop,clearAgentStageMessages=noop;
 const parkReportDraftCard=()=>layout.push('park'),placeReportDraftCard=()=>layout.push('place');
-const syncLiveAgentFaces=noop,liveAgentFace=null,attachCalibrationInteractions=noop,requestAgentConversationScrollToLatest=noop;
+const actionFeedback={syncFaces:noop},attachCalibrationInteractions=noop,requestAgentConversationScrollToLatest=noop;
 const gateMessageForCurrentTool=message=>message;
 const hasWorkflowErrorDiagnostic=()=>false,isStrategyClarificationMessageController=()=>false,agentGateUsesConversationOnly=()=>false;
 const agentMessageIsStreaming=()=>false,agentMessageIsThinking=()=>false,hasReportDraftValues=value=>Boolean(value&&Object.keys(value).length);
