@@ -215,6 +215,7 @@ import { renderModelDeliveryPanel as agentMessageModelDeliveryHtml } from "./js/
 import { createModelMonitoringPanel } from "./js/v2/model_monitoring_panel.js";
 import { createModelDiagnosticPanel } from "./js/v2/model_diagnostic_panel.js";
 import { createFeatureFactoryPanel } from "./js/v2/feature_factory_panel.js";
+import { createCalibrationPanel } from "./js/v2/calibration_panel.js";
 import { createRejectInferencePanel } from "./js/v2/reject_inference_panel.js";
 import { createFeaturePreprocessingPanel } from "./js/v2/feature_preprocessing_panel.js";
 import {
@@ -716,6 +717,22 @@ const rejectInferencePanel = createRejectInferencePanel({
     setActionStatus("已选择数据，请检查字段语义并保存数据工作区。", "warning");
   },
 });
+const calibrationPanel = createCalibrationPanel({
+  getElementById: $, api,
+  workspaceController: dataWorkspaceController,
+  getSelectedTask: () => taskSession.task,
+  captureView: () => taskRequests.capture(),
+  isCurrentView: view => taskRequests.current(view),
+  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成模型校准提案…", taskId, operation),
+  endActivity: releaseBusy,
+  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
+  onSubmitted: async (result, view) => {
+    if (!taskRequests.current(view)) return;
+    renderAll();
+    await reloadDataWorkspace(taskSession.taskId, { silent: true });
+    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充模型校准口径。" : "模型校准提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
+  },
+});
 const featureFactoryPanel = createFeatureFactoryPanel({
   getElementById: $, api,
   workspaceController: dataWorkspaceController,
@@ -769,6 +786,7 @@ const planRailController = createPlanRailController({
     featureFactoryPanel.acceptPlan(plan);
     featurePreprocessingPanel.acceptPlan(plan);
     rejectInferencePanel.acceptPlan(plan);
+    calibrationPanel.acceptPlan(plan);
     return true;
   },
   captureView: () => taskRequests.capture(),
@@ -2956,6 +2974,7 @@ function selectTask(task, { historyMode = "replace", itemId } = {}) {
     featureFactoryPanel.renderAvailability();
     featurePreprocessingPanel.renderAvailability();
     rejectInferencePanel.renderAvailability();
+    calibrationPanel.renderAvailability();
     if (task.task_type === "strategy") {
       void strategyCandidateLabController.refresh(task.id, { silent: true });
     }
@@ -4045,6 +4064,7 @@ function renderAll() {
   featureFactoryPanel.renderAvailability();
   featurePreprocessingPanel.renderAvailability();
   rejectInferencePanel.renderAvailability();
+  calibrationPanel.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
   institutionAdapterPanel.render();
@@ -4074,6 +4094,7 @@ function renderChangedValidationViews() {
   featureFactoryPanel.renderAvailability();
   featurePreprocessingPanel.renderAvailability();
   rejectInferencePanel.renderAvailability();
+  calibrationPanel.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
   institutionAdapterPanel.render();

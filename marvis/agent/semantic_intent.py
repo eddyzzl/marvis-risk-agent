@@ -48,6 +48,7 @@ INTENT_MODEL_DIAGNOSTIC = "model_diagnostic"
 INTENT_FEATURE_FACTORY = "feature_factory"
 INTENT_FEATURE_PREPROCESSING = "feature_preprocessing"
 INTENT_REJECT_INFERENCE = "reject_inference"
+INTENT_CALIBRATION = "model_calibration"
 
 ALL_SEMANTIC_INTENTS = frozenset(
     {
@@ -72,10 +73,16 @@ ALL_SEMANTIC_INTENTS = frozenset(
         INTENT_FEATURE_FACTORY,
         INTENT_FEATURE_PREPROCESSING,
         INTENT_REJECT_INFERENCE,
+        INTENT_CALIBRATION,
     }
 )
 
 _INTENT_DEFINITIONS = {
+    INTENT_CALIBRATION: (
+        "用户明确要求在建模任务中校准已有模型，提供观察标签、拟合与评估分区、方法及更新声明。"
+        "先生成审阅计划，确认后更新现有模型校准参数；PMML 不变。"
+        "校准样本分离不证明原模型训练独立性；缺项须澄清，讨论、否定、提问不发起。"
+    ),
     INTENT_REJECT_INFERENCE: (
         "用户明确请求按声明的通过/拒绝编码、观察标签、训练分区和坏率/权重假设做拒绝推断。"
         "先生成独立审阅计划，确认后创建带推断来源与权重的新数据；不能把推断标签当观察标签或独立评估。"

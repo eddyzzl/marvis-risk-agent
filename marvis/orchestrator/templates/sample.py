@@ -102,6 +102,7 @@ from marvis.orchestrator.templates.strategy_diagnostics import STRATEGY_DIAGNOST
 from marvis.orchestrator.templates.model_diagnostics import MODEL_DIAGNOSTIC_TEMPLATES
 from marvis.orchestrator.templates.feature_preprocessing import FEATURE_PREPROCESSING_TEMPLATES
 from marvis.orchestrator.templates.reject_inference import REJECT_INFERENCE_TEMPLATE
+from marvis.orchestrator.templates.calibration import CALIBRATION_TEMPLATE
 
 # This module is the builtin-template aggregation facade: the template
 # definitions themselves live in per-domain modules below; this file only wires
@@ -109,6 +110,7 @@ from marvis.orchestrator.templates.reject_inference import REJECT_INFERENCE_TEMP
 BUILTIN_TEMPLATES = (
     *FEATURE_PREPROCESSING_TEMPLATES,
     REJECT_INFERENCE_TEMPLATE,
+    CALIBRATION_TEMPLATE,
     *STRATEGY_DIAGNOSTIC_TEMPLATES,
     *MODEL_DIAGNOSTIC_TEMPLATES,
     RISK_SOURCE_QUERY,

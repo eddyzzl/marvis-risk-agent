@@ -815,6 +815,7 @@ def _dispatch_agent_driver_message(
             or payload.model_diagnostic_request is not None
             or payload.feature_preprocessing_request is not None
             or payload.reject_inference_request is not None
+            or payload.calibration_request is not None
             or payload.feature_factory_request is not None
             or is_labeling_deterministic_turn(
                 repo,
@@ -882,6 +883,10 @@ def _dispatch_agent_driver_message(
         model_diagnostic_request=(
             None if payload.model_diagnostic_request is None
             else payload.model_diagnostic_request.model_dump(exclude_none=True, exclude_unset=True)
+        ),
+        calibration_request=(
+            None if payload.calibration_request is None
+            else payload.calibration_request.model_dump(exclude_none=True)
         ),
         reject_inference_request=(
             None if payload.reject_inference_request is None
@@ -994,6 +999,15 @@ def _validate_labeling_message_controls(payload: AgentMessageRequest, content: s
 
 
 def _validate_monitoring_message_controls(payload: AgentMessageRequest, content: str) -> None:
+    if payload.calibration_request is not None:
+        mixed = [name for name in (
+            "strategy_input", "strategy_request", "portfolio_request", "labeling_request", "reject_inference_request",
+            "model_monitoring_request", "model_diagnostic_request", "feature_factory_request", "feature_preprocessing_request",
+            "selection", "dedup_strategies", "adjust_params", "expected_step_id", "expected_plan_id",
+            "expected_plan_status", "expected_plan_revision", "expected_plan_fingerprint", "expected_step_fingerprint", "ui_action",
+        ) if getattr(payload, name) is not None]
+        if mixed or is_stop_validation_intent(content) or confirmation_is_explicitly_withheld(content):
+            raise unprocessable("校准请求不能与其他动作、停止或暂缓指令同时提交。")
     if payload.reject_inference_request is not None:
         mixed = [name for name in (
             "strategy_input", "strategy_request", "portfolio_request", "labeling_request",
@@ -1129,6 +1143,8 @@ def _prepare_agent_message_input(task, payload: AgentMessageRequest) -> tuple:
         raise unprocessable("model_monitoring_request 只能用于 modeling 类型任务。")
     if payload.model_diagnostic_request is not None and task.task_type != TASK_TYPE_MODELING:
         raise unprocessable("model_diagnostic_request 只能用于 modeling 类型任务。")
+    if payload.calibration_request is not None and task.task_type != TASK_TYPE_MODELING:
+        raise unprocessable("校准只能用于建模任务。")
     if payload.reject_inference_request is not None and task.task_type != TASK_TYPE_MODELING:
         raise unprocessable("拒绝推断只能用于建模任务。")
     if payload.feature_preprocessing_request is not None:
@@ -1147,7 +1163,7 @@ def _prepare_agent_message_input(task, payload: AgentMessageRequest) -> tuple:
     if business_objective_provided:
         from marvis.business_acceptance import BusinessObjective
         business_objective = None if payload.business_objective is None else BusinessObjective.from_dict(payload.business_objective)
-        if payload.ui_action is not None or payload.strategy_request is not None or payload.portfolio_request is not None or payload.labeling_request is not None or payload.model_monitoring_request is not None or payload.model_diagnostic_request is not None or payload.feature_factory_request is not None or payload.feature_preprocessing_request is not None or payload.reject_inference_request is not None:
+        if payload.ui_action is not None or payload.strategy_request is not None or payload.portfolio_request is not None or payload.labeling_request is not None or payload.model_monitoring_request is not None or payload.model_diagnostic_request is not None or payload.feature_factory_request is not None or payload.feature_preprocessing_request is not None or payload.reject_inference_request is not None or payload.calibration_request is not None:
             raise unprocessable("business_objective 不能与确认或其他业务动作同时提交。")
     else:
         business_objective = None

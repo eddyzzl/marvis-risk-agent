@@ -29,7 +29,7 @@ from marvis.agent.semantic_intent import INTENT_MONITORING_SCHEDULE
 from marvis.agent.semantic_intent import INTENT_MODEL_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_FEATURE_FACTORY
 from marvis.agent.semantic_intent import INTENT_FEATURE_PREPROCESSING
-from marvis.agent.semantic_intent import INTENT_REJECT_INFERENCE
+from marvis.agent.semantic_intent import INTENT_REJECT_INFERENCE, INTENT_CALIBRATION
 from marvis.agent.semantic_intent import INTENT_SQL_QUERY
 from marvis.agent.strategy_setup import preview_strategy_dataset_context
 from marvis.data.workspace import data_semantic_mapping_hash
@@ -628,6 +628,7 @@ def _semantic_intent_route_contract(
     allowed.extend(_conversation_action_intents(runtime, task))
     if task.task_type == TASK_TYPE_MODELING:
         allowed.append(INTENT_REJECT_INFERENCE)
+        allowed.append(INTENT_CALIBRATION)
     from marvis.agent.feature_factory_setup import FEATURE_FACTORY_TASK_TYPES
     from marvis.agent.feature_preprocessing_setup import PREPROCESSING_TASK_TYPES
     if task.task_type in PREPROCESSING_TASK_TYPES:

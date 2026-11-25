@@ -20,6 +20,7 @@ from marvis.agent.presenters.modeling_reasons import reason_status_table
 from marvis.agent.presenters.model_diagnostics import render_model_segments
 from marvis.agent.presenters.feature_preprocessing import render_preprocessing
 from marvis.agent.presenters.reject_inference import render_reject_inference
+from marvis.agent.presenters.calibration import render_calibration
 from marvis.agent.presenters.feature_factory import render_detail_features
 from marvis.agent.presenters.runtime import build_trusted_presenter_runtime
 from marvis.agent.presenters.table_presentation import present_tables
@@ -2832,6 +2833,10 @@ def _render_monitor_run(o: dict):
     amber_flags = [c for c in checks if c.get("level") == "amber"]
     label = _MONITOR_LEVEL_LABEL.get(overall, overall)
     text = f"**监控运行完成**:总体判级【{label}】。{o.get('recommendation') or ''}"
+    if o.get("score_basis") == "base_model_uncalibrated":
+        text += " 分数与训练基准均采用原模型未校准口径。"
+    elif o.get("score_basis") == "unverified_pre_scored":
+        text += " 输入为外部预评分列，与训练基准的评分口径尚未核实。"
     text += f" PSI/CSI：{_psi_version_label(o.get('psi_version'))}；不同版本的数值不可直接比较。"
     if red_flags:
         names = "、".join(str(c.get("label") or c.get("id")) for c in red_flags)
@@ -3322,6 +3327,7 @@ _RENDERERS = {
     "impute_missing": render_preprocessing,
     "cap_outliers": render_preprocessing,
     "reject_inference": render_reject_inference,
+    "calibrate_model": render_calibration,
     "segment_value_evaluation": render_model_segments,
     "build_detail_features": render_detail_features,
     "make_split": _render_make_split,

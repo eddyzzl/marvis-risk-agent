@@ -1738,6 +1738,37 @@
                 <section id="operationsExtensionsPanel" data-inspector-item data-inspector-label="定时分析与反馈处置" class="historical-replay-panel" aria-label="周期运营与决策反馈" hidden></section>
                 <section id="collectionWorkspacePanel" data-inspector-item data-inspector-label="催收参考工作台" class="collection-workspace" aria-label="催收参考工作台" hidden></section>
                 <section id="dataHistoryMappingPanel" data-inspector-item data-inspector-label="历史材料映射" class="historical-replay-panel" aria-label="历史材料映射" hidden></section>
+                <details id="calibrationPanel" data-inspector-item data-inspector-label="模型校准" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>模型校准</summary>
+                  <form id="calibrationForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="calibrationRefresh" class="button compact secondary" type="button">刷新选项</button></div>
+                    <div class="model-monitoring-fields">
+                      <label>实验<select id="calibrationModel"></select></label>
+                      <label>数据<select id="calibrationDataset"></select></label>
+                      <label>标签列<select id="calibrationTarget"></select></label>
+                      <label>输入空间<select id="calibrationInputSpace"><option value="">请选择输入空间</option><option value="model_features">模型特征（已应用冻结参数）</option><option value="raw_replay">原始输入（回放冻结参数）</option></select></label>
+                    </div>
+                    <label class="model-diagnostic-statement">数据来源声明<textarea id="calibrationSource" rows="2" maxlength="1000"></textarea></label>
+                    <label class="model-diagnostic-statement">标签来源<textarea id="calibrationLabelSource" rows="2" maxlength="1000"></textarea></label>
+                    <label class="preprocessing-check"><input id="calibrationLabelObserved" type="checkbox" />标签来自实际观察，编码为 1 坏、0 好</label>
+                    <div class="model-monitoring-fields">
+                      <label>缺失标签<select id="calibrationMissingPolicy"><option value="">请选择处理方式</option><option value="reject">有缺失即停止</option><option value="exclude">明确排除缺失标签</option></select></label>
+                      <label>分区列<select id="calibrationSplitCol"></select></label>
+                      <label>拟合分区取值<input id="calibrationFitValues" placeholder="多个取值用逗号分隔" /></label>
+                      <label>评估方式<select id="calibrationEvaluationMode"><option value="">请选择评估方式</option><option value="separate">分离样本评估</option><option value="fit_sample">拟合同样本评估</option></select></label>
+                      <label>评估分区取值<input id="calibrationEvalValues" placeholder="多个取值用逗号分隔" disabled /></label>
+                    </div>
+                    <div class="model-monitoring-fields">
+                      <label>方法<select id="calibrationMethod"><option value="">请选择方法</option><option value="sigmoid">Sigmoid 校准</option><option value="isotonic">保序校准</option></select></label>
+                      <label>最小样本量<input id="calibrationMinSamples" type="number" min="2" max="10000000" step="1" /></label>
+                      <label>分箱数<input id="calibrationBins" type="number" min="2" max="1000" step="1" /></label>
+                    </div>
+                    <label class="preprocessing-check"><input id="calibrationProbability" type="checkbox" />原模型输出为 1 坏概率</label>
+                    <label class="preprocessing-check"><input id="calibrationIndependence" type="checkbox" />校准样本分离不证明与原模型训练独立，也不证明标签成熟</label>
+                    <label class="preprocessing-check"><input id="calibrationMutation" type="checkbox" />更新当前模型的校准参数，原模型文件与 PMML 不变</label>
+                    <footer><p id="calibrationStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="calibrationSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
                 <details id="rejectInferencePanel" data-inspector-item data-inspector-label="拒绝推断" class="model-monitoring-panel model-diagnostic-panel" hidden>
                   <summary>拒绝推断</summary>
                   <form id="rejectInferenceForm" novalidate>

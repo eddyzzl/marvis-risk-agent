@@ -477,6 +477,11 @@ def _calculate_monitor_run(inputs: dict, ctx) -> dict:
     target_col = _optional_str(inputs.get("target_col"))
 
     if scored_dataset_id:
+        if artifact.params.get("calibration"):
+            raise ModelingError(
+                "已校准模型的训练基准使用原模型分数；预评分列无法证明使用相同口径。"
+                "请提供原始数据 dataset_id，由监控按基准口径重新评分。"
+            )
         dataset = _task_dataset(runtime, ctx, scored_dataset_id)
         dataset_path = runtime.registry.resolve_path(dataset.id)
         # LT-6: monitor_run only ever reads score_col/feature_list/target_col off this
@@ -516,8 +521,11 @@ def _calculate_monitor_run(inputs: dict, ctx) -> dict:
             if binding is not None else runtime.backend.read_frame(dataset_path)
         )
         with monitoring_model_directory(runtime.settings, str(ctx.task_id), binding, base_dir) as model_dir:
-            scorer = _ModelArtifactScorer(artifact, base_dir=model_dir, replay_preprocessing=True)
-            scores = np.asarray(scorer.score(frame), dtype=float)
+            # Training baselines and development metrics use the base model.
+            # A later probability calibration must not become artificial drift.
+            scorer = _ModelArtifactScorer(artifact, base_dir=model_dir, replay_preprocessing=True,
+                                         load_calibration=False)
+            scores = np.asarray(scorer.score(frame, use_calibration=False), dtype=float)
 
     monitoring_policy_source = inputs.get("monitoring_policy") if isinstance(inputs.get("monitoring_policy"), dict) else {}
     thresholds = _monitor_run_thresholds(monitoring_policy_source.get("thresholds"))
@@ -547,6 +555,8 @@ def _calculate_monitor_run(inputs: dict, ctx) -> dict:
         "score_direction": artifact.score_direction,
         "psi_version": _baseline_psi_version(baseline),
         "psi_comparison_policy": "same_version_only",
+        "score_basis": "unverified_pre_scored" if scored_dataset_id else "base_model_uncalibrated",
+        "calibration_applied": None if scored_dataset_id else False,
         "overall_level": overall_level,
         "recommendation": recommendation,
         "checks": checks,

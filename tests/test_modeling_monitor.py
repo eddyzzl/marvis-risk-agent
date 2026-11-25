@@ -250,6 +250,9 @@ def test_monitor_run_accepts_a_pre_scored_dataset(tmp_path):
     )
     assert via_scored.ok is True, via_scored.error
     assert via_raw.ok is True, via_raw.error
+    assert via_scored.output["score_basis"] == "unverified_pre_scored"
+    assert via_scored.output["calibration_applied"] is None
+    assert via_raw.output["score_basis"] == "base_model_uncalibrated"
 
     scored_psi = next(c for c in via_scored.output["checks"] if c["id"] == "score_psi")["value"]
     raw_psi = next(c for c in via_raw.output["checks"] if c["id"] == "score_psi")["value"]

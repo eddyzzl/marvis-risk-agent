@@ -3255,6 +3255,9 @@
           "fit_split": {
             "type": "string",
             "minLength": 1
+          },
+          "calibration_review": {
+            "type": "object"
           }
         },
         "required": [
@@ -3345,6 +3348,12 @@
               ],
               "additionalProperties": false
             }
+          },
+          "calibration_context": {
+            "type": "object"
+          },
+          "fit_metrics": {
+            "type": "object"
           }
         },
         "required": [
@@ -5262,6 +5271,23 @@
             "type": "string",
             "enum": [
               "not_established"
+            ]
+          },
+          "score_basis": {
+            "type": "string",
+            "enum": [
+              "base_model_uncalibrated",
+              "unverified_pre_scored"
+            ]
+          },
+          "calibration_applied": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "enum": [
+              false,
+              null
             ]
           }
         },

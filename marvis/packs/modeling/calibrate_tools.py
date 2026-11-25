@@ -55,6 +55,9 @@ def _calibration_valid_labeled_scores(
 
 
 def tool_calibrate_model(inputs: dict, ctx) -> dict:
+    if "calibration_review" in inputs:
+        from marvis.packs.modeling.reviewed_calibration import tool_reviewed_calibration
+        return tool_reviewed_calibration(inputs, ctx)
     from marvis.packs.modeling.producer_receipts import load_receipt
 
     runtime = _runtime(ctx)
