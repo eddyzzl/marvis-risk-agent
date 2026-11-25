@@ -1904,7 +1904,11 @@ class ManualStrategyRequest(BaseModel):
 
     @model_validator(mode="after")
     def reject_platform_owned_inputs(self) -> Self:
-        if self.workflow == "strategy_sample_design_v2":
+        if self.workflow == "bind_business_context":
+            from marvis.agent.business_context_setup import BusinessContextRequest
+            BusinessContextRequest.model_validate(self.workflow_inputs)
+            return self
+        elif self.workflow == "strategy_sample_design_v2":
             _MANUAL_SAMPLE_DESIGN_V2_INPUTS.validate_python(
                 self.workflow_inputs,
                 strict=True,

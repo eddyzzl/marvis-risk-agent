@@ -1738,6 +1738,25 @@
                 <section id="operationsExtensionsPanel" data-inspector-item data-inspector-label="定时分析与反馈处置" class="historical-replay-panel" aria-label="周期运营与决策反馈" hidden></section>
                 <section id="collectionWorkspacePanel" data-inspector-item data-inspector-label="催收参考工作台" class="collection-workspace" aria-label="催收参考工作台" hidden></section>
                 <section id="dataHistoryMappingPanel" data-inspector-item data-inspector-label="历史材料映射" class="historical-replay-panel" aria-label="历史材料映射" hidden></section>
+                <details id="businessContextPanel" data-inspector-item data-inspector-label="业务上下文" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>业务上下文</summary>
+                  <form id="businessContextForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="businessContextRefresh" class="button compact secondary" type="button">刷新选项</button></div>
+                    <label>原生样本版本<select id="businessContextSample"></select></label>
+                    <div class="model-monitoring-fields">
+                      <label>风险样本分区<select id="businessContextPartition"></select></label>
+                      <label>业务线<input id="businessContextBusinessLine" maxlength="200" /></label>
+                      <label>决策环节<input id="businessContextDecisionNode" maxlength="200" /></label>
+                      <label>币种（可选）<input id="businessContextCurrency" maxlength="20" /></label>
+                    </div>
+                    <label class="model-diagnostic-statement">总体声明<textarea id="businessContextPopulation" rows="2" maxlength="500"></textarea></label>
+                    <label class="model-diagnostic-statement">责任来源<textarea id="businessContextResponsibility" rows="2" maxlength="500"></textarea></label>
+                    <label>声明标签来源<select id="businessContextOrigin"><option value="">请选择来源声明</option><option value="observed">观察（用户声明）</option><option value="reject_inferred">拒绝推断</option><option value="assumed">假设</option><option value="synthetic">合成</option><option value="unknown">未知</option></select></label>
+                    <label>标签生产收据（可选）<select id="businessContextReceipt"></select></label>
+                    <label class="preprocessing-check"><input id="businessContextUse" type="checkbox" />声明不证明标签来源或业务效果</label>
+                    <footer><p id="businessContextStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="businessContextSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
                 <details id="badDefinitionPanel" data-inspector-item data-inspector-label="坏定义建议" class="model-monitoring-panel model-diagnostic-panel" hidden>
                   <summary>坏定义建议</summary>
                   <form id="badDefinitionForm" novalidate>

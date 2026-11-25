@@ -716,3 +716,17 @@ def _available_task_artifact_path(
         return resolved
     except (OSError, RuntimeError, ValueError):
         return None
+
+
+@router.get("/tasks/{task_id}/business-context-options")
+def get_business_context_options(task_id: str, request: Request) -> dict:
+    from marvis.agent.business_context_setup import business_context_options
+    from marvis.governance.http_reads import require_native_read
+    settings = request.app.state.settings
+    task = get_task_or_404(TaskRepository(settings.db_path), task_id)
+    require_native_read(request, task_id=task_id)
+    if task.task_type != "strategy":
+        raise conflict("业务上下文绑定请在策略任务中发起。")
+    result = business_context_options(settings, task_id)
+    require_native_read(request, task_id=task_id)
+    return result

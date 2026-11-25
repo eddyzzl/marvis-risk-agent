@@ -280,6 +280,22 @@ def test_limit_pricing_preparation_requires_authenticated_sample_binding() -> No
 
 def test_all_strategy_families_are_canonical_catalog_specs() -> None:
     expected = {
+        "bind_business_context",
+        "diagnose_time_leakage",
+        "diagnose_selection_bias",
+        "segment_disparity_evidence",
+        "strategy_model_score_comparison_v2",
+        "profit_calc",
+        "roll_rate_matrix",
+        "limit_pricing_matrix",
+        "univariate_candidate_analysis",
+        "univariate_candidate_refinement",
+        "candidate_monthly_stability",
+        "scorecard_model_score_evidence_build",
+        "scorecard_band_build",
+        "scorecard_cutoff_selection",
+        "interactive_tree_frontier_group_materialization",
+        "interactive_tree_frontier_materialization",
         "strategy_project_context",
         "strategy_sample_design_v2",
         "strategy_model_evidence_v2",
@@ -315,8 +331,7 @@ def test_all_strategy_families_are_canonical_catalog_specs() -> None:
     }
     specs = {spec.workflow_id: spec for spec in build_catalog()}
 
-    assert all(specs[workflow_id].migrated for workflow_id in expected)
-    assert sum(spec.migrated for spec in specs.values()) == 44
+    assert {spec.workflow_id for spec in specs.values() if spec.migrated} == expected
 
 
 def test_resolution_mode_preserves_fresh_v2_safety_and_normalized_replay() -> None:

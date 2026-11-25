@@ -618,10 +618,11 @@
 .model-monitoring-status { flex: 1; margin: 0; min-width: 200px; }
 .model-monitoring-status.error { color: var(--danger, #b42318); }
 .model-monitoring-status.success { color: var(--success, #18734b); }
+#businessContextPanel .model-monitoring-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .model-diagnostic-panel [hidden] { display: none; }
 .model-diagnostic-panel input:not([type="checkbox"]), .model-diagnostic-panel textarea { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
 .model-diagnostic-statement { display: grid; gap: 6px; font-size: var(--fs-xs); }
 .model-diagnostic-encoding { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: var(--fs-xs); }
-:is(#preprocessingPanel, #rejectInferencePanel, #calibrationPanel, #badDefinitionPanel) .preprocessing-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); }
-:is(#preprocessingPanel, #rejectInferencePanel, #calibrationPanel, #badDefinitionPanel) .preprocessing-check input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; flex: 0 0 16px; }
+:is(#preprocessingPanel, #rejectInferencePanel, #calibrationPanel, #badDefinitionPanel, #businessContextPanel) .preprocessing-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); }
+:is(#preprocessingPanel, #rejectInferencePanel, #calibrationPanel, #badDefinitionPanel, #businessContextPanel) .preprocessing-check input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; flex: 0 0 16px; }
 @media (max-width: 1023px) { .model-monitoring-fields { grid-template-columns: 1fr; } }

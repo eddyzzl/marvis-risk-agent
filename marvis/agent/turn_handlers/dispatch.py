@@ -514,6 +514,7 @@ def _dispatch_contextual_turn(
         and not (task.task_type == TASK_TYPE_MODELING and is_reject_inference_text(text))
         and not (task.task_type == TASK_TYPE_MODELING and is_calibration_text(text))
         and not (task.task_type in BAD_DEFINITION_TASK_TYPES and is_bad_definition_text(text))
+        and not (task.task_type == TASK_TYPE_STRATEGY and strategy_request_lane.business_context_intent(text))
         and strategy_request_lane._specialized_workflow_intake_is_pending(
             runtime, task, conversation
         )
@@ -850,6 +851,7 @@ def _dispatch_legacy_text_turn(
         and (
             utterance_targets_strategy_sample_design(text)
             or strategy_request_lane.diagnostic_intent(text)
+            or strategy_request_lane.business_context_intent(text)
         )
     ):
         strategy_sample_design_request = (

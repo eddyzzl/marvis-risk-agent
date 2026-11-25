@@ -939,6 +939,10 @@ def _validate_strategy_message_controls(payload: AgentMessageRequest, content: s
             )
         if is_stop_validation_intent(content):
             raise unprocessable("停止指令不能与 strategy_request 同时提交。")
+        if getattr(payload.strategy_request, "workflow", None) == "bind_business_context":
+            import re
+            if not re.fullmatch(r"(?:请)?(?:绑定|发起)业务上下文[。]?", content.strip()):
+                raise unprocessable("业务上下文结构化请求须明确发起绑定，不能混入相反或其它指令。")
 
 
 def _validate_portfolio_message_controls(payload: AgentMessageRequest, content: str) -> None:

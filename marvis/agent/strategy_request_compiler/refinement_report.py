@@ -345,6 +345,12 @@ def _ground_refinement_request(
     target_col: str | None,
 ) -> _contracts.StrategyRequestCompilation:
     draft = result.draft
+    from marvis.agent.business_context_setup import business_context_intent, compile_business_context
+    if business_context_intent(utterance) or (isinstance(draft, _contracts.StandardWorkflowRequestDraft) and draft.workflow == "bind_business_context"):
+        grounded = compile_business_context(utterance)
+        if grounded.draft is None or draft is None or grounded.draft.to_dict() != draft.to_dict():
+            return _contracts._clarification("业务声明必须来自当前明确请求，不能由模型补填。", code="business_context_inputs_not_grounded", fields=("workflow_inputs",))
+        return grounded
     diagnostic = ground_diagnostic_request(utterance, result)
     if diagnostic is not None:
         return diagnostic

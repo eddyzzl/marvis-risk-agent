@@ -256,6 +256,8 @@
             "additionalProperties": false
           },
           "declaration": {"type": "object"},
+          "sample_design_ref": {"type": "object"},
+          "labeling_evidence_ref": {"type": "object"},
           "notice": {"type": "string"}
         },
         "required": ["business_context_ref", "declaration", "notice"],

@@ -5,6 +5,7 @@ in their respective layers.
 """
 
 FRESH_STANDARD_STRATEGY_WORKFLOWS = (
+    "bind_business_context",
     "diagnose_time_leakage",
     "diagnose_selection_bias",
     "segment_disparity_evidence",

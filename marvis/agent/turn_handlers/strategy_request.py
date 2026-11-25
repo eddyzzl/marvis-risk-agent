@@ -104,6 +104,7 @@ from marvis.agent.strategy_workflows import StrategyWorkflowPreparationContext
 from marvis.agent.strategy_workflows import StrategyWorkflowValidationError
 from marvis.agent.strategy_workflows import prepare_strategy_plan
 from marvis.agent.strategy_workflows._diagnostics import DIAGNOSTIC_WORKFLOWS
+from marvis.agent.business_context_setup import business_context_intent, compile_business_context, prepare_business_context, BUSINESS_CONTEXT_ERRORS
 from marvis.agent.strategy_request_compiler.diagnostics import diagnostic_intent
 from .strategy_diagnostics import (
     compile_chinese_diagnostic,
@@ -475,6 +476,7 @@ def _is_strategy_request_intent(text: str) -> bool:
     return bool(
         is_asset_stability_command(text)
         or diagnostic_intent(text)
+        or business_context_intent(text)
         or
         utterance_targets_candidate_monthly_stability(text)
         or utterance_targets_model_score_comparison_v2(text)
@@ -710,7 +712,7 @@ def _maybe_handle_strategy_request_turn(
     asset_response = handle_asset_stability_command(runtime, repo, task, user_text)
     if asset_response is not None:
         return asset_response
-    if task.task_type != TASK_TYPE_STRATEGY or runtime.llm_client is None:
+    if task.task_type != TASK_TYPE_STRATEGY or (runtime.llm_client is None and not business_context_intent(user_text)):
         return None
     text = str(user_text or "").strip()
     if not text:
@@ -870,7 +872,7 @@ def _maybe_handle_strategy_request_turn(
 
     if strategy_contracts_lane._STRATEGY_REQUEST_NON_EXECUTION_RE.search(
         text
-    ) and not strategy_contracts_lane._STRATEGY_POOL_COMPILE_REQUEST_RE.search(text):
+    ) and not strategy_contracts_lane._STRATEGY_POOL_COMPILE_REQUEST_RE.search(text) and not business_context_intent(text):
         repo.add_agent_message(
             task.id,
             role="user",
@@ -979,7 +981,9 @@ def _maybe_handle_strategy_request_turn(
             message=preview_error or "样本设计要求先确认活动 DataWorkspace。",
         )
 
-    if diagnostic_intent(text):
+    if business_context_intent(text):
+        compilation = compile_business_context(text)
+    elif diagnostic_intent(text):
         # Runtime-only intake provenance is never supplied by a model or user.
         # Carry the pre-parse identity through the existing source-message path
         # so "当前数据" cannot be rebound to a new workspace during preparation.
@@ -2337,6 +2341,12 @@ def _run_validated_strategy_request(
             workflow_id: str,
             normalized_inputs: Mapping[str, object],
         ) -> Mapping[str, object]:
+            if workflow_id == "bind_business_context":
+                try:
+                    from marvis.agent.strategy_workflows.contracts import deep_thaw
+                    return prepare_business_context(runtime.settings, task.id, deep_thaw(normalized_inputs))
+                except BUSINESS_CONTEXT_ERRORS as exc:
+                    raise StrategyWorkflowValidationError("业务上下文来源未通过核验，请刷新样本后重试。", code="business_context_source_invalid") from exc
             if workflow_id in DIAGNOSTIC_WORKFLOWS:
                 return diagnostic_plan_slots(
                     runtime, task, workflow_id, normalized_inputs,
@@ -2724,7 +2734,7 @@ def _run_validated_strategy_request(
             task,
             template_id=prepared.template_id,
             slots=prepared.to_runtime_slots(),
-            auto_start=auto_start and draft.workflow not in DIAGNOSTIC_WORKFLOWS,
+            auto_start=auto_start and draft.workflow not in (*DIAGNOSTIC_WORKFLOWS, "bind_business_context"),
             **start_kwargs,
         )
 
@@ -3249,6 +3259,14 @@ def _start_confirmed_strategy_plan(
     if success_criteria:
         start_kwargs["success_criteria"] = success_criteria
     driver = shared_lane._driver(runtime)
+    if template_id == "strategy_bind_business_context":
+        from marvis.agent.business_context_setup import validate_business_context_slots
+        def revalidate_business_context(conn, turn):
+            try:
+                validate_business_context_slots(runtime.settings, task.id, slots, conn=conn)
+            except BUSINESS_CONTEXT_ERRORS as exc:
+                raise DriverError("业务上下文来源在发布审阅前变化，请刷新样本后重新发起。") from exc
+        start_kwargs["_persist_start_turn"] = revalidate_business_context
     start = driver.start(
         task_id=task.id,
         template_id=template_id,
@@ -3257,6 +3275,12 @@ def _start_confirmed_strategy_plan(
         **start_kwargs,
     )
     decorate_diagnostic_overview(start, template_id, slots, runtime=runtime)
+    if template_id == "strategy_bind_business_context":
+        from marvis.agent.presenters.business_context import business_context_tables
+        for message in start.messages:
+            if message.metadata.get("kind") == "plan_overview":
+                message.metadata["tables"] = business_context_tables(slots)
+                message.content = "请审阅独立业务声明与准确样本版本；声明不证明真实标签来源或业务效果。\n" + message.content
     from marvis.strategy_workbench.service import register_plan
     register_plan(runtime.settings, start.plan_id, getattr(runtime.local_principal, "id", None))
     shared_lane.append_driver_messages(repo, task, start, runtime=runtime)
@@ -3275,6 +3299,12 @@ def _standard_workflow_request_preflight(
     task: TaskRecord,
     draft: StandardWorkflowRequestDraft,
 ) -> tuple[str, str] | None:
+    if draft.workflow == "bind_business_context":
+        try:
+            prepare_business_context(runtime.settings, task.id, draft.to_dict()["workflow_inputs"])
+        except BUSINESS_CONTEXT_ERRORS:
+            return ("business_context_source_invalid", "业务上下文来源或声明未通过核验，请核对本任务样本版本、分区及标签收据。")
+        return None
     if draft.workflow == "strategy_project_context":
         # The exact persisted user message is request-local evidence.  It is
         # bound when the validated request starts, not reconstructed here from

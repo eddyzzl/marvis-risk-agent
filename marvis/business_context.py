@@ -70,6 +70,8 @@ def bind_business_context(inputs, ctx, runtime):
     sample = load_native_strategy_sample_design_v2_artifacts(
         runtime, task_id=ctx.task_id, **inputs["sample_design_ref"]
     )
+    if not any(sample.membership["masks"][f"risk/{declaration['partition']}"]):
+        raise ValueError("business context partition has no members")
     payload = {
         "schema_version": CONTEXT_VERSION,
         "task_id": ctx.task_id,
@@ -120,6 +122,8 @@ def bind_business_context(inputs, ctx, runtime):
     return {
         "business_context_ref": {"artifact_id": record["id"], "content_hash": digest},
         "declaration": declaration,
+        "sample_design_ref": inputs["sample_design_ref"],
+        **({"labeling_evidence_ref": inputs["labeling_evidence_ref"]} if "labeling_evidence_ref" in inputs else {}),
         "notice": "业务语义由用户独立声明；该声明不证明真实观察标签、因果效果或生产结果。",
     }
 

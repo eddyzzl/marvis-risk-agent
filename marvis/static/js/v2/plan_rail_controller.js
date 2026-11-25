@@ -38,6 +38,7 @@ const PLAN_RECONCILIATION_MESSAGE = "执行结果尚未核对，已暂停重试�
 // plans keep their existing confirm/run path.
 const CONVERSATION_DIAGNOSTIC_TEMPLATES = new Map([
   ["strategy_diagnose_time_leakage", "strategy"],
+  ["strategy_bind_business_context", "strategy"],
   ["strategy_diagnose_selection_bias", "strategy"],
   ["strategy_segment_disparity_evidence", "strategy"],
   ["model_diagnostic_feature_csi_trend", "modeling"],
