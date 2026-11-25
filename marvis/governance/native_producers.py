@@ -10,6 +10,7 @@ import hashlib
 import hmac
 import json
 from pathlib import Path
+import sqlite3
 
 from marvis.decision_twin._canonical import canonical_json
 from marvis.files import sha256_file
@@ -22,6 +23,10 @@ KIND = "native_tool_producer_receipt"
 ORIGIN = "platform.native_tool_producer.v1"
 SCHEMA = "native_tool_producer.v1"
 PRODUCERS = {
+    "feature.build_detail_features": (
+        "detail_feature_evidence",
+        "feature.build_detail_features.v1",
+    ),
     "risk_context.replay_events": (
         "risk_event_features",
         "risk_context.replay_events.v1",
@@ -270,7 +275,9 @@ def verify_native_outcome(settings, event_repository, target, conn):
         ):
             raise ValueError("original artifact changed")
         authority = body["authority"]
-        if authority:
+        if target.producer == "feature.build_detail_features":
+            _authorize_factory_receipt(settings, body, conn, authority["actor_id"], verify_output=True)
+        elif authority:
             for scope in authority["scopes"]:
                 source = event_repository._access(
                     conn,
@@ -290,8 +297,31 @@ def verify_native_outcome(settings, event_repository, target, conn):
             "原生生产者已在同一事务保存本次调用与完整输出；仅恢复完成流程。",
             canonical_json(body["output"]),
         )
-    except (ValueError, KeyError, TypeError, OSError):
+    except (ValueError, KeyError, TypeError, OSError, sqlite3.Error):
         return unknown("原生回执、产物完整性或当前来源授权未通过核对。")
+
+
+def _authorize_factory_receipt(settings, body, conn, actor_id, *, verify_output=False):
+    from marvis.risk_context.feature_factory_service import FeatureFactoryInput, FeatureFactoryService
+
+    service = FeatureFactoryService(settings, initialize=False)
+    inputs = FeatureFactoryInput.model_validate(body["authority"]["factory_request"])
+    task_id = body["binding"]["task_id"]
+    frozen = service.authorize_inputs(conn, task_id, inputs.model_dump(), actor_id)
+    if body["binding"]["input_hash"] != payload_hash(inputs.model_dump()):
+        raise ValueError("feature_native_input_binding_changed")
+    if verify_output:
+        execution = conn.execute("SELECT * FROM feature_factory_executions WHERE request_id=?", (inputs.request_id,)).fetchone()
+        if execution is None or execution["state"] != "completed" or execution["proposal_hash"] != inputs.proposal_hash:
+            raise ValueError("feature_native_completion_missing")
+        try:
+            completed = service._replay(conn, frozen, execution)
+        except RuntimeError:
+            raise ValueError("feature_native_result_authentication_failed") from None
+        # A new invocation may authenticate an earlier exact result. Whether it
+        # computed or reused is frozen in this invocation's atomic receipt.
+        if {**completed, "replayed": body["output"]["replayed"]} != body["output"]:
+            raise ValueError("feature_native_output_changed")
 
 
 def _legacy_output_is_sensitive(conn, row):
@@ -364,7 +394,9 @@ def authorize_native_read(settings, event_repository, run_id, conn, actor_id):
         ):
             raise ValueError("receipt authentication failed")
         authority = body["authority"]
-        if authority:
+        if body["binding"]["tool_ref"].split("@", 1)[0] == "feature.build_detail_features":
+            _authorize_factory_receipt(settings, body, conn, actor_id)
+        elif authority:
             if not actor_id:
                 raise ValueError("current reader required")
             for scope in authority["scopes"]:
@@ -378,7 +410,7 @@ def authorize_native_read(settings, event_repository, run_id, conn, actor_id):
                 )
                 if source.contract_hash != scope["source_contract_hash"]:
                     raise ValueError("source scope changed")
-    except (ValueError, KeyError, TypeError, OSError) as exc:
+    except (ValueError, KeyError, TypeError, OSError, sqlite3.Error) as exc:
         raise PermissionError(
             "当前用户的来源读取授权或原生凭据未通过校验，不能恢复敏感结果。"
         ) from exc
@@ -388,6 +420,10 @@ def authorize_native_inputs(
     settings, event_service, producer, task_id, inputs, conn, actor_id
 ):
     try:
+        if producer == "feature.build_detail_features":
+            from marvis.risk_context.feature_factory_service import FeatureFactoryService
+            FeatureFactoryService(settings, initialize=False).authorize_inputs(conn, task_id, inputs, actor_id)
+            return
         if producer == "risk_context.replay_events":
             event_service.authorize_inputs(conn, task_id, inputs, actor_id)
             return
@@ -430,7 +466,7 @@ def authorize_native_inputs(
             )
             if source.contract_hash != scope["source_contract_hash"]:
                 raise ValueError("native_source_scope_changed")
-    except (ValueError, KeyError, TypeError, OSError) as exc:
+    except (ValueError, KeyError, TypeError, OSError, sqlite3.Error) as exc:
         raise PermissionError("当前用户无权读取该计划的来源合同或派生结果。") from exc
 
 

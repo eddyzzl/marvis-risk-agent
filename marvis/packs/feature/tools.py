@@ -58,6 +58,7 @@ from marvis.feature.transform import (
     zscore_standardize,
 )
 from marvis.plugins.sdk import PackRuntime
+from marvis.packs.feature.factory_tools import tool_build_detail_features as tool_build_detail_features
 
 
 def tool_compute_feature_metrics(inputs: dict, ctx) -> dict:

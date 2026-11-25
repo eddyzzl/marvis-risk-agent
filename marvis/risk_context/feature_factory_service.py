@@ -97,13 +97,15 @@ def _safe_directory(root, *parts):
 
 
 class FeatureFactoryService:
-    def __init__(self, settings):
+    def __init__(self, settings, *, initialize=True):
         self.settings = settings
         self.registry = DatasetRegistry(DatasetRepository(settings.db_path), _FactoryBackend(settings.datasets_dir), settings.datasets_dir)
         self.artifacts = TaskArtifactRepository(settings.db_path)
         self.secret = settings.plugin_admin_token_path.read_bytes().strip()
         if not self.secret:
             raise FeatureFactoryError("feature_authority_unavailable")
+        if not initialize:
+            return  # Read guards already own a database snapshot; never nest DDL.
         with connect(settings.db_path) as conn:
             conn.execute("""CREATE TABLE IF NOT EXISTS feature_factory_requests(
                 id TEXT PRIMARY KEY, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -259,30 +261,40 @@ class FeatureFactoryService:
                     "execution_started": True, "new_proposal_required": execution["state"] == "failed",
                     "automatic_retry_allowed": False, "state_basis": "durable_claim_not_process_liveness"}
 
-    def execute(self, task_id, inputs: FeatureFactoryInput, actor_id):
+    def execute(self, task_id, inputs: FeatureFactoryInput, actor_id, *, invocation=None):
         inputs = FeatureFactoryInput.model_validate(inputs.model_dump())
         # This transaction claims the single computation before touching private
         # input copies. A crashed running claim never implicitly reruns.
-        with connect(self.settings.db_path) as conn:
-            conn.execute("BEGIN IMMEDIATE")
-            body = self._request(conn, task_id, inputs, actor_id)
-            existing = conn.execute("SELECT * FROM feature_factory_executions WHERE request_id=?", (inputs.request_id,)).fetchone()
-            if existing:
-                if existing["proposal_hash"] != inputs.proposal_hash:
-                    raise FeatureFactoryError("feature_execution_identity_mismatch")
-                if existing["state"] == "completed":
-                    return self._replay(conn, body, existing)
-                raise FeatureFactoryError("feature_execution_in_progress" if existing["state"] == "running" else "feature_execution_failed_new_proposal_required")
-            self._access(conn, task_id, actor_id, write=True)
-            self._revision(conn, task_id, body["request"]["workspace_revision"])
-            if time.time() >= body["expires_at"]:
-                raise FeatureFactoryError("feature_proposal_expired")
-            owner = uuid.uuid4().hex
-            conn.execute("INSERT INTO feature_factory_executions(request_id,proposal_hash,owner_token,state,started_at) VALUES(?,?,?,'running',?)",
-                         (inputs.request_id, inputs.proposal_hash, owner, time.time()))
+        replay, replay_uow = None, ArtifactUnitOfWork()
+        try:
+            with connect(self.settings.db_path) as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                body = self._request(conn, task_id, inputs, actor_id)
+                existing = conn.execute("SELECT * FROM feature_factory_executions WHERE request_id=?", (inputs.request_id,)).fetchone()
+                if existing:
+                    if existing["proposal_hash"] != inputs.proposal_hash:
+                        raise FeatureFactoryError("feature_execution_identity_mismatch")
+                    if existing["state"] != "completed":
+                        raise FeatureFactoryError("feature_execution_in_progress" if existing["state"] == "running" else "feature_execution_failed_new_proposal_required")
+                    replay = self._replay(conn, body, existing)
+                    self._record_invocation(conn, replay_uow, body, replay, invocation)
+                else:
+                    self._access(conn, task_id, actor_id, write=True)
+                    self._revision(conn, task_id, body["request"]["workspace_revision"])
+                    if time.time() >= body["expires_at"]:
+                        raise FeatureFactoryError("feature_proposal_expired")
+                    owner = uuid.uuid4().hex
+                    conn.execute("INSERT INTO feature_factory_executions(request_id,proposal_hash,owner_token,state,started_at) VALUES(?,?,?,'running',?)",
+                                 (inputs.request_id, inputs.proposal_hash, owner, time.time()))
+        except Exception:
+            replay_uow.rollback()
+            raise
+        if replay is not None:
+            replay_uow.commit()
+            return replay
         try:
             with actor_context(self.settings.db_path, actor_id, task_id):
-                return self._execute(body, owner)
+                return self._execute(body, owner, invocation)
         except Exception as exc:
             code = exc.code if isinstance(exc, (FeatureFactoryError, FeatureInputError)) else "feature_factory_execution_failed"
             with connect(self.settings.db_path) as conn:
@@ -290,7 +302,18 @@ class FeatureFactoryService:
                              (time.time(), code, inputs.request_id, owner))
             raise FeatureFactoryError(code, getattr(exc, "status", 422)) from None
 
-    def _execute(self, body, owner):
+    def _record_invocation(self, conn, uow, body, result, invocation):
+        if invocation is None:
+            return
+        artifact = conn.execute("SELECT * FROM task_artifacts WHERE id=? AND task_id=? AND kind=?",
+                                (result["evidence_artifact_id"], body["task_id"], EVIDENCE_KIND)).fetchone()
+        if artifact is None:
+            raise FeatureFactoryError("feature_native_artifact_missing")
+        invocation.record(conn, uow, artifact=dict(artifact), output=result,
+                          authority={"actor_id": body["actor_id"], "factory_request": {
+                              "request_id": body["request_id"], "proposal_hash": content_hash(body)}})
+
+    def _execute(self, body, owner, invocation):
         task_id = body["task_id"]
         request = FeatureFactoryRequest.model_validate(body["request"])
         with connect(self.settings.db_path) as conn:
@@ -374,11 +397,13 @@ class FeatureFactoryService:
                     raise FeatureFactoryError("feature_execution_claim_changed")
                 _write_audit_row(conn, kind="feature.factory.completed", target_ref=body["request_id"], actor=body["actor_id"],
                                  inputs_hash=content_hash(body), outcome="succeeded", detail={"receipt": receipt, "signature": self._sign(receipt)})
+                output = {"status": "completed", "replayed": False, **receipt}
+                self._record_invocation(conn, uow, body, output, invocation)
                 self._verify_sources(conn, body)
                 for staged, digest in ((table, result.content_hash), (evidence, evidence_hash)):
                     if staged.final_path.is_symlink() or sha256_file(staged.final_path) != digest:
                         raise FeatureFactoryError("feature_published_output_changed")
-                return {"status": "completed", "replayed": False, **receipt}
+                return output
 
             return uow.finalize_with_connection(lambda: connect(self.settings.db_path), persist)
         except Exception:

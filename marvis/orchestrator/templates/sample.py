@@ -4,6 +4,7 @@ from marvis.orchestrator.templates import _register_builtin_template
 from marvis.orchestrator.templates.asof_join import DATASET_ASOF_JOIN
 from marvis.orchestrator.templates.risk_source import RISK_SOURCE_QUERY
 from marvis.orchestrator.templates.event_replay import EVENT_FEATURE_REPLAY
+from marvis.orchestrator.templates.feature_factory import DETAIL_FEATURE_FACTORY
 from marvis.orchestrator.templates.collection import (
     COLLECTION_QUEUE,
     COLLECTION_EXECUTE,
@@ -108,6 +109,7 @@ BUILTIN_TEMPLATES = (
     *MODEL_DIAGNOSTIC_TEMPLATES,
     RISK_SOURCE_QUERY,
     EVENT_FEATURE_REPLAY,
+    DETAIL_FEATURE_FACTORY,
     COLLECTION_QUEUE,
     COLLECTION_EXECUTE,
     COLLECTION_CANCEL,
