@@ -161,6 +161,9 @@
           },
           "confirm_direction_conflict": {
             "type": "boolean"
+          },
+          "reject_inference_review": {
+            "type": "object"
           }
         },
         "required": [
@@ -183,6 +186,9 @@
             "type": "string"
           },
           "diagnostics": {
+            "type": "object"
+          },
+          "reject_inference_context": {
             "type": "object"
           }
         },

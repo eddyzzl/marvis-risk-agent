@@ -47,6 +47,7 @@ INTENT_MONITORING_SCHEDULE = "monitoring_schedule"
 INTENT_MODEL_DIAGNOSTIC = "model_diagnostic"
 INTENT_FEATURE_FACTORY = "feature_factory"
 INTENT_FEATURE_PREPROCESSING = "feature_preprocessing"
+INTENT_REJECT_INFERENCE = "reject_inference"
 
 ALL_SEMANTIC_INTENTS = frozenset(
     {
@@ -70,10 +71,16 @@ ALL_SEMANTIC_INTENTS = frozenset(
         INTENT_MODEL_DIAGNOSTIC,
         INTENT_FEATURE_FACTORY,
         INTENT_FEATURE_PREPROCESSING,
+        INTENT_REJECT_INFERENCE,
     }
 )
 
 _INTENT_DEFINITIONS = {
+    INTENT_REJECT_INFERENCE: (
+        "用户明确请求按声明的通过/拒绝编码、观察标签、训练分区和坏率/权重假设做拒绝推断。"
+        "先生成独立审阅计划，确认后创建带推断来源与权重的新数据；不能把推断标签当观察标签或独立评估。"
+        "缺项须澄清，不能默认拒绝坏率、猜决策编码或自动采用结果。讨论、否定、提问不发起。"
+    ),
     INTENT_FEATURE_PREPROCESSING: (
         "用户明确请求可回放的特征预处理：数值/类别 WOE、One-hot、标准化、缺失填补或截尾。"
         "需要明确任务内数据、特征、训练/评估分区和方法参数，先生成审阅计划；缺项先澄清。"

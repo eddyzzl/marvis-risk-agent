@@ -372,6 +372,7 @@ def dispatch_driver_turn(
     model_monitoring_request: Mapping[str, object] | None = None,
     model_diagnostic_request: Mapping[str, object] | None = None,
     feature_preprocessing_request: Mapping[str, object] | None = None,
+    reject_inference_request: Mapping[str, object] | None = None,
     feature_factory_request: Mapping[str, object] | None = None,
     recovery_model_id: str | None = None,
     recovery_effort: str | None = None,
@@ -477,6 +478,7 @@ def dispatch_driver_turn(
             model_monitoring_request=model_monitoring_request,
             model_diagnostic_request=model_diagnostic_request,
             feature_preprocessing_request=feature_preprocessing_request,
+            reject_inference_request=reject_inference_request,
             feature_factory_request=feature_factory_request,
             ui_action=ui_action,
             confirmation_source=CONFIRMATION_SOURCE_HUMAN,
@@ -488,6 +490,7 @@ def dispatch_driver_turn(
                 or model_monitoring_request is not None
                 or model_diagnostic_request is not None
                 or feature_preprocessing_request is not None
+                or reject_inference_request is not None
                 or feature_factory_request is not None
             ),
         )

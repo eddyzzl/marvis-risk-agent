@@ -8,6 +8,10 @@ from marvis.packs.modeling.prepare import prepare_modeling_frame
 from marvis.modeling_split import effective_split_column, existing_split_values, validate_split_configuration
 from marvis.packs.modeling.readiness import check_data_quality, modeling_readiness
 from marvis.packs.modeling.reject_inference import reject_inference
+from marvis.packs.modeling.reject_inference_review import SOURCE_ROW_COL, infer_reviewed_frame, validate_reject_inference_review
+from marvis.data.preprocessing_evidence import load_preprocessing_state, register_preprocessing_evidence
+from marvis.feature.preprocessing import sidecar_path, write_preprocessing_chain
+from marvis.settings import build_settings
 
 from marvis.packs.modeling._common import _effective_seed, _json_safe, _jsonable, _optional_float, _optional_str
 from marvis.packs.modeling._runtime import (
@@ -46,23 +50,35 @@ def tool_modeling_readiness(inputs: dict, ctx) -> dict:
 def tool_reject_inference(inputs: dict, ctx) -> dict:
     runtime = _runtime(ctx)
     dataset = _task_dataset(runtime, ctx, inputs["dataset_id"])
-    frame = runtime.backend.read_frame(runtime.registry.resolve_path(dataset.id))
-    result = reject_inference(
-        frame,
-        target_col=str(inputs["target_col"]),
-        decision_col=str(inputs["decision_col"]),
-        method=str(inputs.get("method") or "parceling"),
-        score_col=_optional_str(inputs.get("score_col")),
-        reject_bad_rate=_optional_float(inputs.get("reject_bad_rate")),
-        reject_weight=float(inputs.get("reject_weight") or 1.0),
-        score_direction=normalize_score_direction(_optional_str(inputs.get("score_direction"))),
-        confirm_direction_conflict=bool(inputs.get("confirm_direction_conflict")),
-    )
+    review = inputs.get("reject_inference_review")
+    if "reject_inference_review" in inputs:
+        settings = build_settings(ctx.workspace)
+        raw = {key: value for key, value in inputs.items() if key != "reject_inference_review"}
+        request, review = validate_reject_inference_review(settings, ctx.task_id, raw, review)
+        frame = runtime.registry.read_authenticated_parquet_snapshot(dataset.id, preserve_integer_values=True)
+        result = infer_reviewed_frame(frame, request)
+    else:
+        frame = runtime.backend.read_frame(runtime.registry.resolve_path(dataset.id))
+        result = reject_inference(
+            frame,
+            target_col=str(inputs["target_col"]),
+            decision_col=str(inputs["decision_col"]),
+            method=str(inputs.get("method") or "parceling"),
+            score_col=_optional_str(inputs.get("score_col")),
+            reject_bad_rate=_optional_float(inputs.get("reject_bad_rate")),
+            reject_weight=float(inputs.get("reject_weight") or 1.0),
+            score_direction=normalize_score_direction(_optional_str(inputs.get("score_direction"))),
+            confirm_direction_conflict=bool(inputs.get("confirm_direction_conflict")),
+        )
     out_dir = runtime.datasets_root / str(ctx.task_id) / "modeling"
     uow = ArtifactUnitOfWork()
     artifact = uow.stage_file(out_dir, f"reject_inference_{uuid.uuid4().hex}.parquet")
     try:
         result.frame.to_parquet(artifact.path, index=False)
+        if review is not None:
+            parent = load_preprocessing_state(runtime.registry, dataset.id)
+            sidecar = uow.stage_file(out_dir, sidecar_path(artifact.final_path).name)
+            write_preprocessing_chain(sidecar.path, parent.steps)
         def audit_factory(registered_dataset):
             return {
                 "kind": "modeling.reject_inference.created",
@@ -74,12 +90,14 @@ def tool_reject_inference(inputs: dict, ctx) -> dict:
                     "target_col": str(inputs["target_col"]),
                     "decision_col": str(inputs["decision_col"]),
                     "sample_weight_col": result.sample_weight_col,
+                    **({"review": review} if review is not None else {}),
                 },
             }
 
-        registered = uow.finalize_with_connection(
-            runtime.repo.transaction,
-            lambda conn: runtime.registry.register_existing_with_audit_on_connection(
+        def persist(conn):
+            if review is not None:
+                validate_reject_inference_review(settings, ctx.task_id, raw, review)
+            registered_dataset = runtime.registry.register_existing_with_audit_on_connection(
                 conn,
                 artifact.final_path,
                 audit_factory=audit_factory,
@@ -87,8 +105,15 @@ def tool_reject_inference(inputs: dict, ctx) -> dict:
                 role="reject_inference",
                 anchor_target=dataset.id,
                 seed=_effective_seed(inputs, ctx),
-            ),
-        )
+            )
+            if review is not None:
+                register_preprocessing_evidence(runtime.registry, conn, dataset=registered_dataset,
+                    source=dataset, path=sidecar.final_path, steps=parent.steps, source_state=parent, fit=review["fit"],
+                    source_rows=result.frame[SOURCE_ROW_COL].to_numpy(), review=review)
+                validate_reject_inference_review(settings, ctx.task_id, raw, review)
+            return registered_dataset
+
+        registered = uow.finalize_with_connection(runtime.repo.transaction, persist)
     except Exception:
         uow.rollback()
         raise
@@ -97,6 +122,7 @@ def tool_reject_inference(inputs: dict, ctx) -> dict:
         "target_col": result.target_col,
         "sample_weight_col": result.sample_weight_col,
         "diagnostics": _jsonable(result.diagnostics),
+        **({"reject_inference_context": review} if review is not None else {}),
     }
 
 

@@ -96,10 +96,12 @@ def register_preprocessing_evidence(
     source_state,
     fit,
     review=None,
+    source_rows=None,
 ):
     """Register the parameter receipt in the dataset's existing transaction."""
     verify_source_on_connection(registry, conn, source)
-    if dataset.row_count != source.row_count:
+    row_mapping = _encode_source_rows(source_rows, source.row_count, dataset.row_count) if source_rows is not None else None
+    if row_mapping is None and dataset.row_count != source.row_count:
         raise FeatureError("fitted transform changed row membership")
     if _digest(read_preprocessing_chain(path)) != _digest(steps):
         raise FeatureError("preprocessing parameters changed before registration")
@@ -123,6 +125,7 @@ def register_preprocessing_evidence(
             "parent_content_hash": source_state.content_hash,
             "parent_assurance": source_state.assurance,
             "fit": fit,
+            **({"source_rows": row_mapping} if row_mapping is not None else {}),
             **({"review": review} if review is not None else {}),
         },
     )
@@ -176,10 +179,12 @@ def load_preprocessing_state(registry, dataset_id, *, _seen=()) -> Preprocessing
         or source.content_hash != proof["source_content_hash"]
         or [source.has_target, source.target_col] != proof["source_target"]
         or source.row_count != proof["source_row_count"]
-        or source.row_count != dataset.row_count
+        or ("source_rows" not in proof and source.row_count != dataset.row_count)
     ):
         raise FeatureError("preprocessing source binding changed")
     registry.resolve_verified_path(source.id)
+    if "source_rows" in proof:
+        _decode_source_rows(proof["source_rows"], source.row_count, dataset.row_count)
     parent = load_preprocessing_state(registry, source.id, _seen=(*_seen, dataset_id))
     if (
         parent.artifact_id != proof["parent_artifact_id"]
@@ -262,6 +267,13 @@ def _check_training_membership(registry, dataset_id, state, train):
     identity = state.artifact_id
     while identity:
         proof = records[identity]["provenance"]
+        if "source_rows" in proof:
+            # All copies of a source row must remain in training. Removed rows
+            # do not become evaluation members; retained evaluation copies do.
+            rows = _decode_source_rows(proof["source_rows"], proof["source_row_count"], len(train))
+            source_train = np.ones(proof["source_row_count"], dtype=bool)
+            np.logical_and.at(source_train, rows, train)
+            train = source_train
         fit = proof["fit"]
         for component in _fit_components(fit):
             mask = np.unpackbits(
@@ -277,6 +289,32 @@ def _check_training_membership(registry, dataset_id, state, train):
                 )
         identity = proof["parent_artifact_id"]
     return state
+
+
+def _encode_source_rows(rows, source_count, output_count):
+    values = np.asarray(rows)
+    if values.dtype.kind not in "iu" or values.shape != (output_count,) or np.any(values < 0) or np.any(values >= source_count):
+        raise FeatureError("invalid preprocessing source-row mapping")
+    raw = values.astype("<u8", copy=False).tobytes()
+    return {"encoding": "uint64-le-base64", "count": output_count,
+            "sha256": hashlib.sha256(raw).hexdigest(), "data": base64.b64encode(raw).decode("ascii")}
+
+
+def _decode_source_rows(mapping, source_count, output_count):
+    try:
+        if (not isinstance(mapping, dict) or mapping.get("encoding") != "uint64-le-base64"
+                or mapping.get("count") != output_count or not isinstance(mapping.get("data"), str)
+                or len(mapping["data"]) != 4 * ((8 * output_count + 2) // 3)):
+            raise ValueError("invalid mapping shape")
+        raw = base64.b64decode(mapping["data"], validate=True)
+        if len(raw) != 8 * output_count or hashlib.sha256(raw).hexdigest() != mapping["sha256"]:
+            raise ValueError("invalid mapping digest")
+        rows = np.frombuffer(raw, dtype="<u8")
+        if np.any(rows >= source_count):
+            raise ValueError("invalid source index")
+        return rows
+    except (ValueError, TypeError, KeyError) as exc:
+        raise FeatureError("invalid preprocessing source-row mapping") from exc
 
 
 def _fit_components(fit):

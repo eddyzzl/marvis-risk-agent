@@ -1738,6 +1738,42 @@
                 <section id="operationsExtensionsPanel" data-inspector-item data-inspector-label="定时分析与反馈处置" class="historical-replay-panel" aria-label="周期运营与决策反馈" hidden></section>
                 <section id="collectionWorkspacePanel" data-inspector-item data-inspector-label="催收参考工作台" class="collection-workspace" aria-label="催收参考工作台" hidden></section>
                 <section id="dataHistoryMappingPanel" data-inspector-item data-inspector-label="历史材料映射" class="historical-replay-panel" aria-label="历史材料映射" hidden></section>
+                <details id="rejectInferencePanel" data-inspector-item data-inspector-label="拒绝推断" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>拒绝推断</summary>
+                  <form id="rejectInferenceForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="rejectInferenceRefresh" class="button compact secondary" type="button">刷新选项</button><button id="rejectInferenceUseDataset" class="button compact secondary" type="button">选择为活动数据…</button></div>
+                    <label>数据<select id="rejectInferenceDataset"></select></label>
+                    <div class="model-monitoring-fields">
+                      <label>标签列<select id="rejectInferenceTarget"></select></label>
+                      <label>决策字段<select id="rejectInferenceDecision"></select></label>
+                      <label>通过取值<input id="rejectInferenceAccepted" placeholder="多个取值用逗号分隔" /></label>
+                      <label>拒绝取值<input id="rejectInferenceRejected" placeholder="多个取值用逗号分隔" /></label>
+                    </div>
+                    <label class="model-diagnostic-statement">标签来源<textarea id="rejectInferenceLabelSource" rows="2" maxlength="1000"></textarea></label>
+                    <label class="model-diagnostic-statement">决策来源<textarea id="rejectInferenceDecisionSource" rows="2" maxlength="1000"></textarea></label>
+                    <label class="preprocessing-check"><input id="rejectInferenceLabelObserved" type="checkbox" />标签来自实际观察，编码为 1 坏、0 好</label>
+                    <div class="model-monitoring-fields">
+                      <label>分区列<select id="rejectInferenceSplitCol"></select></label>
+                      <label>训练分区取值<input id="rejectInferenceTrainValues" placeholder="多个取值用逗号分隔" /></label>
+                      <label>评估分区取值<input id="rejectInferenceHoldoutValues" placeholder="多个取值用逗号分隔" /></label>
+                      <label class="preprocessing-check"><input id="rejectInferenceNoHoldout" type="checkbox" />无评估分区</label>
+                    </div>
+                    <div class="model-monitoring-fields">
+                      <label>方法<select id="rejectInferenceMethod"><option value="">请选择方法</option><option value="parceling">硬标签分配</option><option value="fuzzy_augmentation">模糊扩增</option></select></label>
+                      <label>拒绝坏率假设<input id="rejectInferenceRate" type="number" min="0" max="1" step="any" /></label>
+                      <label>拒绝样本权重<input id="rejectInferenceWeight" type="number" min="0" step="any" /></label>
+                      <label>评分方式<select id="rejectInferenceScoreMode"><option value="">请选择评分方式</option><option value="column">使用评分列</option><option value="none">不使用评分列</option></select></label>
+                    </div>
+                    <div id="rejectInferenceScored" class="model-monitoring-fields" hidden>
+                      <label>评分列<select id="rejectInferenceScoreCol"></select></label>
+                      <label>评分方向<select id="rejectInferenceScoreDirection"><option value="">请选择评分方向</option><option value="higher_is_riskier">高分高风险</option><option value="higher_is_better">高分低风险</option></select></label>
+                    </div>
+                    <label id="rejectInferenceUnscored" hidden>无评分口径<select id="rejectInferenceUnscoredPolicy"></select></label>
+                    <label class="preprocessing-check"><input id="rejectInferenceExcludeHoldout" type="checkbox" />排除未观察的评估拒绝样本，不推断其标签</label>
+                    <label class="preprocessing-check"><input id="rejectInferenceTrainingOnly" type="checkbox" />推断标签仅用于训练，不能作为观察标签</label>
+                    <footer><p id="rejectInferenceStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="rejectInferenceSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
                 <details id="preprocessingPanel" data-inspector-item data-inspector-label="特征预处理" class="model-monitoring-panel model-diagnostic-panel" hidden>
                   <summary>特征预处理</summary>
                   <form id="preprocessingForm" novalidate>

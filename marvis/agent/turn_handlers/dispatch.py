@@ -38,6 +38,8 @@ from marvis.agent.semantic_intent import INTENT_MONITORING_SCHEDULE
 from marvis.agent.semantic_intent import INTENT_MODEL_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_FEATURE_FACTORY
 from marvis.agent.semantic_intent import INTENT_FEATURE_PREPROCESSING
+from marvis.agent.semantic_intent import INTENT_REJECT_INFERENCE
+from marvis.agent.reject_inference_setup import is_reject_inference_text, is_reject_inference_start
 from marvis.agent.semantic_intent import INTENT_SQL_QUERY
 from marvis.agent.semantic_intent import route_semantic_intent
 from marvis.agent.strategy_request_compiler import (
@@ -164,6 +166,7 @@ class _DriverTurnInput:
     model_monitoring_request: Mapping[str, object] | None
     model_diagnostic_request: Mapping[str, object] | None
     feature_preprocessing_request: Mapping[str, object] | None
+    reject_inference_request: Mapping[str, object] | None
     feature_factory_request: Mapping[str, object] | None
     confirmation_source: str
     ui_action: str | None
@@ -214,6 +217,10 @@ def _dispatch_typed_turn(
     turn: _DriverTurnInput,
 ) -> object:
     """Give canonical requests and controls their existing first refusal."""
+    if turn.reject_inference_request is not None:
+        from .reject_inference import handle_reject_inference_request
+        return handle_reject_inference_request(runtime, repo, task, user_text=turn.user_text,
+            reject_inference_request=turn.reject_inference_request)
     if turn.feature_preprocessing_request is not None:
         from .feature_preprocessing import handle_feature_preprocessing_request
         return handle_feature_preprocessing_request(runtime, repo, task, user_text=turn.user_text,
@@ -222,6 +229,10 @@ def _dispatch_typed_turn(
         from .feature_factory import handle_feature_factory_request
         return handle_feature_factory_request(runtime, repo, task, user_text=turn.user_text,
                                               feature_factory_request=turn.feature_factory_request)
+    if (task.task_type == TASK_TYPE_MODELING and turn.ui_action is None
+            and is_reject_inference_start(turn.user_text)
+            and shared_lane._active_plan(runtime.plan_repo, task.id) is not None):
+        raise DriverError("当前任务已有待确认或执行中的计划，请完成或取消后再发起拒绝推断。")
     if (task.task_type in PREPROCESSING_TASK_TYPES and turn.ui_action is None
             and is_feature_preprocessing_start(turn.user_text)
             and shared_lane._active_plan(runtime.plan_repo, task.id) is not None):
@@ -479,6 +490,7 @@ def _dispatch_contextual_turn(
         and not (task.task_type == TASK_TYPE_MODELING and is_model_diagnostic_text(text))
         and not (task.task_type in FEATURE_FACTORY_TASK_TYPES and is_feature_factory_text(text))
         and not (task.task_type in PREPROCESSING_TASK_TYPES and is_feature_preprocessing_text(text))
+        and not (task.task_type == TASK_TYPE_MODELING and is_reject_inference_text(text))
         and strategy_request_lane._specialized_workflow_intake_is_pending(
             runtime, task, conversation
         )
@@ -544,6 +556,11 @@ def _handle_feature_factory_turn(runtime, repo, task, user_text):
     return handle_feature_factory_request(runtime, repo, task, user_text=user_text)
 
 
+def _handle_reject_inference_turn(runtime, repo, task, user_text):
+    from .reject_inference import handle_reject_inference_request
+    return handle_reject_inference_request(runtime, repo, task, user_text=user_text)
+
+
 def _handle_feature_preprocessing_turn(runtime, repo, task, user_text):
     from .feature_preprocessing import handle_feature_preprocessing_request
     return handle_feature_preprocessing_request(runtime, repo, task, user_text=user_text)
@@ -560,6 +577,7 @@ def _dispatch_semantic_handler(
 ) -> object:
     """Run only the deterministic lane selected by the accepted intent."""
     semantic_handler = {
+        INTENT_REJECT_INFERENCE: lambda: _handle_reject_inference_turn(runtime, repo, task, turn.user_text),
         INTENT_FEATURE_PREPROCESSING: lambda: _handle_feature_preprocessing_turn(runtime, repo, task, turn.user_text),
         INTENT_FEATURE_FACTORY: lambda: _handle_feature_factory_turn(runtime, repo, task, turn.user_text),
         INTENT_MODEL_DIAGNOSTIC: lambda: _handle_model_diagnostic_turn(runtime, repo, task, turn.user_text),
@@ -771,6 +789,8 @@ def _dispatch_legacy_text_turn(
     text: str,
 ) -> object:
     """Preserve the existing narrow-to-general lexical fallback order."""
+    if task.task_type == TASK_TYPE_MODELING and is_reject_inference_text(text):
+        return _handle_reject_inference_turn(runtime, repo, task, turn.user_text)
     if task.task_type in PREPROCESSING_TASK_TYPES and is_feature_preprocessing_text(text):
         return _handle_feature_preprocessing_turn(runtime, repo, task, turn.user_text)
     if task.task_type in FEATURE_FACTORY_TASK_TYPES and is_feature_factory_text(text):
@@ -900,6 +920,7 @@ def _dispatch_driver_turn(
     model_monitoring_request: Mapping[str, object] | None = None,
     model_diagnostic_request: Mapping[str, object] | None = None,
     feature_preprocessing_request: Mapping[str, object] | None = None,
+    reject_inference_request: Mapping[str, object] | None = None,
     feature_factory_request: Mapping[str, object] | None = None,
     confirmation_source: str = CONFIRMATION_SOURCE_HUMAN,
     ui_action: str | None = None,
@@ -925,6 +946,7 @@ def _dispatch_driver_turn(
         model_monitoring_request=model_monitoring_request,
         model_diagnostic_request=model_diagnostic_request,
         feature_preprocessing_request=feature_preprocessing_request,
+        reject_inference_request=reject_inference_request,
         feature_factory_request=feature_factory_request,
         confirmation_source=confirmation_source,
         ui_action=ui_action,

@@ -10,7 +10,7 @@ import numpy as np
 
 from marvis.data.asof_join import AsOfJoinEngine
 from marvis.data.feature_time import _verify_dataset_unchanged, feature_time_evidence
-from marvis.data.preprocessing_evidence import load_preprocessing_state
+from marvis.data.preprocessing_evidence import _decode_source_rows, load_preprocessing_state
 from marvis.data.preprocessing_validation import _step_dependencies
 from marvis.feature.errors import FeatureError
 from marvis.repositories.task_artifacts import TaskArtifactRepository
@@ -232,7 +232,17 @@ def _row_times(registry, dataset_id, seen, cache=None):
         if components
         else []
     )
-    projected = _project_steps(parent, local, components, dataset.row_count)
+    source = registry.get(source_id)
+    rows = (_decode_source_rows(proof["source_rows"], source.row_count, dataset.row_count)
+            if "source_rows" in proof else None)
+    projected = _project_steps(parent, local, components, source.row_count)
+    if rows is not None:
+        mapped = {}
+        for name, bound in projected.items():
+            if id(bound) not in mapped:
+                mapped[id(bound)] = _map_bound(bound, rows) if bound.known else unknown
+            projected[name] = mapped[id(bound)]
+        decisions = tuple(decisions[i] for i in rows)
     if not local:
         retained = [name for name in names if name in parent and parent[name].known]
         if retained:
@@ -242,6 +252,8 @@ def _row_times(registry, dataset_id, seen, cache=None):
             after = registry.read_authenticated_parquet_snapshot(
                 dataset_id, columns=retained
             )
+            if rows is not None:
+                before = before.iloc[rows]
             if not before.reset_index(drop=True).equals(after.reset_index(drop=True)):
                 return checked(fields, unknown.times, [*artifacts, state.artifact_id])
     fields.update({name: projected[name] for name in names if name in projected})
