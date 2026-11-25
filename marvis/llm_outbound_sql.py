@@ -31,7 +31,7 @@ def installed_sql_schema(bindings):
         "order_by": {"type": "array", "maxItems": 8, "items": {"type": "object", "properties": {
             "column": {"type": "string", "maxLength": 128}, "direction": {"type": "string", "enum": ["asc", "desc"]}},
             "required": ["column"], "additionalProperties": False}},
-        "limit": {"type": "integer", "minimum": 1, "maximum": 100000}}, "required": ["table", "select"], "additionalProperties": False}
+        "limit": {"type": "integer", "minimum": 1, "maximum": 2**53 - 1}}, "required": ["table", "select"], "additionalProperties": False}
     return {"name": "sql_select_compile", "strict": False, "schema": {"type": "object", "properties": {
         "spec": spec, "clarify": {"type": "string", "maxLength": 1000}}, "additionalProperties": False,
         "oneOf": [{"required": ["spec"]}, {"required": ["clarify"]}]}}

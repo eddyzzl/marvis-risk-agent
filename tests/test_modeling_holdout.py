@@ -105,6 +105,25 @@ def _freeze(custody, output):
     return response.json()['freeze_hash']
 
 
+@pytest.mark.parametrize('last_split', ['TEST', 'oot', None])
+def test_registry_streamed_development_guard_checks_the_last_batch(custody, monkeypatch, last_split):
+    app, _, _, task = custody
+    _seal(custody)
+    settings = app.state.settings
+    path = settings.datasets_dir / 'development-large.parquet'
+    pd.DataFrame({'split': ['train'] * 8192 + [last_split],
+                  'unrelated': ['large unrelated field'] * 8193}).to_parquet(path, index=False)
+    backend = DataBackend(settings.datasets_dir)
+    registry = DatasetRegistry(DatasetRepository(settings.db_path), backend, settings.datasets_dir)
+    monkeypatch.setattr(backend, 'read_frame', lambda *args, **kwargs: pytest.fail('split guard must decode only bounded split batches'))
+    if last_split == 'TEST':
+        registry._validate_blind_frame(path, task)
+    else:
+        with pytest.raises(HoldoutError) as error:
+            registry._validate_blind_frame(path, task)
+        assert error.value.code == 'blind_development_requires_train_test_only'
+
+
 @pytest.mark.parametrize(('kind', 'recipe', 'metric'), [('binary', 'lr', 'auc'),
     ('continuous', 'lr_regressor', 'rmse'), ('multiclass', 'lr_multiclass', 'macro_auc')])
 def test_real_blind_api_freezes_and_evaluates_once_without_agent_oot(custody, monkeypatch, kind, recipe, metric):

@@ -60,8 +60,11 @@ def test_sql_panel_preserves_confirmation_gate_and_ignores_stale_task_responses(
       await fields['[data-sql-refresh]'].fire('click');
       await panel.refresh(); // programmatic refresh cannot invalidate a live proposal either
       assert.equal(getCalls.length,beforeRefresh);
-      resolveProposal({query:'SELECT amount FROM loans WHERE amount > 10',proposal_token:'frozen-current',workspace_revision:0,max_rows:100000,timeout_seconds:30});
+      resolveProposal({query:'SELECT amount FROM loans WHERE amount > 10',proposal_token:'frozen-current',workspace_revision:0,max_rows:null,max_bytes:4*1024**3,timeout_seconds:300,read_only_assurance:'declared_account'});
       await current;
+      assert.match(fields['[data-sql-status]'].textContent,/4 GiB、300 秒/);
+      assert.match(fields['[data-sql-status]'].textContent,/只读权限由管理员声明/);
+      assert.doesNotMatch(fields['[data-sql-status]'].textContent,/null|undefined/);
       assert.equal(fields['[data-sql-refresh]'].disabled,false);
       assert.equal(fields['[data-sql-input]'].disabled,false);
       assert.equal(fields['[data-sql-confirm]'].disabled,false);

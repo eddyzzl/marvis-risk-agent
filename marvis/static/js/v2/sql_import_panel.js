@@ -171,7 +171,17 @@ export function createSqlImportPanel({ controller, getElementById, onImported = 
       if (operation !== epoch || task !== taskId) return;
       if (controller.getState().serverSnapshot?.revision !== response.workspace_revision) throw new Error("工作区版本已变化，请重新生成查询。");
       proposal = response; preview.textContent = response.query; preview.hidden = false;
-      status.textContent = `尚未执行。最多 ${response.max_rows} 行、${response.timeout_seconds} 秒；确认后导入并重置当前字段语义。`;
+      if (response.max_rows === null) {
+        if (!Number.isFinite(response.max_bytes) || response.max_bytes <= 0) {
+          proposal = null;
+          throw new Error("缺少查询资源预算，请重新生成。");
+        }
+        const gib = Number((response.max_bytes / 1024 ** 3).toFixed(2));
+        status.textContent = `尚未执行。流式导入最多 ${gib} GiB、${response.timeout_seconds} 秒；确认后导入并重置当前字段语义。`;
+      } else {
+        status.textContent = `尚未执行。最多 ${response.max_rows} 行、${response.timeout_seconds} 秒；确认后导入并重置当前字段语义。`;
+      }
+      if (response.read_only_assurance === "declared_account") status.textContent += " Hive 只读权限由管理员声明。";
     } catch (error) { if (operation === epoch && task === taskId) status.textContent = message(error); }
     finally { if (operation === epoch && task === taskId) { busy = false; sync(); } }
   });

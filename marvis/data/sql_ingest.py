@@ -31,12 +31,13 @@ DuckDB/SQLite paths, and its contents are never echoed.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sqlite3
 import tempfile
 import threading
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlsplit, urlunsplit
@@ -57,8 +58,10 @@ if TYPE_CHECKING:
 BACKEND_DUCKDB = "duckdb"
 BACKEND_SQLITE = "sqlite"
 BACKEND_POSTGRESQL = "postgresql"
+BACKEND_ORACLE = "oracle"
+BACKEND_HIVE = "hive"
 
-SUPPORTED_BACKENDS = frozenset({BACKEND_DUCKDB, BACKEND_SQLITE, BACKEND_POSTGRESQL})
+SUPPORTED_BACKENDS = frozenset({BACKEND_DUCKDB, BACKEND_SQLITE, BACKEND_POSTGRESQL, BACKEND_ORACLE, BACKEND_HIVE})
 
 # Bounded by default: a governed ingest never runs an unbounded SELECT. Both
 # ceilings are overridable per call but must be positive.
@@ -77,6 +80,9 @@ _BACKEND_ALIASES = {
     "sqlite3": BACKEND_SQLITE,
     "postgres": BACKEND_POSTGRESQL,
     "postgresql": BACKEND_POSTGRESQL,
+    "oracle": BACKEND_ORACLE,
+    "hive": BACKEND_HIVE,
+    "hiveserver2": BACKEND_HIVE,
 }
 _SPEC_FIELDS = (
     "backend",
@@ -88,6 +94,12 @@ _SPEC_FIELDS = (
     "user",
     "password",
     "name",
+    "password_env",
+    "auth",
+    "https_url",
+    "tls_ca_file",
+    "read_only_account",
+    "allowed_tables",
 )
 _SQL_KEYWORD_RE = re.compile(r"^([A-Za-z]+)")
 _PASSWORD_KV_RE = re.compile(
@@ -100,7 +112,7 @@ class SqlIngestError(DataIngestError):
 
 
 class UnsupportedSqlBackendError(SqlIngestError):
-    """The requested SQL backend is not one of duckdb / sqlite / postgresql."""
+    """The requested SQL backend has no governed connector."""
 
 
 class MissingSqlCredentialsError(SqlIngestError):
@@ -138,13 +150,19 @@ class SqlSourceSpec:
 
     backend: str
     path: str | None = None
-    dsn: str | None = None
+    dsn: str | None = field(default=None, repr=False)
     host: str | None = None
     port: int | None = None
     database: str | None = None
     user: str | None = None
-    password: str | None = None
+    password: str | None = field(default=None, repr=False)
     name: str | None = None
+    password_env: str | None = field(default=None, repr=False)
+    auth: str | None = None
+    https_url: str | None = None
+    tls_ca_file: str | None = None
+    read_only_account: bool | None = None
+    allowed_tables: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -231,6 +249,8 @@ def resolve_source_spec(
     spec = _coerce_spec(source_spec)
     backend = _normalize_backend(spec.backend)
     if backend in (BACKEND_DUCKDB, BACKEND_SQLITE):
+        if spec.password_env is not None:
+            raise SqlIngestError("local SQL sources do not use password_env")
         if not str(spec.path or "").strip():
             raise SqlIngestError(f"{backend} source requires a file path")
         return replace(spec, backend=backend, path=str(spec.path).strip())
@@ -239,6 +259,17 @@ def resolve_source_spec(
         config_entry = load_sql_source_config(workspace).get(str(spec.name))
         if config_entry:
             spec = _merge_config(spec, config_entry)
+    if spec.password_env is not None:
+        if spec.password is not None or not isinstance(spec.password_env, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,127}", spec.password_env):
+            raise MissingSqlCredentialsError("SQL password source is invalid")
+        password = os.environ.get(spec.password_env)
+        if not password:
+            raise MissingSqlCredentialsError("SQL password environment reference is unavailable")
+        spec = replace(spec, password=password, password_env=None)
+    if backend in (BACKEND_ORACLE, BACKEND_HIVE):
+        from marvis.data.sql_warehouse import validate_warehouse_spec
+
+        spec = validate_warehouse_spec(spec)
     return spec
 
 
@@ -261,6 +292,10 @@ def read_only_connect(
         return _connect_sqlite_read_only(spec)
     if spec.backend == BACKEND_POSTGRESQL:
         return _connect_postgres_read_only(spec)
+    if spec.backend in (BACKEND_ORACLE, BACKEND_HIVE):
+        from marvis.data.sql_warehouse import connect_warehouse
+
+        return connect_warehouse(spec)
     raise UnsupportedSqlBackendError(spec.backend)
 
 
@@ -288,7 +323,7 @@ def ingest_query(
     if timeout_seconds <= 0:
         raise SqlIngestError("timeout_seconds must be positive")
     spec = resolve_source_spec(source_spec, workspace=workspace)
-    validate_single_select(query)
+    validate_single_select(query, backend=spec.backend)
 
     conn = read_only_connect(spec, workspace=workspace)
     try:
@@ -318,7 +353,7 @@ def ingest_query(
     )
 
 
-def validate_single_select(query: str) -> str:
+def validate_single_select(query: str, *, backend: str | None = None) -> str:
     """Return ``query`` when it is a single SELECT; otherwise raise.
 
     Strict by design: the leading keyword must be ``SELECT`` (so ``WITH`` /
@@ -336,14 +371,53 @@ def validate_single_select(query: str) -> str:
             "only a single SELECT statement is allowed "
             f"(got {keyword or 'no keyword'})"
         )
-    body = sql.rstrip()
-    if body.endswith(";"):
-        body = body[:-1].rstrip()
-    if ";" in body:
-        raise NonSelectQueryError(
-            "only a single SELECT statement is allowed (multiple statements detected)"
-        )
+    _validate_statement_delimiters(sql, hive_escapes=backend == BACKEND_HIVE)
     return sql
+
+
+def _validate_statement_delimiters(sql: str, *, hive_escapes: bool = False) -> None:
+    """Ignore quoted semicolons; permit only one terminal statement delimiter.
+
+    SQL literals and quoted identifiers use doubled quote escaping. This is a
+    statement gate, not an authorization parser; connections stay read-only
+    and user-facing requests are independently compiled from admitted fields.
+    """
+    index, terminated = 0, False
+    while index < len(sql):
+        char = sql[index]
+        if char.isspace():
+            index += 1
+            continue
+        if sql.startswith("--", index):
+            end = sql.find("\n", index + 2)
+            index = len(sql) if end < 0 else end + 1
+            continue
+        if sql.startswith("/*", index):
+            end = sql.find("*/", index + 2)
+            if end < 0:
+                raise NonSelectQueryError("unterminated SQL comment")
+            index = end + 2
+            continue
+        if terminated:
+            raise NonSelectQueryError("only a single SELECT statement is allowed (multiple statements detected)")
+        if char == ";":
+            terminated = True
+        elif char in "'\"`[":
+            quote = "]" if char == "[" else char
+            index += 1
+            while index < len(sql):
+                if hive_escapes and quote == "'" and sql[index] == "\\":
+                    index += 2
+                    continue
+                if sql[index] == quote:
+                    if index + 1 < len(sql) and sql[index + 1] == quote:
+                        index += 2
+                        continue
+                    break
+                index += 1
+            else:
+                raise NonSelectQueryError("unterminated SQL quoted value")
+        index += 1
 
 
 def _coerce_spec(source_spec: SqlSourceSpec | Mapping[str, Any]) -> SqlSourceSpec:
@@ -373,13 +447,15 @@ def _normalize_backend(backend: object) -> str:
 
 def _merge_config(spec: SqlSourceSpec, config: Mapping[str, Any]) -> SqlSourceSpec:
     overrides: dict[str, Any] = {}
-    for field in _SPEC_FIELDS:
-        explicit = getattr(spec, field)
+    for field_name in _SPEC_FIELDS:
+        explicit = getattr(spec, field_name)
         if explicit is not None:
-            overrides[field] = explicit
+            overrides[field_name] = explicit
             continue
-        if field in config and config[field] is not None:
-            overrides[field] = config[field]
+        if field_name in config and config[field_name] is not None:
+            if (field_name == "password_env" and spec.password is not None) or (field_name == "password" and spec.password_env is not None):
+                continue
+            overrides[field_name] = config[field_name]
     overrides["backend"] = spec.backend
     return SqlSourceSpec(**overrides)
 
@@ -508,6 +584,15 @@ def _execute_query(
             max_rows=max_rows,
             timeout_seconds=timeout_seconds,
         )
+    if backend in (BACKEND_ORACLE, BACKEND_HIVE):
+        # Compatibility API still returns its explicitly row-bounded frame;
+        # the normal task import uses the streaming result directly.
+        from marvis.data.sql_stream import stream_query_to_parquet
+        with tempfile.TemporaryDirectory(prefix="sql_warehouse_ingest_") as directory:
+            path = Path(directory) / "result.parquet"
+            stream_query_to_parquet(conn, backend, query, path,
+                                    max_rows=max_rows, timeout_seconds=timeout_seconds)
+            return pd.read_parquet(path)
     raise UnsupportedSqlBackendError(backend)
 
 
@@ -613,6 +698,8 @@ def _close_connection(conn: Any) -> None:
 
 
 def _safe_source_label(spec: SqlSourceSpec) -> str:
+    if spec.backend in (BACKEND_ORACLE, BACKEND_HIVE):
+        return f"{spec.backend}:{spec.name or 'configured'}"
     if spec.backend == BACKEND_DUCKDB:
         return f"duckdb:{spec.path}"
     if spec.backend == BACKEND_SQLITE:

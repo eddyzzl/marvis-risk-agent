@@ -1073,7 +1073,18 @@ class DatasetRegistry:
         if conn.execute('SELECT 1 FROM blind_oot_freezes WHERE cohort_id=?', (cohort['id'],)).fetchone():
             from marvis.modeling_holdout.contracts import HoldoutError
             raise HoldoutError('blind_development_is_frozen')
-        assert_development_frame(conn, task_id, self._backend.read_frame(path))
+        # The development guard only inspects split membership. Preserve its
+        # exact pandas semantics without decoding every result column/row into
+        # one frame after a streamed SQL import.
+        import json
+        import pyarrow.parquet as pq
+
+        split = json.loads(cohort['contract'])['split_col']
+        with pq.ParquetFile(path) as source:
+            if split not in source.schema_arrow.names:
+                return
+            for batch in source.iter_batches(batch_size=8192, columns=[split]):
+                assert_development_frame(conn, task_id, batch.to_pandas())
 
     def _ensure_under_root(self, parquet_path: Path, task_id: str, *, conn=None) -> Path:
         self._holdout_guard(parquet_path, conn=conn, exposure=True)

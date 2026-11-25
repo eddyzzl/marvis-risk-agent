@@ -61,6 +61,9 @@ def draft_sql_in_conversation(settings, repo, task_id, *, actor_id, question, so
             detail={"task_id": task_id, "source_id": source_id, "workspace_revision": revision})
     action = {"kind": SQL_PROPOSAL_KIND, "proposal_id": proposal["proposal_id"], "query": proposal["query"],
         "source_id": source_id, "source_name": by_id[source_id]["name"], "max_rows": proposal["max_rows"],
+        "max_bytes": proposal["max_bytes"], "timeout_seconds": proposal["timeout_seconds"],
+        "materialization": proposal["materialization"],
+        "read_only_assurance": proposal["read_only_assurance"],
         "expires_at": proposal["expires_at"], "workspace_revision": revision, "actor_id": actor_id,
         "execution_started": False}
     return _assistant(repo, task_id, "查询已起草，确认后执行。", action, sql_proposal_token=proposal["proposal_token"])

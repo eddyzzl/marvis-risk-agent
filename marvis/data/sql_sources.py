@@ -55,7 +55,8 @@ class SqlSourceSnapshot:
 
     def public(self):
         return {"source_id": self.source_id, "name": self.display_name, "backend": self.backend,
-            "schema_hash": self.schema_hash, "tables": self.schema(), "status": "ready"}
+            "schema_hash": self.schema_hash, "tables": self.schema(), "status": "ready",
+            "read_only_assurance": "declared_account" if self.backend == "hive" else "database_connection"}
 
 
 def _configured_sources(workspace):
@@ -83,7 +84,8 @@ def _spec(entry, name, actor_id):
     actors = entry.get("allowed_actor_ids")
     if actors is not None and (not isinstance(actors, list) or actor_id not in actors):
         raise SqlSourceError("sql_source_forbidden")
-    fields = {"backend", "path", "dsn", "host", "port", "database", "user", "password"}
+    fields = {"backend", "path", "dsn", "host", "port", "database", "user", "password",
+              "password_env", "auth", "https_url", "tls_ca_file", "read_only_account", "allowed_tables"}
     if set(entry) - fields - {"allowed_actor_ids", "name"}:
         raise SqlSourceError("sql_source_config_invalid")
     try:
@@ -96,7 +98,7 @@ def _dtype(value):
     raw = str(value).upper()
     if any(key in raw for key in ("INT", "SERIAL")):
         return "integer"
-    if any(key in raw for key in ("DECIMAL", "NUMERIC", "REAL", "FLOAT", "DOUBLE")):
+    if any(key in raw for key in ("DECIMAL", "NUMERIC", "NUMBER", "REAL", "FLOAT", "DOUBLE")):
         return "number"
     if "BOOL" in raw:
         return "boolean"
@@ -115,7 +117,13 @@ def read_source_schema(spec):
     except Exception:
         raise SqlSourceError("sql_source_connection_failed") from None
     try:
-        if spec.backend == "sqlite":
+        if spec.backend in {"oracle", "hive"}:
+            from marvis.data.sql_warehouse import read_warehouse_schema
+            tables = read_warehouse_schema(spec, connection)
+            for table in tables:
+                for column in table["columns"]:
+                    column["dtype"] = _dtype(column["dtype"])
+        elif spec.backend == "sqlite":
             names = connection.execute("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name LIMIT 129").fetchall()
             if len(names) > MAX_TABLES:
                 raise SqlSourceError("sql_source_schema_limit")
@@ -162,6 +170,8 @@ def resolve_sql_source(settings, source_id, actor_id, *, secret):
     spec = _spec(entry, name, actor_id)
     schema = read_source_schema(spec)
     binding = {"source_id": source_id, "config": entry}
+    if entry.get("password_env"):
+        binding["resolved_secret_fingerprint"] = _sign(secret, {"password": spec.password})
     if spec.backend in {"sqlite", "duckdb"}:
         path = Path(spec.path)
         stat = path.stat()

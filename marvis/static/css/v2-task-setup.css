@@ -14,6 +14,21 @@
   display: none;
 }
 
+#sqlImportPanel {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#sqlImportPanel details {
+  min-width: 0;
+}
+
+#sqlImportPanel [data-sql-preview] {
+  max-width: 100%;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .data-workspace-head,
 .data-workspace-footer {
   display: flex;

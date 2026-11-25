@@ -104,12 +104,18 @@ function input(name, value, type = "text", extra = "") {
 
 function sqlProposalHtml(message, action, settled) {
   const id = escapeHtml(String(message.id || ""));
+  const budget = action.max_rows === null
+    ? `<dt>数据量上限</dt><dd>${escapeHtml(Number.isFinite(action.max_bytes) && action.max_bytes > 0 ? String(Number((action.max_bytes / 1024 ** 3).toFixed(2))) : "—")} GiB</dd>`
+    : `<dt>行数上限</dt><dd>${escapeHtml(String(action.max_rows ?? "—"))}</dd>`;
   return [
     `<section class="result-card conversation-action-card" data-conversation-action="sql_query_proposal" data-message-id="${id}">`,
     head("待确认查询"),
     `<pre><code class="language-sql">${escapeHtml(action.query || "")}</code></pre>`,
     `<dl class="conversation-action-facts"><dt>数据源</dt><dd translate="no">${escapeHtml(action.source_name || action.source_id || "")}</dd>`,
-    `<dt>行数上限</dt><dd>${escapeHtml(String(action.max_rows ?? ""))}</dd></dl>`,
+    budget,
+    `<dt>时间上限</dt><dd>${escapeHtml(String(action.timeout_seconds ?? "—"))} 秒</dd>`,
+    action.read_only_assurance === "declared_account" ? "<dt>只读依据</dt><dd>管理员账号声明</dd>" : "",
+    "</dl>",
     `<div class="history-actions">${button(settled ? "已执行" : "确认执行", `data-sql-conversation-confirm="${id}"`, { disabled: settled })}</div>`,
     '<p class="conversation-action-status" role="status"></p>',
     "</section>",

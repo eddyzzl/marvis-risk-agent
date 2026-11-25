@@ -78,12 +78,12 @@ def test_manual_sql_confirm_registers_hash_and_workspace_and_replays_without_que
     assert proposal["execution_started"] is False
     assert DataWorkspaceRepository(settings.db_path).get_or_default(task.id) == before
     import marvis.agent.sql_import as sql_import
-    original = sql_import._execute_query
+    original = sql_import.stream_query_to_parquet
     calls = []
     def tracked(*args, **kwargs):
         calls.append(True)
         return original(*args, **kwargs)
-    monkeypatch.setattr(sql_import, "_execute_query", tracked)
+    monkeypatch.setattr(sql_import, "stream_query_to_parquet", tracked)
     first = _confirm(client, task, proposal)
     assert first.status_code == 200, first.text
     payload = first.json()
@@ -96,6 +96,68 @@ def test_manual_sql_confirm_registers_hash_and_workspace_and_replays_without_que
     assert sorted(frame.to_dict("records"), key=lambda row: row["channel"]) == [{"channel": "app", "n": 1, "mean_amount": 3000.0}, {"channel": "branch", "n": 1, "mean_amount": 2000.0}]
     repeated = _confirm(client, task, proposal)
     assert repeated.status_code == 200 and repeated.json()["replayed"] is True and len(calls) == 1
+
+
+def test_sql_http_import_over_million_rows_without_full_frame(monkeypatch, tmp_path):
+    client, settings, task, _ = _runtime(tmp_path)
+    source = tmp_path / "warehouse.duckdb"
+    with duckdb.connect(str(source)) as connection:
+        connection.execute("CREATE TABLE events AS SELECT i AS event_id, '000' || (i % 19)::VARCHAR AS entity FROM range(1000017) t(i)")
+    (settings.workspace / "sql_sources.json").write_text(json.dumps({"business source": {
+        "backend": "duckdb", "path": str(source), "allowed_actor_ids": ["maker"]}}))
+    proposal = _proposal(client, task, query="SELECT event_id, entity FROM main.events ORDER BY event_id LIMIT 1000017")
+    assert proposal["max_rows"] is None and proposal["max_bytes"] > 0
+    original = DataBackend.read_frame
+    def guarded_read(backend, path, *args, **kwargs):
+        if backend.row_count(path) > 200000:
+            pytest.fail("large SQL imports must not materialize a full DataFrame")
+        return original(backend, path, *args, **kwargs)
+    monkeypatch.setattr(DataBackend, "read_frame", guarded_read)
+    response = _confirm(client, task, proposal)
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["evidence"]["row_count"] == 1_000_017
+    registry = DatasetRegistry(DatasetRepository(settings.db_path), DataBackend(settings.datasets_dir), settings.datasets_dir)
+    path = registry.resolve_verified_path(payload["dataset"]["id"])
+    with duckdb.connect() as connection:
+        assert connection.execute("SELECT count(*), min(event_id), max(event_id) FROM read_parquet(?)", [str(path)]).fetchone() == (1_000_017, 0, 1_000_016)
+    assert _confirm(client, task, proposal).json()["replayed"] is True
+
+
+def test_pre_stream_proposal_still_obeys_its_signed_row_budget(tmp_path):
+    from marvis.agent.sql_import import _seal, _unseal
+    client, settings, task, _ = _runtime(tmp_path)
+    proposal = _proposal(client, task, query="SELECT amount FROM loans")
+    body = _unseal(settings, proposal["proposal_token"], task.id, "maker")
+    body.pop("max_bytes")
+    body.pop("materialization")
+    body["max_rows"] = 2
+    proposal["proposal_token"] = _seal(settings, body)
+    response = _confirm(client, task, proposal)
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "sql_result_row_limit"
+    assert DatasetRepository(settings.db_path).list_datasets(task.id) == []
+
+
+def test_stream_byte_budget_fails_without_publishing_dataset(monkeypatch, tmp_path):
+    monkeypatch.setattr("marvis.agent.sql_import.DEFAULT_MAX_BYTES", 2)
+    client, settings, task, _ = _runtime(tmp_path)
+    response = _confirm(client, task, _proposal(client, task))
+    assert response.status_code == 422 and response.json()["detail"]["code"] == "sql_result_byte_limit"
+    assert response.json()["detail"]["execution_consumed"] is True
+    assert DataWorkspaceRepository(settings.db_path).get_or_default(task.id).revision == 0
+    assert DatasetRepository(settings.db_path).list_datasets(task.id) == []
+    assert not list((settings.datasets_dir / task.id / "sql_imports").glob("*.parquet"))
+
+
+def test_compiled_quoted_semicolon_executes_as_literal_without_second_statement(tmp_path):
+    client, settings, task, source = _runtime(tmp_path)
+    with sqlite3.connect(source) as connection:
+        connection.execute("INSERT INTO loans VALUES (?,?,?,?)", ("A;B", 17, 0, "synthetic"))
+    proposal = _proposal(client, task, query="SELECT channel, amount FROM loans WHERE channel = 'A;B'")
+    response = _confirm(client, task, proposal)
+    assert response.status_code == 200, response.text
+    assert response.json()["evidence"]["row_count"] == 1
 
 
 @pytest.mark.parametrize("transport", ["json_schema", "json_object", "none"])
@@ -256,14 +318,14 @@ def test_failed_execution_consumes_token_and_requires_fresh_proposal(monkeypatch
     client, settings, task, _ = _runtime(tmp_path)
     proposal = _proposal(client, task)
     import marvis.agent.sql_import as sql_import
-    execute, save = sql_import._execute_query, DataWorkspaceRepository.save_on_connection
+    execute, save = sql_import.stream_query_to_parquet, DataWorkspaceRepository.save_on_connection
     queries = []
     def tracked(*args, **kwargs):
         queries.append(True)
         return execute(*args, **kwargs)
     def fail(*args, **kwargs):
         raise RuntimeError("synthetic persistence failure")
-    monkeypatch.setattr(sql_import, "_execute_query", tracked)
+    monkeypatch.setattr(sql_import, "stream_query_to_parquet", tracked)
     monkeypatch.setattr(DataWorkspaceRepository, "save_on_connection", fail)
     first = _confirm(client, task, proposal)
     assert first.status_code == 422 and first.json()["detail"]["execution_consumed"] is True
@@ -292,7 +354,7 @@ def test_completed_execution_replays_without_source_access(monkeypatch, tmp_path
     assert _confirm(client, task, proposal).status_code == 200
     import marvis.agent.sql_import as sql_import
     monkeypatch.setattr(sql_import, "resolve_sql_source", lambda *_args, **_kwargs: pytest.fail("completed token must not access source"))
-    monkeypatch.setattr(sql_import, "_execute_query", lambda *_args, **_kwargs: pytest.fail("completed token must not query"))
+    monkeypatch.setattr(sql_import, "stream_query_to_parquet", lambda *_args, **_kwargs: pytest.fail("completed token must not query"))
     result = _confirm(client, task, proposal)
     assert result.status_code == 200 and result.json()["replayed"] is True
     with connect(settings.db_path) as connection:
@@ -316,19 +378,19 @@ from marvis.db import DatasetRepository
 import marvis.agent.sql_import as module
 settings = build_settings(Path(sys.argv[1]))
 registry = DatasetRegistry(DatasetRepository(settings.db_path), DataBackend(settings.datasets_dir), settings.datasets_dir)
-original = module._execute_query
+original = module.stream_query_to_parquet
 def crash(*args, **kwargs):
     original(*args, **kwargs)
     Path(sys.argv[4]).write_text('completed')
     os._exit(23)
-module._execute_query = crash
+module.stream_query_to_parquet = crash
 module.confirm_sql_import(settings, task_id=sys.argv[2], actor_id='maker', token=sys.argv[3], registry=registry)
 """
     process = subprocess.run([sys.executable, "-c", child, str(settings.workspace), task.id, proposal["proposal_token"], str(marker)], capture_output=True, timeout=15)
     assert process.returncode == 23 and marker.read_text() == "completed", process.stderr.decode()
     import marvis.agent.sql_import as sql_import
     monkeypatch.setattr(sql_import, "resolve_sql_source", lambda *_args, **_kwargs: pytest.fail("crashed claim must not access source"))
-    monkeypatch.setattr(sql_import, "_execute_query", lambda *_args, **_kwargs: pytest.fail("crashed claim must not query"))
+    monkeypatch.setattr(sql_import, "stream_query_to_parquet", lambda *_args, **_kwargs: pytest.fail("crashed claim must not query"))
     response = _confirm(client, task, proposal)
     assert response.status_code == 409 and response.json()["detail"]["code"] == "sql_import_execution_uncertain"
     assert response.json()["detail"]["execution_consumed"] is True

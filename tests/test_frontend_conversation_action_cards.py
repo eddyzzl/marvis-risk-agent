@@ -13,6 +13,23 @@ const result = { id: 'm2', role: 'assistant', metadata: { conversation_action: {
   kind: 'sql_query_result', source_message_id: 'm1', dataset: { row_count: 2, column_count: 1, column_names: ['channel'] } } } };
 const open = conversationActionCardHtml(proposal, [proposal]);
 assert.match(open, /确认执行/); assert.doesNotMatch(open, /disabled/);
+const streamed = structuredClone(proposal);
+Object.assign(streamed.metadata.conversation_action, {max_rows:null,max_bytes:4*1024**3,timeout_seconds:300,read_only_assurance:'declared_account'});
+const streamHtml = conversationActionCardHtml(streamed, [streamed]);
+assert.match(streamHtml, /数据量上限<\/dt><dd>4 GiB/);
+assert.match(streamHtml, /时间上限<\/dt><dd>300 秒/);
+assert.match(streamHtml, /只读依据<\/dt><dd>管理员账号声明/);
+assert.doesNotMatch(streamHtml, /null|undefined|行数上限/);
+const hostile = structuredClone(streamed);
+Object.assign(hostile.metadata.conversation_action, {
+  max_bytes:'<img src=x onerror=alert(1)>', timeout_seconds:'</dd><script>alert(1)</script>',
+  read_only_assurance:'<img src=x onerror=alert(1)>',
+});
+const hostileHtml = conversationActionCardHtml(hostile, [hostile]);
+assert.doesNotMatch(hostileHtml, /<script|<img/);
+assert.match(hostileHtml, /— GiB/);
+assert.match(hostileHtml, /&lt;script&gt;/);
+assert.doesNotMatch(hostileHtml, /管理员账号声明/);
 const settled = conversationActionCardHtml(proposal, [proposal, result]);
 assert.match(settled, /已执行/); assert.match(settled, /disabled/);
 assert.match(conversationActionCardHtml(result, [proposal, result]), /取数结果/);

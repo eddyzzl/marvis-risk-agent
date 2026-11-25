@@ -2,6 +2,15 @@
 // Keys with {name} placeholders are templates; {name|t} translates the capture too.
 // Regenerate the inventory with scripts/ui_i18n_inventory.py --missing.
 export const EN_UI = Object.freeze({
+  "缺少查询资源预算，请重新生成。": "The query resource budget is missing. Generate the query again.",
+  "尚未执行。流式导入最多 {0} GiB、{1} 秒；确认后导入并重置当前字段语义。": "Not run yet. Stream up to {0} GiB within {1} s; confirming imports and resets the current field semantics.",
+  "尚未执行。流式导入最多 {0} GiB、{1} 秒；确认后导入并重置当前字段语义。 Hive 只读权限由管理员声明。": "Not run yet. Stream up to {0} GiB within {1} s; confirming imports and resets the current field semantics. Hive read-only access is declared by the administrator.",
+  "尚未执行。最多 {0} 行、{1} 秒；确认后导入并重置当前字段语义。 Hive 只读权限由管理员声明。": "Not run yet. Up to {0} rows and {1} s; confirming imports and resets the current field semantics. Hive read-only access is declared by the administrator.",
+  "Hive 只读权限由管理员声明。": "Hive read-only access is declared by the administrator.",
+  "数据量上限": "Data size limit",
+  "时间上限": "Time limit",
+  "只读依据": "Read-only assurance",
+  "管理员账号声明": "Administrator's account declaration",
   "单模型分群表现": "Single-model segment performance",
   "单独一组": "Separate group",
   "单表月份列": "Month column in one table",

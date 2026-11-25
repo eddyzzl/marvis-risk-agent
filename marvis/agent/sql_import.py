@@ -10,8 +10,9 @@ from filelock import FileLock, Timeout
 
 from marvis.llm_json import load_json_object
 from marvis.artifacts import ArtifactUnitOfWork
-from marvis.data.sql_ingest import _execute_query, read_only_connect
+from marvis.data.sql_ingest import read_only_connect
 from marvis.data.sql_ingest import SqlQueryTimeoutError
+from marvis.data.sql_stream import DEFAULT_MAX_BYTES, SqlStreamError, stream_query_to_parquet
 from marvis.data.errors import DatasetTooLargeError
 from marvis.data.sql_query import SqlQueryError, compile_select, parse_manual_select
 from marvis.data.sql_sources import SqlSourceError, canonical, resolve_sql_source
@@ -25,8 +26,8 @@ from marvis.repositories.data_workspace import DataWorkspaceRepository, DataWork
 from marvis.files import sha256_file
 
 
-MAX_ROWS = 100000
-TIMEOUT_SECONDS = 30.0
+MAX_ROWS = None
+TIMEOUT_SECONDS = 300.0
 PROPOSAL_TTL_SECONDS = 900
 _PROPOSAL_VERSION = "sql-import-proposal.v1"
 _RETRY_ACTION = "请重新生成待确认查询并核对后再确认；这次提案不会再次运行查询。"
@@ -94,15 +95,18 @@ def propose_sql_import(settings, *, task_id, actor_id, source_id, expected_revis
             raise SqlProposalError("sql_needs_clarification", "查询需要澄清；请指明单表、字段、筛选或分组口径，不支持的约束尚未执行。")
         spec = result["spec"]
     else:
-        spec = parse_manual_select(query, source.schema(), max_rows=MAX_ROWS)
-    sql = compile_select(spec, source.schema(), max_rows=MAX_ROWS)
+        spec = parse_manual_select(query, source.schema(), max_rows=MAX_ROWS, backend=source.backend)
+    sql = compile_select(spec, source.schema(), max_rows=MAX_ROWS, backend=source.backend)
     body = {"schema_version": _PROPOSAL_VERSION, "proposal_id": uuid.uuid4().hex, "task_id": task_id,
         "actor_id": actor_id, "source_id": source_id, "source_fingerprint": source.source_fingerprint,
         "schema_hash": source.schema_hash, "workspace_revision": expected_revision, "spec": spec, "query": sql,
-        "max_rows": MAX_ROWS, "timeout_seconds": TIMEOUT_SECONDS, "expires_at": int(time.time()) + PROPOSAL_TTL_SECONDS}
+        "max_rows": MAX_ROWS, "max_bytes": DEFAULT_MAX_BYTES, "materialization": "streamed_parquet.v1",
+        "timeout_seconds": TIMEOUT_SECONDS, "expires_at": int(time.time()) + PROPOSAL_TTL_SECONDS}
     return {"status": "needs_confirmation", "proposal_id": body["proposal_id"], "proposal_token": _seal(settings, body),
         "query": sql, "source_id": source_id, "schema_hash": source.schema_hash, "workspace_revision": expected_revision,
-        "max_rows": MAX_ROWS, "timeout_seconds": TIMEOUT_SECONDS, "expires_at": body["expires_at"],
+        "max_rows": MAX_ROWS, "max_bytes": DEFAULT_MAX_BYTES, "materialization": body["materialization"],
+        "timeout_seconds": TIMEOUT_SECONDS, "expires_at": body["expires_at"],
+        "read_only_assurance": source.public()["read_only_assurance"],
         "supported_subset": "单表 SELECT、字段选择、COUNT/SUM/AVG/MIN/MAX、AND 筛选、分组、排序、LIMIT；不支持 JOIN/OR/子查询/CTE/UNION/窗口或其他函数。",
         "execution_started": False}
 
@@ -165,7 +169,10 @@ def _consumed_error(exc):
     elif isinstance(exc, SqlQueryTimeoutError):
         code, message, status = "sql_query_timeout", str(exc), 408
     elif isinstance(exc, DatasetTooLargeError):
-        code, message = "sql_result_row_limit", "SQL 结果超过当前行数上限，未截断或导入。"
+        code, message = (("sql_result_row_limit", "SQL 结果超过当前行数上限，未截断或导入。")
+            if exc.unit == "rows" else ("sql_result_byte_limit", "SQL 结果超过当前字节预算，未截断或导入。"))
+    elif isinstance(exc, SqlStreamError):
+        code, message = exc.code, str(exc)
     else:
         code, message = "sql_request_failed", "这次 SQL 查询提案未完成导入，活动数据未更新。"
     return SqlProposalError(code, message + " " + _RETRY_ACTION, status=status, execution_consumed=True)
@@ -216,19 +223,20 @@ def _execute_claimed_import(settings, *, task_id, actor_id, body, owner_token, r
             raise SqlProposalError("sql_source_changed", "SQL 数据源配置、文件身份或字段结构已变化；当前确认已失效，请重新生成查询。")
 
     authenticate_source()
-    sql = compile_select(body["spec"], source.schema(), max_rows=body["max_rows"])
+    sql = compile_select(body["spec"], source.schema(), max_rows=body["max_rows"], backend=source.backend)
     if sql != body["query"]:
         raise SqlProposalError("sql_proposal_query_changed")
-    connection = read_only_connect(source.spec)
-    try:
-        frame = _execute_query(connection, source.backend, sql, max_rows=body["max_rows"], timeout_seconds=body["timeout_seconds"])
-    finally:
-        connection.close()
-    authenticate_source()
     uow = ArtifactUnitOfWork()
     artifact = uow.stage_file(settings.datasets_dir / task_id / "sql_imports", body["proposal_id"] + ".parquet")
     try:
-        frame.to_parquet(artifact.path, index=False)
+        connection = read_only_connect(source.spec)
+        try:
+            stream_query_to_parquet(connection, source.backend, sql, artifact.path,
+                max_rows=body["max_rows"], timeout_seconds=body["timeout_seconds"],
+                max_bytes=body.get("max_bytes", DEFAULT_MAX_BYTES))
+        finally:
+            connection.close()
+        authenticate_source()
         def persist(connection):
             connection.execute("BEGIN IMMEDIATE")
             # Recheck under the same transaction as dataset + workspace + audit.

@@ -15,6 +15,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  sql_connectors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+      - name: Install locked SQL connector dependencies
+        run: uv sync --locked --extra dev --extra sql-hive --extra sql-oracle
+      - name: Verify native driver and bounded transport contracts
+        run: |
+          uv run --no-sync python -c "import pyhive.hive, oracledb; assert oracledb.is_thin_mode()"
+          uv run --no-sync python -m pytest -q tests/test_sql_hive_native.py tests/test_sql_hive_transport.py tests/test_sql_warehouse.py
+
   quality:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest

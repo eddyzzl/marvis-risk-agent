@@ -62,6 +62,8 @@ marvis-risk-agent = "marvis.__main__:main"
 
 [project.optional-dependencies]
 audit = ["cryptography>=50.0.1,<51"]
+sql-oracle = ["oracledb==3.4.1"]
+sql-hive = ["PyHive==0.7.0", "thrift==0.22.0"]
 dev = [
   "pytest>=8,<10",
   "pytest-asyncio>=1,<2",
