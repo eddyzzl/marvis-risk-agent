@@ -985,6 +985,11 @@ def _context_trim_candidates(payload: dict) -> list[tuple[str | int, ...]]:
         candidates[path] = min(priority, candidates.get(path, priority))
 
     def scan_stale(value: object, path: tuple[str | int, ...]) -> None:
+        if path == ("available_tools",):
+            # Installed schema property names are contract data, even when
+            # named historical_* or previous_*. Catalog compaction below owns
+            # its summaries; generic context trimming must not alter schemas.
+            return
         if isinstance(value, dict):
             for key in sorted(value, key=str):
                 child_path = (*path, key)

@@ -146,9 +146,16 @@ def test_catalog_contract_snapshots_ignore_later_dictionary_mutation_and_reject_
         compact_catalog_for_prompt(catalog)
 
 
-def test_budget_replay_keeps_full_contract_or_explicitly_fails_without_truncating_schema(tmp_path, monkeypatch):
+@pytest.mark.parametrize("contract_field", [None, "historical_platform_visibility", "previous_snapshot", "stale_context"])
+def test_budget_replay_keeps_full_contract_or_explicitly_fails_without_truncating_schema(tmp_path, monkeypatch, contract_field):
     plugins, registry = _registry(tmp_path)
-    plugins.register(_dynamic_manifest())
+    manifest = _dynamic_manifest()
+    if contract_field:
+        tool = manifest.tools[0]
+        schema = json.loads(json.dumps(tool.input_schema))
+        schema["properties"][contract_field] = {"type": "string", "minLength": 1}
+        manifest = replace(manifest, tools=(replace(tool, input_schema=schema),))
+    plugins.register(manifest)
     ref = ToolRef("approved_dynamic", "bounded_tool")
     prompt = build_plan_prompt("如果核验通过再使用冻结模式，阈值0.4", registry.catalog_for_planner(), {}, {}, None,
                                constraints=PlannerConstraints(required_tool_refs=(ref,)))
