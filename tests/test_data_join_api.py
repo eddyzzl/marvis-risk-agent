@@ -11,6 +11,7 @@ diagnostics) and, on confirmation, executes a 1:1-anchored join.
 from __future__ import annotations
 
 import hashlib
+from io import BytesIO
 import json
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -258,7 +259,7 @@ def test_data_join_conversation_end_to_end(
     assert resp.status_code == 202, resp.text
     done = _last_assistant(client.get(f"/api/tasks/{task_id}/agent/messages").json()["messages"])
     assert "拼接执行完成" in done["content"]
-    assert "1:1 保持" in done["content"]
+    assert "1:1" in done["content"]
     result_dataset = done["metadata"]["result_dataset"]
     assert result_dataset["dataset_id"]
     assert result_dataset["title"] == "拼接结果已生成"
@@ -278,6 +279,11 @@ def test_data_join_conversation_end_to_end(
     assert download.status_code == 200
     assert download.content
     assert "attachment" in download.headers["content-disposition"]
+    joined = pd.read_parquet(BytesIO(download.content))
+    assert len(joined) == 50
+    assert set(zip(joined["mobile"], joined["bad_flag"], joined["balance"], strict=True)) == {
+        (f"138{i:08d}", i % 2, i) for i in range(50)
+    }
     partial = client.get(
         result_dataset["download_url"],
         headers={"Range": "bytes=0-31"},
