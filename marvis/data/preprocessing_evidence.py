@@ -95,6 +95,7 @@ def register_preprocessing_evidence(
     steps,
     source_state,
     fit,
+    review=None,
 ):
     """Register the parameter receipt in the dataset's existing transaction."""
     verify_source_on_connection(registry, conn, source)
@@ -122,6 +123,7 @@ def register_preprocessing_evidence(
             "parent_content_hash": source_state.content_hash,
             "parent_assurance": source_state.assurance,
             "fit": fit,
+            **({"review": review} if review is not None else {}),
         },
     )
     verify_source_on_connection(registry, conn, source)

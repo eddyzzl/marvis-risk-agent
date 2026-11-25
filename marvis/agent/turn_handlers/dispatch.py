@@ -159,6 +159,7 @@ class _DriverTurnInput:
     labeling_request: Mapping[str, object] | None
     model_monitoring_request: Mapping[str, object] | None
     model_diagnostic_request: Mapping[str, object] | None
+    feature_preprocessing_request: Mapping[str, object] | None
     feature_factory_request: Mapping[str, object] | None
     confirmation_source: str
     ui_action: str | None
@@ -209,6 +210,10 @@ def _dispatch_typed_turn(
     turn: _DriverTurnInput,
 ) -> object:
     """Give canonical requests and controls their existing first refusal."""
+    if turn.feature_preprocessing_request is not None:
+        from .feature_preprocessing import handle_feature_preprocessing_request
+        return handle_feature_preprocessing_request(runtime, repo, task, user_text=turn.user_text,
+            feature_preprocessing_request=turn.feature_preprocessing_request)
     if turn.feature_factory_request is not None:
         from .feature_factory import handle_feature_factory_request
         return handle_feature_factory_request(runtime, repo, task, user_text=turn.user_text,
@@ -877,6 +882,7 @@ def _dispatch_driver_turn(
     labeling_request: Mapping[str, object] | None = None,
     model_monitoring_request: Mapping[str, object] | None = None,
     model_diagnostic_request: Mapping[str, object] | None = None,
+    feature_preprocessing_request: Mapping[str, object] | None = None,
     feature_factory_request: Mapping[str, object] | None = None,
     confirmation_source: str = CONFIRMATION_SOURCE_HUMAN,
     ui_action: str | None = None,
@@ -901,6 +907,7 @@ def _dispatch_driver_turn(
         labeling_request=labeling_request,
         model_monitoring_request=model_monitoring_request,
         model_diagnostic_request=model_diagnostic_request,
+        feature_preprocessing_request=feature_preprocessing_request,
         feature_factory_request=feature_factory_request,
         confirmation_source=confirmation_source,
         ui_action=ui_action,

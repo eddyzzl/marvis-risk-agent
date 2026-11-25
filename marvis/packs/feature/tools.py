@@ -58,6 +58,7 @@ from marvis.feature.transform import (
     zscore_standardize,
 )
 from marvis.plugins.sdk import PackRuntime
+from marvis.feature.preprocessing_review import reviewed_preprocessing, review_at_commit
 from marvis.packs.feature.factory_tools import tool_build_detail_features as tool_build_detail_features
 
 
@@ -1103,6 +1104,7 @@ def tool_correlation_analysis(inputs: dict, ctx) -> dict:
     return payload
 
 
+@reviewed_preprocessing("woe_encode")
 def tool_woe_encode(inputs: dict, ctx) -> dict:
     runtime = _runtime(ctx)
     features = [str(item) for item in inputs["features"]]
@@ -1170,6 +1172,7 @@ def _woe_fit_frame(
     return frame.loc[mask], scope
 
 
+@reviewed_preprocessing("woe_encode_categorical")
 def tool_woe_encode_categorical(inputs: dict, ctx) -> dict:
     """Category -> WOE encode string/object columns (PREP-3/FS-3) — the categorical
     analogue of ``woe_encode``. Same train-only fitting contract: fits on explicitly
@@ -1227,6 +1230,7 @@ def tool_woe_encode_categorical(inputs: dict, ctx) -> dict:
     }
 
 
+@reviewed_preprocessing("onehot_encode")
 def tool_onehot_encode(inputs: dict, ctx) -> dict:
     runtime = _runtime(ctx)
     dataset, frame = _read_frame(runtime, ctx, str(inputs["dataset_id"]))
@@ -1253,6 +1257,7 @@ def tool_onehot_encode(inputs: dict, ctx) -> dict:
             "fit_rows": int(fit_mask.sum()), "fit_split": fit_split}
 
 
+@reviewed_preprocessing("normalize")
 def tool_normalize(inputs: dict, ctx) -> dict:
     runtime = _runtime(ctx)
     dataset, frame = _read_frame(runtime, ctx, str(inputs["dataset_id"]),
@@ -1305,6 +1310,7 @@ def tool_normalize(inputs: dict, ctx) -> dict:
     }
 
 
+@reviewed_preprocessing("impute_missing")
 def tool_impute_missing(inputs: dict, ctx) -> dict:
     runtime = _runtime(ctx)
     dataset, frame = _read_frame(runtime, ctx, str(inputs["dataset_id"]),
@@ -1330,7 +1336,7 @@ def tool_impute_missing(inputs: dict, ctx) -> dict:
             sentinel_values=column_sentinels,
         )
         masked = mask_sentinel_values(out[column], column_sentinels)
-        if add_indicators and masked.isna().any():
+        if add_indicators and (inputs.get("indicator_policy") == "all_selected" or masked.isna().any()):
             # PREP-8: preserve the "missing" signal that plain imputation erases —
             # a col__was_missing 0/1 column, guarded against colliding with an
             # existing column name.
@@ -1371,6 +1377,7 @@ def tool_impute_missing(inputs: dict, ctx) -> dict:
     }
 
 
+@reviewed_preprocessing("cap_outliers")
 def tool_cap_outliers(inputs: dict, ctx) -> dict:
     runtime = _runtime(ctx)
     dataset, frame = _read_frame(runtime, ctx, str(inputs["dataset_id"]),
@@ -1626,6 +1633,7 @@ def _register_frame(
         if callable(register_on_connection) and callable(transaction):
             def commit(conn):
                 conn.execute("BEGIN IMMEDIATE")
+                review = review_at_commit()
                 if sha256_file(artifact.final_path) != output_hash:
                     raise FeatureError("transformed dataset changed before registration")
                 registered = register_on_connection(conn, artifact.final_path, **register_kwargs)
@@ -1633,10 +1641,11 @@ def _register_frame(
                     register_preprocessing_evidence(
                         runtime.registry, conn, dataset=registered, source=source_dataset,
                         path=sidecar_artifact.final_path, steps=chain,
-                        source_state=source_state, fit=fit,
+                        source_state=source_state, fit=fit, review=review,
                     )
                 if sha256_file(artifact.final_path) != output_hash:
                     raise FeatureError("transformed dataset changed before commit")
+                review_at_commit()
                 return registered
             return uow.finalize_with_connection(
                 transaction, commit,

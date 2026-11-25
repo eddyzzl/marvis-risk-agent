@@ -100,11 +100,13 @@ from marvis.orchestrator.templates.strategy import (
 from marvis.orchestrator.templates.validation import MODEL_VALIDATION
 from marvis.orchestrator.templates.strategy_diagnostics import STRATEGY_DIAGNOSTIC_TEMPLATES
 from marvis.orchestrator.templates.model_diagnostics import MODEL_DIAGNOSTIC_TEMPLATES
+from marvis.orchestrator.templates.feature_preprocessing import FEATURE_PREPROCESSING_TEMPLATES
 
 # This module is the builtin-template aggregation facade: the template
 # definitions themselves live in per-domain modules below; this file only wires
 # them into the registry in the product display order.
 BUILTIN_TEMPLATES = (
+    *FEATURE_PREPROCESSING_TEMPLATES,
     *STRATEGY_DIAGNOSTIC_TEMPLATES,
     *MODEL_DIAGNOSTIC_TEMPLATES,
     RISK_SOURCE_QUERY,

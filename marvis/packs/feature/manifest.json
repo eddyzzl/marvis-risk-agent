@@ -360,6 +360,7 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_review": {"type": "object", "description": "Platform-frozen reviewed request, source versions and fit-membership evidence."},
           "dataset_id": {"type": "string", "minLength": 1},
           "features": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
           "target_col": {"type": "string", "minLength": 1},
@@ -381,6 +382,7 @@
       "output_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_context": {"type": "object"},
           "result_dataset_id": {"type": "string"},
           "new_columns": {"type": "array", "items": {"type": "string"}},
           "woe_maps": {"type": "object"},
@@ -404,6 +406,7 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_review": {"type": "object", "description": "Platform-frozen reviewed request, source versions and fit-membership evidence."},
           "dataset_id": {"type": "string", "minLength": 1},
           "features": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
           "target_col": {"type": "string", "minLength": 1},
@@ -421,6 +424,7 @@
       "output_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_context": {"type": "object"},
           "result_dataset_id": {"type": "string"},
           "new_columns": {"type": "array", "items": {"type": "string"}},
           "woe_maps": {"type": "object"},
@@ -444,6 +448,7 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_review": {"type": "object", "description": "Platform-frozen reviewed request, source versions and fit-membership evidence."},
           "dataset_id": {"type": "string", "minLength": 1},
           "columns": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
           "max_categories": {"type": "integer", "minimum": 1},
@@ -458,6 +463,7 @@
       "output_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_context": {"type": "object"},
           "result_dataset_id": {"type": "string"},
           "mapping": {"type": "object"},
           "fit_rows": {"type": "integer", "minimum": 0},
@@ -479,6 +485,7 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_review": {"type": "object", "description": "Platform-frozen reviewed request, source versions and fit-membership evidence."},
           "dataset_id": {"type": "string", "minLength": 1},
           "columns": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
           "method": {"type": "string", "enum": ["minmax", "zscore"]},
@@ -495,6 +502,7 @@
       "output_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_context": {"type": "object"},
           "result_dataset_id": {"type": "string"},
           "scaler_params": {"type": "object"},
           "fit_rows": {"type": "integer", "minimum": 0},
@@ -516,6 +524,8 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_review": {"type": "object", "description": "Platform-frozen reviewed request, source versions and fit-membership evidence."},
+          "indicator_policy": {"type": "string", "enum": ["observed_missing", "all_selected"], "description": "all_selected freezes one indicator per selected column, independent of holdout missingness."},
           "dataset_id": {"type": "string", "minLength": 1},
           "columns": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
           "strategy": {"type": "string", "enum": ["mean", "median", "mode", "constant"]},
@@ -533,6 +543,7 @@
       "output_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_context": {"type": "object"},
           "result_dataset_id": {"type": "string"},
           "fill_values": {"type": "object"},
           "fit_rows": {"type": "integer", "minimum": 0},
@@ -555,6 +566,7 @@
       "input_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_review": {"type": "object", "description": "Platform-frozen reviewed request, source versions and fit-membership evidence."},
           "dataset_id": {"type": "string", "minLength": 1},
           "columns": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
           "method": {"type": "string", "enum": ["iqr", "quantile"]},
@@ -572,6 +584,7 @@
       "output_schema": {
         "type": "object",
         "properties": {
+          "preprocessing_context": {"type": "object"},
           "result_dataset_id": {"type": "string"},
           "bounds": {"type": "object"},
           "fit_rows": {"type": "integer", "minimum": 0},
