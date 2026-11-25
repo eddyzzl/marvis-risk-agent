@@ -1,6 +1,9 @@
 """Explicit typed requests enter the ordinary plan review and confirmation path."""
 
 from marvis.agent.plan_driver import DriverError
+from marvis.agent.feature_preprocessing_setup import (
+    PREPROCESSING_TASK_TYPES, PreprocessingSetupError, compile_feature_preprocessing_request,
+)
 from marvis.data.errors import DataLayerError
 from marvis.feature.errors import FeatureError
 from marvis.feature.preprocessing_contracts import PreprocessingRequest
@@ -9,9 +12,6 @@ from marvis.orchestrator.evidence import payload_hash
 from marvis.orchestrator.templates.feature_preprocessing import TITLES
 from . import responses as responses_lane
 from . import shared as shared_lane
-
-
-PREPROCESSING_TASK_TYPES = frozenset({"data_join", "feature_analysis", "modeling"})
 
 
 def _overview(proposal):
@@ -42,22 +42,25 @@ def _overview(proposal):
     ]
 
 
-def handle_feature_preprocessing_request(runtime, repo, task, *, user_text, feature_preprocessing_request):
+def handle_feature_preprocessing_request(runtime, repo, task, *, user_text, feature_preprocessing_request=None):
     if task.task_type not in PREPROCESSING_TASK_TYPES:
         raise DriverError("请在数据处理、特征分析或建模任务中发起预处理。")
     if (shared_lane._active_plan(runtime.plan_repo, task.id) is not None
             or shared_lane.latest_open_gate(repo.list_agent_messages(task.id)) is not None):
         raise DriverError("当前任务已有待确认或执行中的计划，请完成或取消后再发起预处理。")
     try:
-        request = PreprocessingRequest.model_validate(feature_preprocessing_request)
+        request = (PreprocessingRequest.model_validate(feature_preprocessing_request)
+                   if feature_preprocessing_request is not None else
+                   compile_feature_preprocessing_request(runtime.settings, task.id, str(user_text or "")))
         proposal = prepare_preprocessing(runtime.settings, task.id, request)
-    except (ValueError, FeatureError, KeyError, DataLayerError, OSError):
+    except (ValueError, FeatureError, KeyError, DataLayerError, OSError) as exc:
         repo.add_agent_message(task.id, role="user", stage="chat", content=str(user_text or ""),
                                metadata={"intent": "feature_preprocessing"})
         repo.add_agent_message(task.id, role="assistant", stage="chat",
-            content="预处理来源或拟合口径未通过核验。请刷新数据版本，核对字段、全部分区取值和观察标签后重新发起。",
+            content=(str(exc) if isinstance(exc, PreprocessingSetupError) else
+                     "预处理来源或拟合口径未通过核验。请刷新数据版本，核对字段、全部分区取值和观察标签后重新发起。"),
             metadata={"intent": "feature_preprocessing", "kind": "clarification",
-                      "code": "feature_preprocessing_inputs_not_grounded"})
+                      "code": "feature_preprocessing_inputs_not_grounded", "preprocessing_setup_required": True})
         return {"task_id": task.id, "status": "clarification_required", "messages": repo.list_agent_messages(task.id)}
     digest = payload_hash(proposal)
 
@@ -69,7 +72,7 @@ def handle_feature_preprocessing_request(runtime, repo, task, *, user_text, feat
         if payload_hash(current) != digest:
             raise DriverError("预处理来源在发布审阅前变化，请重新发起。")
         repo.add_agent_message_on_connection(conn, task.id, role="user", stage="chat", content=str(user_text or ""),
-                                            metadata={"intent": "feature_preprocessing", "request_source": "typed_user_request"})
+                                            metadata={"intent": "feature_preprocessing", "request_source": "typed_user_request" if feature_preprocessing_request is not None else "natural_request"})
         for message in turn.messages:
             metadata = {**message.metadata, "preprocessing_proposal": proposal, "preprocessing_proposal_hash": digest}
             content = message.content

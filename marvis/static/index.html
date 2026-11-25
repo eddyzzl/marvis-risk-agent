@@ -1738,6 +1738,56 @@
                 <section id="operationsExtensionsPanel" data-inspector-item data-inspector-label="定时分析与反馈处置" class="historical-replay-panel" aria-label="周期运营与决策反馈" hidden></section>
                 <section id="collectionWorkspacePanel" data-inspector-item data-inspector-label="催收参考工作台" class="collection-workspace" aria-label="催收参考工作台" hidden></section>
                 <section id="dataHistoryMappingPanel" data-inspector-item data-inspector-label="历史材料映射" class="historical-replay-panel" aria-label="历史材料映射" hidden></section>
+                <details id="preprocessingPanel" data-inspector-item data-inspector-label="特征预处理" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>特征预处理</summary>
+                  <form id="preprocessingForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="preprocessingRefresh" class="button compact secondary" type="button">刷新选项</button><button id="preprocessingUseDataset" class="button compact secondary" type="button">选择为活动数据…</button></div>
+                    <div class="model-monitoring-fields">
+                      <label>数据<select id="preprocessingDataset"></select></label>
+                      <label>操作<select id="preprocessingOperation"><option value="">请选择操作</option><option value="woe_encode">数值 WOE 编码</option><option value="woe_encode_categorical">类别 WOE 编码</option><option value="onehot_encode">One-hot 编码</option><option value="normalize">标准化</option><option value="impute_missing">缺失填补</option><option value="cap_outliers">异常值截尾</option></select></label>
+                      <label>拟合范围<select id="preprocessingScope"><option value="training">训练分区</option><option value="exploratory_full">全量探索</option></select></label>
+                    </div>
+                    <label class="model-diagnostic-statement">特征<select id="preprocessingColumns" multiple size="5"></select></label>
+                    <div id="preprocessingTraining" class="model-monitoring-fields">
+                      <label>分区列<select id="preprocessingSplitCol"></select></label>
+                      <label>训练分区取值<input id="preprocessingTrainValues" placeholder="多个取值用逗号分隔" /></label>
+                      <label>评估分区取值<input id="preprocessingHoldoutValues" placeholder="多个取值用逗号分隔" /></label>
+                      <label class="preprocessing-check"><input id="preprocessingNoHoldout" type="checkbox" />无评估分区</label>
+                    </div>
+                    <label id="preprocessingExploration" class="preprocessing-check" hidden><input id="preprocessingExplorationAck" type="checkbox" />仅作探索，不用于独立评估</label>
+                    <label id="preprocessingMethodGroup" hidden>方法<select id="preprocessingMethod"></select></label>
+                    <div id="preprocessingBins" class="model-monitoring-fields" hidden>
+                      <label>最多分箱<input id="preprocessingMaxBins" type="number" min="1" max="1000" step="1" value="10" /></label>
+                      <label>最小分箱占比<input id="preprocessingMinBinPct" type="number" min="0" max="1" step="0.01" value="0.05" /></label>
+                    </div>
+                    <label id="preprocessingBreakpointsGroup" hidden>递增手动边界<input id="preprocessingBreakpoints" placeholder="多个数值用逗号分隔" /></label>
+                    <div id="preprocessingCategoryWoe" class="model-monitoring-fields" hidden>
+                      <label>最小类别频数<input id="preprocessingMinCount" type="number" min="1" step="1" value="30" /></label>
+                      <label>平滑系数<input id="preprocessingSmoothing" type="number" min="0.001" step="0.1" value="0.5" /></label>
+                    </div>
+                    <label id="preprocessingOnehot" hidden>最多类别<input id="preprocessingMaxCategories" type="number" min="1" max="10000" step="1" value="50" /></label>
+                    <div id="preprocessingRange" class="model-monitoring-fields" hidden>
+                      <label>输出下界<input id="preprocessingRangeLow" type="number" step="any" value="0" /></label>
+                      <label>输出上界<input id="preprocessingRangeHigh" type="number" step="any" value="1" /></label>
+                    </div>
+                    <div id="preprocessingImpute" hidden>
+                      <label>填补策略<select id="preprocessingStrategy"><option value="">请选择策略</option><option value="mean">均值</option><option value="median">中位数</option><option value="mode">众数</option><option value="constant">常量</option></select></label>
+                      <div id="preprocessingConstant" class="model-monitoring-fields" hidden><label>常量类型<select id="preprocessingFillType"><option value="number">数值</option><option value="text">文字</option></select></label><label>填充值<input id="preprocessingFillValue" /></label></div>
+                      <label class="preprocessing-check"><input id="preprocessingIndicators" type="checkbox" />为每个所选特征生成缺失指示列</label>
+                    </div>
+                    <div id="preprocessingQuantiles" class="model-monitoring-fields" hidden>
+                      <label>下分位点<input id="preprocessingLowerQ" type="number" min="0" max="1" step="0.01" value="0.01" /></label>
+                      <label>上分位点<input id="preprocessingUpperQ" type="number" min="0" max="1" step="0.01" value="0.99" /></label>
+                    </div>
+                    <label id="preprocessingSentinelsGroup" hidden>特殊值（应用于所选列）<input id="preprocessingSentinels" placeholder="留空则按原值处理" /></label>
+                    <div id="preprocessingLabels" hidden>
+                      <div class="model-monitoring-fields"><label>标签列<select id="preprocessingTarget"></select></label><label>缺失标签<select id="preprocessingMissingLabels"><option value="">请选择处理方式</option><option value="reject">发现缺失则拒绝</option><option value="exclude_from_label_statistics">仅从标签统计排除；无监督分箱仍使用全部拟合特征值</option></select></label></div>
+                      <label class="model-diagnostic-statement">标签来源<textarea id="preprocessingLabelSource" rows="2" maxlength="1000"></textarea></label>
+                      <label class="preprocessing-check"><input id="preprocessingLabelObserved" type="checkbox" />标签来自实际观察，编码为 1 坏、0 好</label>
+                    </div>
+                    <footer><p id="preprocessingStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="preprocessingSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
                 <details id="featureFactoryPanel" data-inspector-item data-inspector-label="明细特征" class="model-monitoring-panel model-diagnostic-panel" hidden>
                   <summary>明细特征</summary>
                   <form id="featureFactoryForm" novalidate>

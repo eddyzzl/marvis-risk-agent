@@ -46,6 +46,7 @@ INTENT_SQL_QUERY = "sql_query"
 INTENT_MONITORING_SCHEDULE = "monitoring_schedule"
 INTENT_MODEL_DIAGNOSTIC = "model_diagnostic"
 INTENT_FEATURE_FACTORY = "feature_factory"
+INTENT_FEATURE_PREPROCESSING = "feature_preprocessing"
 
 ALL_SEMANTIC_INTENTS = frozenset(
     {
@@ -68,10 +69,17 @@ ALL_SEMANTIC_INTENTS = frozenset(
         INTENT_MONITORING_SCHEDULE,
         INTENT_MODEL_DIAGNOSTIC,
         INTENT_FEATURE_FACTORY,
+        INTENT_FEATURE_PREPROCESSING,
     }
 )
 
 _INTENT_DEFINITIONS = {
+    INTENT_FEATURE_PREPROCESSING: (
+        "用户明确请求可回放的特征预处理：数值/类别 WOE、One-hot、标准化、缺失填补或截尾。"
+        "需要明确任务内数据、特征、训练/评估分区和方法参数，先生成审阅计划；缺项先澄清。"
+        "全量拟合必须单独声明仅作探索，WOE 必须明确观察标签口径；讨论、否定、提问不发起。"
+        "普通一次性列加工仍属于 dataset_transform；这里请求的是保存拟合参数供后续回放的预处理。"
+    ),
     INTENT_FEATURE_FACTORY: (
         "用户明确要求把当前任务内的流水或征信明细，按实体和逐行观察时点生成多窗口特征宽表；"
         "先核对两张来源表、时间、金额单位和覆盖声明并提交审阅，缺口径先澄清。"

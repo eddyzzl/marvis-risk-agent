@@ -215,6 +215,7 @@ import { renderModelDeliveryPanel as agentMessageModelDeliveryHtml } from "./js/
 import { createModelMonitoringPanel } from "./js/v2/model_monitoring_panel.js";
 import { createModelDiagnosticPanel } from "./js/v2/model_diagnostic_panel.js";
 import { createFeatureFactoryPanel } from "./js/v2/feature_factory_panel.js";
+import { createFeaturePreprocessingPanel } from "./js/v2/feature_preprocessing_panel.js";
 import {
   hideSupersededTuningThinking,
   normalizeModelTuningProgress,
@@ -672,6 +673,27 @@ const modelDiagnosticPanel = createModelDiagnosticPanel({
     if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充诊断口径。" : "诊断计划已生成，请审阅后开始。", result.status === "clarification_required" ? "warning" : "success");
   },
 });
+const featurePreprocessingPanel = createFeaturePreprocessingPanel({
+  getElementById: $, api,
+  workspaceController: dataWorkspaceController,
+  getSelectedTask: () => taskSession.task,
+  captureView: () => taskRequests.capture(),
+  isCurrentView: view => taskRequests.current(view),
+  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成预处理提案…", taskId, operation),
+  endActivity: releaseBusy,
+  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
+  onSubmitted: async (result, view) => {
+    if (!taskRequests.current(view)) return;
+    renderAll();
+    await reloadDataWorkspace(taskSession.taskId, { silent: true });
+    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充预处理口径。" : "预处理提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
+  },
+  onDatasetPrepared: view => {
+    if (!taskRequests.current(view)) return;
+    workbenchChrome.openInspectorItem("dataWorkspacePanel");
+    setActionStatus("已选择数据，请检查字段语义并保存数据工作区。", "warning");
+  },
+});
 const featureFactoryPanel = createFeatureFactoryPanel({
   getElementById: $, api,
   workspaceController: dataWorkspaceController,
@@ -723,6 +745,7 @@ const planRailController = createPlanRailController({
     modelMonitoringPanel.acceptPlan(plan);
     modelDiagnosticPanel.acceptPlan(plan);
     featureFactoryPanel.acceptPlan(plan);
+    featurePreprocessingPanel.acceptPlan(plan);
     return true;
   },
   captureView: () => taskRequests.capture(),
@@ -2908,6 +2931,7 @@ function selectTask(task, { historyMode = "replace", itemId } = {}) {
     modelMonitoringPanel.renderAvailability();
     modelDiagnosticPanel.renderAvailability();
     featureFactoryPanel.renderAvailability();
+    featurePreprocessingPanel.renderAvailability();
     if (task.task_type === "strategy") {
       void strategyCandidateLabController.refresh(task.id, { silent: true });
     }
@@ -3995,6 +4019,7 @@ function renderAll() {
   modelMonitoringPanel.renderAvailability();
   modelDiagnosticPanel.renderAvailability();
   featureFactoryPanel.renderAvailability();
+  featurePreprocessingPanel.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
   institutionAdapterPanel.render();
@@ -4022,6 +4047,7 @@ function renderChangedValidationViews() {
   modelMonitoringPanel.renderAvailability();
   modelDiagnosticPanel.renderAvailability();
   featureFactoryPanel.renderAvailability();
+  featurePreprocessingPanel.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
   institutionAdapterPanel.render();
