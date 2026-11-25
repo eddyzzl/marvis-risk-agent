@@ -1,6 +1,7 @@
 import { escapeHtml } from "./ui-utils.js";
 import { safeSameOriginApiHref } from "./url-safety.js";
 import { renderReasonDownloadCard } from "./reason-download-card.js";
+import { renderFeatureFactoryCard } from "./feature-factory-card.js";
 
 function reportName(report, task, multiple) {
   if (report.model_name) return { text: String(report.model_name), raw: true };
@@ -30,7 +31,7 @@ function bundleHref(reports, task) {
 }
 
 export function renderReportDownloadCard(message, { task = null } = {}) {
-  const reasonDownloads = renderReasonDownloadCard(message);
+  const reasonDownloads = renderReasonDownloadCard(message) + renderFeatureFactoryCard(message);
   const multiple = Array.isArray(message?.metadata?.report_downloads)
     ? message.metadata.report_downloads
     : [];

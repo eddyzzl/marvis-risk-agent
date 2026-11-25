@@ -319,6 +319,13 @@ class PlanMessageComposer:
                 if text:
                     parts.append(text)
         meta = {"plan_id": plan.id, "run_seq": run_seq, "tables": tables}
+        if (terminal is not None and output is not None and terminal.tool_ref.plugin == "feature"
+                and terminal.tool_ref.tool == "build_detail_features"):
+            from marvis.agent.presenters.feature_factory import factory_downloads
+            meta["feature_factory_result"] = {key: output[key] for key in (
+                "request_id", "proposal_hash", "dataset_id", "content_hash", "workspace_revision",
+            )}
+            meta["feature_factory_result"]["downloads"] = factory_downloads(output)
         repository = self._business_review_repository
         if callable(getattr(repository, "latest_plan_summary_ref", None)):
             from marvis.orchestrator.business_acceptance import stored_business_review

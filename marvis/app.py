@@ -117,6 +117,7 @@ from marvis.routers.branding import router as branding_router
 from marvis.routers.data import router as data_router
 from marvis.routers.data_analysis import router as data_analysis_router
 from marvis.routers.sql import router as sql_router
+from marvis.routers.feature_factory import router as feature_factory_router
 from marvis.routers.drafts import router as drafts_router
 from marvis.routers.evidence import router as evidence_router
 from marvis.routers.decision_twin import router as decision_twin_router
@@ -747,6 +748,7 @@ def create_app(
     app.include_router(data_router)
     app.include_router(data_analysis_router)
     app.include_router(sql_router)
+    app.include_router(feature_factory_router)
     app.include_router(plugins_router)
     app.include_router(drafts_router)
     app.include_router(evidence_router)

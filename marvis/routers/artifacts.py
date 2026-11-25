@@ -623,6 +623,12 @@ def _restricted_row_domain(record: dict) -> str | None:
         # only by the trusted reconciliation adapter, never generic downloads.
         return f"/api/tasks/{task}/plans"
     if pair in {
+        ("detail_feature_table", "feature.build_detail_features.v1"),
+        ("detail_feature_evidence", "feature.build_detail_features.v1"),
+    }:
+        request_id = quote(str(provenance.get("request_id") or ""), safe="")
+        return f"/api/tasks/{task}/feature-factory/requests/{request_id}"
+    if pair in {
         ("risk_event_features", "risk_context.replay_events.v1"),
         ("risk_source_receipt", "risk_context.source_query.v1"),
     }:

@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from marvis.agent.auto_drive import decide_gate
 from marvis.agent.memory_bridge import build_memory_anchor
 from marvis.agent.model_diagnostic_setup import is_model_diagnostic_text
+from marvis.agent.feature_factory_setup import is_feature_factory_text, FEATURE_FACTORY_TASK_TYPES
 from marvis.agent.llm_turn_budget import (
     TurnBudget, TurnBudgetExceeded, bind_turn_budget, budget_stop_response,
 )
@@ -32,6 +33,7 @@ from marvis.agent.semantic_intent import INTENT_STRATEGY_SAMPLE_BINDING
 from marvis.agent.semantic_intent import INTENT_STRATEGY_WORKFLOW
 from marvis.agent.semantic_intent import INTENT_MONITORING_SCHEDULE
 from marvis.agent.semantic_intent import INTENT_MODEL_DIAGNOSTIC
+from marvis.agent.semantic_intent import INTENT_FEATURE_FACTORY
 from marvis.agent.semantic_intent import INTENT_SQL_QUERY
 from marvis.agent.semantic_intent import route_semantic_intent
 from marvis.agent.strategy_request_compiler import (
@@ -157,6 +159,7 @@ class _DriverTurnInput:
     labeling_request: Mapping[str, object] | None
     model_monitoring_request: Mapping[str, object] | None
     model_diagnostic_request: Mapping[str, object] | None
+    feature_factory_request: Mapping[str, object] | None
     confirmation_source: str
     ui_action: str | None
     recovery_bypass: bool
@@ -206,6 +209,14 @@ def _dispatch_typed_turn(
     turn: _DriverTurnInput,
 ) -> object:
     """Give canonical requests and controls their existing first refusal."""
+    if turn.feature_factory_request is not None:
+        from .feature_factory import handle_feature_factory_request
+        return handle_feature_factory_request(runtime, repo, task, user_text=turn.user_text,
+                                              feature_factory_request=turn.feature_factory_request)
+    if (task.task_type in FEATURE_FACTORY_TASK_TYPES and turn.ui_action is None
+            and is_feature_factory_text(turn.user_text)
+            and shared_lane._active_plan(runtime.plan_repo, task.id) is not None):
+        raise DriverError("当前任务已有待确认或执行中的计划，请完成或取消后再发起明细特征工厂。")
     if turn.model_diagnostic_request is not None:
         from .model_diagnostics import handle_model_diagnostic_request
         return handle_model_diagnostic_request(
@@ -453,6 +464,7 @@ def _dispatch_contextual_turn(
         and shared_lane._active_plan(runtime.plan_repo, task.id) is None
         and shared_lane.latest_open_gate(conversation) is None
         and not (task.task_type == TASK_TYPE_MODELING and is_model_diagnostic_text(text))
+        and not (task.task_type in FEATURE_FACTORY_TASK_TYPES and is_feature_factory_text(text))
         and strategy_request_lane._specialized_workflow_intake_is_pending(
             runtime, task, conversation
         )
@@ -513,6 +525,11 @@ def _handle_model_diagnostic_turn(runtime, repo, task, user_text):
     return handle_model_diagnostic_request(runtime, repo, task, user_text=user_text)
 
 
+def _handle_feature_factory_turn(runtime, repo, task, user_text):
+    from .feature_factory import handle_feature_factory_request
+    return handle_feature_factory_request(runtime, repo, task, user_text=user_text)
+
+
 def _dispatch_semantic_handler(
     runtime: contracts_lane.DriverTurnRuntime,
     repo: TaskRepository,
@@ -524,6 +541,7 @@ def _dispatch_semantic_handler(
 ) -> object:
     """Run only the deterministic lane selected by the accepted intent."""
     semantic_handler = {
+        INTENT_FEATURE_FACTORY: lambda: _handle_feature_factory_turn(runtime, repo, task, turn.user_text),
         INTENT_MODEL_DIAGNOSTIC: lambda: _handle_model_diagnostic_turn(runtime, repo, task, turn.user_text),
         INTENT_ADHOC_QUERY: lambda: adhoc_lane._maybe_handle_adhoc_turn(
             runtime,
@@ -733,6 +751,8 @@ def _dispatch_legacy_text_turn(
     text: str,
 ) -> object:
     """Preserve the existing narrow-to-general lexical fallback order."""
+    if task.task_type in FEATURE_FACTORY_TASK_TYPES and is_feature_factory_text(text):
+        return _handle_feature_factory_turn(runtime, repo, task, turn.user_text)
     if task.task_type == TASK_TYPE_MODELING and is_model_diagnostic_text(text):
         return _handle_model_diagnostic_turn(runtime, repo, task, turn.user_text)
     # A positive command to create StrategySampleDesign owns phrases such as
@@ -857,6 +877,7 @@ def _dispatch_driver_turn(
     labeling_request: Mapping[str, object] | None = None,
     model_monitoring_request: Mapping[str, object] | None = None,
     model_diagnostic_request: Mapping[str, object] | None = None,
+    feature_factory_request: Mapping[str, object] | None = None,
     confirmation_source: str = CONFIRMATION_SOURCE_HUMAN,
     ui_action: str | None = None,
     recovery_bypass: bool = False,
@@ -880,6 +901,7 @@ def _dispatch_driver_turn(
         labeling_request=labeling_request,
         model_monitoring_request=model_monitoring_request,
         model_diagnostic_request=model_diagnostic_request,
+        feature_factory_request=feature_factory_request,
         confirmation_source=confirmation_source,
         ui_action=ui_action,
         recovery_bypass=recovery_bypass,

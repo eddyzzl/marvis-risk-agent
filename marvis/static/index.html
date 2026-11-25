@@ -1738,6 +1738,42 @@
                 <section id="operationsExtensionsPanel" data-inspector-item data-inspector-label="定时分析与反馈处置" class="historical-replay-panel" aria-label="周期运营与决策反馈" hidden></section>
                 <section id="collectionWorkspacePanel" data-inspector-item data-inspector-label="催收参考工作台" class="collection-workspace" aria-label="催收参考工作台" hidden></section>
                 <section id="dataHistoryMappingPanel" data-inspector-item data-inspector-label="历史材料映射" class="historical-replay-panel" aria-label="历史材料映射" hidden></section>
+                <details id="featureFactoryPanel" data-inspector-item data-inspector-label="明细特征" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>明细特征</summary>
+                  <form id="featureFactoryForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="featureFactoryRefresh" class="button compact secondary" type="button">刷新选项</button></div>
+                    <div class="model-monitoring-fields">
+                      <label>观察表<select id="featureFactoryObservations"></select></label>
+                      <label>明细表<select id="featureFactoryDetails"></select></label>
+                      <label>实体口径<input id="featureFactoryNamespace" maxlength="128" /></label>
+                    </div>
+                    <div class="model-monitoring-fields">
+                      <label>观察 ID<select id="featureFactoryObservationId"></select></label>
+                      <label>观察实体<select id="featureFactoryObservationEntity"></select></label>
+                      <label>观察时点<select id="featureFactoryObservationTime"></select></label>
+                    </div>
+                    <div class="model-monitoring-fields">
+                      <label>事件 ID<select id="featureFactoryEventId"></select></label>
+                      <label>明细实体<select id="featureFactoryDetailEntity"></select></label>
+                      <label>发生时间<select id="featureFactoryEventTime"></select></label>
+                      <label>来源可知时间<select id="featureFactoryKnownAt"></select></label>
+                      <label>金额列<select id="featureFactoryAmount"></select></label>
+                      <label>去重计数列<select id="featureFactoryDistinct"></select></label>
+                    </div>
+                    <div class="model-monitoring-fields">
+                      <label>时区<input id="featureFactoryTimezone" maxlength="128" placeholder="Asia/Shanghai" /></label>
+                      <label>金额单位<input id="featureFactoryUnit" maxlength="64" /></label>
+                      <label>金额小数位<input id="featureFactoryScale" type="number" min="0" max="18" step="1" /></label>
+                      <label>覆盖起点<input id="featureFactoryCoverageStart" type="datetime-local" step="1" /></label>
+                      <label>覆盖终点<input id="featureFactoryCoverageEnd" type="datetime-local" step="1" /></label>
+                      <label>特征前缀<input id="featureFactoryPrefix" maxlength="64" value="event" /></label>
+                    </div>
+                    <label class="model-diagnostic-statement">时间窗（天）<select id="featureFactoryWindows" multiple size="5"><option value="7" selected>7</option><option value="30" selected>30</option><option value="90" selected>90</option><option value="180" selected>180</option><option value="360" selected>360</option></select></label>
+                    <label class="model-diagnostic-statement">来源覆盖依据<textarea id="featureFactoryCoverageBasis" rows="2" maxlength="512"></textarea></label>
+                    <label class="model-diagnostic-statement">来源可知时间依据<textarea id="featureFactoryKnownBasis" rows="2" maxlength="512"></textarea></label>
+                    <footer><p id="featureFactoryStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="featureFactorySubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
                 <details id="modelDiagnosticPanel" data-inspector-item data-inspector-label="模型诊断" class="model-monitoring-panel model-diagnostic-panel" hidden>
                   <summary>模型诊断</summary>
                   <form id="modelDiagnosticForm" novalidate>

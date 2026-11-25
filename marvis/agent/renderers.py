@@ -18,6 +18,7 @@ from marvis.agent.presenters.modeling_evidence import (
 )
 from marvis.agent.presenters.modeling_reasons import reason_status_table
 from marvis.agent.presenters.model_diagnostics import render_model_segments
+from marvis.agent.presenters.feature_factory import render_detail_features
 from marvis.agent.presenters.runtime import build_trusted_presenter_runtime
 from marvis.agent.presenters.table_presentation import present_tables
 from marvis.agent.presenters.strategy_exploration import (
@@ -3313,6 +3314,7 @@ def _render_resolve_special_values(o: dict):
 
 _RENDERERS = {
     "segment_value_evaluation": render_model_segments,
+    "build_detail_features": render_detail_features,
     "make_split": _render_make_split,
     "choose_modeling_spec": _render_choose_modeling_spec,
     "screen_features": _render_screen,

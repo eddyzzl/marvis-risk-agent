@@ -45,6 +45,7 @@ INTENT_ADHOC_REVISE = "adhoc_revise"
 INTENT_SQL_QUERY = "sql_query"
 INTENT_MONITORING_SCHEDULE = "monitoring_schedule"
 INTENT_MODEL_DIAGNOSTIC = "model_diagnostic"
+INTENT_FEATURE_FACTORY = "feature_factory"
 
 ALL_SEMANTIC_INTENTS = frozenset(
     {
@@ -66,10 +67,16 @@ ALL_SEMANTIC_INTENTS = frozenset(
         INTENT_SQL_QUERY,
         INTENT_MONITORING_SCHEDULE,
         INTENT_MODEL_DIAGNOSTIC,
+        INTENT_FEATURE_FACTORY,
     }
 )
 
 _INTENT_DEFINITIONS = {
+    INTENT_FEATURE_FACTORY: (
+        "用户明确要求把当前任务内的流水或征信明细，按实体和逐行观察时点生成多窗口特征宽表；"
+        "先核对两张来源表、时间、金额单位和覆盖声明并提交审阅，缺口径先澄清。"
+        "不是临时问数、普通列派生或训练模型；讨论、否定和提问不发起计算。"
+    ),
     INTENT_NONE: "语义不清、相互冲突、超出允许范围，或没有明确请求。",
     INTENT_CURRENT_WORKFLOW: (
         "回答或继续当前任务已经展示的设置、材料、字段、角色、参数或步骤；"

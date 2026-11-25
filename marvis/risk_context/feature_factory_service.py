@@ -240,6 +240,17 @@ class FeatureFactoryService:
     def authorize_inputs(self, conn, task_id, inputs, actor_id):
         return self._request(conn, task_id, FeatureFactoryInput.model_validate(inputs), actor_id)
 
+    def review_on_connection(self, conn, task_id, inputs, actor_id):
+        """Recheck the exact frozen proposal within the caller's publication transaction."""
+        body = self._request(conn, task_id, inputs, actor_id)
+        self._access(conn, task_id, actor_id, write=True)
+        self._revision(conn, task_id, body["request"]["workspace_revision"])
+        if time.time() >= body["expires_at"]:
+            raise FeatureFactoryError("feature_proposal_expired")
+        with actor_context(self.settings.db_path, actor_id, task_id):
+            self._verify_sources(conn, body)
+        return self._proposal(body)
+
     def read(self, task_id, inputs: FeatureFactoryInput, actor_id):
         """Recover an authenticated proposal/status/result without computing."""
         inputs = FeatureFactoryInput.model_validate(inputs.model_dump())
@@ -260,6 +271,41 @@ class FeatureFactoryService:
                     "proposal_hash": inputs.proposal_hash, "error_code": execution["error_code"],
                     "execution_started": True, "new_proposal_required": execution["state"] == "failed",
                     "automatic_retry_allowed": False, "state_basis": "durable_claim_not_process_liveness"}
+
+    def download_snapshot(self, task_id, inputs, actor_id, kind):
+        """Return authenticated bytes, retaining no mutable source pathname in the response."""
+        if kind not in {"table", "evidence"}:
+            raise FeatureFactoryError("feature_download_kind_invalid", 404)
+        snapshot = tempfile.SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b")
+        try:
+            with connect(self.settings.db_path) as conn:
+                conn.execute("BEGIN")
+                body = self._request(conn, task_id, inputs, actor_id)
+                execution = conn.execute("SELECT * FROM feature_factory_executions WHERE request_id=?", (inputs.request_id,)).fetchone()
+                if execution is None or execution["state"] != "completed" or execution["proposal_hash"] != inputs.proposal_hash:
+                    raise FeatureFactoryError("feature_download_not_completed")
+                result = self._replay(conn, body, execution)
+                identifier = result["table_artifact_id" if kind == "table" else "evidence_artifact_id"]
+                row = conn.execute("SELECT path FROM task_artifacts WHERE id=? AND task_id=?", (identifier, task_id)).fetchone()
+                root = self.settings.datasets_dir if kind == "table" else self.settings.tasks_dir
+                expected = result["content_hash" if kind == "table" else "evidence_hash"]
+                digest, size = hashlib.sha256(), 0
+                with authenticated_file_snapshot(Path(row["path"]), root=root, expected_sha256=expected) as source:
+                    while chunk := source.read(64 * 1024):
+                        snapshot.write(chunk)
+                        digest.update(chunk)
+                        size += len(chunk)
+                if not hmac.compare_digest(digest.hexdigest(), expected):
+                    raise FeatureFactoryError("feature_download_content_changed")
+            # A long copy must not retain access revoked while it was reading.
+            with connect(self.settings.db_path) as conn:
+                self._request(conn, task_id, inputs, actor_id)
+                authorize_on_connection(conn, "artifact", identifier, "read", actor_id=actor_id)
+            snapshot.seek(0)
+            return snapshot, size
+        except Exception:
+            snapshot.close()
+            raise
 
     def execute(self, task_id, inputs: FeatureFactoryInput, actor_id, *, invocation=None):
         inputs = FeatureFactoryInput.model_validate(inputs.model_dump())

@@ -27,6 +27,7 @@ from marvis.agent.semantic_intent import INTENT_STRATEGY_SAMPLE_BINDING
 from marvis.agent.semantic_intent import INTENT_STRATEGY_WORKFLOW
 from marvis.agent.semantic_intent import INTENT_MONITORING_SCHEDULE
 from marvis.agent.semantic_intent import INTENT_MODEL_DIAGNOSTIC
+from marvis.agent.semantic_intent import INTENT_FEATURE_FACTORY
 from marvis.agent.semantic_intent import INTENT_SQL_QUERY
 from marvis.agent.strategy_setup import preview_strategy_dataset_context
 from marvis.data.workspace import data_semantic_mapping_hash
@@ -565,6 +566,7 @@ def _semantic_intent_route_contract(
                 INTENT_RISK_VTG_TERMINAL,
                 INTENT_RISK_STANDARD_VINTAGE,
                 INTENT_CURRENT_WORKFLOW,
+                INTENT_FEATURE_FACTORY,
                 INTENT_NONE,
             ),
             None,
@@ -622,6 +624,12 @@ def _semantic_intent_route_contract(
             )
         )
     allowed.extend(_conversation_action_intents(runtime, task))
+    from marvis.agent.feature_factory_setup import FEATURE_FACTORY_TASK_TYPES
+    if task.task_type in FEATURE_FACTORY_TASK_TYPES:
+        # Missing sources/roles are an intake clarification, never inferred
+        # facts or permission to execute. The two-pass intent check still owns
+        # the natural-language route and the signed proposal owns execution.
+        allowed.append(INTENT_FEATURE_FACTORY)
     allowed.append(INTENT_NONE)
     return (context, tuple(allowed), None)
 

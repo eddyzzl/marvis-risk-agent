@@ -21,6 +21,7 @@ from marvis.agent.strategy_workflows import MANUAL_STANDARD_STRATEGY_WORKFLOWS
 from marvis.packs.labeling.contracts import LabelingRequest as LabelingContractRequest
 from marvis.agent.monitoring_setup import ModelMonitoringSetupRequest
 from marvis.agent.model_diagnostic_setup import ModelDiagnosticSetupRequest
+from marvis.risk_context.feature_factory_service import FeatureFactoryRequest
 from marvis.resource_monitor import default_notebook_memory_limit_mb
 
 
@@ -2292,6 +2293,7 @@ class AgentMessageRequest(BaseModel):
     labeling_request: LabelingSetupRequest | None = None
     model_monitoring_request: ModelMonitoringSetupRequest | None = None
     model_diagnostic_request: ModelDiagnosticSetupRequest | None = None
+    feature_factory_request: FeatureFactoryRequest | None = None
     # Optional edited feature set from the §4 interactive screening table; when a
     # screening gate is confirmed this overrides the screen's proposed `selected`.
     selection: list[str] | None = None
