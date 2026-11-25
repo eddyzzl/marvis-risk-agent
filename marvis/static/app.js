@@ -213,6 +213,7 @@ import {
 } from "./js/v2/modeling_setup_panel.js";
 import { renderModelDeliveryPanel as agentMessageModelDeliveryHtml } from "./js/v2/model_delivery_panel.js";
 import { createModelMonitoringPanel } from "./js/v2/model_monitoring_panel.js";
+import { createModelDiagnosticPanel } from "./js/v2/model_diagnostic_panel.js";
 import {
   hideSupersededTuningThinking,
   normalizeModelTuningProgress,
@@ -654,6 +655,22 @@ const modelMonitoringPanel = createModelMonitoringPanel({
     if (taskRequests.current(view)) setActionStatus("监控计划已生成，请在对话中确认。", "success");
   },
 });
+const modelDiagnosticPanel = createModelDiagnosticPanel({
+  getElementById: $, api,
+  workspaceController: dataWorkspaceController,
+  getSelectedTask: () => taskSession.task,
+  captureView: () => taskRequests.capture(),
+  isCurrentView: view => taskRequests.current(view),
+  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成诊断计划…", taskId, operation),
+  endActivity: releaseBusy,
+  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
+  onSubmitted: async (result, view) => {
+    if (!taskRequests.current(view)) return;
+    renderAll();
+    await reloadDataWorkspace(taskSession.taskId, { silent: true });
+    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充诊断口径。" : "诊断计划已生成，请审阅后开始。", result.status === "clarification_required" ? "warning" : "success");
+  },
+});
 const agentMemoryPanel = createAgentMemoryPanelController({
   $,
   api,
@@ -681,6 +698,7 @@ const planRailController = createPlanRailController({
   onPlanProjection: (view, taskId, plan) => {
     if (!taskSession.acceptPlan(view, taskId, plan)) return false;
     modelMonitoringPanel.acceptPlan(plan);
+    modelDiagnosticPanel.acceptPlan(plan);
     return true;
   },
   captureView: () => taskRequests.capture(),
@@ -2864,6 +2882,7 @@ function selectTask(task, { historyMode = "replace", itemId } = {}) {
     labelingSetupPanel.renderAvailability();
     portfolioSetupPanel.renderAvailability();
     modelMonitoringPanel.renderAvailability();
+    modelDiagnosticPanel.renderAvailability();
     if (task.task_type === "strategy") {
       void strategyCandidateLabController.refresh(task.id, { silent: true });
     }
@@ -3949,6 +3968,7 @@ function renderAll() {
   labelingSetupPanel.renderAvailability();
   portfolioSetupPanel.renderAvailability();
   modelMonitoringPanel.renderAvailability();
+  modelDiagnosticPanel.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
   institutionAdapterPanel.render();
@@ -3974,6 +3994,7 @@ function renderChangedValidationViews() {
   labelingSetupPanel.renderAvailability();
   portfolioSetupPanel.renderAvailability();
   modelMonitoringPanel.renderAvailability();
+  modelDiagnosticPanel.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
   institutionAdapterPanel.render();

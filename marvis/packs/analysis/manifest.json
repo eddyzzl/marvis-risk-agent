@@ -203,7 +203,10 @@
             "items": {
               "type": "array",
               "items": {
-                "type": ["number", "null"]
+                "type": [
+                  "number",
+                  "null"
+                ]
               }
             }
           },
@@ -212,7 +215,10 @@
             "items": {
               "type": "array",
               "items": {
-                "type": ["number", "null"]
+                "type": [
+                  "number",
+                  "null"
+                ]
               }
             }
           },
@@ -300,7 +306,12 @@
       "output_schema": {
         "type": "object",
         "properties": {
-          "profit_convention": {"type": ["object", "null"]},
+          "profit_convention": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
           "segments": {
             "type": "array",
             "items": {
@@ -434,7 +445,9 @@
           },
           "method_version": {
             "type": "string",
-            "enum": ["markov.v2"]
+            "enum": [
+              "markov.v2"
+            ]
           },
           "chain": {
             "type": "array",
@@ -533,7 +546,9 @@
           },
           "psi_version": {
             "type": "string",
-            "enum": ["psi.v2_with_missing"]
+            "enum": [
+              "psi.v2_with_missing"
+            ]
           },
           "trend": {
             "type": "array",
@@ -611,6 +626,171 @@
           },
           "thresholds": {
             "type": "object"
+          },
+          "diagnostic_binding": {
+            "type": "object",
+            "properties": {
+              "schema_version": {
+                "const": "model-diagnostic-binding.v1"
+              },
+              "task_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "operation": {
+                "enum": [
+                  "feature_csi_trend",
+                  "segment_value_evaluation"
+                ]
+              },
+              "experiment_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "experiment_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "artifact_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "artifact_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "baseline_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "producer_receipt_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "files": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object"
+                }
+              },
+              "original_dataset": {
+                "type": "object",
+                "properties": {
+                  "dataset_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "content_hash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "identity_sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "required": [
+                  "dataset_id",
+                  "content_hash",
+                  "identity_sha256"
+                ],
+                "additionalProperties": false
+              },
+              "datasets": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 120,
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dataset_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "content_hash": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "identity_sha256": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    }
+                  },
+                  "required": [
+                    "dataset_id",
+                    "content_hash",
+                    "identity_sha256"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "feature_spaces": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 120,
+                "items": {
+                  "type": "object"
+                }
+              },
+              "members": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object"
+                }
+              },
+              "workspace_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "inputs_sha256": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              "declarations": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 3,
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                }
+              },
+              "declaration_status": {
+                "const": "unverified"
+              },
+              "label_maturity": {
+                "const": "unknown"
+              },
+              "acceptance": {
+                "const": "evidence_only"
+              }
+            },
+            "required": [
+              "schema_version",
+              "task_id",
+              "operation",
+              "experiment_id",
+              "experiment_sha256",
+              "artifact_id",
+              "artifact_sha256",
+              "baseline_sha256",
+              "producer_receipt_id",
+              "files",
+              "original_dataset",
+              "datasets",
+              "feature_spaces",
+              "members",
+              "workspace_sha256",
+              "inputs_sha256",
+              "declarations",
+              "declaration_status",
+              "label_maturity",
+              "acceptance"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [
@@ -626,7 +806,9 @@
           },
           "psi_version": {
             "type": "string",
-            "enum": ["psi.v2_with_missing"]
+            "enum": [
+              "psi.v2_with_missing"
+            ]
           },
           "trend": {
             "type": "array",
@@ -645,6 +827,9 @@
             "items": {
               "type": "object"
             }
+          },
+          "diagnostic_context": {
+            "type": "object"
           }
         },
         "required": [

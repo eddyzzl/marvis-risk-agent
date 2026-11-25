@@ -36,10 +36,12 @@ const PLAN_RECONCILIATION_MESSAGE = "执行结果尚未核对，已暂停重试�
 // These reviewed diagnostic workflows publish their deterministic evidence
 // through the conversation driver, including in manual mode. Generic manual
 // plans keep their existing confirm/run path.
-const CONVERSATION_DIAGNOSTIC_TEMPLATES = new Set([
-  "strategy_diagnose_time_leakage",
-  "strategy_diagnose_selection_bias",
-  "strategy_segment_disparity_evidence",
+const CONVERSATION_DIAGNOSTIC_TEMPLATES = new Map([
+  ["strategy_diagnose_time_leakage", "strategy"],
+  ["strategy_diagnose_selection_bias", "strategy"],
+  ["strategy_segment_disparity_evidence", "strategy"],
+  ["model_diagnostic_feature_csi_trend", "modeling"],
+  ["model_diagnostic_segment_value_evaluation", "modeling"],
 ]);
 
 export function taskUsesPlanRail(task) {
@@ -1284,9 +1286,9 @@ export function createPlanRailController({
     }
     const awaitingStart = plan?.status === "validated" || (!agentMode && plan?.status === "confirmed");
     if (awaitingStart) {
-      const conversationStartAttr = selectedTask()?.task_type === "strategy"
-        && plan?.status === "validated"
+      const conversationStartAttr = plan?.status === "validated"
         && CONVERSATION_DIAGNOSTIC_TEMPLATES.has(String(plan?.template_id || ""))
+        && CONVERSATION_DIAGNOSTIC_TEMPLATES.get(String(plan?.template_id || "")) === selectedTask()?.task_type
         ? ' data-driver-conversation-start="1"' : "";
       const snapshotAttrs = confirmationSnapshotAttributes(
         plan?.confirmation_snapshot || {},

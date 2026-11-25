@@ -1573,8 +1573,14 @@ def _compute_baseline_distributions(
             continue
         values = pd.to_numeric(train_frame[feature], errors="coerce").to_numpy(dtype=float)
         finite_values = values[np.isfinite(values)]
-        quantiles = (np.quantile(finite_values, np.linspace(0.0, 1.0, BASELINE_SCORE_BIN_COUNT + 1))
-                     if finite_values.size else np.array([-np.inf, np.inf]))
+        quantiles = (np.unique(np.quantile(finite_values, np.linspace(0.0, 1.0, BASELINE_SCORE_BIN_COUNT + 1)))
+                     if finite_values.size else np.array([]))
+        # Repeated values collapse quantile bins; a constant/all-missing
+        # feature still has one non-missing bin plus the explicit missing bin.
+        # Match development refit's baseline instead of losing the whole
+        # snapshot when psi_distribution rejects duplicate edges.
+        if quantiles.size < 2:
+            quantiles = np.array([-np.inf, np.inf])
         feature_distributions[str(feature)] = {
             "sample_count": int(finite_values.size),
             "missing_rate": float(1.0 - finite_values.size / values.size) if values.size else 0.0,

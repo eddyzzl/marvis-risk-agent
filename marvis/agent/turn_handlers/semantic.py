@@ -26,6 +26,7 @@ from marvis.agent.semantic_intent import INTENT_RISK_VTG_TERMINAL
 from marvis.agent.semantic_intent import INTENT_STRATEGY_SAMPLE_BINDING
 from marvis.agent.semantic_intent import INTENT_STRATEGY_WORKFLOW
 from marvis.agent.semantic_intent import INTENT_MONITORING_SCHEDULE
+from marvis.agent.semantic_intent import INTENT_MODEL_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_SQL_QUERY
 from marvis.agent.strategy_setup import preview_strategy_dataset_context
 from marvis.data.workspace import data_semantic_mapping_hash
@@ -357,6 +358,7 @@ def _semantic_intent_state_snapshot(
             asdict(dataset) for dataset in sorted(datasets, key=lambda item: item.id)
         ],
         "source_materials": _semantic_workflow_source_materials(live_task),
+        "model_diagnostic_sources": _semantic_model_diagnostic_sources(runtime, live_task),
     }
     encoded = json.dumps(
         payload,
@@ -366,6 +368,16 @@ def _semantic_intent_state_snapshot(
         default=str,
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def _semantic_model_diagnostic_sources(runtime, task):
+    if task.task_type != TASK_TYPE_MODELING:
+        return []
+    from marvis.repositories.modeling import ModelingRepository
+    repo = ModelingRepository(runtime.settings.db_path)
+    return [{"experiment": asdict(experiment),
+             "artifact": asdict(artifact) if (artifact := repo.get_model_artifact(experiment.artifact_id)) else None}
+            for experiment in repo.list_experiments(task.id) if experiment.artifact_id]
 
 
 def _semantic_workflow_source_materials(task: TaskRecord) -> list[dict[str, object]]:
@@ -593,6 +605,14 @@ def _semantic_intent_route_contract(
         if bool(strategy_binding_context["strategy_sample_binding_available"]):
             allowed.append(INTENT_STRATEGY_SAMPLE_BINDING)
         allowed.append(INTENT_STRATEGY_WORKFLOW)
+    if task.task_type == TASK_TYPE_MODELING:
+        from marvis.repositories.modeling import ModelingRepository
+        experiments = ModelingRepository(runtime.settings.db_path).list_experiments(task.id)
+        context["available_model_diagnostic_experiment_count"] = sum(
+            bool(item.artifact_id) for item in experiments
+        )
+        if context["available_model_diagnostic_experiment_count"]:
+            allowed.append(INTENT_MODEL_DIAGNOSTIC)
     if task.task_type == TASK_TYPE_VINTAGE:
         allowed.extend(
             (

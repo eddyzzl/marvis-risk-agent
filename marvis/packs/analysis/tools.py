@@ -218,6 +218,9 @@ def tool_score_stability_trend(inputs: dict, ctx) -> dict:
 
 def tool_feature_csi_trend(inputs: dict, ctx) -> dict:
     runtime = _runtime(ctx)
+    if inputs.get("diagnostic_binding") is not None:
+        from marvis.packs.analysis.diagnostic_csi import reviewed_feature_csi
+        return reviewed_feature_csi(inputs, ctx, runtime, _trend_output)
     baseline = _baseline(runtime, str(inputs["experiment_id"]))
     score_col = str(inputs.get("score_col") or "model_score")
     month_frames = _month_frames(

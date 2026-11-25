@@ -41,7 +41,8 @@ def semantic_intent_context(value):
             if type(value[key]) is not bool:
                 raise OutboundContextError("语义意图状态类型无效，未发送请求。")
             clean[key] = value[key]
-    for key in ("required_join_table_count", "available_join_table_count", "available_strategy_sample_count"):
+    for key in ("required_join_table_count", "available_join_table_count", "available_strategy_sample_count",
+                "available_model_diagnostic_experiment_count"):
         if key in value:
             if type(value[key]) is not int or not _finite(value[key]) or value[key] < 0:
                 raise OutboundContextError("语义意图材料计数无效，未发送请求。")

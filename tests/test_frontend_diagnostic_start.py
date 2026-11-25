@@ -21,6 +21,11 @@ def _node(script):
     ("strategy_diagnose_time_leakage_extra", "strategy", "validated", False),
     ("strategy_diagnose_time_leakage", "modeling", "validated", False),
     ("strategy_diagnose_time_leakage", "strategy", "confirmed", False),
+    ("model_diagnostic_feature_csi_trend", "modeling", "validated", True),
+    ("model_diagnostic_segment_value_evaluation", "modeling", "validated", True),
+    ("model_diagnostic_feature_csi_trend", "strategy", "validated", False),
+    ("model_diagnostic_feature_csi_trend", "modeling", "confirmed", False),
+    ("model_diagnostic_feature_csi_trend_extra", "modeling", "validated", False),
 ])
 def test_only_reviewed_diagnostic_start_uses_conversation(template, task_type, status, conversation):
     _node('''

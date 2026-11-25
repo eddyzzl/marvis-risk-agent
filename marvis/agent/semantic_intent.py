@@ -44,6 +44,7 @@ INTENT_ADHOC_REJECT = "adhoc_reject"
 INTENT_ADHOC_REVISE = "adhoc_revise"
 INTENT_SQL_QUERY = "sql_query"
 INTENT_MONITORING_SCHEDULE = "monitoring_schedule"
+INTENT_MODEL_DIAGNOSTIC = "model_diagnostic"
 
 ALL_SEMANTIC_INTENTS = frozenset(
     {
@@ -64,6 +65,7 @@ ALL_SEMANTIC_INTENTS = frozenset(
         INTENT_ADHOC_REVISE,
         INTENT_SQL_QUERY,
         INTENT_MONITORING_SCHEDULE,
+        INTENT_MODEL_DIAGNOSTIC,
     }
 )
 
@@ -110,6 +112,10 @@ _INTENT_DEFINITIONS = {
     INTENT_MONITORING_SCHEDULE: (
         "要求定期自动监控已有模型或策略（多久一次、从何时开始、通知谁）；"
         "只填写待确认的监控表单，不是立即运行一次监控。"
+    ),
+    INTENT_MODEL_DIAGNOSTIC: (
+        "仅在 modeling 任务中，用户直接要求对已有实验做特征 CSI 月度趋势或同一个模型的分群表现诊断；"
+        "先编译来源和口径并提交审阅，不授权训练、校准、采纳或生产验收。讨论、否定和问题不发起诊断。"
     ),
 }
 

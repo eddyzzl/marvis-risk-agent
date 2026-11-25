@@ -113,3 +113,31 @@ def test_train_model_baseline_score_edges_are_finite_open_ended(tmp_path):
     assert edges[0] == float("-inf")
     assert edges[-1] == float("inf")
     assert len(edges) == 11
+
+
+@pytest.mark.parametrize("constant", [False, True], ids=["tied", "constant"])
+def test_tied_training_feature_preserves_complete_baseline(tmp_path, constant):
+    """One low-cardinality feature must not discard every feature/score baseline."""
+    runner, _pr, registry, _backend, settings, task = _runtime(tmp_path)
+    frame = _linearly_separable_frame()
+    frame["x2"] = ([5.0] * 140 if constant else [0.0] * 70 + [1.0] * 70) + [-100.0, 100.0] * 50
+    path = tmp_path / "tied_features.parquet"
+    frame.to_parquet(path, index=False)
+    dataset = registry.register_existing(path, task_id=task.id, role="modeling_sample")
+    trained = runner.invoke(ToolRef("modeling", "train_model"), {
+        "dataset_id": dataset.id, "recipe": "lr", "features": ["x1", "x2"],
+        "target_col": "y", "split_col": "split",
+        "split_values": {"train": "train", "test": "test", "oot": "oot"}, "seed": 23,
+    }, task_id=task.id)
+    assert trained.ok, trained.error
+    artifact = ModelingRepository(settings.db_path).get_model_artifact(trained.output["artifact_id"])
+    baseline = artifact.baseline_distributions
+    assert baseline is not None
+    assert set(baseline["feature_distributions"]) == {"x1", "x2"}
+    assert set(baseline["score_distribution"]) == {"train", "test", "oot"}
+    stored = baseline["feature_distributions"]["x2"]
+    # Exact hand-counted training occupancy; test/OOT extremes never fit edges.
+    assert stored["quantile_edges"] == ([-float("inf"), float("inf")] if constant else [0., .5, 1.])
+    assert stored["bin_proportions"] == ([1., 0.] if constant else [.5, .5, 0.])
+    assert stored["sample_count"] == 140
+    assert stored["missing_rate"] == 0.

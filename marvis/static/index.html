@@ -1738,6 +1738,44 @@
                 <section id="operationsExtensionsPanel" data-inspector-item data-inspector-label="定时分析与反馈处置" class="historical-replay-panel" aria-label="周期运营与决策反馈" hidden></section>
                 <section id="collectionWorkspacePanel" data-inspector-item data-inspector-label="催收参考工作台" class="collection-workspace" aria-label="催收参考工作台" hidden></section>
                 <section id="dataHistoryMappingPanel" data-inspector-item data-inspector-label="历史材料映射" class="historical-replay-panel" aria-label="历史材料映射" hidden></section>
+                <details id="modelDiagnosticPanel" data-inspector-item data-inspector-label="模型诊断" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>模型诊断</summary>
+                  <form id="modelDiagnosticForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="modelDiagnosticRefresh" class="button compact secondary" type="button">刷新选项</button></div>
+                    <div class="model-monitoring-fields">
+                      <label>诊断<select id="modelDiagnosticOperation"><option value="feature_csi_trend">特征 CSI 趋势</option><option value="segment_value_evaluation">单模型分群表现</option></select></label>
+                      <label>实验<select id="modelDiagnosticModel"></select></label>
+                    </div>
+                    <div id="modelDiagnosticCsiFields">
+                      <div class="model-monitoring-fields">
+                        <label>月份输入<select id="modelDiagnosticInputMode"><option value="single">单表月份列</option><option value="multiple">逐月多表</option></select></label>
+                        <label>特征<select id="modelDiagnosticFeatures" multiple size="4"></select></label>
+                      </div>
+                      <div id="modelDiagnosticSingle" class="model-monitoring-fields">
+                        <label>数据<select id="modelDiagnosticDataset"></select></label>
+                        <label>月份列<select id="modelDiagnosticMonthCol"></select></label>
+                      </div>
+                      <div id="modelDiagnosticMultiple" hidden><div id="modelDiagnosticMonths"></div><button id="modelDiagnosticAddMonth" class="button compact secondary" type="button">添加月份</button></div>
+                      <div class="model-monitoring-fields">
+                        <label>预警技术阈值<input id="modelDiagnosticWarn" type="number" min="0" step="0.01" value="0.10" /></label>
+                        <label>失败技术阈值<input id="modelDiagnosticFail" type="number" min="0" step="0.01" value="0.25" /></label>
+                      </div>
+                      <label class="model-diagnostic-statement">数据来源与月份口径<textarea id="modelDiagnosticSource" rows="2" maxlength="1000"></textarea></label>
+                    </div>
+                    <div id="modelDiagnosticSegmentFields" hidden>
+                      <div class="model-monitoring-fields">
+                        <label>原实验分群字段<select id="modelDiagnosticSegment"></select></label>
+                        <label>评估分区<select id="modelDiagnosticSplit"><option value="">请选择</option><option value="test">test</option><option value="oot">OOT</option></select></label>
+                        <label>缺失分群<select id="modelDiagnosticMissingSegment"><option value="separate">单独一组</option><option value="exclude">排除</option></select></label>
+                        <label>最小分群样本<input id="modelDiagnosticMinRows" type="number" min="2" max="10000000" value="500" /></label>
+                        <label>最多分群<input id="modelDiagnosticMaxSegments" type="number" min="1" max="500" value="50" /></label>
+                      </div>
+                      <label class="model-diagnostic-statement">观察标签来源<textarea id="modelDiagnosticLabelSource" rows="2" maxlength="1000"></textarea></label>
+                      <label class="model-diagnostic-encoding"><input id="modelDiagnosticLabelEncoding" type="checkbox" />标签为 1 坏、0 好；缺失标签排除</label>
+                    </div>
+                    <footer><p id="modelDiagnosticStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="modelDiagnosticSubmit" class="button compact primary" type="submit">生成诊断计划</button></footer>
+                  </form>
+                </details>
                 <details id="modelMonitoringPanel" data-inspector-item data-inspector-label="模型监控" class="model-monitoring-panel" hidden>
                   <summary>模型监控 <span>用本期数据检查已选模型的变化</span></summary>
                   <form id="modelMonitoringForm" novalidate>

@@ -364,30 +364,31 @@ SEGMENT_DEFAULT_GROUP_LABEL = "__default__"
 
 
 def tool_segment_value_evaluation(inputs: dict, ctx) -> dict:
-    """SEL-8 (scoped-down): diagnose whether a candidate segment column looks
-    worth building separate per-segment models for, WITHOUT training any new
-    model. Scores an already-trained artifact once (its normal single champion
-    scorer) against the dataset, then reports the pooled KS/AUC alongside a
-    per-segment breakdown of the SAME model's KS/AUC -- large spread between
-    segments (a segment where the shared model performs far better/worse than
-    pooled) is the signal that a dedicated per-segment model could plausibly
-    help; a flat spread means segmentation is unlikely to pay for the added
-    complexity of maintaining N models.
+    """Describe one existing model's segment metrics without fitting new models.
 
-    Full per-segment model training/routing (the un-scoped SEL-8 spec) was
-    judged to exceed the ~600-line budget once artifact routing, scoring
-    replay, and report/monitoring plumbing for a genuinely new multi-model
-    artifact shape were accounted for (see recipes/ensemble.py's SEL-6 blast
-    radius as a lower-complexity precedent that alone ran ~600 lines) --
-    this diagnostic-only tool is the explicitly-sanctioned degraded scope.
-    Segments below SEGMENT_MIN_GROUP_ROWS rows are merged into
-    SEGMENT_DEFAULT_GROUP_LABEL before scoring (mirrors the floor the full
-    spec's per-segment training would have needed for the same reason: a
-    KS/AUC computed on a handful of rows is not a usable statistic).
+    A difference between segments establishes neither benefits from separate
+    models nor fairness, compliance, label maturity or business acceptance.
+    Small groups are pooled, but pooling never waives the sample-size floor.
     """
     runtime = _runtime(ctx)
-    artifact = _task_artifact(runtime, ctx, inputs["artifact_id"])
-    experiment = _task_experiment(runtime, ctx, artifact.experiment_id)
+    if inputs.get("diagnostic_binding") is not None:
+        from marvis.packs.modeling.diagnostic_binding import authenticated_model_diagnostic
+        with authenticated_model_diagnostic(
+            runtime.settings, str(ctx.task_id), "segment_value_evaluation", inputs,
+        ) as (registry, bindings, experiment, artifact, directory):
+            frame = registry.read_authenticated_binding_snapshot(bindings[inputs["dataset_id"]])
+            result = _segment_value_evaluation(
+                inputs, ctx, runtime=runtime, artifact=artifact, experiment=experiment,
+                frame=frame, score_base_dir=directory,
+            )
+            result["diagnostic_context"] = dict(inputs["diagnostic_binding"])
+            return result
+    return _segment_value_evaluation(inputs, ctx, runtime=runtime)
+
+
+def _segment_value_evaluation(inputs, ctx, *, runtime, artifact=None, experiment=None, frame=None, score_base_dir=None):
+    artifact = artifact or _task_artifact(runtime, ctx, inputs["artifact_id"])
+    experiment = experiment or _task_experiment(runtime, ctx, artifact.experiment_id)
     config = experiment.config
     if getattr(config, "target_type", "binary") != "binary":
         raise ModelingError("segment value evaluation is only supported for binary models")
@@ -405,47 +406,61 @@ def tool_segment_value_evaluation(inputs: dict, ctx) -> dict:
     if min_group_rows < 1:
         raise ModelingError("min_group_rows must be at least 1")
 
-    dataset_path = runtime.registry.resolve_path(dataset.id)
     columns = _unique_columns([*artifact.feature_list, target_col, split_col, segment_col])
-    if segment_col not in runtime.backend.column_names(dataset_path):
-        raise ModelingError(f"segment_col not found in dataset: {segment_col}")
     from marvis.data.inferred_labels import INFERENCE_PROVENANCE_COLUMNS, observed_label_rows
-
-    available = set(runtime.backend.column_names(dataset_path))
-    columns = _unique_columns([*columns, *(col for col in INFERENCE_PROVENANCE_COLUMNS if col in available)])
-    frame = observed_label_rows(runtime.backend.read_frame(dataset_path, columns=columns))
+    if frame is None:
+        dataset_path = runtime.registry.resolve_path(dataset.id)
+        available = set(runtime.backend.column_names(dataset_path))
+        if segment_col not in available:
+            raise ModelingError(f"segment_col not found in dataset: {segment_col}")
+        columns = _unique_columns([*columns, *(col for col in INFERENCE_PROVENANCE_COLUMNS if col in available)])
+        frame = runtime.backend.read_frame(dataset_path, columns=columns)
+    frame = observed_label_rows(frame)
     sample = frame[frame[split_col] == split_value].copy()
     if sample.empty:
         raise ModelingError(f"segment evaluation split has no rows: {split_col}={split_value}")
 
     scorer = _ModelArtifactScorer(
         artifact,
-        base_dir=_artifact_model_base_dir(runtime, artifact),
+        base_dir=score_base_dir or _artifact_model_base_dir(runtime, artifact),
         load_calibration=False,
     )
     scores = np.asarray(scorer.score(sample, use_calibration=False), dtype=float)
     labels = pd.to_numeric(sample[target_col], errors="coerce").to_numpy(dtype=float)
     valid = np.isfinite(scores) & np.isfinite(labels) & np.isin(labels, [0.0, 1.0])
+    invalid_count = int((~valid).sum())
     segment_values = sample[segment_col].astype("object").where(sample[segment_col].notna(), None)
+    missing_count = int(segment_values.isna().sum())
+    policy = inputs.get("missing_segment_policy", "separate")
+    if policy not in {"separate", "exclude"}:
+        raise ModelingError("missing_segment_policy must be separate or exclude")
+    if policy == "exclude":
+        valid &= segment_values.notna().to_numpy()
     scores = scores[valid]
     labels = labels[valid].astype(int)
     segment_labels = [
         "(missing)" if value is None else str(value)
         for value in segment_values.to_numpy()[valid]
     ]
-    if labels.size < 2 or len(set(labels.tolist())) < 2:
-        raise ModelingError("segment evaluation sample must contain both positive and negative labels")
-
+    if len(set(segment_labels)) > int(inputs.get("max_segments", 500)):
+        raise ModelingError("分群数量超过本次审阅上限，请明确较少的业务分群。")
     grouped_labels = _merge_small_segments(segment_labels, min_group_rows=min_group_rows)
-    pooled = {
-        "sample_count": int(labels.size),
-        "bad_rate": float(np.mean(labels)),
-        "ks": feature_ks(scores, labels.astype(float)),
-        "auc": feature_auc(scores, labels.astype(float)),
-    }
-    segment_rows = _segment_breakdown_rows(scores, labels, grouped_labels)
-    segment_kss = [row["ks"] for row in segment_rows if row["segment"] != SEGMENT_DEFAULT_GROUP_LABEL]
+    pooled = _segment_statistics(scores, labels, min_group_rows=min_group_rows)
+    segment_rows = _segment_breakdown_rows(
+        scores, labels, grouped_labels, min_group_rows=min_group_rows,
+    )
+    segment_kss = [row["ks"] for row in segment_rows
+                   if row["segment"] != SEGMENT_DEFAULT_GROUP_LABEL
+                   and row["ks"] is not None and np.isfinite(row["ks"])]
     ks_spread = (max(segment_kss) - min(segment_kss)) if len(segment_kss) >= 2 else 0.0
+    # Preserve the historical numeric fallback for direct callers, while making
+    # its unavailability explicit so zero cannot be read as equal performance.
+    pooled["comparable_segment_count"] = len(segment_kss)
+    pooled["segment_ks_spread_status"] = "available" if len(segment_kss) >= 2 else "insufficient_comparable_segments"
+    pooled["excluded_invalid_label_or_score_count"] = invalid_count
+    pooled["excluded_missing_segment_count"] = int(len(sample) - len(labels) - invalid_count)
+    pooled["missing_segment_count"] = missing_count
+    pooled["missing_segment_policy"] = policy
     return {
         "artifact_id": artifact.id,
         "segment_col": segment_col,
@@ -457,7 +472,8 @@ def tool_segment_value_evaluation(inputs: dict, ctx) -> dict:
         "segment_ks_spread": _jsonable(ks_spread),
         "note": (
             "诊断口径:同一模型在各分群上的 KS/AUC 分布,不训练分群模型;"
-            "spread 越大越可能通过分群建模获益,仅供投入前评估参考。"
+            "小样本或单类分群的指标不可用；不足两个可比较分群时 spread 的兼容值 0 不表示表现一致。"
+            "分群差异不能证明分群建模收益、公平或合规通过，标签成熟度未知。"
         ),
     }
 
@@ -477,19 +493,31 @@ def _merge_small_segments(segment_labels: list[str], *, min_group_rows: int) -> 
 
 def _segment_breakdown_rows(
     scores: np.ndarray, labels: np.ndarray, grouped_labels: list[str],
+    *, min_group_rows: int = 1,
 ) -> list[dict]:
     grouped = np.asarray(grouped_labels)
     rows = []
     for segment in sorted(set(grouped_labels)):
         mask = grouped == segment
-        segment_scores = scores[mask]
-        segment_labels_arr = labels[mask].astype(float)
-        has_both_classes = len(set(labels[mask].tolist())) >= 2
         rows.append({
             "segment": segment,
-            "sample_count": int(mask.sum()),
-            "bad_rate": float(np.mean(labels[mask])) if mask.sum() else None,
-            "ks": feature_ks(segment_scores, segment_labels_arr) if has_both_classes else None,
-            "auc": feature_auc(segment_scores, segment_labels_arr) if has_both_classes else None,
+            **_segment_statistics(scores[mask], labels[mask], min_group_rows=min_group_rows),
         })
     return rows
+
+
+def _segment_statistics(scores, labels, *, min_group_rows):
+    reasons = []
+    if len(labels) < min_group_rows:
+        reasons.append("insufficient_samples")
+    if len(set(labels.tolist())) < 2:
+        reasons.append("single_class" if len(labels) else "no_valid_labels")
+    available = not reasons
+    return {
+        "sample_count": int(len(labels)),
+        "bad_rate": float(np.mean(labels)) if len(labels) else None,
+        "ks": feature_ks(scores, labels.astype(float)) if available else None,
+        "auc": feature_auc(scores, labels.astype(float)) if available else None,
+        "metric_status": "available" if available else "unavailable",
+        "unavailable_reasons": reasons,
+    }

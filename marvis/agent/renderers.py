@@ -17,6 +17,7 @@ from marvis.agent.presenters.modeling_evidence import (
     MODELING_EVIDENCE_PRESENTERS,
 )
 from marvis.agent.presenters.modeling_reasons import reason_status_table
+from marvis.agent.presenters.model_diagnostics import render_model_segments
 from marvis.agent.presenters.runtime import build_trusted_presenter_runtime
 from marvis.agent.presenters.table_presentation import present_tables
 from marvis.agent.presenters.strategy_exploration import (
@@ -3081,6 +3082,9 @@ def _render_el_estimate(o: dict):
 
 
 def _render_stability_trend(o: dict):
+    if o.get("diagnostic_context"):
+        from marvis.agent.presenters.model_diagnostics import render_reviewed_csi
+        return render_reviewed_csi(o)
     points = [row for row in (o.get("trend") or []) if isinstance(row, dict)]
     feature_points = [row for row in (o.get("per_feature_trend") or []) if isinstance(row, dict)]
     versioned = o.get("psi_version") == "psi.v2_with_missing"
@@ -3308,6 +3312,7 @@ def _render_resolve_special_values(o: dict):
 
 
 _RENDERERS = {
+    "segment_value_evaluation": render_model_segments,
     "make_split": _render_make_split,
     "choose_modeling_spec": _render_choose_modeling_spec,
     "screen_features": _render_screen,

@@ -15,6 +15,13 @@ from marvis.orchestrator.templates import load_builtin_templates
 from tests.test_llm_outbound import Wire
 
 
+def test_model_diagnostic_availability_is_structural_without_experiment_details():
+    assert semantic_intent_context({
+        "available_model_diagnostic_experiment_count": 2,
+        "model_diagnostic_experiments": [{"experiment_id": "PRIVATE_MODEL", "description": "PRIVATE_BODY"}],
+    }) == {"available_model_diagnostic_experiment_count": 2}
+
+
 def _reply(instruction, **fields):
     return {"intent": INTENT_ADHOC_QUERY, "evidence_quote": instruction, "reason": "用户请求问数",
             "confidence": "high", "is_question": False, "is_conditional": False,
