@@ -21,6 +21,7 @@ from marvis.agent.presenters.model_diagnostics import render_model_segments
 from marvis.agent.presenters.feature_preprocessing import render_preprocessing
 from marvis.agent.presenters.reject_inference import render_reject_inference
 from marvis.agent.presenters.calibration import render_calibration
+from marvis.agent.presenters.bad_definition import render_bad_definition
 from marvis.agent.presenters.feature_factory import render_detail_features
 from marvis.agent.presenters.runtime import build_trusted_presenter_runtime
 from marvis.agent.presenters.table_presentation import present_tables
@@ -3328,6 +3329,7 @@ _RENDERERS = {
     "cap_outliers": render_preprocessing,
     "reject_inference": render_reject_inference,
     "calibrate_model": render_calibration,
+    "suggest_bad_definition": render_bad_definition,
     "segment_value_evaluation": render_model_segments,
     "build_detail_features": render_detail_features,
     "make_split": _render_make_split,

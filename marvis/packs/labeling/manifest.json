@@ -403,12 +403,27 @@
             "type": ["number", "null"],
             "minimum": 0,
             "maximum": 1
+          },
+          "suggestion_review": {
+            "type": "object"
           }
         },
-        "required": [
-          "states",
-          "matrix",
-          "at_mob"
+        "oneOf": [
+          {
+            "required": ["states", "matrix", "at_mob"],
+            "not": {"required": ["suggestion_review"]}
+          },
+          {
+            "required": ["suggestion_review"],
+            "not": {
+              "anyOf": [
+                {"required": ["states"]},
+                {"required": ["matrix"]},
+                {"required": ["at_mob"]},
+                {"required": ["roll_back_threshold"]}
+              ]
+            }
+          }
         ],
         "additionalProperties": false
       },
@@ -417,6 +432,9 @@
         "properties": {
           "suggestion": {
             "type": ["object", "null"]
+          },
+          "suggestion_context": {
+            "type": "object"
           },
           "message": {
             "type": "string"

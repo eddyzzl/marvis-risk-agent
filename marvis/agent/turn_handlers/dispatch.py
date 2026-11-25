@@ -40,6 +40,8 @@ from marvis.agent.semantic_intent import INTENT_FEATURE_FACTORY
 from marvis.agent.semantic_intent import INTENT_FEATURE_PREPROCESSING
 from marvis.agent.semantic_intent import INTENT_REJECT_INFERENCE, INTENT_CALIBRATION
 from marvis.agent.calibration_setup import is_calibration_text, is_calibration_start
+from marvis.agent.semantic_intent import INTENT_BAD_DEFINITION
+from marvis.agent.bad_definition_setup import BAD_DEFINITION_TASK_TYPES, is_bad_definition_text, is_bad_definition_start
 from marvis.agent.reject_inference_setup import is_reject_inference_text, is_reject_inference_start
 from marvis.agent.semantic_intent import INTENT_SQL_QUERY
 from marvis.agent.semantic_intent import route_semantic_intent
@@ -169,6 +171,7 @@ class _DriverTurnInput:
     feature_preprocessing_request: Mapping[str, object] | None
     reject_inference_request: Mapping[str, object] | None
     calibration_request: Mapping[str, object] | None
+    bad_definition_request: Mapping[str, object] | None
     feature_factory_request: Mapping[str, object] | None
     confirmation_source: str
     ui_action: str | None
@@ -219,6 +222,14 @@ def _dispatch_typed_turn(
     turn: _DriverTurnInput,
 ) -> object:
     """Give canonical requests and controls their existing first refusal."""
+    if turn.bad_definition_request is not None:
+        from .bad_definition import handle_bad_definition_request
+        return handle_bad_definition_request(runtime, repo, task, user_text=turn.user_text,
+                                             bad_definition_request=turn.bad_definition_request)
+    if (task.task_type in BAD_DEFINITION_TASK_TYPES and turn.ui_action is None
+            and is_bad_definition_start(turn.user_text)
+            and shared_lane._active_plan(runtime.plan_repo, task.id) is not None):
+        raise DriverError("当前任务已有待确认或执行中的计划，请完成或取消后再发起坏定义建议。")
     if turn.calibration_request is not None:
         from .calibration import handle_calibration_request
         return handle_calibration_request(runtime, repo, task, user_text=turn.user_text,
@@ -502,6 +513,7 @@ def _dispatch_contextual_turn(
         and not (task.task_type in PREPROCESSING_TASK_TYPES and is_feature_preprocessing_text(text))
         and not (task.task_type == TASK_TYPE_MODELING and is_reject_inference_text(text))
         and not (task.task_type == TASK_TYPE_MODELING and is_calibration_text(text))
+        and not (task.task_type in BAD_DEFINITION_TASK_TYPES and is_bad_definition_text(text))
         and strategy_request_lane._specialized_workflow_intake_is_pending(
             runtime, task, conversation
         )
@@ -572,6 +584,11 @@ def _handle_calibration_turn(runtime, repo, task, user_text):
     return handle_calibration_request(runtime, repo, task, user_text=user_text)
 
 
+def _handle_bad_definition_turn(runtime, repo, task, user_text):
+    from .bad_definition import handle_bad_definition_request
+    return handle_bad_definition_request(runtime, repo, task, user_text=user_text)
+
+
 def _handle_reject_inference_turn(runtime, repo, task, user_text):
     from .reject_inference import handle_reject_inference_request
     return handle_reject_inference_request(runtime, repo, task, user_text=user_text)
@@ -594,6 +611,7 @@ def _dispatch_semantic_handler(
     """Run only the deterministic lane selected by the accepted intent."""
     semantic_handler = {
         INTENT_CALIBRATION: lambda: _handle_calibration_turn(runtime, repo, task, turn.user_text),
+        INTENT_BAD_DEFINITION: lambda: _handle_bad_definition_turn(runtime, repo, task, turn.user_text),
         INTENT_REJECT_INFERENCE: lambda: _handle_reject_inference_turn(runtime, repo, task, turn.user_text),
         INTENT_FEATURE_PREPROCESSING: lambda: _handle_feature_preprocessing_turn(runtime, repo, task, turn.user_text),
         INTENT_FEATURE_FACTORY: lambda: _handle_feature_factory_turn(runtime, repo, task, turn.user_text),
@@ -806,6 +824,8 @@ def _dispatch_legacy_text_turn(
     text: str,
 ) -> object:
     """Preserve the existing narrow-to-general lexical fallback order."""
+    if task.task_type in BAD_DEFINITION_TASK_TYPES and is_bad_definition_text(text):
+        return _handle_bad_definition_turn(runtime, repo, task, turn.user_text)
     if task.task_type == TASK_TYPE_MODELING and is_calibration_text(text):
         return _handle_calibration_turn(runtime, repo, task, turn.user_text)
     if task.task_type == TASK_TYPE_MODELING and is_reject_inference_text(text):
@@ -941,6 +961,7 @@ def _dispatch_driver_turn(
     feature_preprocessing_request: Mapping[str, object] | None = None,
     reject_inference_request: Mapping[str, object] | None = None,
     calibration_request: Mapping[str, object] | None = None,
+    bad_definition_request: Mapping[str, object] | None = None,
     feature_factory_request: Mapping[str, object] | None = None,
     confirmation_source: str = CONFIRMATION_SOURCE_HUMAN,
     ui_action: str | None = None,
@@ -968,6 +989,7 @@ def _dispatch_driver_turn(
         feature_preprocessing_request=feature_preprocessing_request,
         reject_inference_request=reject_inference_request,
         calibration_request=calibration_request,
+        bad_definition_request=bad_definition_request,
         feature_factory_request=feature_factory_request,
         confirmation_source=confirmation_source,
         ui_action=ui_action,

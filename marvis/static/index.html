@@ -1738,6 +1738,24 @@
                 <section id="operationsExtensionsPanel" data-inspector-item data-inspector-label="定时分析与反馈处置" class="historical-replay-panel" aria-label="周期运营与决策反馈" hidden></section>
                 <section id="collectionWorkspacePanel" data-inspector-item data-inspector-label="催收参考工作台" class="collection-workspace" aria-label="催收参考工作台" hidden></section>
                 <section id="dataHistoryMappingPanel" data-inspector-item data-inspector-label="历史材料映射" class="historical-replay-panel" aria-label="历史材料映射" hidden></section>
+                <details id="badDefinitionPanel" data-inspector-item data-inspector-label="坏定义建议" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>坏定义建议</summary>
+                  <form id="badDefinitionForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="badDefinitionRefresh" class="button compact secondary" type="button">刷新选项</button></div>
+                    <label>滚动率来源<select id="badDefinitionSource"></select></label>
+                    <label>来源状态顺序<output id="badDefinitionStates" translate="no"></output></label>
+                    <div class="model-monitoring-fields">
+                      <label>账龄字段<select id="badDefinitionMob"></select></label>
+                      <label>候选账龄<input id="badDefinitionAtMob" type="number" min="1" max="1200" step="1" /></label>
+                      <label>回滚阈值（严格小于）<input id="badDefinitionThreshold" type="number" min="0" max="1" step="any" /></label>
+                      <label>最小实际转移数<input id="badDefinitionMinTransitions" type="number" min="1" max="10000000" step="1" /></label>
+                    </div>
+                    <label class="model-diagnostic-statement">账龄来源声明<textarea id="badDefinitionMobSource" rows="2" maxlength="1000"></textarea></label>
+                    <label class="preprocessing-check"><input id="badDefinitionSemantics" type="checkbox" />首桶为好，其余为逾期且从轻到重</label>
+                    <label class="preprocessing-check"><input id="badDefinitionUse" type="checkbox" />仅生成候选建议，采用定坏口径须另行确认</label>
+                    <footer><p id="badDefinitionStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="badDefinitionSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
                 <details id="calibrationPanel" data-inspector-item data-inspector-label="模型校准" class="model-monitoring-panel model-diagnostic-panel" hidden>
                   <summary>模型校准</summary>
                   <form id="calibrationForm" novalidate>

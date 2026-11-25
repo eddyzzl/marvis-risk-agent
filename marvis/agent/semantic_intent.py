@@ -49,6 +49,7 @@ INTENT_FEATURE_FACTORY = "feature_factory"
 INTENT_FEATURE_PREPROCESSING = "feature_preprocessing"
 INTENT_REJECT_INFERENCE = "reject_inference"
 INTENT_CALIBRATION = "model_calibration"
+INTENT_BAD_DEFINITION = "bad_definition_suggestion"
 
 ALL_SEMANTIC_INTENTS = frozenset(
     {
@@ -74,10 +75,16 @@ ALL_SEMANTIC_INTENTS = frozenset(
         INTENT_FEATURE_PREPROCESSING,
         INTENT_REJECT_INFERENCE,
         INTENT_CALIBRATION,
+        INTENT_BAD_DEFINITION,
     }
 )
 
 _INTENT_DEFINITIONS = {
+    INTENT_BAD_DEFINITION: (
+        "用户明确要求从任务内已完成的滚动率步骤生成坏定义建议，并提供准确输出版本、账龄列、候选账龄、"
+        "回滚阈值、最小转移样本量及状态语义声明。先审阅，确认后生成候选，不创建或采用标签规则。"
+        "账龄与状态含义不能由模型推断；缺项须澄清，讨论、否定和提问不发起。"
+    ),
     INTENT_CALIBRATION: (
         "用户明确要求在建模任务中校准已有模型，提供观察标签、拟合与评估分区、方法及更新声明。"
         "先生成审阅计划，确认后更新现有模型校准参数；PMML 不变。"

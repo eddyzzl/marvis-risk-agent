@@ -30,6 +30,7 @@ from marvis.agent.semantic_intent import INTENT_MODEL_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_FEATURE_FACTORY
 from marvis.agent.semantic_intent import INTENT_FEATURE_PREPROCESSING
 from marvis.agent.semantic_intent import INTENT_REJECT_INFERENCE, INTENT_CALIBRATION
+from marvis.agent.semantic_intent import INTENT_BAD_DEFINITION
 from marvis.agent.semantic_intent import INTENT_SQL_QUERY
 from marvis.agent.strategy_setup import preview_strategy_dataset_context
 from marvis.data.workspace import data_semantic_mapping_hash
@@ -626,6 +627,9 @@ def _semantic_intent_route_contract(
             )
         )
     allowed.extend(_conversation_action_intents(runtime, task))
+    from marvis.agent.bad_definition_setup import BAD_DEFINITION_TASK_TYPES
+    if task.task_type in BAD_DEFINITION_TASK_TYPES:
+        allowed.append(INTENT_BAD_DEFINITION)
     if task.task_type == TASK_TYPE_MODELING:
         allowed.append(INTENT_REJECT_INFERENCE)
         allowed.append(INTENT_CALIBRATION)

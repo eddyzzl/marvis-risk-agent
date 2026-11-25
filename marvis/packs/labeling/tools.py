@@ -5,7 +5,7 @@
 - ``define_label``：从 DPD 长表构造 0/1 坏标签，落一个带 target 的衍生数据集 +
   定坏口径元数据。成熟度确认门内置——表现期未闭合的 cohort 默认阻断，须显式确认。
 - ``check_cohort_maturity``：只读，按 vintage cohort 报告表现期是否闭合。
-- ``suggest_bad_definition``：纯桥接，从既有 roll_rate_matrix 输出推定坏口径建议。
+- ``suggest_bad_definition``：兼容矩阵桥接，或从已审阅来源重新计算准确账龄候选。
 """
 
 from __future__ import annotations
@@ -217,7 +217,11 @@ def tool_check_cohort_maturity(inputs: dict, ctx) -> dict:
 
 
 def tool_suggest_bad_definition(inputs: dict, ctx) -> dict:
-    """从既有 roll_rate_matrix 输出推定坏口径建议（纯桥接，不读数据集）。"""
+    """兼容旧矩阵桥接；有审阅绑定时认证原数据并重新计算准确 MOB 候选。"""
+    if "suggestion_review" in inputs:
+        from marvis.packs.labeling.suggestion_review import tool_reviewed_bad_definition
+
+        return tool_reviewed_bad_definition(inputs, ctx)
     states = [str(state) for state in inputs["states"]]
     matrix = [[float(value) for value in row] for row in inputs["matrix"]]
     at_mob = int(inputs["at_mob"])
