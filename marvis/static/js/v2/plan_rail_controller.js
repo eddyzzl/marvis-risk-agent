@@ -1288,8 +1288,10 @@ export function createPlanRailController({
     const awaitingStart = plan?.status === "validated" || (!agentMode && plan?.status === "confirmed");
     if (awaitingStart) {
       const conversationStartAttr = plan?.status === "validated"
-        && CONVERSATION_DIAGNOSTIC_TEMPLATES.has(String(plan?.template_id || ""))
-        && CONVERSATION_DIAGNOSTIC_TEMPLATES.get(String(plan?.template_id || "")) === selectedTask()?.task_type
+        && ((CONVERSATION_DIAGNOSTIC_TEMPLATES.has(String(plan?.template_id || ""))
+          && CONVERSATION_DIAGNOSTIC_TEMPLATES.get(String(plan?.template_id || "")) === selectedTask()?.task_type)
+          || (plan?.template_id === "dataset_transform"
+            && ["data_join", "feature_analysis", "modeling", "strategy"].includes(selectedTask()?.task_type)))
         ? ' data-driver-conversation-start="1"' : "";
       const snapshotAttrs = confirmationSnapshotAttributes(
         plan?.confirmation_snapshot || {},

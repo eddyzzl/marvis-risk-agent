@@ -25,6 +25,17 @@ _TRANSFORM_HINTS = (
     "筛选",
     "过滤",
     "去重",
+    "完全重复行",
+    "首尾空白",
+    "首尾空格",
+    "转为小写",
+    "转换为小写",
+    "转为大写",
+    "转换为大写",
+    "trim column",
+    "lowercase column",
+    "uppercase column",
+    "remove exact duplicate rows",
     "派生字段",
     "新增字段",
     "rename",
@@ -51,7 +62,7 @@ _ACTION_START = re.compile(
     r"^(?:(?:然后|再|并且|并|and\s+then)\s*)?"
     r"(?:把|将|用|使用|rename\b|drop\b|remove\b|fill\b|impute\b|"
     r"cast\b|筛选|过滤|filter\b|新增|创建|派生|derive\b|create\b|add\b|"
-    r"删除|删掉|移除|去掉|按.+?去重|deduplicate\b)",
+    r"删除|删掉|移除|去掉|仅删除完全重复行|仅去除完全重复行|trim\b|lowercase\b|uppercase\b|按.+?去重|deduplicate\b)",
     re.I,
 )
 _PROTECTED_ROLES = frozenset({"target", "id", "phone", "idcard"})
@@ -219,7 +230,16 @@ def build_dataset_transform_request(
         operations: list[dict[str, object]] = []
         confirmed_protected: list[str] = []
         pending_protected: list[str] = []
+        cleanup_request = bool(re.search(
+            r"首尾空白|首尾空格|小写|大写|完全重复行|\btrim\b|\blowercase\b|\buppercase\b|exact duplicate rows",
+            text, re.I,
+        ))
         for clause in _split_clauses(text):
+            if cleanup_request and (
+                re.match(r"^(?:请\s*)?(?:不要|不需|无需|不用|不能|别|取消|先不|请问|能否|是否|如何|怎么|举例|例如|示例|do not\b|don't\b|how\b|should\b|could\b|example\b)", clause, re.I)
+                or clause.rstrip().endswith(("?", "？"))
+            ):
+                raise _NeedClarification("当前清理请求包含否定、提问或示例。请只提交明确要执行的操作。")
             operation = _parse_clause(clause, resolver)
             if operation["op"] == "drop_columns":
                 protected_in_action = [
@@ -283,6 +303,10 @@ def build_dataset_transform_request(
 def _parse_clause(clause: str, resolver: _ColumnResolver) -> dict[str, object]:
     text = clause.strip(" ，,;；。")
     lowered = text.casefold()
+    if re.search(r"完全重复行|exact duplicate rows", lowered):
+        return _parse_exact_deduplicate(text, resolver)
+    if re.search(r"首尾空白|首尾空格|小写|大写|\btrim\b|\blowercase\b|\buppercase\b", lowered):
+        return _parse_format(text, resolver)
     if re.search(r"(?:去重|\bdeduplicat(?:e|ion)\b|remove\s+duplicates)", lowered):
         return _parse_deduplicate(text, resolver)
     if re.search(r"(?:重命名|改名|\brename\b)", lowered):
@@ -298,6 +322,44 @@ def _parse_clause(clause: str, resolver: _ColumnResolver) -> dict[str, object]:
     if _DELETE_HINT.search(lowered):
         return _parse_drop(text, resolver)
     raise _NeedClarification(f"无法确定这一步数据加工的参数：「{text}」。")
+
+
+def _parse_format(text: str, resolver: _ColumnResolver) -> dict[str, object]:
+    chinese = re.fullmatch(
+        r"(?:把|将)\s*(?P<columns>.+?)\s*"
+        r"(?P<method>去除首尾空白|去除首尾空格|转为小写|转换为小写|转为大写|转换为大写)",
+        text,
+    )
+    english = re.fullmatch(
+        r"(?P<method>trim|lowercase|uppercase)\s+columns?\s+(?P<columns>.+)", text, re.I,
+    )
+    match = chinese or english
+    if match is None:
+        raise _NeedClarification(
+            "请明确文本字段与方式，例如「将 channel 去除首尾空白」或「将 channel 转为小写」。"
+        )
+    columns = resolver.resolve_list(match.group("columns"))
+    method = {
+        "去除首尾空白": "strip", "去除首尾空格": "strip", "trim": "strip",
+        "转为小写": "lower", "转换为小写": "lower", "lowercase": "lower",
+        "转为大写": "upper", "转换为大写": "upper", "uppercase": "upper",
+    }[match.group("method").casefold()]
+    return {"op": "format_columns", "formats": [{"column": column, "method": method} for column in columns]}
+
+
+def _parse_exact_deduplicate(text: str, resolver: _ColumnResolver) -> dict[str, object]:
+    match = re.fullmatch(
+        r"仅(?:删除|去除)完全重复行\s*[，,]\s*按\s*(?P<keys>.+?)\s*检查并保留同键冲突",
+        text,
+    ) or re.fullmatch(
+        r"remove exact duplicate rows\s*,\s*report conflicts by\s+(?P<keys>.+?)\s+without dropping conflicts",
+        text, re.I,
+    )
+    if match is None:
+        raise _NeedClarification(
+            "请明确仅删除完全重复行、冲突检查键与保留冲突，例如「仅删除完全重复行，按 customer_id 检查并保留同键冲突」。"
+        )
+    return {"op": "deduplicate_exact", "keys": resolver.resolve_list(match.group("keys"))}
 
 
 def _parse_rename(text: str, resolver: _ColumnResolver) -> dict[str, object]:
@@ -725,12 +787,13 @@ def _append_or_merge(
     member = {
         "drop_columns": "columns",
         "cast_columns": "casts",
+        "format_columns": "formats",
         "fill_missing": "fills",
         "derive_columns": "derivations",
     }.get(op)
     if member is not None:
-        if op in {"cast_columns", "fill_missing"}:
-            item_key = "casts" if op == "cast_columns" else "fills"
+        if op in {"cast_columns", "fill_missing", "format_columns"}:
+            item_key = {"cast_columns": "casts", "fill_missing": "fills", "format_columns": "formats"}[op]
             prior_columns = {
                 str(item["column"])
                 for item in current[item_key]  # type: ignore[union-attr]

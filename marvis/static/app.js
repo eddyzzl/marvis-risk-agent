@@ -217,6 +217,7 @@ import { createModelDiagnosticPanel } from "./js/v2/model_diagnostic_panel.js";
 import { createFeatureFactoryPanel } from "./js/v2/feature_factory_panel.js";
 import { createCalibrationPanel } from "./js/v2/calibration_panel.js";
 import { createBadDefinitionPanel } from "./js/v2/bad_definition_panel.js";
+import { createDataCleanupPanel } from "./js/v2/data_cleanup_panel.js";
 import { createBusinessContextPanel } from "./js/v2/business_context_panel.js";
 import { createRejectInferencePanel } from "./js/v2/reject_inference_panel.js";
 import { createFeaturePreprocessingPanel } from "./js/v2/feature_preprocessing_panel.js";
@@ -719,6 +720,21 @@ const rejectInferencePanel = createRejectInferencePanel({
     setActionStatus("已选择数据，请检查字段语义并保存数据工作区。", "warning");
   },
 });
+const dataCleanupPanel = createDataCleanupPanel({
+  getElementById: $, api,
+  workspaceController: dataWorkspaceController,
+  getSelectedTask: () => taskSession.task,
+  captureView: () => taskRequests.capture(),
+  isCurrentView: view => taskRequests.current(view),
+  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成数据清理提案…", taskId, operation),
+  endActivity: releaseBusy,
+  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
+  onSubmitted: async (result, view) => {
+    if (!taskRequests.current(view)) return;
+    renderAll();
+    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充数据清理口径。" : "数据清理提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
+  },
+});
 const businessContextPanel = createBusinessContextPanel({
   getElementById: $, api,
   workspaceController: dataWorkspaceController,
@@ -820,6 +836,7 @@ const planRailController = createPlanRailController({
     rejectInferencePanel.acceptPlan(plan);
     calibrationPanel.acceptPlan(plan);
     badDefinitionPanel.acceptPlan(plan);
+    dataCleanupPanel.acceptPlan(plan);
     businessContextPanel.acceptPlan(plan);
     return true;
   },
@@ -3010,6 +3027,7 @@ function selectTask(task, { historyMode = "replace", itemId } = {}) {
     rejectInferencePanel.renderAvailability();
     calibrationPanel.renderAvailability();
     badDefinitionPanel.renderAvailability();
+    dataCleanupPanel.renderAvailability();
     businessContextPanel.renderAvailability();
     if (task.task_type === "strategy") {
       void strategyCandidateLabController.refresh(task.id, { silent: true });
@@ -4102,6 +4120,7 @@ function renderAll() {
   rejectInferencePanel.renderAvailability();
   calibrationPanel.renderAvailability();
   badDefinitionPanel.renderAvailability();
+  dataCleanupPanel.renderAvailability();
   businessContextPanel.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
@@ -4134,6 +4153,7 @@ function renderChangedValidationViews() {
   rejectInferencePanel.renderAvailability();
   calibrationPanel.renderAvailability();
   badDefinitionPanel.renderAvailability();
+  dataCleanupPanel.renderAvailability();
   businessContextPanel.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();

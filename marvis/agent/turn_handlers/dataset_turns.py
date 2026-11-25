@@ -191,6 +191,31 @@ def _maybe_handle_dataset_transform_turn(
     }
     driver = shared_lane._driver(runtime)
     try:
+        if any(item.get("op") in {"format_columns", "deduplicate_exact"} for item in operations):
+            def persist_cleanup_review(conn, turn):
+                current = DataWorkspaceRepository(runtime.settings.db_path).get_or_default(task.id)
+                if (current != snapshot or registry.get(dataset.id) != dataset
+                        or registry.resolve_verified_path(dataset.id) != path):
+                    raise DriverError("清理来源在发布审阅前变化，请刷新后重新发起。")
+                for message in turn.messages:
+                    metadata = dict(message.metadata)
+                    content = message.content
+                    if metadata.get("kind") == "plan_overview":
+                        review_text = str(pending["request_text"]) if confirming_pending else text
+                        metadata["tables"] = _cleanup_review_tables(review_text, dataset, snapshot, operations)
+                        content = (
+                            "请审阅清理方式与字段。开始后生成新数据并切换为活动数据，原数据保留。"
+                            "同键冲突只报告并保留，不自动选择记录。\n\n" + content
+                        )
+                    repo.add_agent_message_on_connection(
+                        conn, task.id, role="assistant", stage="chat", content=content, metadata=metadata,
+                    )
+
+            driver.start(
+                task_id=task.id, template_id="dataset_transform", slots=slots,
+                tier=runtime.tier, _persist_start_turn=persist_cleanup_review,
+            )
+            return responses_lane.join_turn_response(repo, task.id)
         started = driver.start(
             task_id=task.id,
             template_id="dataset_transform",
@@ -212,6 +237,35 @@ def _maybe_handle_dataset_transform_turn(
         return responses_lane.append_join_error(repo, task.id, f"数据加工出错：{exc}")
     shared_lane.append_driver_messages(repo, task, turn, runtime=runtime)
     return responses_lane.join_turn_response(repo, task.id)
+
+
+def _cleanup_review_tables(text, dataset, snapshot, operations):
+    methods = {"strip": "去除首尾空白", "lower": "转为小写", "upper": "转为大写"}
+    rows = []
+    for index, operation in enumerate(operations, 1):
+        if operation["op"] == "format_columns":
+            rows.extend([index, methods[item["method"]], item["column"], "只处理文本；空值保留"]
+                        for item in operation["formats"])
+        elif operation["op"] == "deduplicate_exact":
+            rows.append([index, "仅删除完全重复行", "、".join(operation["keys"]), "同键冲突全部保留"])
+        else:
+            # The unmodified user request remains visible for ordered operations
+            # already supported by the existing transform compiler.
+            labels = {"rename_columns": "重命名字段", "drop_columns": "删除字段",
+                      "cast_columns": "转换字段类型", "fill_missing": "填补缺失",
+                      "filter_rows": "筛选样本", "derive_columns": "生成字段", "deduplicate": "按指定排序去重"}
+            rows.append([index, labels[operation["op"]], "", "按原请求执行"])
+    return [
+        {"title": "清理来源", "columns": ["项目", "值"],
+         "column_specs": [{"kind": "platform-label"}, {}],
+         "presentation_hints": {"raw_columns": [1], "platform_columns": [0]}, "rows": [
+             ["数据集", dataset.id], ["内容 SHA-256", dataset.content_hash],
+             ["工作区版本", snapshot.revision], ["用户请求", text],
+         ]},
+        {"title": "清理步骤", "columns": ["步骤", "操作", "字段", "处理方式"],
+         "column_specs": [{}, {"kind": "platform-label"}, {}, {"kind": "platform-label"}],
+         "presentation_hints": {"raw_columns": [2], "number_columns": [0], "platform_columns": [1, 3]}, "rows": rows},
+    ]
 
 
 def _latest_pending_transform_protected_drop(

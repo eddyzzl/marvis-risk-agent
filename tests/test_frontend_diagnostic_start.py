@@ -14,6 +14,12 @@ def _node(script):
 
 
 @pytest.mark.parametrize("template,task_type,status,conversation", [
+    ("dataset_transform", "strategy", "validated", True),
+    ("dataset_transform", "data_join", "validated", True),
+    ("dataset_transform", "feature_analysis", "validated", True),
+    ("dataset_transform", "modeling", "validated", True),
+    ("dataset_transform", "portfolio", "validated", False),
+    ("dataset_transform", "strategy", "confirmed", False),
     ("strategy_diagnose_time_leakage", "strategy", "validated", True),
     ("strategy_diagnose_selection_bias", "strategy", "validated", True),
     ("strategy_segment_disparity_evidence", "strategy", "validated", True),

@@ -533,7 +533,9 @@
                     "fill_missing",
                     "filter_rows",
                     "derive_columns",
-                    "deduplicate"
+                    "deduplicate",
+                    "format_columns",
+                    "deduplicate_exact"
                   ]
                 },
                 "mapping": {
@@ -677,6 +679,32 @@
                     },
                     "required": [
                       "column"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "formats": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "column": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "method": {
+                        "type": "string",
+                        "enum": [
+                          "strip",
+                          "lower",
+                          "upper"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "column",
+                      "method"
                     ],
                     "additionalProperties": false
                   }

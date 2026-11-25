@@ -1738,6 +1738,21 @@
                 <section id="operationsExtensionsPanel" data-inspector-item data-inspector-label="定时分析与反馈处置" class="historical-replay-panel" aria-label="周期运营与决策反馈" hidden></section>
                 <section id="collectionWorkspacePanel" data-inspector-item data-inspector-label="催收参考工作台" class="collection-workspace" aria-label="催收参考工作台" hidden></section>
                 <section id="dataHistoryMappingPanel" data-inspector-item data-inspector-label="历史材料映射" class="historical-replay-panel" aria-label="历史材料映射" hidden></section>
+                <details id="dataCleanupPanel" data-inspector-item data-inspector-label="数据清理" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>数据清理</summary>
+                  <form id="dataCleanupForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="dataCleanupRefresh" class="button compact secondary" type="button">刷新选项</button></div>
+                    <output id="dataCleanupSource" translate="no"></output>
+                    <label>文本处理方式<select id="dataCleanupMethod"><option value="">不处理文本</option><option value="strip">去除首尾空白</option><option value="lower">转为小写</option><option value="upper">转为大写</option></select></label>
+                    <div class="model-monitoring-fields">
+                      <label>文本字段<select id="dataCleanupColumns" multiple size="5"></select></label>
+                      <label>冲突检查键<select id="dataCleanupKeys" multiple size="5"></select></label>
+                    </div>
+                    <small>选择检查键后，仅删除完全重复行；同键冲突全部保留。开始后切换为新数据，原数据保留。</small>
+                    <div class="model-monitoring-tools"><button id="dataCleanupSubmit" class="button compact" type="submit">生成清理提案</button></div>
+                    <div id="dataCleanupStatus" class="model-monitoring-status" role="status"></div>
+                  </form>
+                </details>
                 <details id="businessContextPanel" data-inspector-item data-inspector-label="业务上下文" class="model-monitoring-panel model-diagnostic-panel" hidden>
                   <summary>业务上下文</summary>
                   <form id="businessContextForm" novalidate>

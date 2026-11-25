@@ -119,6 +119,7 @@ _INTENT_DEFINITIONS = {
     ),
     INTENT_DATASET_TRANSFORM: (
         "要求改变当前数据，如删列、改名、填补、类型转换、筛行、派生或去重。"
+        "也包括明确字段的首尾空白/大小写清理，以及仅删完全重复行并报告、保留同键冲突。"
     ),
     INTENT_DATASET_EXPORT: "要求下载或导出当前原始数据集；不是导出报告或分析结果。",
     INTENT_DATASET_ANALYSIS: (

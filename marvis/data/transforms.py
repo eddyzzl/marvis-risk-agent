@@ -190,6 +190,18 @@ def transform_parquet(
             # setting; other data operations continue to use that configured value.
             conn.execute(f"SET threads={_DETERMINISTIC_DUCKDB_THREADS}")
             conn.execute("SET preserve_insertion_order=true")
+            if any(operation.get("op") == "format_columns" for operation in operation_list):
+                # Fixed, row-local Python string methods preserve the original
+                # Unicode strip/case semantics (SQL TRIM is not str.strip).
+                # Nulls use DuckDB's default null propagation; no caller code is run.
+                for name, function in (
+                    ("strip", lambda value: value.strip()),
+                    ("lower", lambda value: value.lower()),
+                    ("upper", lambda value: value.upper()),
+                ):
+                    conn.create_function(
+                        f"__marvis_text_{name}", function, ["VARCHAR"], "VARCHAR",
+                    )
             current_relation = parquet_rel(source)
             try:
                 source_columns = _describe(conn, current_relation)
@@ -379,10 +391,12 @@ def _prepare_operation(
         "rename_columns": _prepare_rename,
         "drop_columns": _prepare_drop,
         "cast_columns": _prepare_cast,
+        "format_columns": _prepare_format,
         "fill_missing": _prepare_fill,
         "filter_rows": _prepare_filter,
         "derive_columns": _prepare_derive,
         "deduplicate": _prepare_deduplicate,
+        "deduplicate_exact": _prepare_deduplicate_exact,
     }
     handler = dispatch.get(op)
     if handler is None:
@@ -554,6 +568,60 @@ def _prepare_cast(
         parameters=(),
         canonical={"op": "cast_columns", "casts": canonical_items},
         context={"by_column": by_column},
+    )
+
+
+def _prepare_format(
+    conn,
+    relation: str,
+    columns: list[_Column],
+    raw: Mapping[str, object],
+    *,
+    config: TransformConfig,
+    **_kwargs,
+) -> _PreparedOperation:
+    _strict_fields(raw, required={"op", "formats"}, optional=set(), label="format_columns")
+    items = _object_list(raw["formats"], label="format_columns formats")
+    _enforce_budget("operation_items", len(items), config.max_items_per_operation)
+    by_name = {column.name: column for column in columns}
+    methods: dict[str, str] = {}
+    for item in items:
+        _strict_fields(item, required={"column", "method"}, optional=set(), label="format_columns item")
+        name = _existing_column_name(item["column"], by_name, label="format column")
+        if name in methods:
+            raise TransformInputError(f"format_columns repeats column: {name}")
+        if by_name[name].duckdb_type != "VARCHAR":
+            raise TransformInputError(f"format_columns requires a text column: {name}")
+        if item["method"] not in ("strip", "lower", "upper"):
+            raise TransformInputError("format_columns method must be strip, lower, or upper")
+        methods[name] = str(item["method"])
+    select_items = []
+    evidence = {}
+    canonical = []
+    for column in columns:
+        identifier = _column_identifier(column.name, columns)
+        method = methods.get(column.name)
+        if method is None:
+            select_items.append(identifier)
+            continue
+        expression = f"__marvis_text_{method}({identifier})"
+        row = conn.execute(
+            f"SELECT count(*) FILTER (WHERE {identifier} IS NOT NULL), "
+            f"count(*) FILTER (WHERE {identifier} IS DISTINCT FROM {expression}) FROM {relation}"
+        ).fetchone()
+        evidence[column.name] = {
+            "method": method,
+            "non_null_input_count": int(row[0]),
+            "changed_count": int(row[1]),
+        }
+        select_items.append(f"{expression} AS {identifier}")
+        canonical.append({"column": column.name, "method": method})
+    return _PreparedOperation(
+        op="format_columns",
+        query=f"SELECT {', '.join(select_items)} FROM {relation}",
+        parameters=(),
+        canonical={"op": "format_columns", "formats": canonical},
+        context={"by_column": evidence},
     )
 
 
@@ -864,6 +932,82 @@ def _prepare_deduplicate(
     )
 
 
+def _prepare_deduplicate_exact(
+    conn,
+    relation: str,
+    columns: list[_Column],
+    raw: Mapping[str, object],
+    *,
+    config: TransformConfig,
+    **_kwargs,
+) -> _PreparedOperation:
+    del conn
+    _strict_fields(raw, required={"op", "keys"}, optional=set(), label="deduplicate_exact")
+    keys = _column_name_list(raw["keys"], label="deduplicate_exact keys")
+    _enforce_budget("operation_items", len(keys), config.max_items_per_operation)
+    existing = {column.name for column in columns}
+    for name in keys:
+        _existing_column_name(name, existing, label="deduplicate_exact key")
+    # Carry a private source position only through this SQL expression. Full-row
+    # equality, including NULL, determines duplicates; keys only diagnose conflicts.
+    position_name = _unique_internal_name("__marvis_source_position", existing)
+    rank_name = _unique_internal_name("__marvis_exact_rank", existing | {position_name})
+    position = _quote_new_identifier(position_name)
+    rank = _quote_new_identifier(rank_name)
+    selected = ", ".join(_column_identifier(column.name, columns) for column in columns)
+    positioned = f"SELECT {selected}, row_number() OVER () AS {position} FROM {relation}"
+    ranked = (
+        f"SELECT *, row_number() OVER (PARTITION BY {selected} ORDER BY {position}) AS {rank} "
+        f"FROM ({positioned}) AS __marvis_positioned"
+    )
+    return _PreparedOperation(
+        op="deduplicate_exact",
+        query=f"SELECT {selected} FROM ({ranked}) AS __marvis_ranked WHERE {rank} = 1 ORDER BY {position}",
+        parameters=(),
+        canonical={"op": "deduplicate_exact", "keys": keys},
+        context={"keys": keys},
+    )
+
+
+def _exact_conflict_impact(conn, relation, keys):
+    """Count remaining conflicts without putting source key values into evidence."""
+    columns = _describe(conn, relation)
+    key_sql = ", ".join(_column_identifier(name, columns) for name in keys)
+    non_keys = [column for column in columns if column.name not in keys]
+    # Aggregate by the user-selected keys. A null/non-null pair is a difference
+    # even though COUNT(DISTINCT ...) alone omits NULL.
+    differences = [
+        f"(count(DISTINCT {_column_identifier(column.name, columns)}) + "
+        f"max(CASE WHEN {_column_identifier(column.name, columns)} IS NULL THEN 1 ELSE 0 END) > 1)"
+        for column in non_keys
+    ]
+    missing_key = " OR ".join(f"{_column_identifier(name, columns)} IS NULL" for name in keys)
+    groups = conn.execute(
+        f"SELECT count(*), coalesce(sum(n), 0), coalesce(sum(missing_key), 0) FROM "
+        f"(SELECT count(*) AS n, CASE WHEN {missing_key} THEN 1 ELSE 0 END AS missing_key "
+        f"FROM {relation} GROUP BY {key_sql} HAVING count(*) > 1) AS __marvis_conflicts"
+    ).fetchone()
+    conflict_columns = []
+    if groups[0] and differences:
+        # Private generated aliases avoid collisions with arbitrary source names.
+        projection = ", ".join(f"{value} AS c{index}" for index, value in enumerate(differences))
+        totals = ", ".join(f"bool_or(c{index})" for index in range(len(differences)))
+        flags = conn.execute(
+            f"SELECT {totals} FROM (SELECT {projection} FROM {relation} "
+            f"GROUP BY {key_sql} HAVING count(*) > 1) AS __marvis_differences"
+        ).fetchone()
+        conflict_columns = [column.name for column, flag in zip(non_keys, flags, strict=True) if flag]
+    return {
+        "keys": list(keys),
+        "conflict_key_count": int(groups[0]),
+        "conflict_row_count": int(groups[1]),
+        "missing_key_conflict_count": int(groups[2]),
+        "conflict_columns": conflict_columns,
+        "needs_conflict_review": bool(groups[0]),
+        "conflict_resolution": "preserved",
+    }
+
+
 def _compile_expression(
     value: object,
     columns: list[_Column],
@@ -922,6 +1066,13 @@ def _operation_impact(
             ),
             "by_column": by_column,
         }
+    if prepared.op == "format_columns":
+        by_column = dict(prepared.context["by_column"])
+        return {
+            "columns": list(by_column),
+            "changed_count": sum(int(item["changed_count"]) for item in by_column.values()),
+            "by_column": by_column,
+        }
     if prepared.op == "fill_missing":
         missing_before = dict(prepared.context["missing_before"])
         after_columns = _describe(conn, after_relation)
@@ -968,6 +1119,12 @@ def _operation_impact(
             "order_by": list(prepared.context["order_by"]),
             "kept_rows": after_rows,
             "removed_rows": before_rows - after_rows,
+        }
+    if prepared.op == "deduplicate_exact":
+        return {
+            **_exact_conflict_impact(conn, after_relation, prepared.context["keys"]),
+            "kept_rows": after_rows,
+            "safe_dropped": before_rows - after_rows,
         }
     raise TransformExecutionError(f"unsupported impact operation: {prepared.op}")
 

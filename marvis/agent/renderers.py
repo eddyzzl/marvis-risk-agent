@@ -2041,10 +2041,12 @@ _TRANSFORM_OPERATION_LABELS = {
     "rename_columns": "重命名字段",
     "drop_columns": "删除字段",
     "cast_columns": "转换字段类型",
+    "format_columns": "文本格式清理",
     "fill_missing": "填补缺失",
     "filter_rows": "筛选样本",
     "derive_columns": "生成字段",
     "deduplicate": "去重",
+    "deduplicate_exact": "仅删除完全重复行",
 }
 
 
@@ -2087,6 +2089,10 @@ def _transform_impact_text(op: str, impact) -> str:
             f"填补 {_fmt(impact.get('filled_count'))} 个缺失值："
             f"{_transform_field_list(impact.get('columns'))}"
         )
+    if op == "format_columns":
+        return "文本清理结果见逐列明细；空值保留，未自动填补。"
+    if op == "deduplicate_exact":
+        return "仅删除全部字段相同的重复行；同键异值记录全部保留。"
     if op == "filter_rows":
         return (
             f"保留 {_fmt(impact.get('kept_rows'))} 行；"
@@ -2134,12 +2140,15 @@ def _render_transform_dataset(o: dict):
     protected = [str(item) for item in (semantic.get("dropped_protected_fields") or [])]
     if protected:
         text += f" 已按明确确认删除受保护字段：{'、'.join(protected)}。"
+    if any(step.get("op") == "deduplicate_exact" and (step.get("impact") or {}).get("needs_conflict_review") for step in steps):
+        text += " 仍有同键冲突，相关记录全部保留；流程完成不表示冲突已解决。"
 
     tables = []
     if steps:
         tables.append(
             {
                 "title": "加工步骤影响",
+                "presentation_hints": {"platform_columns": [1, 5]},
                 "columns": [
                     "步骤",
                     "操作",
@@ -2167,6 +2176,31 @@ def _render_transform_dataset(o: dict):
             }
         )
 
+    text_rows = []
+    conflict_rows = []
+    methods = {"strip": "去除首尾空白", "lower": "转为小写", "upper": "转为大写"}
+    for step in steps:
+        impact = step.get("impact") or {}
+        if step.get("op") == "format_columns":
+            for field, detail in (impact.get("by_column") or {}).items():
+                text_rows.append([step["step"], field, methods.get(detail.get("method"), "未知方式"),
+                                  detail.get("non_null_input_count"), detail.get("changed_count")])
+        elif step.get("op") == "deduplicate_exact":
+            conflict_rows.append([
+                step["step"], "、".join(impact.get("keys") or []), impact.get("safe_dropped"),
+                impact.get("conflict_key_count"), impact.get("conflict_row_count"),
+                impact.get("missing_key_conflict_count"), "、".join(impact.get("conflict_columns") or []),
+                "全部保留" if impact.get("needs_conflict_review") else "未发现同键冲突",
+            ])
+    if text_rows:
+        tables.append({"title": "文本清理明细", "columns": ["步骤", "字段", "方式", "输入非空数", "变更值数"],
+                       "column_specs": [{}, {}, {"kind": "platform-label"}, {}, {}],
+                       "presentation_hints": {"raw_columns": [1], "number_columns": [0, 3, 4], "platform_columns": [2]}, "rows": text_rows})
+    if conflict_rows:
+        tables.append({"title": "同键冲突", "columns": ["步骤", "检查键", "安全删除行数", "冲突组数", "冲突行数", "含缺失键的冲突组数", "冲突字段", "冲突处理"],
+                       "column_specs": [{}, {}, {}, {}, {}, {}, {}, {"kind": "platform-label"}],
+                       "presentation_hints": {"raw_columns": [1, 6], "number_columns": [0, 2, 3, 4, 5], "platform_columns": [7]}, "rows": conflict_rows})
+
     renamed_fields = semantic.get("renamed_fields")
     dropped_fields = [str(item) for item in (semantic.get("dropped_fields") or [])]
     semantic_rows = [
@@ -2182,6 +2216,7 @@ def _render_transform_dataset(o: dict):
     tables.append(
         {
             "title": "字段语义迁移",
+            "presentation_hints": {"platform_columns": [0]},
             "columns": ["项目", "工具证据"],
             "rows": semantic_rows,
         }
@@ -2191,6 +2226,7 @@ def _render_transform_dataset(o: dict):
     tables.append(
         {
             "title": "Workspace 版本迁移",
+            "presentation_hints": {"platform_columns": [0], "number_columns": [1, 2]},
             "columns": ["项目", "加工前", "加工后"],
             "rows": [
                 [
@@ -2226,6 +2262,7 @@ def _render_transform_dataset(o: dict):
     tables.append(
         {
             "title": "证据与下载",
+            "presentation_hints": {"platform_columns": [0]},
             "columns": ["项目", "值"],
             "rows": [
                 ["Run ID", str(o.get("run_id") or "")],

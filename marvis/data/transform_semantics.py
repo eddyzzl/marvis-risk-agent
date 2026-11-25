@@ -20,10 +20,12 @@ _SUPPORTED_OPERATIONS = frozenset(
         "rename_columns",
         "drop_columns",
         "cast_columns",
+        "format_columns",
         "fill_missing",
         "filter_rows",
         "derive_columns",
         "deduplicate",
+        "deduplicate_exact",
     }
 )
 _PROTECTED_DROP_ROLES = frozenset({"target", "id", "phone", "idcard"})
