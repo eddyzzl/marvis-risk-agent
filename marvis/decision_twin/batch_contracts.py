@@ -42,6 +42,21 @@ class HistoricalEconomics(StrictContract):
     term_months: float = Field(gt=0)
     operating_cost_per_loan: float = Field(ge=0)
     assumption_sources: dict[str, str]
+    pd_horizon_months: int | None = Field(default=None, ge=1, le=1200)
+    monthly_prepayment_rate: float | None = Field(default=None, ge=0, le=1)
+    cashflow_utilization_rate: float | None = Field(default=None, ge=0, le=1)
+    exposure_basis: Literal["drawn_ead", "offered_limit"] = "drawn_ead"
+    conversion_rate: float | None = Field(default=None, ge=0, le=1)
+
+    @model_serializer(mode="wrap")
+    def historical_wire(self, handler):
+        payload = handler(self)
+        if self.monthly_prepayment_rate is None:
+            for name in ("monthly_prepayment_rate", "cashflow_utilization_rate", "exposure_basis", "conversion_rate"):
+                payload.pop(name, None)
+        if self.pd_horizon_months is None:
+            payload.pop("pd_horizon_months", None)
+        return payload
 
     @model_validator(mode="after")
     def sources(self):
@@ -54,6 +69,24 @@ class HistoricalEconomics(StrictContract):
             "term_months",
             "operating_cost_per_loan",
         }
+        if self.pd_horizon_months is not None:
+            required.add("pd_horizon_months")
+        if self.monthly_prepayment_rate is not None or self.cashflow_utilization_rate is not None:
+            from marvis.packs.strategy.profit import validate_profit_timing
+
+            validate_profit_timing(0.5, self.pd_horizon_months, self.monthly_prepayment_rate, self.cashflow_utilization_rate)
+            if not self.term_months.is_integer() or self.term_months > 1200:
+                raise ValueError("cashflow term_months must be a whole number between 1 and 1200")
+            required.update(("monthly_prepayment_rate", "cashflow_utilization_rate"))
+            if self.exposure_basis == "drawn_ead":
+                if self.cashflow_utilization_rate != 1 or self.conversion_rate is not None:
+                    raise ValueError("drawn EAD requires utilization of 1 and no offer conversion")
+            else:
+                if self.conversion_rate is None:
+                    raise ValueError("offered limits require an explicit conversion rate")
+                required.add("conversion_rate")
+        elif self.exposure_basis != "drawn_ead" or self.conversion_rate is not None:
+            raise ValueError("offer conversion requires the declared monthly cashflow convention")
         if set(self.assumption_sources) != required or any(
             not value.strip() for value in self.assumption_sources.values()
         ):

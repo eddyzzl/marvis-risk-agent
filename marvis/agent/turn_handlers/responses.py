@@ -153,7 +153,10 @@ def _strategy_input_snapshot(strategy_input) -> dict | None:
     if strategy_input is None:
         return None
     if not isinstance(strategy_input, dict):
-        return asdict(strategy_input)
+        snapshot = asdict(strategy_input)
+        if strategy_input.profit is not None:
+            snapshot["profit"] = strategy_input.profit.to_dict()
+        return snapshot
 
     allowed = (
         "entry_mode",
@@ -168,7 +171,7 @@ def _strategy_input_snapshot(strategy_input) -> dict | None:
     payload = {key: strategy_input[key] for key in allowed if key in strategy_input}
     profit = payload.get("profit")
     if profit is not None and not isinstance(profit, dict):
-        payload["profit"] = asdict(profit)
+        payload["profit"] = profit.to_dict()
     return payload
 
 

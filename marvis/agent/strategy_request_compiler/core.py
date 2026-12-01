@@ -113,7 +113,7 @@ _PROFIT_FIELDS = {
     "operating_cost_per_loan",
     "term_months",
 }
-_PROFIT_TIMING_FIELDS = {"default_timing_fraction", "pd_horizon_months"}
+_PROFIT_TIMING_FIELDS = {"default_timing_fraction", "pd_horizon_months", "monthly_prepayment_rate", "cashflow_utilization_rate"}
 
 _LIMIT_ECONOMICS_NAMES = ("pd", "lgd", "utilization")
 
@@ -260,6 +260,8 @@ STRATEGY_REQUEST_JSON_SCHEMA = {
                     "term_months": {"type": "integer", "minimum": 1},
                     "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
                     "pd_horizon_months": {"type": "integer", "minimum": 1, "maximum": 1200},
+                    "monthly_prepayment_rate": {"type": "number", "minimum": 0, "maximum": 1},
+                    "cashflow_utilization_rate": {"type": "number", "minimum": 0, "maximum": 1},
                 },
                 "required": sorted(_PROFIT_FIELDS),
                 "additionalProperties": False,
@@ -296,6 +298,8 @@ STRATEGY_REQUEST_JSON_SCHEMA = {
                     "term_months_col": {"type": "string", "minLength": 1},
                     "default_timing_fraction": {"type": "number", "minimum": 0, "maximum": 1},
                     "pd_horizon_months": {"type": "integer", "minimum": 1, "maximum": 1200},
+                    "monthly_prepayment_rate": {"type": "number", "minimum": 0, "maximum": 1},
+                    "cashflow_utilization_rate": {"type": "number", "minimum": 0, "maximum": 1},
                     "term_months_value": {
                         "type": "number",
                         "exclusiveMinimum": 0,
@@ -1322,7 +1326,8 @@ def _optional_profit_timing(inputs: Mapping[str, Any]) -> dict:
 
     try:
         validate_profit_timing(
-            inputs.get("default_timing_fraction", 0.5), inputs.get("pd_horizon_months")
+            inputs.get("default_timing_fraction", 0.5), inputs.get("pd_horizon_months"),
+            inputs.get("monthly_prepayment_rate"), inputs.get("cashflow_utilization_rate"),
         )
     except ValueError as exc:
         raise _contracts._DraftValidationError(str(exc)) from exc

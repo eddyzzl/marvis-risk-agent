@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from collections.abc import Sequence
-from dataclasses import asdict
 from marvis.llm_outbound_gate_context import authorization_gate
 from marvis.agent.instruction_router import route_instruction
 from marvis.agent.plan_driver import CONFIRMATION_SOURCE_AUTO
@@ -1282,7 +1281,7 @@ def _continue_strategy_development(
     if compiled is not None and compiled.profit is not None:
         profit = dict(compiled.profit)
     elif getattr(getattr(task, "strategy_input", None), "profit", None) is not None:
-        profit = asdict(task.strategy_input.profit)
+        profit = task.strategy_input.profit.to_dict()
     missing = missing_development_slots(slots)
     if slots.get("objective") == "max_profit" and profit is None:
         missing.append("profit")

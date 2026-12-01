@@ -218,6 +218,23 @@ def typed_impact_reference(rows, spec, target, *, baseline=None, economics=None,
             "metrics": metrics, "breakdown": breakdown, "economics": economic, "transitions": transitions}
 
 
+_CASHFLOW_INPUTS = {"monthly_prepayment_rate", "cashflow_utilization_rate"}
+_PRICING_OPTIONS = {"default_timing_fraction", "pd_horizon_months"} | _CASHFLOW_INPUTS
+
+
+def _cashflow_reference_inputs(inputs):
+    if not any(inputs.get(key) is not None for key in _CASHFLOW_INPUTS):
+        return None
+    monthly = inputs.get("monthly_prepayment_rate")
+    utilization = inputs.get("cashflow_utilization_rate")
+    horizon = inputs.get("pd_horizon_months")
+    if (not all(_numeric(v) and 0 <= v <= 1 for v in (monthly, utilization))
+            or type(horizon) is not int or not 1 <= horizon <= 1200
+            or inputs.get("default_timing_fraction", 0.5) != 0.5):
+        raise ValueError("invalid independent cashflow assumptions")
+    return monthly, utilization
+
+
 def native_economics_bindings(payload, kind, columns, *, profit_convention=None):
     """Translate an authenticated tool input without importing its calculator."""
     if payload is None:
@@ -225,12 +242,23 @@ def native_economics_bindings(payload, kind, columns, *, profit_convention=None)
     required = {"pd", "lgd", "utilization"} if kind == "limit" else {
         "ead", "pd", "lgd", "funding_rate", "term_months", "operating_cost_per_loan"} if kind == "pricing" else set()
     allowed = {name + suffix for name in required for suffix in ("_col", "_value")}
-    optional = {"default_timing_fraction", "pd_horizon_months"} if kind == "pricing" else set()
+    optional = _PRICING_OPTIONS if kind == "pricing" else set()
     allowed |= optional
     if not isinstance(payload, dict) or not required or set(payload) - allowed:
         raise ValueError("unsupported native economics binding")
     result = {key: payload[key] for key in optional if key in payload}
-    if profit_convention is not None:
+    cashflow = _cashflow_reference_inputs(result)
+    if cashflow is not None:
+        if (not isinstance(profit_convention, dict) or profit_convention.get("formula_version") != "profit.v3"
+                or profit_convention.get("amortization") != "equal_principal_monthly"
+                or profit_convention.get("warnings") != [] or type(profit_convention.get("pd_horizon_adjusted")) is not bool
+                or any(profit_convention.get(key) != result[key] for key in (*_CASHFLOW_INPUTS, "pd_horizon_months"))
+                or "default_timing_fraction" in profit_convention):
+            raise ValueError("cashflow convention differs from authenticated request")
+        if "term_months_value" in payload and profit_convention["pd_horizon_adjusted"] != (
+                payload["term_months_value"] != result["pd_horizon_months"]):
+            raise ValueError("cashflow horizon adjustment differs from authenticated request")
+    elif profit_convention is not None:
         if kind != "pricing" or profit_convention.get("formula_version") != "profit.v2":
             raise ValueError("unsupported independent profit convention")
         timing = payload.get("default_timing_fraction", 0.5)
@@ -259,12 +287,13 @@ def native_economics_bindings(payload, kind, columns, *, profit_convention=None)
 
 def economics_reference(rows, values, kind, inputs, *, old=None):
     required = {"pd", "lgd", "utilization"} if kind == "limit" else {"ead", "pd", "lgd", "funding_rate", "term_months", "operating_cost_per_loan"}
-    optional = {"default_timing_fraction", "pd_horizon_months"} if kind == "pricing" else set()
+    optional = _PRICING_OPTIONS if kind == "pricing" else set()
     if not required <= set(inputs) or set(inputs) - required - optional:
         raise ValueError("complete explicit economics inputs required")
     # No marker means the authenticated archived v1 calculation, whose full
     # contractual interest must remain reproducible. This oracle stays independent
     # of the platform's profit calculator and validation helpers.
+    cashflow = _cashflow_reference_inputs(inputs)
     timing = inputs.get("default_timing_fraction", 1.0)
     horizon = inputs.get("pd_horizon_months")
     if not _numeric(timing) or not math.isfinite(timing) or not 0 <= timing <= 1:
@@ -289,15 +318,32 @@ def economics_reference(rows, values, kind, inputs, *, old=None):
     by_row = []
     eads, rate_numerator = [], []
     for i, (row, rate) in enumerate(zip(rows, values, strict=True)):
-        exposure, term = get("ead", row), get("term_months", row) / 12
+        exposure, months = get("ead", row), get("term_months", row)
         probability = get("pd", row)
-        if horizon is not None:
-            probability = 1 - (1 - probability) ** (get("term_months", row) / horizon)
-        interest_weight = 1 - probability * (1 - timing)
-        revenue, loss = exposure * rate * term * interest_weight, exposure * probability * get("lgd", row)
-        funding, operating = exposure * get("funding_rate", row) * term, get("operating_cost_per_loan", row)
+        if cashflow is None:
+            if horizon is not None:
+                probability = 1 - (1 - probability) ** (months / horizon)
+            term = months / 12
+            interest_weight = 1 - probability * (1 - timing)
+            revenue = exposure * rate * term * interest_weight
+            loss = exposure * probability * get("lgd", row)
+            funding = exposure * get("funding_rate", row) * term
+            delta = None if old is None else exposure * (rate - old[i]) * term * interest_weight
+        else:
+            if not months.is_integer() or not 1 <= months <= 1200:
+                raise ValueError("invalid monthly cashflow term")
+            prepayment, utilization = cashflow
+            exposure *= utilization
+            hazard = 1.0 if probability == 1.0 else -math.expm1(math.log1p(-probability) / horizon)
+            step = (1 - hazard) * (1 - prepayment)
+            outstanding = math.fsum(exposure * ((months - i) / months) * step ** i for i in range(int(months)))
+            interest_factor = outstanding * (1 - hazard) / 12
+            loss = outstanding * hazard * get("lgd", row)
+            funding = outstanding * get("funding_rate", row) / 12
+            revenue = interest_factor * rate
+            delta = None if old is None else interest_factor * (rate - old[i])
+        operating = get("operating_cost_per_loan", row)
         profit = revenue - loss - funding - operating
-        delta = None if old is None else exposure * (rate - old[i]) * term * interest_weight
         by_row.append({"position": i, "revenue": revenue, "expected_loss": loss, "funding_cost": funding,
             "operating_cost": operating, "profit": profit, "roa": profit / exposure if exposure else None,
             "profit_delta_vs_baseline": delta})

@@ -27,13 +27,14 @@ _PROFIT_PARAMETER_FIELDS = {
     "operating_cost_per_loan",
     "term_months",
 }
-_OPTIONAL_PROFIT_PARAMETER_FIELDS = {"default_timing_fraction", "pd_horizon_months"}
+_OPTIONAL_PROFIT_PARAMETER_FIELDS = {"default_timing_fraction", "pd_horizon_months", "monthly_prepayment_rate", "cashflow_utilization_rate"}
 
 
 def _profit_timing_inputs(inputs):
     try:
         validate_profit_timing(
-            inputs.get("default_timing_fraction", 0.5), inputs.get("pd_horizon_months")
+            inputs.get("default_timing_fraction", 0.5), inputs.get("pd_horizon_months"),
+            inputs.get("monthly_prepayment_rate"), inputs.get("cashflow_utilization_rate"),
         )
     except ValueError as exc:
         raise StrategyWorkflowValidationError(str(exc)) from exc
@@ -223,6 +224,8 @@ def validate_limit_pricing_inputs(
         "drop_nan_labels",
         "default_timing_fraction",
         "pd_horizon_months",
+        "monthly_prepayment_rate",
+        "cashflow_utilization_rate",
     }
     _reject_fields(inputs, allowed, workflow="limit_pricing_matrix")
     required = {

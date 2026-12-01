@@ -559,18 +559,25 @@ def tool_profit_calc(inputs: dict, ctx) -> dict:
     convention = profit_convention(
         default_timing_fraction=params.default_timing_fraction,
         pd_horizon_months=params.pd_horizon_months, term_months=params.term_months,
+        monthly_prepayment_rate=params.monthly_prepayment_rate, cashflow_utilization_rate=params.cashflow_utilization_rate,
     )
     warnings.extend(
         {"code": "pd_horizon_assumed", "level": "amber", "message": warning}
         for warning in convention["warnings"]
     )
+    parameter_evidence = _jsonable(params)
+    if params.monthly_prepayment_rate is None:
+        for name in ("monthly_prepayment_rate", "cashflow_utilization_rate"):
+            parameter_evidence.pop(name)
     assumptions = {
         "dataset_id": dataset_id,
         "segment_col": segment_col,
         "ead_col": str(inputs["ead_col"]),
         "pd_col": str(inputs["pd_col"]),
-        "params": _jsonable(params),
+        "params": parameter_evidence,
         "formula": (
+            "net_profit = sum(expected monthly interest - funding cost - default loss) - operating_cost_per_loan"
+            if params.monthly_prepayment_rate is not None else
             "net_profit = EAD*annual_rate*term/12*((1-PD)+PD*default_timing_fraction) - EAD*PD*LGD "
             "- EAD*funding_rate*term/12 - operating_cost_per_loan"
         ),
@@ -584,7 +591,7 @@ def tool_profit_calc(inputs: dict, ctx) -> dict:
     if profit_contract is not None and (
         profit_contract.ead_col != str(inputs["ead_col"])
         or profit_contract.pd_col != str(inputs["pd_col"])
-        or any(getattr(profit_contract, name) != value for name, value in _jsonable(params).items())
+        or any(getattr(profit_contract, name) != getattr(params, name) for name in ProfitParams.__dataclass_fields__)
     ):
         profit_contract = None
     assumptions["assessment"] = assess_profit_assumptions(frame, profit_contract)
@@ -2354,7 +2361,9 @@ def tool_limit_pricing_matrix(inputs: dict, ctx) -> dict:
         "term_months": params.term_months,
         "cost_per_loan": params.cost_per_loan,
         "el_ead_max": params.el_ead_max,
-        "default_timing_fraction": params.default_timing_fraction,
+        **({"default_timing_fraction": params.default_timing_fraction} if params.monthly_prepayment_rate is None else
+           {"monthly_prepayment_rate": params.monthly_prepayment_rate,
+            "cashflow_utilization_rate": params.cashflow_utilization_rate, "amortization": "equal_principal_monthly"}),
         "pd_horizon_months": params.pd_horizon_months,
         "risk_source": "pd_col" if pd_col else "target_col",
         "population_scope": sample_binding.reference.partition,
@@ -2485,7 +2494,8 @@ def _validated_pricing_inputs(
         inputs.get("el_ead_max", 0.20), "el_ead_max", 0.0, 1.0
     )
     validate_profit_timing(
-        inputs.get("default_timing_fraction", 0.5), inputs.get("pd_horizon_months")
+        inputs.get("default_timing_fraction", 0.5), inputs.get("pd_horizon_months"),
+        inputs.get("monthly_prepayment_rate"), inputs.get("cashflow_utilization_rate"),
     )
     return (
         limit_grid,
@@ -2498,6 +2508,8 @@ def _validated_pricing_inputs(
             el_ead_max=el_ead_max,
             default_timing_fraction=inputs.get("default_timing_fraction", 0.5),
             pd_horizon_months=inputs.get("pd_horizon_months"),
+            monthly_prepayment_rate=inputs.get("monthly_prepayment_rate"),
+            cashflow_utilization_rate=inputs.get("cashflow_utilization_rate"),
         ),
         band_edges,
         n_bands,
@@ -6552,6 +6564,8 @@ def _profit_params(payload: dict) -> ProfitParams:
         term_months=int(payload["term_months"]),
         default_timing_fraction=payload.get("default_timing_fraction", 0.5),
         pd_horizon_months=payload.get("pd_horizon_months"),
+        monthly_prepayment_rate=payload.get("monthly_prepayment_rate"),
+        cashflow_utilization_rate=payload.get("cashflow_utilization_rate"),
     )
 
 
@@ -6908,7 +6922,7 @@ def _typed_economics_inputs(
         )
     )
     allowed = {key for name in required for key in (f"{name}_col", f"{name}_value")}
-    optional = {"default_timing_fraction", "pd_horizon_months"} if strategy_type == "pricing" else set()
+    optional = {"default_timing_fraction", "pd_horizon_months", "monthly_prepayment_rate", "cashflow_utilization_rate"} if strategy_type == "pricing" else set()
     allowed |= optional
     unsupported = sorted(set(values) - allowed)
     if unsupported:

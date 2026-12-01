@@ -141,6 +141,16 @@ class StrategyProfitInputRequest(BaseModel):
     behavior_response_ref: StrictNonEmptyStr | None = None
     default_timing_fraction: StrictRatio = 0.5
     pd_horizon_months: StrictInt | None = Field(default=None, ge=1, le=1200)
+    monthly_prepayment_rate: StrictRatio | None = None
+    cashflow_utilization_rate: StrictRatio | None = None
+
+    @model_validator(mode="after")
+    def validate_cashflow(self):
+        from marvis.packs.strategy.profit import validate_profit_timing
+
+        validate_profit_timing(self.default_timing_fraction, self.pd_horizon_months,
+                               self.monthly_prepayment_rate, self.cashflow_utilization_rate)
+        return self
 
 
 class StrategyTaskInputRequest(BaseModel):
@@ -1535,6 +1545,8 @@ ManualImpactCubeEconomicsComponent = Literal[
     "utilization",
     "default_timing_fraction",
     "pd_horizon_months",
+    "monthly_prepayment_rate",
+    "cashflow_utilization_rate",
 ]
 ManualImpactCubeEconomicsBinding = (
     ManualImpactCubeColumnBinding | ManualImpactCubeScalarBinding
@@ -1630,7 +1642,7 @@ class ManualStrategyImpactCubeInputs(BaseModel):
                 self.strategy_type
             ]
             if self.strategy_type in {"approval", "reject", "pricing"}:
-                allowed = allowed | {"default_timing_fraction", "pd_horizon_months"}
+                allowed = allowed | {"default_timing_fraction", "pd_horizon_months", "monthly_prepayment_rate", "cashflow_utilization_rate"}
             unsupported = sorted(set(self.economics_inputs) - allowed)
             if unsupported:
                 raise ValueError(

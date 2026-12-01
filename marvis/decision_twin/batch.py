@@ -54,21 +54,30 @@ def _economics(records, decisions, contract, product):
         },
         dtype=float,
     )
+    exposure = frame["ead"]
+    cost = contract.operating_cost_per_loan
+    if contract.exposure_basis == "offered_limit":
+        exposure = exposure * contract.conversion_rate
+        cost *= contract.conversion_rate
     calculated = pricing_metrics(
         pd.Series(contract.annual_rate, index=frame.index, dtype=float),
         pd.Series(float("nan"), index=frame.index, dtype=float),
-        ead=frame["ead"],
+        ead=exposure,
         pd=frame["pd"],
         lgd=contract.lgd,
         funding_rate=contract.funding_rate,
         term_months=contract.term_months,
-        operating_cost_per_loan=contract.operating_cost_per_loan,
+        operating_cost_per_loan=cost,
+        pd_horizon_months=contract.pd_horizon_months,
+        monthly_prepayment_rate=contract.monthly_prepayment_rate,
+        cashflow_utilization_rate=contract.cashflow_utilization_rate,
     )
     measured = calculated["economics"]
     by_row = measured.pop("by_row")
-    for (record, decision), row in zip(approved, by_row, strict=True):
+    drawn = exposure if contract.cashflow_utilization_rate is None else exposure * contract.cashflow_utilization_rate
+    for (record, decision), row, amount in zip(approved, by_row, drawn, strict=True):
         decision["economic_projection"] = {
-            "ead": record["ead"],
+            "ead": record["ead"] if contract.monthly_prepayment_rate is None else amount,
             "expected_loss": row["expected_loss"],
             "profit": row["profit"],
             "currency": contract.currency,
@@ -76,7 +85,7 @@ def _economics(records, decisions, contract, product):
     return {
         "status": "estimated",
         "interpretation": "fixed_condition_approved_loans",
-        "value": {**measured, "ead": math.fsum(frame["ead"])},
+        "value": {**measured, "ead": measured["total_ead"]},
         "currency": contract.currency,
         "assumptions": contract.model_dump(),
         "profit_convention": calculated["profit_convention"],

@@ -339,6 +339,71 @@
                 },
                 "title": "Assumption Sources",
                 "type": "object"
+              },
+              "pd_horizon_months": {
+                "anyOf": [
+                  {
+                    "maximum": 1200,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Pd Horizon Months"
+              },
+              "monthly_prepayment_rate": {
+                "anyOf": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Monthly Prepayment Rate"
+              },
+              "cashflow_utilization_rate": {
+                "anyOf": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Cashflow Utilization Rate"
+              },
+              "exposure_basis": {
+                "default": "drawn_ead",
+                "enum": [
+                  "drawn_ead",
+                  "offered_limit"
+                ],
+                "title": "Exposure Basis",
+                "type": "string"
+              },
+              "conversion_rate": {
+                "anyOf": [
+                  {
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "title": "Conversion Rate"
               }
             },
             "required": [

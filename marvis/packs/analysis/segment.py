@@ -171,6 +171,8 @@ def segment_profile(
                 default_timing_fraction=profit_params.default_timing_fraction,
                 pd_horizon_months=profit_params.pd_horizon_months,
                 term_months=profit_params.term_months,
+                monthly_prepayment_rate=profit_params.monthly_prepayment_rate,
+                cashflow_utilization_rate=profit_params.cashflow_utilization_rate,
             ) if profit_params is not None else None
         ),
     )
@@ -221,7 +223,10 @@ def _segment_row(
 def _net_profit(group: pd.DataFrame, params: ProfitParams, *, ead_col: str, pd_col: str) -> float:
     normalized = group.copy()
     for column in (ead_col, pd_col):
-        normalized[column] = pd.to_numeric(group[column], errors="coerce").fillna(0.0).astype(float)
+        values = pd.to_numeric(group[column], errors="coerce")
+        if params.monthly_prepayment_rate is not None and values.isna().any():
+            raise AnalysisError(f"segment_profile: 逐期现金流所需列 `{column}` 含缺失或非数值。")
+        normalized[column] = values.fillna(0.0).astype(float)
     return profit_calc(
         normalized, segment_col=None, ead_col=ead_col, pd_col=pd_col, params=params,
     )[0].net_profit

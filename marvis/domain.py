@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 import math
 from pathlib import Path
 
@@ -83,6 +83,15 @@ class StrategyProfitInput:
     behavior_response_ref: str | None = None
     default_timing_fraction: float = 0.5
     pd_horizon_months: int | None = None
+    monthly_prepayment_rate: float | None = None
+    cashflow_utilization_rate: float | None = None
+
+    def to_dict(self):
+        payload = asdict(self)
+        if self.monthly_prepayment_rate is None:
+            payload.pop("monthly_prepayment_rate")
+            payload.pop("cashflow_utilization_rate")
+        return payload
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "ead_col", _required_contract_string("ead_col", self.ead_col))
@@ -123,6 +132,17 @@ class StrategyProfitInput:
         for name in ("conversion_rate", "utilization_rate"):
             if getattr(self, name) is not None:
                 object.__setattr__(self, name, _bounded_contract_number(name, getattr(self, name), minimum=0.0, maximum=1.0))
+        if self.monthly_prepayment_rate is not None or self.cashflow_utilization_rate is not None:
+            from marvis.packs.strategy.profit import validate_profit_timing
+
+            validate_profit_timing(self.default_timing_fraction, self.pd_horizon_months,
+                                   self.monthly_prepayment_rate, self.cashflow_utilization_rate)
+            if self.term_months > 1200:
+                raise ValueError("cashflow term_months must be between 1 and 1200")
+            if self.exposure_basis == "drawn_ead" and self.cashflow_utilization_rate != 1:
+                raise ValueError("drawn_ead requires cashflow_utilization_rate of 1")
+            if self.exposure_basis == "offered_limit" and self.cashflow_utilization_rate != self.utilization_rate:
+                raise ValueError("cashflow_utilization_rate must match the declared offered-limit utilization_rate")
         if not isinstance(self.assumption_sources, dict) or any(not isinstance(key, str) or not isinstance(value, str) or not value.strip() for key, value in self.assumption_sources.items()):
             raise ValueError("assumption_sources must map names to explicit source references")
         if self.behavior_response_ref is not None:

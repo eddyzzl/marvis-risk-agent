@@ -2573,7 +2573,10 @@ def _dump_strategy_input(value: StrategyTaskInput | None) -> str | None:
         return None
     if not isinstance(value, StrategyTaskInput):
         raise ValueError("strategy_input must be a StrategyTaskInput or None")
-    return json.dumps(asdict(value), ensure_ascii=False, separators=(",", ":"))
+    payload = asdict(value)
+    if value.profit is not None:
+        payload["profit"] = value.profit.to_dict()
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
 
 
 def _load_json_list(raw: str | None) -> list[str]:

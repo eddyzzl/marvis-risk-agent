@@ -579,3 +579,39 @@ def test_agent_start_enters_the_same_explicit_human_gate(batch):
     assert response.status_code == 202, response.text
     completed = client.get(f"/api/plans/{plan['id']}").json()["plan"]
     assert completed["status"] == "done", completed
+
+
+def test_monthly_historical_replay_binds_scoped_offer_assumptions_and_drawn_ead(batch):
+    from marvis.decision_twin.batch_contracts import HistoricalEconomics
+    from marvis.packs.decision_twin import __file__ as twin_pack
+    from pathlib import Path
+    from jsonschema import Draft202012Validator
+
+    _, material, contract, _, _ = batch
+    raw = _economic_contract(contract).model_dump()
+    historical = raw["economics"].copy()
+    assert set(historical) == {"currency", "ead_col", "available_at_col", "annual_rate", "funding_rate", "lgd",
+                               "term_months", "operating_cost_per_loan", "assumption_sources"}
+    assert HistoricalEconomics.model_validate(historical).model_dump() == historical
+    cashflow = {"monthly_prepayment_rate": 1.0, "cashflow_utilization_rate": 0.5, "pd_horizon_months": 12,
+                "conversion_rate": 0.4}
+    raw["economics"] = {**historical, **cashflow, "exposure_basis":"offered_limit", "assumption_sources":{
+        **historical["assumption_sources"], **{key: "synthetic-contract" for key in cashflow}}}
+    scoped = HistoricalReplayRequest.model_validate(raw)
+    schema = json.loads(Path(twin_pack).with_name("manifest.json").read_text())["tools"][0]["input_schema"]
+    Draft202012Validator(schema).validate({"contract": scoped.model_dump(), "proposal_hash": "1" * 64})
+    payload = _replay(material, scoped)["payload"]
+    result = payload["scenarios"][0]
+    approved = [r for r in result["decisions"] if r["action"]["type"] == "approval"]
+    economics = result["metrics"]["economics"]
+    assert economics["profit_convention"]["formula_version"] == "profit.v3"
+    assert economics["value"]["ead"] == 200 * len(approved)
+    assert economics["value"]["operating_cost"] == pytest.approx(3.2 * len(approved))
+    for row in approved:
+        hazard = 1 - (1 - row["score"]) ** (1 / 12)
+        estimate = row["economic_projection"]
+        assert estimate["ead"] == 200
+        assert estimate["expected_loss"] == pytest.approx(200 * hazard * 0.5)
+        assert estimate["profit"] == pytest.approx(200 * (1-hazard) * 0.18/12 - 200*hazard*0.5 - 200*0.03/12 - 3.2)
+    with pytest.raises(ValueError, match="drawn EAD"):
+        HistoricalEconomics.model_validate({**scoped.economics.model_dump(), "exposure_basis": "drawn_ead"})

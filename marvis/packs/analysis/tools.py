@@ -511,9 +511,11 @@ def _profit_params(payload) -> ProfitParams | None:
         funding_rate=float(data["funding_rate"]),
         lgd=float(data["lgd"]),
         operating_cost_per_loan=float(data["operating_cost_per_loan"]),
-        term_months=int(data["term_months"]),
+        term_months=int(data["term_months"]) if data.get("monthly_prepayment_rate") is None else data["term_months"],
         default_timing_fraction=data.get("default_timing_fraction", 0.5),
         pd_horizon_months=data.get("pd_horizon_months"),
+        monthly_prepayment_rate=data.get("monthly_prepayment_rate"),
+        cashflow_utilization_rate=data.get("cashflow_utilization_rate"),
     )
 
 

@@ -83,3 +83,24 @@ def test_strategy_without_sample_contract_uses_installed_binary_default():
     assert _bad_target({"target_col": "y"}, {"normalized_input": {"target_encoding": {"bad": 1}}}, None) == 1
     with pytest.raises(ValueError, match="bad-label direction"):
         _bad_target({"target_col": "y"}, {"normalized_input": {"target_encoding": {"bad": 0}}}, None)
+
+
+def test_monthly_profit_reference_replays_partial_draws_and_rejects_changed_marker():
+    frame = pd.DataFrame({"x": [0, 1, 2], "y": [0, 1, None], "ead": [5000, 1000, 0],
+                          "p": [0.0, 1.0, 0.2], "term": [3, 12, 2]})
+    raw = {"ead_col": "ead", "pd_col": "p", "lgd_value": 0.5, "funding_rate_value": 0.06,
+           "term_months_col":"term", "operating_cost_per_loan_value": 3, "pd_horizon_months":12,
+           "monthly_prepayment_rate":0.25, "cashflow_utilization_rate":0.4}
+    native = {"ead":frame.ead, "pd":frame.p, "lgd":0.5, "funding_rate":0.06, "term_months":frame.term,
+              "operating_cost_per_loan":3, **{k: raw[k] for k in ("pd_horizon_months","monthly_prepayment_rate","cashflow_utilization_rate")}}
+    policy, base = _pricing_spec((0.12, 0.18)), _pricing_spec((0.1, 0.15))
+    actual = run_typed_backtest(frame, policy,target_col="y",baseline=base,economics_inputs=native).to_dict()
+    marker = actual["normalized_input"]["profit_convention"]
+    joined = native_economics_bindings(raw, "pricing", frame.columns, profit_convention=marker)
+    reference = typed_impact_reference(frame.to_dict("records"), json.loads(canonical_strategy_json(policy)), "y",
+            baseline=json.loads(canonical_strategy_json(base)), economics=joined)
+    numbers(actual, reference)
+    assert reference["economics"]["total_ead"] == 2400
+    for changed in (None, {**marker,"monthly_prepayment_rate":0.3}, {**marker,"formula_version":"profit.v2"}):
+        with pytest.raises(ValueError, match="authenticated request"):
+            native_economics_bindings(raw, "pricing", frame.columns, profit_convention=changed)

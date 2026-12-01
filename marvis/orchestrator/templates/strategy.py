@@ -3828,6 +3828,8 @@ _LIMIT_PRICING_INPUTS = {
     "term_months": "{slot:term_months}",
     "default_timing_fraction": "{slot:default_timing_fraction}",
     "pd_horizon_months": "{slot:pd_horizon_months}",
+    "monthly_prepayment_rate": "{slot:monthly_prepayment_rate}",
+    "cashflow_utilization_rate": "{slot:cashflow_utilization_rate}",
     "cost_per_loan": "{slot:cost_per_loan}",
     "el_ead_max": "{slot:el_ead_max}",
     "strategy_id": "{slot:strategy_id}",
@@ -3863,6 +3865,8 @@ STRATEGY_LIMIT_PRICING_ANALYSIS = WorkflowTemplate(
         SlotSpec("term_months", True, "user", "Term in months"),
         SlotSpec("default_timing_fraction", False, "user", "Fraction of contractual interest earned before default; default 0.5"),
         SlotSpec("pd_horizon_months", False, "user", "PD observation horizon in months"),
+        SlotSpec("monthly_prepayment_rate", False, "user", "Monthly prepayment probability for amortizing cashflows"),
+        SlotSpec("cashflow_utilization_rate", False, "user", "Fraction of the limit drawn at origination"),
         SlotSpec("cost_per_loan", True, "user", "Operating cost per loan"),
         SlotSpec("band_edges", False, "user", "Optional explicit score band edges"),
         SlotSpec(

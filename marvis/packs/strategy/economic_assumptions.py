@@ -1,6 +1,6 @@
 """Explicit, fixed-condition economics using the existing row-level engine."""
 
-from dataclasses import asdict, replace
+from dataclasses import replace
 
 import pandas as pd
 
@@ -35,6 +35,8 @@ _SCENARIO_FIELDS = frozenset(
         "utilization_rate",
         "default_timing_fraction",
         "pd_horizon_months",
+        "monthly_prepayment_rate",
+        "cashflow_utilization_rate",
     }
 )
 
@@ -67,10 +69,12 @@ def assess_profit_assumptions(
     if contract is None:
         result["missing"] = ["profit_contract"]
         return result
-    assumptions = asdict(contract)
+    assumptions = contract.to_dict()
     result["profit_convention"] = profit_convention(
         default_timing_fraction=contract.default_timing_fraction,
         pd_horizon_months=contract.pd_horizon_months, term_months=contract.term_months,
+        monthly_prepayment_rate=contract.monthly_prepayment_rate,
+        cashflow_utilization_rate=contract.cashflow_utilization_rate,
     )
     result.update(
         currency=contract.currency,
@@ -78,6 +82,8 @@ def assess_profit_assumptions(
         assumptions_hash=payload_hash(assumptions),
     )
     required_sources = list(_SOURCE_FIELDS)
+    if contract.monthly_prepayment_rate is not None:
+        required_sources.extend(("pd_horizon_months", "monthly_prepayment_rate", "cashflow_utilization_rate"))
     if contract.exposure_basis == "offered_limit":
         required_sources += ["conversion_rate", "utilization_rate"]
         for name in ("conversion_rate", "utilization_rate"):
@@ -114,6 +120,9 @@ def assess_profit_assumptions(
             or set(changes) - _SCENARIO_FIELDS
         ):
             raise ValueError("invalid sensitivity scenario")
+        if "monthly_prepayment_rate" in changes or "cashflow_utilization_rate" in changes:
+            if contract.monthly_prepayment_rate is None or any(v is None for v in changes.values()):
+                raise ValueError("sensitivity must use the reviewed profit convention")
         scenario = replace(contract, **changes)
         if scenario.exposure_basis == "offered_limit" and (
             scenario.conversion_rate is None or scenario.utilization_rate is None
@@ -140,7 +149,9 @@ def _calculate(frame, contract):
     ead = frame[contract.ead_col] * scale
     cost = contract.operating_cost_per_loan * scale
     if contract.exposure_basis == "offered_limit":
-        ead = ead * contract.conversion_rate * contract.utilization_rate
+        ead = ead * contract.conversion_rate
+        if contract.cashflow_utilization_rate is None:
+            ead = ead * contract.utilization_rate
         # Per-loan operating cost is incurred only on converted loans.
         cost *= contract.conversion_rate
     measured = pricing_metrics(
@@ -154,6 +165,8 @@ def _calculate(frame, contract):
         operating_cost_per_loan=cost,
         default_timing_fraction=contract.default_timing_fraction,
         pd_horizon_months=contract.pd_horizon_months,
+        monthly_prepayment_rate=contract.monthly_prepayment_rate,
+        cashflow_utilization_rate=contract.cashflow_utilization_rate,
     )["economics"]
     # Customer-level values are not needed for this reusable summary contract.
     return {key: value for key, value in measured.items() if key != "by_row"}
