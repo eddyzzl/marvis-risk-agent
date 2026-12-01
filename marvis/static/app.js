@@ -1618,7 +1618,7 @@ function renderBusyActivity(lease, active) {
   // itself must redraw the conversation (eval S6: the re-diagnosed join key
   // picker stayed read-only until a page reload). The render is signature-
   // guarded and only rebuilds when a gate's actionable state flips.
-  if (!active && typeof renderAgentConversation === "function") renderAgentConversation();
+  if (!active) renderAgentConversation();
 }
 
 function claimBusy(actionId, message = "", taskId = taskSession.taskId, operation = actionId) {
@@ -2075,8 +2075,7 @@ function workflowStepStatus(index, activeIndex, task = taskSession.task) {
   if (index === activeIndex && taskStopped(task)) return "stopped";
   // D6: the step the platform waits for the user to start (待继续) carries the
   // review state, so the rail shows the 等你 face on it as the title does.
-  const waitsOnUser = typeof taskResolvedStatus === "function"
-    && taskResolvedStatus(task)?.key === "awaiting_next";
+  const waitsOnUser = taskResolvedStatus(task)?.key === "awaiting_next";
   const nextOrPending = (nextIndex) => (index === nextIndex && waitsOnUser ? "review" : "pending");
   if (status === "created") return "pending";
   if (status === "scanned" || status === "configured") {
@@ -3004,7 +3003,7 @@ function renderScanResult(result, notebookCells = []) {
             `<span class="preflight-check-mark" aria-hidden="true">${mark}</span>`,
             `<span class="visually-hidden">${escapeHtml(statusText)}</span>`,
             `<strong>${escapeHtml(check.label || check.id || "检查项")}</strong>`,
-            `<small>${escapeHtml(typeof scanCheckMessage === "function" ? scanCheckMessage(check) : check.message || "")}</small>`,
+            `<small>${escapeHtml(scanCheckMessage(check))}</small>`,
             "</div>",
           ].join("");
         }),
@@ -3074,7 +3073,7 @@ function validationContractSelectHtml(contract, key, label, { requireExplicit = 
     ...values.map((value, index) => {
       // Structured candidates read as business words, not JSON (eval S1/S2).
       const text = value && typeof value === "object"
-        ? (typeof readableValueText === "function" ? readableValueText(value) : JSON.stringify(value))
+        ? readableValueText(value)
         : String(value);
       return `<option value="${index}">${escapeHtml(text)}</option>`;
     }),
@@ -3144,8 +3143,8 @@ function renderValidationInputContract(record, options = {}) {
   // The PMML run button and the scan card's contract line follow the
   // contract (stepActionBlockedReason, syncScanContractCheck).
   if (previousContractState !== `${taskId}|${record.status || ""}`) {
-    if (typeof renderWorkflowStepper === "function") renderWorkflowStepper();
-    if (typeof syncScanContractCheck === "function") syncScanContractCheck();
+    renderWorkflowStepper();
+    syncScanContractCheck();
   }
   taskSession.panels.contract.context = {
     taskId,
@@ -4258,7 +4257,7 @@ function renderAgentConversation() {
   if (composerInput) {
     // V3 UI-6: the Agent's suggested reply for this turn shows as the
     // placeholder and → takes it; otherwise the plain prompt (not takeable).
-    const suggestion = isAgent && !showManualRiskIntake && typeof latestSuggestedReply === "function"
+    const suggestion = isAgent && !showManualRiskIntake
       ? latestSuggestedReply(taskSession.messages)
       : "";
     if (composerInput.dataset) composerInput.dataset.suggestion = suggestion;
@@ -4321,8 +4320,7 @@ function renderAgentConversation() {
       ? filterRecoveredWorkflowFailures(reportMessages, driverManualMessageStepStatus)
       : reportMessages,
   ), { isExcluded: message => agentMessageHasStructuredContent(message) || agentMessageIsResult(message) });
-  const reportArtifactsReady = typeof completedReportReadyForDownloads === "function"
-    && completedReportReadyForDownloads({ action: "report" });
+  const reportArtifactsReady = completedReportReadyForDownloads({ action: "report" });
   const currentPlanId = taskUsesPlanRail(taskSession.task)
     ? planRailController.planId(taskSession.taskId) : "";
   const contextSignature = JSON.stringify([
@@ -6160,9 +6158,7 @@ async function runContinueAgentValidationBatch({ resumeChildId = "" } = {}) {
       return;
     }
     if (agentBatchChildIsTerminal(child)) continue;
-    if (typeof validationBatchPanelController.selectChild === "function") {
-      validationBatchPanelController.selectChild(childId);
-    }
+    validationBatchPanelController.selectChild(childId);
     await applyProjectedValidationChild(childId, { force: true });
     if (generation !== agentBatchAutoRunGeneration || taskSession.taskId !== parentId) return;
     const modelLabel = [item.modelName, item.modelVersion].filter(Boolean).join(" · ")
@@ -6277,11 +6273,7 @@ async function refreshTasks() {
     taskCache = tasks;
     syncSelectedTaskFromCache();
     for (const task of taskCache) {
-      if (typeof reconcileDriverGateSubmissions === "function") {
-        reconcileDriverGateSubmissions(task?.id, {
-          serverBusy: Boolean(task?.active_job_kind),
-        });
-      }
+      reconcileDriverGateSubmissions(task?.id, { serverBusy: Boolean(task?.active_job_kind) });
     }
     ensureActiveTaskProgressPolling();
   } catch (error) {
@@ -6596,12 +6588,7 @@ async function pollValidationProgress(
         }
       }
       if (stopped || settledOnServerIdle || reachedTerminalStatus) {
-        // Some focused source-level harnesses execute this poller in isolation.
-        // Keep the secondary projection hook optional there, while the app
-        // always supplies it.
-        if (typeof refreshStrategyCandidateLabAfterSettled === "function") {
-          await refreshStrategyCandidateLabAfterSettled(taskId, polledTask);
-        }
+        await refreshStrategyCandidateLabAfterSettled(taskId, polledTask);
         return polledTask;
       }
 

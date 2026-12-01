@@ -32,6 +32,11 @@ const strategyCandidateLabController={renderAvailability:()=>calls.push('candida
 const labelingSetupPanel={renderAvailability:()=>calls.push('labeling')};
 const portfolioSetupPanel={renderAvailability:()=>calls.push('portfolio')};
 const modelMonitoringPanel={renderAvailability:()=>calls.push('monitoring')};
+const inactivePanel={renderAvailability:noop};
+const modelDiagnosticPanel=inactivePanel,featureFactoryPanel=inactivePanel,featurePreprocessingPanel=inactivePanel;
+const featureDiagnosticPanel=inactivePanel,psiDiagnosticPanel=inactivePanel,correlationDiagnosticPanel=inactivePanel;
+const rejectInferencePanel=inactivePanel,calibrationPanel=inactivePanel,badDefinitionPanel=inactivePanel;
+const dataCleanupPanel=inactivePanel,postLoanPanel=inactivePanel,businessContextPanel=inactivePanel;
 const historicalReplayController={render:noop},riskContextPanel=historicalReplayController;
 const institutionAdapterPanel=historicalReplayController,operationsExtensionsPanel=historicalReplayController;
 const collectionWorkspaceController=historicalReplayController;

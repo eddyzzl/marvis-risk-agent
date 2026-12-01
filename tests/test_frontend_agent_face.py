@@ -111,7 +111,7 @@ process.stdout.write(JSON.stringify({ selector, afterWait, afterUnknown }));
 
 def test_agent_messages_show_one_avatar_per_agent_run_without_the_speaker_word():
     app_js = (STATIC / "app.js").read_text(encoding="utf-8")
-    boot_marker = 'document.addEventListener(\n  "mousedown"'
+    boot_marker = 'composerPreferenceController.bind();'
     app_js = _prepare_app_module_for_node(app_js[: app_js.index(boot_marker)])
     view_url = (STATIC / "js" / "agent-conversation-view.js").as_uri()
     messages = [

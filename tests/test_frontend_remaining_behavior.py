@@ -285,21 +285,21 @@ await handleAgentMaterialSelectionRequest('t');assert.equal(timers.length,0);
 
 def test_feature_binning_click_posts_selected_fields_and_snapshot():
     app_node('''
-import {handleFeatureBinningClick as handleFeatureBinningClickController} from './marvis/static/js/v2/feature_binning_gate.js';
+import {handleFeatureBinningClick} from './marvis/static/js/v2/feature_binning_gate.js';
 const posts=[];let rendered=false;
 const input={value:'7',disabled:false};
 const button={dataset:{featureBinningSubmit:'selected'},disabled:false};
 const wrap={dataset:{featureBinningPlanId:'p',featureBinningStepId:'s',expectedPlanStatus:'awaiting_confirm',expectedPlanRevision:'2',expectedPlanFingerprint:'a'.repeat(64),expectedStepFingerprint:'b'.repeat(64)},querySelector:()=>input,querySelectorAll:selector=>selector==='button, input'?[input,button]:[{value:'age'},{value:'income'}]};
 button.closest=()=>wrap;
-const driverConfirmControllerContext=()=>({selectedTaskId:'t',api:async(url,options)=>{posts.push([url,JSON.parse(options.body)]);return {messages:[]};},renderAgentConversation:()=>{rendered=true;}});
+const context={getSelectedTaskId:()=>'t',api:async(url,options)=>{posts.push([url,JSON.parse(options.body)]);return {messages:[]};},renderAgentConversation:()=>{rendered=true;}};
 ''', '''
 assert.equal(handleFeatureBinningClick({target:{closest:()=>null},preventDefault(){}}),false);
 let prevented=false;
-assert.equal(handleFeatureBinningClick({target:{closest:()=>button},preventDefault(){prevented=true;}}),true);
+assert.equal(handleFeatureBinningClick({target:{closest:()=>button},preventDefault(){prevented=true;}},context),true);
 await new Promise(resolve=>setImmediate(resolve));
 assert.equal(prevented,true);assert.equal(rendered,true);assert.equal(posts.length,1);
 assert.equal(posts[0][0],'/api/tasks/t/agent/messages');
 assert.equal(posts[0][1].ui_action,'confirm_feature_binning');
 assert.deepEqual(posts[0][1].adjust_params,{features:['age','income'],bins:7});
 assert.equal(posts[0][1].expected_plan_revision,2);
-''', 'function handleFeatureBinningClick(')
+''')
