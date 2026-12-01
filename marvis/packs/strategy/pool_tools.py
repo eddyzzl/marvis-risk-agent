@@ -175,7 +175,7 @@ from marvis.packs.strategy.voting_candidate_fragment import (
 )
 from marvis.packs.strategy.voting_candidate_tools import (
     VerifiedVotingCandidateArtifact,
-    canonical_voting_candidate_artifact_json,
+    _canonical_json as _encode_voting_document,
     load_verified_voting_candidate_artifact,
     load_verified_voting_candidate_artifact_on_connection,
     require_voting_snapshot_marginal_reachability,
@@ -588,6 +588,14 @@ def project_scorecard_report_evidence(
     ):
         raise StrategyError("scorecard report Pool canonical evidence changed")
 
+    return _project_scorecard_lineages(binding, pool)
+
+
+def _project_scorecard_lineages(
+    binding: StrategyCandidatePoolArtifactBinding,
+    pool: Mapping[str, Any],
+) -> dict[str, Any]:
+    """Replay each selected lineage against the just-validated pool entries."""
     entries = pool["entries"]
     relevant_types = {SCORECARD_BAND_ASSET_TYPE, VOTING_CANDIDATE_ASSET_TYPE}
     if not any(
@@ -835,9 +843,7 @@ def project_scorecard_report_evidence(
             document = validate_voting_candidate_artifact_document(
                 candidate.document
             )
-            canonical = canonical_voting_candidate_artifact_json(
-                document
-            ).encode("utf-8")
+            canonical = _encode_voting_document(document).encode("utf-8")
             if (
                 document != candidate.document
                 or document["asset"] != candidate.asset

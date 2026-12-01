@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from marvis.packs.modeling.evidence import (
-    canonical_modeling_training_evidence_json,
+    _canonical_json as _encode_training,
     validate_modeling_training_evidence,
 )
 from marvis.packs.modeling.evidence_tools import (
@@ -25,7 +25,7 @@ from marvis.packs.modeling.evidence_tools import (
     build_training_evidence_ref,
 )
 from marvis.packs.modeling.score_evidence import (
-    canonical_model_score_evidence_json,
+    _canonical_json as _encode_score,
     validate_model_score_evidence_envelope,
 )
 from marvis.packs.modeling.score_evidence_tools import (
@@ -33,7 +33,7 @@ from marvis.packs.modeling.score_evidence_tools import (
 )
 from marvis.packs.strategy.candidate_stability import (
     CANDIDATE_STABILITY_PRODUCER_VERSION,
-    canonical_candidate_stability_artifact_json,
+    _canonical_json as _encode_candidate_stability,
     validate_candidate_stability_artifact,
 )
 from marvis.packs.strategy.candidate_stability_tools import (
@@ -42,7 +42,7 @@ from marvis.packs.strategy.candidate_stability_tools import (
 )
 from marvis.packs.strategy.cross_candidate_search import (
     CROSS_CANDIDATE_SEARCH_PRODUCER_VERSION,
-    canonical_cross_candidate_search_result_json,
+    _canonical_json as _encode_cross,
     validate_cross_candidate_search_result,
 )
 from marvis.packs.strategy.cross_candidate_search_tools import (
@@ -50,14 +50,14 @@ from marvis.packs.strategy.cross_candidate_search_tools import (
     CrossCandidateSearchArtifactBinding,
 )
 from marvis.packs.strategy.cross_rule_search import (
-    canonical_cross_rule_search_result_json,
+    _canonical_json as _encode_cross_rule,
     validate_cross_rule_search_result,
 )
 from marvis.packs.strategy.cross_rule_search_tools import (
     CrossRuleSearchArtifactBinding,
 )
 from marvis.packs.strategy.model_evidence import (
-    canonical_strategy_model_evidence_bundle_json,
+    _canonical_json as _encode_model,
     validate_strategy_model_evidence_bundle,
 )
 from marvis.packs.strategy.model_evidence_tools import (
@@ -75,12 +75,12 @@ from marvis.packs.strategy.impact_cube_tools import (
     impact_cube_producer_run_ref,
 )
 from marvis.packs.strategy.pool import (
-    canonical_strategy_pool_json,
-    compile_strategy_pool,
+    _canonical_json as _encode_pool,
+    _compile_validated_strategy_pool,
     validate_strategy_pool,
 )
 from marvis.packs.strategy.pool_impact import (
-    canonical_strategy_pool_impact_json,
+    _canonical_json as _encode_impact,
     validate_strategy_pool_impact_assessment,
 )
 from marvis.packs.strategy.pool_impact_tools import (
@@ -88,7 +88,7 @@ from marvis.packs.strategy.pool_impact_tools import (
 )
 from marvis.packs.strategy.pool_stability import (
     POOL_STABILITY_PRODUCER_VERSION,
-    canonical_strategy_pool_stability_json,
+    _canonical_json as _encode_pool_stability,
     validate_strategy_pool_stability,
 )
 from marvis.packs.strategy.pool_stability_tools import (
@@ -101,7 +101,7 @@ from marvis.packs.strategy.pool_stability_tools import (
 )
 from marvis.packs.strategy.pool_validation import (
     STRATEGY_POOL_VALIDATION_PRODUCER_VERSION,
-    canonical_strategy_pool_validation_json,
+    _canonical_json as _encode_validation,
     validate_strategy_pool_validation_evidence,
 )
 from marvis.packs.strategy.pool_validation_typed import (
@@ -111,7 +111,7 @@ from marvis.packs.strategy.pool_tools import (
     StrategyCandidatePoolArtifactBinding,
     StrategyPoolDevelopmentDatasetBinding,
     StrategyPoolDevelopmentExecutionBinding,
-    project_scorecard_report_evidence,
+    _project_scorecard_lineages,
 )
 from marvis.packs.strategy.pool_validation_tools import (
     POOL_VALIDATION_ARTIFACT_SCHEMA_VERSION,
@@ -147,7 +147,7 @@ from marvis.packs.strategy.report_projection_session import (
     ProjectionReadSession,
 )
 from marvis.packs.strategy.sample_design_v2 import (
-    canonical_strategy_sample_design_v2_bundle_json,
+    _canonical_json as _encode_sample,
     validate_strategy_sample_design_v2_bundle,
 )
 from marvis.packs.strategy.sample_design_execution import (
@@ -166,7 +166,7 @@ from marvis.packs.strategy.voting_candidate import (
 )
 from marvis.packs.strategy.voting_candidate_search import (
     VOTING_CANDIDATE_SEARCH_PRODUCER_VERSION,
-    canonical_voting_candidate_search_result_json,
+    _canonical_json as _encode_voting,
     validate_voting_candidate_search_result,
 )
 from marvis.packs.strategy.voting_candidate_search_tools import (
@@ -578,20 +578,23 @@ def _build_strategy_report_bundle_source_inputs(
         )
     )
     try:
-        scorecard_report = project_scorecard_report_evidence(candidate_pool)
+        scorecard_report = _project_scorecard_lineages(candidate_pool, pool)
     except StrategyError as exc:
         raise StrategyReportBundleError(
             "candidate-pool scorecard lineage is invalid"
         ) from exc
-    stability = (
-        None
-        if candidate_stability is None
-        else validate_candidate_stability_report_compatibility(
-            candidate_stability=candidate_stability,
-            sample_design=sample_design,
-            candidate_pool=candidate_pool,
+    stability = None
+    if candidate_stability is not None:
+        stability = _authenticated_candidate_stability(candidate_stability)
+        # The same report invocation already checked task ownership and validated
+        # these exact parent values. Preflight callers still validate their own.
+        _require_candidate_stability_identity(
+            stability=stability,
+            sample_binding=sample_design,
+            sample=sample,
+            pool=pool,
+            pool_binding=candidate_pool,
         )
-    )
     if impact_cube is None and pool_impact is None:
         raise StrategyReportBundleError(
             "an authenticated ImpactCube or legacy PoolImpact is required"
@@ -1087,6 +1090,9 @@ def _authenticated_project_context(
     return revision
 
 
+# These adapters validate freshly supplied bindings before checking the registered
+# hash. Encode the normalized result with the same domain codec used by its public
+# serializer. Calling the public serializer here would repeat its full validation.
 def _authenticated_sample_design(
     binding: _StrategySampleDesignV2Binding,
 ) -> dict[str, Any]:
@@ -1110,7 +1116,7 @@ def _authenticated_sample_design(
         )
     _require_canonical_artifact_hash(
         binding.bundle_artifact_content_hash,
-        canonical_strategy_sample_design_v2_bundle_json(bundle),
+        _encode_sample(bundle),
         "sample-design V2",
     )
     return bundle
@@ -1162,7 +1168,7 @@ def _authenticated_candidate_pool(
         raise StrategyReportBundleError(
             "candidate-pool binding identity changed"
         )
-    compiled = compile_strategy_pool(pool)
+    compiled = _compile_validated_strategy_pool(pool)
     if compiled != binding.compiled_design:
         raise StrategyReportBundleError(
             "candidate-pool compiled design changed"
@@ -1177,7 +1183,7 @@ def _authenticated_candidate_pool(
         )
     _require_canonical_artifact_hash(
         binding.artifact_content_hash,
-        canonical_strategy_pool_json(pool),
+        _encode_pool(pool),
         "candidate-pool",
     )
     return pool, compiled
@@ -1226,7 +1232,7 @@ def _authenticated_pool_stability(
         )
     _require_canonical_artifact_hash(
         binding.artifact_content_hash,
-        canonical_strategy_pool_stability_json(stability),
+        _encode_pool_stability(stability),
         "Pool stability",
     )
     if not isinstance(binding.tasks_root, Path) or not (
@@ -1414,7 +1420,7 @@ def _authenticated_pool_validations(
             )
         _require_canonical_artifact_hash(
             binding.artifact_content_hash,
-            canonical_strategy_pool_validation_json(evidence),
+            _encode_validation(evidence),
             "Pool validation",
         )
         _require_pool_validation_provenance(binding, evidence)
@@ -1735,7 +1741,7 @@ def _authenticated_voting_candidate_search(
         )
     _require_canonical_artifact_hash(
         binding.artifact_content_hash,
-        canonical_voting_candidate_search_result_json(result),
+        _encode_voting(result),
         "Voting search",
     )
     try:
@@ -2090,7 +2096,7 @@ def _authenticated_cross_candidate_search(
         )
     _require_canonical_artifact_hash(
         binding.artifact_content_hash,
-        canonical_cross_candidate_search_result_json(result),
+        _encode_cross(result),
         "Cross search",
     )
     try:
@@ -2287,7 +2293,7 @@ def _authenticated_cross_rule_search(
         )
     _require_canonical_artifact_hash(
         binding.artifact_content_hash,
-        canonical_cross_rule_search_result_json(result),
+        _encode_cross_rule(result),
         "Cross rule search",
     )
     execution = binding.sample_binding
@@ -2394,7 +2400,7 @@ def _authenticated_candidate_stability(
         )
     _require_canonical_artifact_hash(
         binding.artifact_content_hash,
-        canonical_candidate_stability_artifact_json(stability),
+        _encode_candidate_stability(stability),
         "candidate-stability",
     )
     _require_candidate_stability_provenance(binding, stability)
@@ -2672,7 +2678,7 @@ def _authenticated_pool_impact(
         )
     _require_canonical_artifact_hash(
         binding.artifact_content_hash,
-        canonical_strategy_pool_impact_json(impact),
+        _encode_impact(impact),
         "pool-impact",
     )
     return impact
@@ -2706,10 +2712,7 @@ def _authenticated_model_evidence(
         )
     _require_canonical_artifact_hash(
         binding.artifact_content_hash,
-        canonical_strategy_model_evidence_bundle_json(
-            bundle,
-            sample_design_bundle=sample,
-        ),
+        _encode_model(bundle),
         "model-evidence V2",
     )
     return bundle
@@ -2732,10 +2735,7 @@ def _authenticated_training_evidence(
         raise StrategyReportBundleError(
             "training-evidence binding identity changed"
         )
-    canonical = canonical_modeling_training_evidence_json(
-        evidence,
-        sample_design_bundle=sample,
-    )
+    canonical = _encode_training(evidence)
     _require_canonical_artifact_hash(
         _record_text(binding.evidence_record, "content_hash"),
         canonical,
@@ -2781,13 +2781,7 @@ def _authenticated_score_evidence(
         raise StrategyReportBundleError(
             "model-score-evidence binding identity changed"
         )
-    canonical = canonical_model_score_evidence_json(
-        envelope,
-        sample_design_bundle=sample,
-        training_evidence=training,
-        expected_training_evidence_ref=expected_ref,
-        score_vector=binding.vector,
-    )
+    canonical = _encode_score(envelope)
     _require_canonical_artifact_hash(
         _record_text(binding.evidence_record, "content_hash"),
         canonical,
