@@ -13,7 +13,7 @@ from marvis.feature.preprocessing import sidecar_path, write_preprocessing_chain
 from marvis.data.preprocessing_evidence import load_preprocessing_state, register_preprocessing_evidence
 from marvis.data.feature_time import feature_time_evidence
 from marvis.data.inferred_labels import (
-    INFERENCE_PROVENANCE_COLUMNS, assign_inferred_to_train, inferred_label_mask,
+    INFERENCE_PROVENANCE_COLUMNS, inferred_label_mask, require_inferred_training_membership,
 )
 from marvis.packs.modeling.defaults import DEFAULT_RANDOM_SEED
 from marvis.packs.modeling.errors import ModelingError
@@ -107,7 +107,7 @@ def prepare_modeling_frame(
                         train_value = existing_split_values(prepared[effective_split_col].unique())["train"]
                     except SplitConfigurationError as exc:
                         raise ModelingError(str(exc)) from exc
-                    prepared = assign_inferred_to_train(prepared, effective_split_col, train_value)
+                    require_inferred_training_membership(prepared, effective_split_col, train_value)
             prepared.to_parquet(artifact.path, index=False)
         # PREP-2: the modeling frame is a derived (narrowed/split) view of ``dataset``;
         # carry its accumulated preprocessing chain forward unchanged so training can
@@ -209,18 +209,34 @@ def _make_split(df: pd.DataFrame, split_config: dict[str, Any] | None, seed: int
             train_value = existing_split_values(out[SPLIT_COLUMN].unique().tolist())["train"]
         except SplitConfigurationError as exc:
             raise ModelingError(str(exc)) from exc
-        return assign_inferred_to_train(out, SPLIT_COLUMN, train_value)
+        require_inferred_training_membership(out, SPLIT_COLUMN, train_value)
+        return out
     inferred = inferred_label_mask(out)
     if inferred.any():
         # Draw holdouts from observed rows only: augmentation must not change
         # either membership or the sample count of a fixed-seed evaluation set.
-        observed = _make_split(out.loc[~inferred], config, seed)
+        if rules := config.get("rules"):
+            rule_columns = {condition["col"] for rule in rules for condition in rule["when"]}
+            candidates = out.loc[inferred, sorted(rule_columns)].copy()
+            candidates[SPLIT_COLUMN] = "train"
+            _apply_rules(candidates, rules)
+            if candidates[SPLIT_COLUMN].ne("train").any():
+                raise ModelingError("推断样本与规则指定的训练分区不符，请仅使用开发期拒绝样本。")
+        time_col = config.get("oot_by_time")
+        synthetic_times = out.loc[inferred, time_col] if time_col else None
+        observed = _split_observed(out.loc[~inferred].copy(), config, seed, synthetic_times=synthetic_times)
         out[SPLIT_COLUMN] = "train"
         out.loc[~inferred, SPLIT_COLUMN] = observed[SPLIT_COLUMN].to_numpy()
         group_cols = _valid_group_cols(out, config.get("group_cols"))
         if group_cols:
             _guard_group_disjoint(out, _group_ids(out, group_cols))
         return out
+    return _split_observed(out, config, seed)
+
+
+def _split_observed(
+    out: pd.DataFrame, config: dict, seed: int, *, synthetic_times: pd.Series | None = None,
+) -> pd.DataFrame:
     out[SPLIT_COLUMN] = "train"
     rng = np.random.RandomState(int(seed))
     group_cols = _valid_group_cols(out, config.get("group_cols"))
@@ -242,6 +258,7 @@ def _make_split(df: pd.DataFrame, split_config: dict[str, Any] | None, seed: int
         if time_col not in out.columns:
             raise ModelingError(f"missing columns: {time_col}")
         free_time = out.loc[free, time_col]
+        oot_times = free_time.iloc[:0]
         if not free_time.empty:
             # Rank first, then quantile the (numeric) ranks rather than the raw
             # values. Time columns are frequently text (e.g. "2025-10" apply-month
@@ -254,6 +271,19 @@ def _make_split(df: pd.DataFrame, split_config: dict[str, Any] | None, seed: int
             oot_mask = (ranked >= cutoff).reindex(out.index, fill_value=False)
             out.loc[free & oot_mask, SPLIT_COLUMN] = "oot"
             expect_oot = True
+            if synthetic_times is not None:
+                oot_times = free_time[ranked >= cutoff]
+        if synthetic_times is not None:
+            # Use the first actual OOT value. Match dense rank's lexical ordering
+            # for unordered categoricals and its declared order for ordered ones.
+            if isinstance(oot_times.dtype, pd.CategoricalDtype) and not oot_times.cat.ordered:
+                oot_times = oot_times.astype(object)
+                synthetic_times = synthetic_times.astype(object)
+            if oot_times.empty or synthetic_times.isna().any() or not synthetic_times.lt(oot_times.min()).all():
+                raise ModelingError(
+                    "推断标签样本的时间无法全部确认为开发期。"
+                    "请仅保留早于已观测 OOT 起点且时间明确的开发期拒绝样本后重试。"
+                )
     elif config.get("random_oot") and oot_size > 0:
         # OOT means out-of-time; only fabricate a random OOT when explicitly asked.
         train_mask = ((out[SPLIT_COLUMN] == "train") & free).to_numpy()

@@ -29,10 +29,14 @@ def observed_label_rows(frame: pd.DataFrame) -> pd.DataFrame:
     return frame.loc[~mask] if mask.any() else frame
 
 
-def assign_inferred_to_train(frame: pd.DataFrame, split_col: str, train_value) -> pd.DataFrame:
-    mask = inferred_label_mask(frame)
-    if not mask.any():
-        return frame
-    result = frame.copy()
-    result.loc[mask, split_col] = train_value
-    return result
+def require_inferred_training_membership(frame: pd.DataFrame, split_col: str, train_value) -> None:
+    """A persisted split is a declaration, including for legacy synthetic rows."""
+    inferred = inferred_label_mask(frame)
+    if not inferred.any():
+        return
+    outside = inferred & ~frame[split_col].eq(train_value).fillna(False)
+    if outside.any():
+        raise ValueError(
+            f"有 {int(outside.sum())} 条推断标签样本不属于训练分区。"
+            "请按已确认的开发期重新准备拒绝推断样本。"
+        )

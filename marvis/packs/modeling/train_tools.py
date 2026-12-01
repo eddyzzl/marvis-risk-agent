@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
+from marvis.data.inferred_labels import inferred_label_mask, require_inferred_training_membership
 from marvis.feature.preprocessing import sidecar_path
 from marvis.feature.transform import normalize_sentinel_value
 from marvis.data.preprocessing_evidence import load_preprocessing_state, training_preprocessing_state
@@ -1407,6 +1408,7 @@ def _refit_champion_on_train_plus_test(
     )
     if split_col not in frame.columns:
         return None
+    require_inferred_training_membership(frame, split_col, split_values["train"])
     train_mask = frame[split_col] == split_values["train"]
     test_mask = frame[split_col] == split_values["test"]
     n_train, n_test = int(train_mask.sum()), int(test_mask.sum())
@@ -1424,7 +1426,8 @@ def _refit_champion_on_train_plus_test(
     # honest train_/OOT_ metrics from this refit are surfaced as held-out results.
     combined_idx = frame.index[train_mask | test_mask]
     rng = np.random.RandomState(int(config.seed))
-    shuffled = combined_idx.to_numpy().copy()
+    eligible = (train_mask | test_mask) & ~inferred_label_mask(frame)
+    shuffled = frame.index[eligible].to_numpy().copy()
     rng.shuffle(shuffled)
     holdout_n = max(1, min(len(shuffled) - 1, round(len(shuffled) * 0.05)))
     # ``frame`` is a private, projected read used only by this refit. Mutate its
@@ -1467,7 +1470,7 @@ def _refit_champion_on_train_plus_test(
         # _train_recipe re-reads scratch_path and native learners allocate their
         # own contiguous matrices. Ensure the source projection and its row-sized
         # masks/index arrays are gone before that allocation begins.
-        del frame, train_mask, test_mask, combined_idx, shuffled
+        del frame, train_mask, test_mask, combined_idx, shuffled, eligible
         gc.collect()
         refit_params = dict(frozen_params)
         refit_params[REFIT_ON_TRAIN_PLUS_TEST_PARAM_KEY] = True

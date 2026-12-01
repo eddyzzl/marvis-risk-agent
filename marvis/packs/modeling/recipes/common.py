@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from marvis.data.inferred_labels import (
-    INFERENCE_PROVENANCE_COLUMNS, assign_inferred_to_train,
+    INFERENCE_PROVENANCE_COLUMNS, require_inferred_training_membership,
     inferred_label_mask, observed_label_rows,
 )
 
@@ -65,7 +65,7 @@ def split_modeling_frame(
     test_value = config.split_values.get("test")
     if train_value is None or test_value is None:
         raise ModelingError("split_values must include train and test")
-    frame = assign_inferred_to_train(frame, config.split_col, train_value)
+    require_inferred_training_membership(frame, config.split_col, train_value)
     train = frame[frame[config.split_col] == train_value]
     test = frame[frame[config.split_col] == test_value]
     if train.empty:

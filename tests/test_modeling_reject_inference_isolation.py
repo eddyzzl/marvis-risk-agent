@@ -41,7 +41,19 @@ def test_reject_inference_through_training_and_report_keeps_observed_holdouts(
     inferred = tools.tool_reject_inference({"dataset_id": dataset.id, "target_col": "y",
         "decision_col": "approved", "method": method, "reject_bad_rate": .4}, ctx)
     split_config = None if existing_split else {"random_oot": True, "oot_size": .2, "test_size": .3}
-    prepared = tools.tool_prepare_modeling_frame({"dataset_id": inferred["result_dataset_id"],
+    input_dataset = inferred["result_dataset_id"]
+    if existing_split:
+        # The legacy inference output can include synthetic rows in uploaded holdouts.
+        # Keep it for the direct evaluation check, and prepare an explicit training-only
+        # augmentation of that same observed population.
+        raw = backend.read_frame(registry.resolve_path(input_dataset))
+        with pytest.raises(ValueError, match="推断.*训练分区"):
+            tools.tool_prepare_modeling_frame({"dataset_id": input_dataset, "target_col": inferred["target_col"],
+                "feature_cols": ["x1", "x2"], "split_col": "split"}, ctx)
+        selected_path = tmp_path / "training_only_augmentation.parquet"
+        raw.loc[~raw["is_inferred"] | raw["split"].eq("train")].to_parquet(selected_path, index=False)
+        input_dataset = registry.register_existing(selected_path, task_id=task.id, role="modeling_sample").id
+    prepared = tools.tool_prepare_modeling_frame({"dataset_id": input_dataset,
         "target_col": inferred["target_col"], "feature_cols": ["x1", "x2"],
         "split_col": "split" if existing_split else None, "split_config": split_config,
         "passthrough_cols": [inferred["sample_weight_col"]], "seed": 17}, ctx)
@@ -67,6 +79,13 @@ def test_reject_inference_through_training_and_report_keeps_observed_holdouts(
         labels = holdout[inferred["target_col"]].to_numpy(dtype=float)
         assert getattr(experiment.metrics, f"{split}_auc") == pytest.approx(feature_auc(scores, labels))
         assert getattr(experiment.metrics, f"{split}_ks") == pytest.approx(feature_ks(scores, labels))
+    if existing_split and method == "fuzzy_augmentation":
+        # The champion refit carves its own internal holdout from real labels only.
+        selected = tools.tool_select_experiment({
+            "experiment_ids": [trained["experiment_id"]], "selected_experiment_id": trained["experiment_id"],
+            "target_type": "binary",
+        }, ctx)
+        assert selected["refit"]["applied"], selected["refit"]
     if existing_split:
         # Direct evaluation tools can receive the unprepared inference output;
         # they must exclude its original test/OOT inferred rows independently.
@@ -103,7 +122,7 @@ def test_direct_recipe_and_tuning_split_preserve_inference_provenance(tmp_path, 
     frame = pd.DataFrame({"x": np.arange(rows) / rows, "y": [0, 1] * 50,
         "split": ["development"] * 60 + ["validation"] * 20 + ["out_of_time"] * 20,
         SOURCE_COL: ["accepted_observed"] * rows, "is_inferred": False})
-    frame.loc[[61, 62, 81, 82], SOURCE_COL] = "rejected_inferred"
+    frame.loc[[1, 2, 3, 4], SOURCE_COL] = "rejected_inferred"
     if legacy:
         frame = frame.drop(columns="is_inferred")
     # A false newer flag cannot override the persisted legacy inference source.
@@ -118,8 +137,8 @@ def test_direct_recipe_and_tuning_split_preserve_inference_provenance(tmp_path, 
     projected = adapter.read_frame(path, columns=training_frame_columns(adapter, path, config))
     train, test, oot = split_modeling_frame(projected, config)
     tune_train, tune_test, tune_oot = _split(projected, config.split_col, config.split_values)
-    assert (len(train), len(test), len(oot)) == (64, 18, 18)
-    assert (len(tune_train), len(tune_test), len(tune_oot)) == (64, 18, 18)
+    assert (len(train), len(test), len(oot)) == (60, 20, 20)
+    assert (len(tune_train), len(tune_test), len(tune_oot)) == (60, 20, 20)
     fit, valid = carve_early_stop_fold(train, seed=7)
     assert inferred_label_mask(fit).sum() == 4
     assert not inferred_label_mask(valid).any()
@@ -131,7 +150,13 @@ def test_direct_recipe_and_tuning_split_preserve_inference_provenance(tmp_path, 
         return sample["x"].to_numpy()
 
     compute_model_metrics(score, train, test, oot, config)
-    assert calls == [60, 18, 18]
+    assert calls == [56, 20, 20]
+    conflicting = projected.copy()
+    conflicting.loc[conflicting.index[1], "split"] = config.split_values["oot"]
+    with pytest.raises(ValueError, match="推断.*训练分区"):
+        split_modeling_frame(conflicting, config)
+    with pytest.raises(ValueError, match="推断.*训练分区"):
+        _split(conflicting, config.split_col, config.split_values)
     pd.testing.assert_frame_equal(backend.read_frame(path), frame)
 
 
@@ -156,21 +181,49 @@ def test_governed_evidence_cannot_claim_inferred_labels_are_observed(tmp_path, p
             request={"features": ["x"], "params": {}})
 
 
+@pytest.mark.parametrize("synthetic_time", [32, 99, None])
+def test_temporal_split_refuses_inference_at_or_after_oot_or_without_time(tmp_path, synthetic_time):
+    from marvis.packs.modeling.prepare import prepare_modeling_frame
+    from tests.test_modeling_prepare import _register_frame
+
+    frame = pd.DataFrame({"month": [*range(40), synthetic_time], "y": [0, 1] * 20 + [0],
+                          "x": range(41), "is_inferred": [False] * 40 + [True]})
+    backend, registry, dataset = _register_frame(tmp_path, frame)
+    previous = registry.list_for_task(dataset.task_id)
+    with pytest.raises(ValueError, match="推断.*开发期"):
+        prepare_modeling_frame(
+            registry, backend, dataset.id, target_col="y", feature_cols=["x"], split_col=None,
+            split_config={"oot_by_time": "month", "oot_size": .2, "test_size": .3},
+        )
+    assert registry.list_for_task(dataset.task_id) == previous
+
+
 def test_generated_splits_keep_time_and_group_boundaries_for_observed_rows():
     from marvis.packs.modeling.errors import ModelingError
 
     observed = pd.DataFrame({"x": range(40), "person": range(40), "month": range(40),
                              "is_inferred": False})
     augmented = pd.concat([observed, pd.DataFrame({"x": [99, 100], "person": [99, 100],
-        "month": [99, 100], "is_inferred": True})], ignore_index=True)
+        "month": [30, 31], "is_inferred": True})], ignore_index=True)
     config = {"oot_by_time": "month", "oot_size": .2, "test_size": .3, "group_cols": ["person"]}
     expected = _make_split(observed, config, seed=7)
     result = _make_split(augmented, config, seed=7)
     assert result.loc[:39, "split"].tolist() == expected["split"].tolist()
-    assert result.loc[40:, "split"].eq("train").all()
+    assert result.loc[40:, "split"].tolist() == ["train", "train"]
     augmented.loc[40, "person"] = expected.loc[expected["split"].eq("oot"), "person"].iloc[0]
     with pytest.raises(ModelingError, match="跨分区"):
         _make_split(augmented, config, seed=7)
+
+
+@pytest.mark.parametrize("config", [
+    {"method": "existing"},
+    {"rules": [{"when": [{"col": "month", "op": "ge", "val": 8}], "assign": "oot"}]},
+])
+def test_inference_cannot_override_declared_holdout(config):
+    frame = pd.DataFrame({"month": range(10), "is_inferred": [False] * 9 + [True],
+                          "split": ["train"] * 6 + ["test"] * 2 + ["oot"] * 2})
+    with pytest.raises(ValueError, match="推断.*训练分区"):
+        _make_split(frame, config, seed=3)
 
 
 def test_inference_cannot_relabel_existing_synthetic_supervision_as_observed():
