@@ -8,6 +8,8 @@ the limit_pricing_csv deliverable is written ONLY after the matrix confirmation 
 from __future__ import annotations
 
 from contextlib import contextmanager
+from dataclasses import replace
+from unittest.mock import patch
 import sys
 from pathlib import Path
 import threading
@@ -28,6 +30,7 @@ from marvis.domain import TaskCreate
 from marvis.db_schema import connect
 from marvis.files import sha256_file
 from marvis.packs.strategy import tools as strategy_tools
+from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.pricing import PricingParams, limit_pricing_matrix
 from marvis.plugins.contracts import ToolContext
 from marvis.plugins.loader import load_builtin_packs
@@ -35,6 +38,7 @@ from marvis.plugins.manifest import ToolRef
 from marvis.plugins.registry import PluginRegistry, ToolRegistry
 from marvis.plugins.runner import ToolRunner
 from marvis.repositories.task_artifacts import TaskArtifactRepository
+from marvis.repositories.tasks import _task_record_from_create
 from marvis.settings import build_settings
 from tests.strategy_tool_sample_design_support import (
     materialize_strategy_tool_sample_design,
@@ -50,6 +54,16 @@ def _cell(result, band, limit, rate):
         if cell.band == band and cell.limit == limit and cell.rate == rate:
             return cell
     raise AssertionError(f"cell not found: {band} {limit} {rate}")
+
+
+@pytest.mark.parametrize("bad_pd", [-0.1, 1.1, float("inf"), None, "unknown"])
+def test_direct_pricing_rejects_invalid_pd_even_outside_selected_band(bad_pd):
+    frame = pd.DataFrame({"score": [0, 1, 3], "pd": [0.1, 0.2, bad_pd]})
+    with pytest.raises(StrategyError, match="finite numeric|between 0 and 1"):
+        limit_pricing_matrix(
+            frame, score_col="score", pd_col="pd", limit_grid=[100], rate_grid=[0.2],
+            band_edges=[0.0, 2.0], params=_params(),
+        )
 
 
 def test_limit_pricing_matrix_hand_calculated_2x2x2():
@@ -139,20 +153,13 @@ def test_limit_pricing_uses_pd_col_when_supplied_no_proxy_flag():
 def _tool_runtime(tmp_path):
     settings = build_settings(tmp_path / "workspace")
     init_db(settings.db_path)
-    created_task = TaskRepository(settings.db_path).create_task(
-        TaskCreate(
-            model_name="额度定价测试",
-            model_version="dev",
-            validator="qa",
-            source_dir=str(tmp_path),
-            task_type="strategy",
-        )
+    payload = TaskCreate(
+        model_name="额度定价测试", model_version="dev", validator="qa",
+        source_dir=str(tmp_path), task_type="strategy",
     )
-    with connect(settings.db_path) as conn:
-        conn.execute(
-            "UPDATE tasks SET id = 'task-1' WHERE id = ?",
-            (created_task.id,),
-        )
+    with patch("marvis.repositories.tasks._task_record_from_create",
+               return_value=replace(_task_record_from_create(payload), id="task-1")):
+        TaskRepository(settings.db_path).create_task(payload)
     plugin_repo = PluginRepository(settings.db_path)
     plugin_registry = PluginRegistry(plugin_repo)
     load_builtin_packs(plugin_registry, Path(__file__).parents[1] / "marvis" / "packs")

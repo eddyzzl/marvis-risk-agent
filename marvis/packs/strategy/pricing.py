@@ -22,6 +22,7 @@ from marvis.packs.strategy._shared import (
 )
 
 from dataclasses import dataclass
+import math
 
 import pandas as pd
 
@@ -90,7 +91,6 @@ def limit_pricing_matrix(
         default_timing_fraction=params.default_timing_fraction,
         pd_horizon_months=params.pd_horizon_months, term_months=params.term_months,
     )
-    _assert_columns(df, [score_col])
     if not limit_grid:
         raise StrategyError("limit_pricing_matrix requires at least one limit")
     if not rate_grid:
@@ -104,7 +104,7 @@ def limit_pricing_matrix(
     ):
         raise StrategyError("target_bad_value must be integer 0 or 1")
 
-    scores = pd.to_numeric(df[score_col], errors="raise").astype(float)
+    scores, risk = _pricing_inputs(df, score_col=score_col, target_col=target_col, pd_col=pd_col)
     edges = _resolve_edges(scores, n_bands=n_bands, band_edges=band_edges)
     pd_proxy_used = pd_col is None
 
@@ -118,13 +118,12 @@ def limit_pricing_matrix(
             mask = (scores >= lo) & (scores <= hi)
         else:
             mask = (scores >= lo) & (scores < hi)
-        band_df = df.loc[mask]
-        count = int(len(band_df))
+        band_risk = risk.loc[mask]
+        count = len(band_risk)
         band_label = f"[{_fmt_edge(lo)},{_fmt_edge(hi)})"
         band_pd = _band_pd(
-            band_df,
-            pd_col=pd_col,
-            target_col=target_col,
+            band_risk,
+            pd_proxy=pd_proxy_used,
             target_bad_value=target_bad_value,
             term_months=params.term_months,
             pd_horizon_months=params.pd_horizon_months,
@@ -213,22 +212,48 @@ def _price_cell(
     )
 
 
-def _band_pd(
-    band_df: pd.DataFrame,
+def _pricing_inputs(
+    frame: pd.DataFrame,
     *,
-    pd_col: str | None,
+    score_col: str,
     target_col: str | None,
+    pd_col: str | None,
+) -> tuple[pd.Series, pd.Series]:
+    if frame.empty:
+        raise StrategyError("limit_pricing_matrix requires a non-empty dataset")
+    risk_col = pd_col if pd_col is not None else target_col
+    _assert_columns(frame, [score_col, risk_col])
+    try:
+        scores = pd.to_numeric(frame[score_col], errors="raise").astype(float)
+    except (TypeError, ValueError) as exc:
+        raise StrategyError("score_col must contain finite numeric values") from exc
+    if scores.isna().any() or not scores.map(math.isfinite).all():
+        raise StrategyError("score_col must contain finite numeric values")
+    try:
+        risk = pd.to_numeric(frame[risk_col], errors="raise").astype(float)
+    except (TypeError, ValueError) as exc:
+        raise StrategyError(f"{risk_col} must contain finite numeric values") from exc
+    if risk.isna().any() or not risk.map(math.isfinite).all():
+        raise StrategyError(f"{risk_col} must contain finite numeric values")
+    if pd_col is not None:
+        if ((risk < 0.0) | (risk > 1.0)).any():
+            raise StrategyError("pd_col values must be between 0 and 1")
+    elif not set(risk.unique()).issubset({0.0, 1.0}):
+        raise StrategyError("target_col must be binary 0/1")
+    return scores, risk
+
+
+def _band_pd(
+    values: pd.Series,
+    *,
+    pd_proxy: bool,
     target_bad_value: int,
     term_months: int | None = None,
     pd_horizon_months: int | None = None,
 ) -> float:
-    if len(band_df) == 0:
-        return 0.0
-    column = pd_col or target_col
-    values = pd.to_numeric(band_df[column], errors="coerce").dropna()
     if values.empty:
         return 0.0
-    if pd_col is not None:
+    if not pd_proxy:
         if pd_horizon_months is not None and pd_horizon_months != term_months:
             values = 1.0 - (1.0 - values) ** (float(term_months) / pd_horizon_months)
         return float(values.mean())

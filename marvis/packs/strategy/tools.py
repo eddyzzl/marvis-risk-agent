@@ -2314,12 +2314,6 @@ def tool_limit_pricing_matrix(inputs: dict, ctx) -> dict:
         )
     else:
         nan_labels_dropped = 0
-    _validate_pricing_frame(
-        frame,
-        score_col=score_col,
-        target_col=target_col,
-        pd_col=pd_col,
-    )
     result = limit_pricing_matrix(
         frame,
         score_col=score_col,
@@ -2547,35 +2541,6 @@ def _bounded_finite_number(raw, name: str, minimum: float, maximum: float) -> fl
     if not minimum <= value <= maximum:
         raise StrategyError(f"{name} must be between {minimum:g} and {maximum:g}")
     return value
-
-
-def _validate_pricing_frame(
-    frame: pd.DataFrame,
-    *,
-    score_col: str,
-    target_col: str | None,
-    pd_col: str | None,
-) -> None:
-    if frame.empty:
-        raise StrategyError("limit_pricing_matrix requires a non-empty dataset")
-    try:
-        scores = pd.to_numeric(frame[score_col], errors="raise").astype(float)
-    except (TypeError, ValueError) as exc:
-        raise StrategyError("score_col must contain finite numeric values") from exc
-    if scores.isna().any() or not scores.map(math.isfinite).all():
-        raise StrategyError("score_col must contain finite numeric values")
-    risk_col = pd_col or target_col
-    try:
-        risk = pd.to_numeric(frame[risk_col], errors="raise").astype(float)
-    except (TypeError, ValueError) as exc:
-        raise StrategyError(f"{risk_col} must contain finite numeric values") from exc
-    if risk.isna().any() or not risk.map(math.isfinite).all():
-        raise StrategyError(f"{risk_col} must contain finite numeric values")
-    if pd_col is not None:
-        if ((risk < 0.0) | (risk > 1.0)).any():
-            raise StrategyError("pd_col values must be between 0 and 1")
-    elif not set(risk.unique()).issubset({0.0, 1.0}):
-        raise StrategyError("target_col must be binary 0/1")
 
 
 def _write_limit_pricing_artifacts(
