@@ -16,10 +16,12 @@ from marvis.decision_twin.batch_material import (
 from marvis.decision_twin.event_batch_contracts import HistoricalNativeEventReference
 from marvis.output.decision_twin import render_historical_replay
 from marvis.reference_decision.contracts import DecisionError
+from marvis.routers.randomized_trials import router as trials_router
 from marvis.errors import not_found
 
 
 router = APIRouter(prefix="/api", tags=["decision-twin"])
+router.include_router(trials_router)
 
 
 def _material(request, task_id):

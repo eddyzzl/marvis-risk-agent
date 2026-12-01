@@ -37,6 +37,8 @@ async def prepare_request(request, db_path):
         action = 'read' if method in {'GET','HEAD'} else 'write'
         if any(piece in {'run','retry','resume','resume-completion'} for piece in pieces):
             action = 'execute'
+        if method == 'POST' and len(pieces) == 6 and pieces[1] == 'tasks' and pieces[3] == 'randomized-trials':
+            action = {'approval': 'approve', 'enroll': 'execute'}.get(pieces[5], action)
         if any(piece in {'confirm','decide','approve','approval','publish','activate','rollback','revoke'} for piece in pieces):
             require(actor['actor_kind'] == 'human','human_actor_required')
         if 'notebook' in path or path.endswith('/register-path') or '/drafts/' in path:
