@@ -815,6 +815,7 @@ def _dispatch_agent_driver_message(
             or payload.model_diagnostic_request is not None
             or payload.feature_preprocessing_request is not None
             or payload.feature_diagnostic_request is not None
+            or payload.post_loan_request is not None
             or payload.reject_inference_request is not None
             or payload.calibration_request is not None
             or payload.bad_definition_request is not None
@@ -902,6 +903,7 @@ def _dispatch_agent_driver_message(
             None if payload.feature_preprocessing_request is None
             else payload.feature_preprocessing_request.model_dump(exclude_none=True)
         ),
+        post_loan_request=(payload.post_loan_request.model_dump(mode="json") if payload.post_loan_request is not None else None),
         feature_diagnostic_request=(
             None if payload.feature_diagnostic_request is None
             else payload.feature_diagnostic_request.model_dump(exclude_none=True)
@@ -1103,6 +1105,12 @@ def _validate_agent_message_controls(
     content: str,
 ) -> StrategyTaskInput | None:
     """Validate snapshots, typed controls and business actions in their original order."""
+    if payload.post_loan_request is not None:
+        from marvis.agent.post_loan_setup import post_loan_command
+        allowed = {"content", "model_id", "effort", "client_message_id", "post_loan_request", "acceptance_mode"}
+        if (any(getattr(payload, key) is not None for key in payload.model_fields_set - allowed)
+                or post_loan_command(content) != payload.post_loan_request.operation):
+            raise unprocessable("请单独提交与所选贷后测算一致的开始指令。")
     _validate_confirmation_snapshot(payload)
     _validate_ui_action_contract(payload)
     _validate_strategy_message_controls(payload, content)
@@ -1188,6 +1196,8 @@ def _prepare_agent_message_input(task, payload: AgentMessageRequest) -> tuple:
             raise unprocessable("当前任务类型不支持坏定义建议。")
     if payload.reject_inference_request is not None and task.task_type != TASK_TYPE_MODELING:
         raise unprocessable("拒绝推断只能用于建模任务。")
+    if payload.post_loan_request is not None and task.task_type != TASK_TYPE_STRATEGY:
+        raise unprocessable("请在策略任务中发起贷后测算。")
     if payload.feature_diagnostic_request is not None:
         from marvis.agent.feature_diagnostic_setup import FEATURE_DIAGNOSTIC_TASK_TYPES
         if task.task_type not in FEATURE_DIAGNOSTIC_TASK_TYPES:

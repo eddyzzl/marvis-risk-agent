@@ -20,6 +20,8 @@ from marvis.agent.presenters.modeling_reasons import reason_status_table
 from marvis.agent.presenters.model_diagnostics import render_model_segments
 from marvis.agent.presenters.feature_preprocessing import render_preprocessing
 from marvis.agent.presenters.date_derivation import render_date_derivation
+from marvis.agent.presenters.collection_scorecard import render_collection_scorecard
+from marvis.agent.presenters.post_loan import render_limits, render_warning
 from marvis.agent.presenters.feature_diagnostics import render_binning, render_correlation, render_psi
 from marvis.agent.presenters.reject_inference import render_reject_inference
 from marvis.agent.presenters.calibration import render_calibration
@@ -3361,6 +3363,9 @@ def _render_resolve_special_values(o: dict):
 
 
 _RENDERERS = {
+    "post_loan_collection_scorecard": render_collection_scorecard,
+    "post_loan_early_warning": render_warning,
+    "post_loan_limit_adjustment": render_limits,
     "bin_feature": render_binning,
     "compute_psi": render_psi,
     "correlation_analysis": render_correlation,

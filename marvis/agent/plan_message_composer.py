@@ -326,6 +326,13 @@ class PlanMessageComposer:
                 "request_id", "proposal_hash", "dataset_id", "content_hash", "workspace_revision",
             )}
             meta["feature_factory_result"]["downloads"] = factory_downloads(output)
+        if (terminal is not None and output is not None and terminal.tool_ref.plugin == "strategy"
+                and terminal.tool_ref.tool in {"post_loan_early_warning", "post_loan_limit_adjustment", "post_loan_collection_scorecard"}):
+            from marvis.agent.presenters.post_loan import account_downloads
+
+            meta["post_loan_downloads"] = account_downloads(
+                output, task_id=plan.task_id, tool=terminal.tool_ref.tool, load_task_artifact=self._load_task_artifact,
+            )
         repository = self._business_review_repository
         if callable(getattr(repository, "latest_plan_summary_ref", None)):
             from marvis.orchestrator.business_acceptance import stored_business_review

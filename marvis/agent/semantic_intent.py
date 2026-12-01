@@ -47,6 +47,7 @@ INTENT_MONITORING_SCHEDULE = "monitoring_schedule"
 INTENT_MODEL_DIAGNOSTIC = "model_diagnostic"
 INTENT_FEATURE_FACTORY = "feature_factory"
 INTENT_FEATURE_PREPROCESSING = "feature_preprocessing"
+INTENT_POST_LOAN = "post_loan"
 INTENT_FEATURE_DIAGNOSTIC = "feature_diagnostic"
 INTENT_REJECT_INFERENCE = "reject_inference"
 INTENT_CALIBRATION = "model_calibration"
@@ -75,6 +76,7 @@ ALL_SEMANTIC_INTENTS = frozenset(
         INTENT_FEATURE_FACTORY,
         INTENT_FEATURE_PREPROCESSING,
         INTENT_FEATURE_DIAGNOSTIC,
+        INTENT_POST_LOAN,
         INTENT_REJECT_INFERENCE,
         INTENT_CALIBRATION,
         INTENT_BAD_DEFINITION,
@@ -97,6 +99,7 @@ _INTENT_DEFINITIONS = {
         "先生成独立审阅计划，确认后创建带推断来源与权重的新数据；不能把推断标签当观察标签或独立评估。"
         "缺项须澄清，不能默认拒绝坏率、猜决策编码或自动采用结果。讨论、否定、提问不发起。"
     ),
+    INTENT_POST_LOAN: "用户在策略任务明确发起贷后预警、额度调整情景测算或按已登记口径材料训练催收评分卡，提交存量账户来源、时点、评分与行为规则或提降额口径，先审阅再执行。",
     INTENT_FEATURE_DIAGNOSTIC: (
         "用户明确发起独立特征诊断并审阅结果。单变量分箱指定拟合和评估样本、标签、方法与单调要求。"
         "两总体 PSI 指定基准与比较人群、特征和分箱口径。相关性诊断指定特征、方法、阈值与样本范围。"

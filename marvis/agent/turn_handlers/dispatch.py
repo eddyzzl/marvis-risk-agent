@@ -42,7 +42,9 @@ from marvis.agent.semantic_intent import INTENT_MONITORING_SCHEDULE
 from marvis.agent.semantic_intent import INTENT_MODEL_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_FEATURE_FACTORY
 from marvis.agent.semantic_intent import INTENT_FEATURE_PREPROCESSING
-from marvis.agent.semantic_intent import INTENT_FEATURE_DIAGNOSTIC
+from marvis.agent.post_loan_setup import is_post_loan_start
+from .post_loan import handle_post_loan_request
+from marvis.agent.semantic_intent import INTENT_POST_LOAN, INTENT_FEATURE_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_REJECT_INFERENCE, INTENT_CALIBRATION
 from marvis.agent.calibration_setup import is_calibration_text, is_calibration_start
 from marvis.agent.semantic_intent import INTENT_BAD_DEFINITION
@@ -186,6 +188,7 @@ class _DriverTurnInput:
     model_diagnostic_request: Mapping[str, object] | None
     feature_preprocessing_request: Mapping[str, object] | None
     feature_diagnostic_request: Mapping[str, object] | None
+    post_loan_request: Mapping[str, object] | None
     reject_inference_request: Mapping[str, object] | None
     calibration_request: Mapping[str, object] | None
     bad_definition_request: Mapping[str, object] | None
@@ -239,6 +242,11 @@ def _dispatch_typed_turn(
     turn: _DriverTurnInput,
 ) -> object:
     """Give canonical requests and controls their existing first refusal."""
+    if turn.post_loan_request is not None:
+        return handle_post_loan_request(runtime, repo, task, user_text=turn.user_text, post_loan_request=turn.post_loan_request)
+    if (task.task_type == TASK_TYPE_STRATEGY and turn.ui_action is None and is_post_loan_start(turn.user_text)
+            and shared_lane._active_plan(runtime.plan_repo, task.id) is not None):
+        raise DriverError("请完成或取消当前计划后，再发起贷后测算。")
     if turn.bad_definition_request is not None:
         from .bad_definition import handle_bad_definition_request
         return handle_bad_definition_request(runtime, repo, task, user_text=turn.user_text,
@@ -644,6 +652,7 @@ def _dispatch_semantic_handler(
         INTENT_CALIBRATION: lambda: _handle_calibration_turn(runtime, repo, task, turn.user_text),
         INTENT_BAD_DEFINITION: lambda: _handle_bad_definition_turn(runtime, repo, task, turn.user_text),
         INTENT_REJECT_INFERENCE: lambda: _handle_reject_inference_turn(runtime, repo, task, turn.user_text),
+        INTENT_POST_LOAN: lambda: handle_post_loan_request(runtime, repo, task, user_text=turn.user_text),
         INTENT_FEATURE_DIAGNOSTIC: lambda: _handle_feature_diagnostic_turn(runtime, repo, task, turn.user_text),
         INTENT_FEATURE_PREPROCESSING: lambda: _handle_feature_preprocessing_turn(runtime, repo, task, turn.user_text),
         INTENT_FEATURE_FACTORY: lambda: _handle_feature_factory_turn(runtime, repo, task, turn.user_text),
@@ -857,6 +866,8 @@ def _dispatch_legacy_text_turn(
     text: str,
 ) -> object:
     """Preserve the existing narrow-to-general lexical fallback order."""
+    if task.task_type == TASK_TYPE_STRATEGY and is_post_loan_start(text):
+        return handle_post_loan_request(runtime, repo, task, user_text=text)
     if task.task_type in BAD_DEFINITION_TASK_TYPES and is_bad_definition_text(text):
         return _handle_bad_definition_turn(runtime, repo, task, turn.user_text)
     if task.task_type == TASK_TYPE_MODELING and is_calibration_text(text):
@@ -996,6 +1007,7 @@ def _dispatch_driver_turn(
     model_diagnostic_request: Mapping[str, object] | None = None,
     feature_preprocessing_request: Mapping[str, object] | None = None,
     feature_diagnostic_request: Mapping[str, object] | None = None,
+    post_loan_request: Mapping[str, object] | None = None,
     reject_inference_request: Mapping[str, object] | None = None,
     calibration_request: Mapping[str, object] | None = None,
     bad_definition_request: Mapping[str, object] | None = None,
@@ -1025,6 +1037,7 @@ def _dispatch_driver_turn(
         model_diagnostic_request=model_diagnostic_request,
         feature_preprocessing_request=feature_preprocessing_request,
         feature_diagnostic_request=feature_diagnostic_request,
+        post_loan_request=post_loan_request,
         reject_inference_request=reject_inference_request,
         calibration_request=calibration_request,
         bad_definition_request=bad_definition_request,

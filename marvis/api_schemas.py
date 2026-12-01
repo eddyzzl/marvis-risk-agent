@@ -15,6 +15,8 @@ from pydantic import (
     model_validator,
 )
 
+from marvis.collection.scorecard_review import CollectionScorecardRequest
+from marvis.risk_context.post_loan_review import PostLoanAssessmentRequest
 from marvis.domain import TASK_TYPE_VALIDATION
 from marvis.business_acceptance import BusinessObjective
 from marvis.agent.strategy_workflows import MANUAL_STANDARD_STRATEGY_WORKFLOWS
@@ -2305,6 +2307,7 @@ class AgentMessageRequest(BaseModel):
     model_diagnostic_request: ModelDiagnosticSetupRequest | None = None
     feature_preprocessing_request: PreprocessingRequest | DateDerivationRequest | None = None
     feature_diagnostic_request: AnyFeatureDiagnosticRequest | None = None
+    post_loan_request: PostLoanAssessmentRequest | CollectionScorecardRequest | None = None
     reject_inference_request: RejectInferenceRequest | None = None
     calibration_request: CalibrationRequest | None = None
     bad_definition_request: BadDefinitionRequest | None = None

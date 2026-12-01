@@ -29,7 +29,7 @@ from marvis.agent.semantic_intent import INTENT_MONITORING_SCHEDULE
 from marvis.agent.semantic_intent import INTENT_MODEL_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_FEATURE_FACTORY
 from marvis.agent.semantic_intent import INTENT_FEATURE_PREPROCESSING
-from marvis.agent.semantic_intent import INTENT_FEATURE_DIAGNOSTIC
+from marvis.agent.semantic_intent import INTENT_POST_LOAN, INTENT_FEATURE_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_REJECT_INFERENCE, INTENT_CALIBRATION
 from marvis.agent.semantic_intent import INTENT_BAD_DEFINITION
 from marvis.agent.semantic_intent import INTENT_SQL_QUERY
@@ -629,6 +629,8 @@ def _semantic_intent_route_contract(
                 INTENT_RISK_STANDARD_VINTAGE,
             )
         )
+    if task.task_type == TASK_TYPE_STRATEGY:
+        allowed.append(INTENT_POST_LOAN)
     allowed.extend(_conversation_action_intents(runtime, task))
     from marvis.agent.bad_definition_setup import BAD_DEFINITION_TASK_TYPES
     if task.task_type in BAD_DEFINITION_TASK_TYPES:
