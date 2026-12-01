@@ -239,48 +239,259 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "dataset_id": {"type": "string", "minLength": 1},
-          "feature": {"type": "string", "minLength": 1},
-          "target_col": {"type": "string", "minLength": 1},
-          "method": {"type": "string", "enum": ["equal_frequency", "quantile", "equal_width", "manual", "chimerge", "tree"]},
-          "max_bins": {"type": "integer", "minimum": 1},
-          "bins": {"type": "integer", "minimum": 1},
-          "breakpoints": {"type": "array", "items": {"type": "number"}},
-          "enforce_monotonic": {"type": "boolean"},
-          "monotonic_direction": {"type": "string", "enum": ["auto", "increasing", "decreasing"]},
-          "seed": {"type": "integer"},
-          "drop_nan_labels": {"type": "boolean"},
-          "sentinel_values": {"type": "array", "items": {"type": "number"}},
-          "min_bin_pct": {"type": "number", "minimum": 0, "maximum": 1}
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "feature": {
+            "type": "string",
+            "minLength": 1
+          },
+          "target_col": {
+            "type": "string",
+            "minLength": 1
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "equal_frequency",
+              "quantile",
+              "equal_width",
+              "manual",
+              "chimerge",
+              "tree"
+            ]
+          },
+          "max_bins": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "bins": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "breakpoints": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "enforce_monotonic": {
+            "type": "boolean"
+          },
+          "monotonic_direction": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "increasing",
+              "decreasing"
+            ]
+          },
+          "seed": {
+            "type": "integer"
+          },
+          "drop_nan_labels": {
+            "type": "boolean"
+          },
+          "sentinel_values": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "min_bin_pct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "diagnostic_review": {
+            "type": "object"
+          }
         },
-        "required": ["dataset_id", "feature", "target_col", "method"],
+        "required": [
+          "dataset_id",
+          "feature",
+          "target_col",
+          "method"
+        ],
         "additionalProperties": false
       },
       "output_schema": {
-        "type": "object",
-        "properties": {
-          "feature": {"type": "string"},
-          "method": {"type": "string"},
-          "bins": {"type": "array", "items": {"type": "object"}},
-          "edges": {"type": "array", "items": {"type": "number"}},
-          "total_iv": {"type": "number"},
-          "monotonic": {"type": "boolean"},
-          "na_bin": {"type": ["object", "null"]},
-          "monotonic_enforced": {"type": "boolean"},
-          "monotonic_direction": {"type": "string"},
-          "monotonic_before": {"type": "boolean"},
-          "total_iv_before_monotonic": {"type": "number"},
-          "edges_before_monotonic": {"type": "array", "items": {"type": "number"}},
-          "nan_labels_dropped": {"type": "integer", "minimum": 0}
-        },
-        "required": ["feature", "method", "bins", "edges", "total_iv", "monotonic", "na_bin"],
-        "additionalProperties": false
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "feature": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string"
+              },
+              "bins": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "edges": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "total_iv": {
+                "type": "number"
+              },
+              "monotonic": {
+                "type": "boolean"
+              },
+              "na_bin": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "monotonic_enforced": {
+                "type": "boolean"
+              },
+              "monotonic_direction": {
+                "type": "string"
+              },
+              "monotonic_before": {
+                "type": "boolean"
+              },
+              "total_iv_before_monotonic": {
+                "type": "number"
+              },
+              "edges_before_monotonic": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "nan_labels_dropped": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "feature",
+              "method",
+              "bins",
+              "edges",
+              "total_iv",
+              "monotonic",
+              "na_bin"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "schema_version": {
+                "const": "reviewed-feature-binning.v1"
+              },
+              "feature": {
+                "type": "string"
+              },
+              "method": {
+                "type": "string"
+              },
+              "requested_bins": {
+                "type": "integer"
+              },
+              "initial_bins": {
+                "type": "integer"
+              },
+              "actual_bins": {
+                "type": "integer"
+              },
+              "edges": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                }
+              },
+              "edges_before_monotonic": {
+                "type": "array",
+                "items": {
+                  "type": [
+                    "number",
+                    "string"
+                  ]
+                }
+              },
+              "monotonic_requested": {
+                "type": "string"
+              },
+              "monotonic_resolved": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "boundary_selection_uses_labels": {
+                "type": "boolean"
+              },
+              "fit": {
+                "type": "object"
+              },
+              "evaluations": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "woe_definition": {
+                "type": "string"
+              },
+              "edge_interval_convention": {
+                "type": "string"
+              },
+              "degraded_binning": {
+                "type": "boolean"
+              },
+              "empty_bin_semantics": {
+                "type": "string"
+              },
+              "mutation_policy": {
+                "type": "string"
+              },
+              "diagnostic_context": {
+                "type": "object"
+              },
+              "total_iv": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              }
+            },
+            "required": [
+              "schema_version",
+              "feature",
+              "method",
+              "edges",
+              "fit",
+              "evaluations",
+              "diagnostic_context",
+              "total_iv"
+            ],
+            "additionalProperties": false
+          }
+        ]
       },
       "determinism": "stochastic",
       "timeout_seconds": 120,
       "failure_policy": "fail",
       "entrypoint": "tool_bin_feature",
-      "side_effects": ["read:dataset"],
+      "side_effects": [
+        "read:dataset"
+      ],
       "memory_limit_mb": 4096
     },
     {
@@ -289,36 +500,188 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "dataset_id": {"type": "string", "minLength": 1},
-          "feature": {"type": "string", "minLength": 1},
-          "base_filter": {"type": "object"},
-          "compare_filter": {"type": "object"},
-          "bins": {"type": "integer", "minimum": 1}
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "feature": {
+            "type": "string",
+            "minLength": 1
+          },
+          "base_filter": {
+            "type": "object"
+          },
+          "compare_filter": {
+            "type": "object"
+          },
+          "bins": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "base_population": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string",
+                "minLength": 1
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "column",
+              "values"
+            ],
+            "additionalProperties": false
+          },
+          "compare_population": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string",
+                "minLength": 1
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "column",
+              "values"
+            ],
+            "additionalProperties": false
+          },
+          "min_population_rows": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sentinel_values": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "diagnostic_review": {
+            "type": "object",
+            "description": "Platform-frozen reviewed request, source versions and membership evidence."
+          }
         },
-        "required": ["dataset_id", "feature"],
+        "required": [
+          "dataset_id",
+          "feature"
+        ],
         "additionalProperties": false
       },
       "output_schema": {
-        "type": "object",
-        "properties": {
-          "dataset_id": {"type": "string"},
-          "feature": {"type": "string"},
-          "psi": {"type": "number", "minimum": 0},
-          "psi_version": {"const": "psi.v2_with_missing"},
-          "missing_rate_expected": {"type": "number", "minimum": 0, "maximum": 1},
-          "missing_rate_actual": {"type": "number", "minimum": 0, "maximum": 1},
-          "missing_rate_delta": {"type": "number", "minimum": -1, "maximum": 1},
-          "edges": {"type": "array", "items": {"type": "number"}},
-          "bin_distributions": {"type": "object"}
-        },
-        "required": ["dataset_id", "feature", "psi", "edges", "bin_distributions", "psi_version", "missing_rate_expected", "missing_rate_actual", "missing_rate_delta"],
-        "additionalProperties": false
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "dataset_id": {
+                "type": "string"
+              },
+              "feature": {
+                "type": "string"
+              },
+              "psi": {
+                "type": "number",
+                "minimum": 0
+              },
+              "psi_version": {
+                "const": "psi.v2_with_missing"
+              },
+              "missing_rate_expected": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "missing_rate_actual": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "missing_rate_delta": {
+                "type": "number",
+                "minimum": -1,
+                "maximum": 1
+              },
+              "edges": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
+              "bin_distributions": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "dataset_id",
+              "feature",
+              "psi",
+              "edges",
+              "bin_distributions",
+              "psi_version",
+              "missing_rate_expected",
+              "missing_rate_actual",
+              "missing_rate_delta"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "schema_version": {
+                "const": "reviewed-feature-psi.v1"
+              },
+              "psi": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0
+              },
+              "status": {
+                "enum": [
+                  "available",
+                  "limited"
+                ]
+              },
+              "diagnostic_context": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "schema_version",
+              "feature",
+              "psi",
+              "status",
+              "base",
+              "compare",
+              "bins",
+              "diagnostic_context"
+            ]
+          }
+        ]
       },
       "determinism": "deterministic",
       "timeout_seconds": 120,
       "failure_policy": "fail",
       "entrypoint": "tool_compute_psi",
-      "side_effects": ["read:dataset"],
+      "side_effects": [
+        "read:dataset"
+      ],
       "memory_limit_mb": 4096
     },
     {
@@ -327,31 +690,143 @@
       "input_schema": {
         "type": "object",
         "properties": {
-          "dataset_id": {"type": "string", "minLength": 1},
-          "features": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1},
-          "method": {"type": "string", "enum": ["pearson", "spearman"]},
-          "threshold": {"type": "number", "minimum": 0, "maximum": 1}
+          "dataset_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "features": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "minItems": 1
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "pearson",
+              "spearman"
+            ]
+          },
+          "threshold": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          "min_pair_rows": {
+            "type": "integer",
+            "minimum": 3
+          },
+          "population": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string",
+                "minLength": 1
+              },
+              "values": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "minItems": 1
+              }
+            },
+            "required": [
+              "column",
+              "values"
+            ],
+            "additionalProperties": false
+          },
+          "sentinel_values": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "diagnostic_review": {
+            "type": "object",
+            "description": "Platform-frozen reviewed request, source versions and membership evidence."
+          }
         },
-        "required": ["dataset_id", "features"],
+        "required": [
+          "dataset_id",
+          "features"
+        ],
         "additionalProperties": false
       },
       "output_schema": {
-        "type": "object",
-        "properties": {
-          "dataset_id": {"type": "string"},
-          "features": {"type": "array", "items": {"type": "string"}},
-          "matrix": {"type": "array", "items": {"type": "array", "items": {"type": "number"}}},
-          "collinear_pairs": {"type": "array", "items": {"type": "array"}},
-          "vif": {"type": "object"}
-        },
-        "required": ["dataset_id", "features", "matrix", "collinear_pairs", "vif"],
-        "additionalProperties": false
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "dataset_id": {
+                "type": "string"
+              },
+              "features": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "matrix": {
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "items": {
+                    "type": "number"
+                  }
+                }
+              },
+              "collinear_pairs": {
+                "type": "array",
+                "items": {
+                  "type": "array"
+                }
+              },
+              "vif": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "dataset_id",
+              "features",
+              "matrix",
+              "collinear_pairs",
+              "vif"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "schema_version": {
+                "const": "reviewed-feature-correlation.v1"
+              },
+              "diagnostic_context": {
+                "type": "object"
+              }
+            },
+            "required": [
+              "schema_version",
+              "features",
+              "matrix",
+              "pairs",
+              "vif",
+              "diagnostic_context"
+            ]
+          }
+        ]
       },
       "determinism": "deterministic",
       "timeout_seconds": 120,
       "failure_policy": "fail",
       "entrypoint": "tool_correlation_analysis",
-      "side_effects": ["read:dataset"],
+      "side_effects": [
+        "read:dataset"
+      ],
       "memory_limit_mb": 4096
     },
     {
@@ -635,7 +1110,8 @@
         "type": "object",
         "properties": {
           "dataset_id": {"type": "string", "minLength": 1},
-          "recipe": {"type": "array", "items": {"type": "object"}, "minItems": 1}
+          "recipe": {"type": "array", "items": {"type": "object"}, "minItems": 1},
+          "preprocessing_review": {"type": "object"}
         },
         "required": ["dataset_id", "recipe"],
         "additionalProperties": false
@@ -644,7 +1120,11 @@
         "type": "object",
         "properties": {
           "result_dataset_id": {"type": "string"},
-          "new_columns": {"type": "array", "items": {"type": "string"}}
+          "new_columns": {"type": "array", "items": {"type": "string"}},
+          "date_diagnostics": {"type": "array", "items": {"type": "object"}},
+          "preprocessing_context": {"type": "object"},
+          "parameter_path": {"type": "string"},
+          "parameter_content_hash": {"type": "string"}
         },
         "required": ["result_dataset_id", "new_columns"],
         "additionalProperties": false
@@ -653,7 +1133,7 @@
       "timeout_seconds": 120,
       "failure_policy": "fail",
       "entrypoint": "tool_derive_date_features",
-      "side_effects": ["read:dataset", "write:dataset"],
+      "side_effects": ["read:dataset", "write:dataset", "write:artifact"],
       "memory_limit_mb": 4096
     }
   ],

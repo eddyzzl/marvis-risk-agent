@@ -6,9 +6,10 @@ from marvis.plugins.manifest import ToolRef
 
 TITLES = {"woe_encode": "数值 WOE 编码", "woe_encode_categorical": "类别 WOE 编码",
           "onehot_encode": "One-hot 编码", "normalize": "标准化",
-          "impute_missing": "缺失填补", "cap_outliers": "异常值截尾"}
+          "impute_missing": "缺失填补", "cap_outliers": "异常值截尾", "derive_date_features": "日期衍生"}
 COMMON = ("dataset_id", "split_col", "train_values", "holdout_values", "allow_full_fit", "preprocessing_review")
 FIELDS = {
+    "derive_date_features": ("recipe",),
     "woe_encode": ("features", "target_col", "drop_nan_labels", "method", "max_bins", "breakpoints", "min_bin_pct", "sentinel_values"),
     "woe_encode_categorical": ("features", "target_col", "drop_nan_labels", "min_count", "smoothing"),
     "onehot_encode": ("columns", "max_categories"),

@@ -39,6 +39,8 @@ def capture_preprocessing_review(settings, task_id, request):
         raise FeatureError("预处理数据不属于当前任务或内容版本已变化。")
     frame = registry.read_authenticated_parquet_snapshot(dataset.id, preserve_integer_values=True)
     operation, inputs = request.tool_inputs()
+    if operation == "derive_date_features":
+        return _capture_dates(settings, task_id, request, registry, workspace, dataset, frame, inputs)
     required = [*request.columns, *([request.fit.split_col] if request.fit.split_col else []),
                 *([request.labels.target_col] if request.labels else [])]
     if set(required) - set(frame.columns):
@@ -103,7 +105,7 @@ def prepare_preprocessing(settings, task_id, request):
 def _validate(settings, task_id, operation, inputs, expected):
     if not isinstance(expected, dict) or expected.get("schema_version") != SCHEMA:
         raise FeatureError("预处理审阅绑定无效。")
-    request = PreprocessingRequest.model_validate(expected.get("request"))
+    request = parse_preprocessing_request(expected.get("request"))
     tool, compiled = request.tool_inputs()
     if operation != tool or _digest(inputs) != _digest(compiled):
         raise FeatureError("预处理参数与审阅定义不一致。")
@@ -111,6 +113,30 @@ def _validate(settings, task_id, operation, inputs, expected):
     if _digest(current) != _digest(expected):
         raise FeatureError("预处理数据、工作区或参数来源在审阅后变化。")
     return current
+
+
+def parse_preprocessing_request(value):
+    from marvis.feature.date_contracts import DateDerivationRequest
+    model = DateDerivationRequest if (value or {}).get("transform", {}).get("operation") == "derive_date_features" else PreprocessingRequest
+    return model.model_validate(value)
+
+
+def _capture_dates(settings, task_id, request, registry, workspace, dataset, frame, inputs):
+    from marvis.feature.derived_preprocessing import derive_with_parameters
+    counts = []
+    _, outputs, _, _ = derive_with_parameters(frame, inputs["recipe"], dataset_id=dataset.id,
+                                              target_col=dataset.target_col, date_diagnostics=counts)
+    parent = load_preprocessing_state(registry, dataset.id)
+    if (_digest(asdict(registry.get(dataset.id))) != _digest(asdict(dataset))
+            or _digest(data_workspace_snapshot_to_dict(DataWorkspaceRepository(settings.db_path).get_or_default(task_id)))
+            != _digest(data_workspace_snapshot_to_dict(workspace))):
+        raise FeatureError("日期衍生来源在准备期间变化，请重新发起。")
+    return {"schema_version": SCHEMA, "task_id": task_id, "request": request.model_dump(exclude_none=True),
+            "dataset_sha256": _digest(asdict(dataset)), "workspace_sha256": _digest(data_workspace_snapshot_to_dict(workspace)),
+            "parent_preprocessing_sha256": _digest(asdict(parent)), "parent_preprocessing_assurance": parent.assurance,
+            "date_diagnostics": counts, "new_columns": outputs, "row_count": len(frame),
+            "label_declaration_status": "not_applicable", "historical_availability": "not_established",
+            "time_use_declaration_status": "unverified"}
 
 
 def reviewed_preprocessing(operation):

@@ -141,7 +141,7 @@ def aggregate_feature(
     return apply_aggregate_parameters(df, params)
 
 
-def derive_date_features(df: pd.DataFrame, recipe: list[dict]) -> tuple[pd.DataFrame, list[str]]:
+def derive_date_features(df: pd.DataFrame, recipe: list[dict], *, diagnostics=None) -> tuple[pd.DataFrame, list[str]]:
     """Derive deterministic numeric features from date/datetime columns (PREP-7).
 
     Each ``recipe`` item is one of:
@@ -172,20 +172,38 @@ def derive_date_features(df: pd.DataFrame, recipe: list[dict]) -> tuple[pd.DataF
             raise FeatureError(f"unsupported date derive kind: {kind}")
         col = str(item["col"])
         _assert_columns(out, [col])
-        col_dates = pd.to_datetime(out[col], errors="coerce")
+        explicit = "date_format" in item
+        counts = None
+        if explicit:
+            from marvis.feature.date_parsing import parse_dates
+            col_dates, counts = parse_dates(out[col], item["date_format"], item.get("invalid_dates"))
+        else:
+            col_dates = pd.to_datetime(out[col], errors="coerce")
         if kind == "month":
-            new_col = f"{col}__month"
+            new_col = item.get("output_col", f"{col}__month")
             _assert_no_conflicts(out, {new_col: None})
             out[new_col] = col_dates.dt.month.to_numpy(dtype=float)
             new_cols.append(new_col)
+            if diagnostics is not None and explicit:
+                diagnostics.append({"output_col": new_col, "input": counts, "negative_values": 0})
             continue
 
         anchor = item.get("anchor")
-        anchor_dates, anchor_label = _resolve_date_anchor(out, anchor)
+        if explicit:
+            from marvis.feature.date_parsing import explicit_anchor
+            anchor_dates, anchor_label, anchor_counts = explicit_anchor(out, item)
+            if col_dates.notna().any() and anchor_dates.notna().any() and str(col_dates.dt.tz) != str(anchor_dates.dt.tz):
+                raise FeatureError("输入与参考日期时区不同，不会隐式转换。")
+        else:
+            anchor_dates, anchor_label = _resolve_date_anchor(out, anchor)
         unit = "months" if kind == "tenure_months" else str(item.get("unit") or "days")
         if unit not in {"days", "months"}:
             raise FeatureError("unit must be 'days' or 'months'")
-        delta_days = (col_dates - anchor_dates).dt.days.to_numpy(dtype=float)
+        try:
+            delta_days = ((col_dates - anchor_dates).dt.days.to_numpy(dtype=float)
+                          if col_dates.notna().any() and anchor_dates.notna().any() else np.full(len(out), np.nan))
+        except (ValueError, TypeError, OverflowError) as exc:
+            raise FeatureError("日期差无法在当前时间精度内无损表示。") from exc
         if unit == "days":
             values = delta_days
         else:
@@ -194,9 +212,13 @@ def derive_date_features(df: pd.DataFrame, recipe: list[dict]) -> tuple[pd.DataF
             new_col = f"{col}__months_on_book"
         else:
             new_col = f"{col}__{unit}_since_{anchor_label}"
+        new_col = item.get("output_col", new_col)
         _assert_no_conflicts(out, {new_col: None})
         out[new_col] = values
         new_cols.append(new_col)
+        if diagnostics is not None and explicit:
+            diagnostics.append({"output_col": new_col, "input": counts, "anchor": anchor_counts,
+                                "negative_values": int((values < 0).sum())})
 
     repeated = _duplicates(new_cols)
     if repeated:

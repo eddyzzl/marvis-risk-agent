@@ -3,6 +3,7 @@ from __future__ import annotations
 from dataclasses import asdict, is_dataclass
 from pathlib import Path
 from typing import Any
+import json
 import uuid
 
 import numpy as np
@@ -1006,6 +1007,9 @@ def tool_analyze_feature_bins(inputs: dict, ctx) -> dict:
 
 
 def tool_bin_feature(inputs: dict, ctx) -> dict:
+    if "diagnostic_review" in inputs:
+        from marvis.feature.diagnostic_review import run_reviewed_binning
+        return run_reviewed_binning(inputs, ctx, edge_builder=_edges_for)
     runtime = _runtime(ctx)
     _dataset, frame = _read_frame(
         runtime,
@@ -1058,7 +1062,19 @@ def tool_bin_feature(inputs: dict, ctx) -> dict:
     return payload
 
 
+def _refuse_reviewed_only_fields(inputs: dict, fields: tuple[str, ...]) -> None:
+    # The direct path does not implement these; dropping them would compute
+    # over the whole table (for PSI: the whole pool against itself, PSI=0).
+    present = [field for field in fields if field in inputs]
+    if present:
+        raise FeatureError(f"{', '.join(present)} require a reviewed feature diagnostic; request it through the diagnostic review.")
+
+
 def tool_compute_psi(inputs: dict, ctx) -> dict:
+    if "diagnostic_review" in inputs:
+        from marvis.feature.diagnostic_review import run_reviewed_psi
+        return run_reviewed_psi(inputs, ctx)
+    _refuse_reviewed_only_fields(inputs, ("base_population", "compare_population", "min_population_rows", "sentinel_values"))
     runtime = _runtime(ctx)
     feature = str(inputs["feature"])
     columns = _unique([feature, *_filter_columns(inputs.get("base_filter")), *_filter_columns(inputs.get("compare_filter"))])
@@ -1086,6 +1102,10 @@ def tool_compute_psi(inputs: dict, ctx) -> dict:
 
 
 def tool_correlation_analysis(inputs: dict, ctx) -> dict:
+    if "diagnostic_review" in inputs:
+        from marvis.feature.diagnostic_review import run_reviewed_correlation
+        return run_reviewed_correlation(inputs, ctx)
+    _refuse_reviewed_only_fields(inputs, ("population", "min_pair_rows", "sentinel_values"))
     runtime = _runtime(ctx)
     dataset, frame = _read_frame(
         runtime,
@@ -1509,20 +1529,27 @@ def tool_cross_features(inputs: dict, ctx) -> dict:
     return {"result_dataset_id": result.id, "new_columns": new_columns}
 
 
+@reviewed_preprocessing("derive_date_features")
 def tool_derive_date_features(inputs: dict, ctx) -> dict:
     """Derive datediff/month/tenure-months numeric columns from date-role columns
     (PREP-7). Opt-in: never runs as part of any default template, so a caller must
     explicitly invoke it (with a date column identified e.g. via profiling/schema
     inference) to pull date information into the modeling frame."""
     runtime = _runtime(ctx)
-    dataset, frame = _read_frame(runtime, ctx, str(inputs["dataset_id"]))
+    dataset, frame = _read_frame(runtime, ctx, str(inputs["dataset_id"]), preserve_integer_values=True)
     if any(item.get("kind") not in {"month", "datediff", "tenure_months"} for item in inputs["recipe"]):
         raise FeatureError("date derivation requires a date recipe")
+    counts = []
     derived, new_columns, steps, _ = derive_with_parameters(
         frame, list(inputs["recipe"]), dataset_id=dataset.id, target_col=dataset.target_col,
+        date_diagnostics=counts,
     )
-    result = _register_frame(runtime, derived, dataset, ctx, "datefeat", preprocessing_steps=steps, fit=[])
-    return {"result_dataset_id": result.id, "new_columns": new_columns}
+    parameters = {"date_diagnostics": counts} if counts else None
+    result = _register_frame(runtime, derived, dataset, ctx, "datefeat", preprocessing_steps=steps, fit=[],
+                             parameter_export=parameters)
+    return {"result_dataset_id": result.id, "new_columns": new_columns,
+            **({"date_diagnostics": counts, "parameter_path": parameters["path"],
+                "parameter_content_hash": parameters["content_hash"]} if parameters is not None else {})}
 
 
 class _Runtime(PackRuntime):
@@ -1590,6 +1617,7 @@ def _register_frame(
     preprocessing_step: dict[str, Any] | None = None,
     preprocessing_steps: list[dict[str, Any]] | None = None,
     fit: dict[str, Any] | list[dict[str, Any]] | None = None,
+    parameter_export: dict | None = None,
 ):
     out_path = runtime.datasets_root / ctx.task_id / "feature" / f"{source_dataset.id}_{suffix}_{uuid.uuid4().hex}.parquet"
     uow = ArtifactUnitOfWork()
@@ -1622,6 +1650,15 @@ def _register_frame(
             sidecar_name = sidecar_path(Path(out_path.name)).name
             sidecar_artifact = uow.stage_file(out_path.parent, sidecar_name)
             write_preprocessing_chain(sidecar_artifact.path, chain)
+        if parameter_export is not None:
+            export_root = Path(ctx.workspace) / "tasks" / ctx.task_id / "feature"
+            export_artifact = uow.stage_file(export_root, out_path.stem + "_parameters.json")
+            export_artifact.path.write_text(json.dumps({"schema_version": "date-derivation-export.v1",
+                "source_dataset_id": source_dataset.id, "source_content_hash": source_dataset.content_hash,
+                "preprocessing_steps": chain, "date_diagnostics": parameter_export["date_diagnostics"],
+                "date_difference_direction": "input_minus_reference", "average_month_days": 30.436875,
+                "historical_availability": "not_established"}, ensure_ascii=False, indent=2), encoding="utf-8")
+            export_hash = sha256_file(export_artifact.path)
         register_kwargs = {
             "task_id": ctx.task_id,
             "role": "derived",
@@ -1645,11 +1682,25 @@ def _register_frame(
                     )
                 if sha256_file(artifact.final_path) != output_hash:
                     raise FeatureError("transformed dataset changed before commit")
+                if parameter_export is not None:
+                    from marvis.repositories.task_artifacts import TaskArtifactRepository
+                    if sha256_file(export_artifact.final_path) != export_hash:
+                        raise FeatureError("date parameter export changed before commit")
+                    record = TaskArtifactRepository(runtime.registry._repo.db_path).register_on_connection(
+                        conn, task_id=ctx.task_id, kind="date_derivation_parameters",
+                        path=export_artifact.final_path.relative_to(Path(ctx.workspace)).as_posix(),
+                        content_hash=export_hash, origin_tool="feature.derive_date_features",
+                        provenance={"output_dataset_id": registered.id, "output_content_hash": registered.content_hash,
+                                    "source_dataset_id": source_dataset.id, "source_content_hash": source_dataset.content_hash},
+                    )
+                    parameter_export.update(path=record["path"], content_hash=record["content_hash"])
                 review_at_commit()
                 return registered
             return uow.finalize_with_connection(
                 transaction, commit,
             )
+        if parameter_export is not None:
+            raise FeatureError("date parameter export requires transactional dataset registration")
         return uow.finalize(
             lambda: runtime.registry.register_existing(artifact.final_path, **register_kwargs)
         )

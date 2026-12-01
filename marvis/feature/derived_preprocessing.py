@@ -17,7 +17,7 @@ from marvis.feature.errors import FeatureError
 from marvis.feature.fit_scope import fit_membership
 
 
-def derive_with_parameters(frame, recipe, *, dataset_id, target_col=None, before_fit=None):
+def derive_with_parameters(frame, recipe, *, dataset_id, target_col=None, before_fit=None, date_diagnostics=None):
     out, columns, steps, fits = frame.copy(), [], [], []
     for item in recipe:
         kind = item.get("kind")
@@ -81,7 +81,7 @@ def derive_with_parameters(frame, recipe, *, dataset_id, target_col=None, before
                     )
                 added.extend(produced)
         else:
-            out, added = _row_local(out, item)
+            out, added = _row_local(out, item, date_diagnostics=date_diagnostics)
             steps.append(
                 {
                     "kind": "derive",
@@ -107,12 +107,13 @@ def recipe_inputs(item, columns):
     if kind not in fields:
         raise FeatureError(f"unsupported derive recipe kind: {kind}")
     result = [str(item[key]) for key in fields[kind]]
-    if kind in {"datediff", "tenure_months"} and item.get("anchor") in columns:
+    if (kind in {"datediff", "tenure_months"} and item.get("anchor_kind") != "literal"
+            and item.get("anchor") in columns):
         result.append(str(item["anchor"]))
     return list(dict.fromkeys(result))
 
 
-def _row_local(frame, item):
+def _row_local(frame, item, *, date_diagnostics=None):
     kind = item.get("kind")
     if kind == "cross":
         return cross_arithmetic(
@@ -123,7 +124,7 @@ def _row_local(frame, item):
     if kind == "transform" and set(item["ops"]) <= {"log1p"}:
         return transform_feature(frame, str(item["col"]), list(item["ops"]))
     if kind in {"month", "datediff", "tenure_months"}:
-        return derive_date_features(frame, [item])
+        return derive_date_features(frame, [item], diagnostics=date_diagnostics)
     raise FeatureError(
         "population-dependent derivation requires frozen fitted parameters"
     )

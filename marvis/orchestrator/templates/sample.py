@@ -101,6 +101,7 @@ from marvis.orchestrator.templates.validation import MODEL_VALIDATION
 from marvis.orchestrator.templates.strategy_diagnostics import STRATEGY_DIAGNOSTIC_TEMPLATES
 from marvis.orchestrator.templates.model_diagnostics import MODEL_DIAGNOSTIC_TEMPLATES
 from marvis.orchestrator.templates.feature_preprocessing import FEATURE_PREPROCESSING_TEMPLATES
+from marvis.orchestrator.templates.feature_diagnostics import FEATURE_DIAGNOSTIC_TEMPLATES
 from marvis.orchestrator.templates.reject_inference import REJECT_INFERENCE_TEMPLATE
 from marvis.orchestrator.templates.calibration import CALIBRATION_TEMPLATE
 from marvis.orchestrator.templates.bad_definition import BAD_DEFINITION_TEMPLATE
@@ -112,6 +113,7 @@ from marvis.orchestrator.templates.post_loan import POST_LOAN_TEMPLATES
 # them into the registry in the product display order.
 BUILTIN_TEMPLATES = (
     *POST_LOAN_TEMPLATES,
+    *FEATURE_DIAGNOSTIC_TEMPLATES,
     *FEATURE_PREPROCESSING_TEMPLATES,
     REJECT_INFERENCE_TEMPLATE,
     CALIBRATION_TEMPLATE,
