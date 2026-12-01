@@ -106,7 +106,7 @@ def test_create_dialog_keyboard_validation_payload_and_backdrop_execute_in_brows
                 {"name": "model.pmml", "mimeType": "application/xml", "buffer": b"<PMML/>"},
             ])
             page.click("#createTaskButton")
-            page.wait_for_function("document.getElementById('createTaskButton').disabled === false")
+            page.locator("#createTaskButton:enabled").wait_for()
             assert len(uploads) == 1
             assert len(posts) == 2
             assert posts[1]["source_dir"] == "/uploaded/bundle"
@@ -124,26 +124,24 @@ def test_create_dialog_keyboard_validation_payload_and_backdrop_execute_in_brows
 
 def test_frozen_snapshot_sanitizer_uses_real_dom_and_keeps_safe_content():
     playwright = pytest.importorskip("playwright.sync_api")
-    app = (Path(__file__).resolve().parents[1] / "marvis/static/app.js").read_text()
-    sanitize = slice_function(app, "function stripIdsFromHtml(")
-    with playwright.sync_playwright() as pw:
+    with _serve_smoke_page("<main id='live'></main>") as address, playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 1600, "height": 1000})
-            page.set_content("<main id='live'></main>")
-            outcome = page.evaluate("(source) => {" + sanitize + """
+            page.goto(address)
+            outcome = page.evaluate("""async () => {
+                const {createFrozenEvidenceCard} = await import("/marvis/static/js/agent-evidence-presentation.js");
                 const raw = `<section id="stale" onclick="window.executed=1"><script>window.executed=2</script>
                   <button id="stale-button" onfocus="window.executed=3">用户内容</button><table><tr><td>42</td></tr></table></section>`;
-                const safe = stripIdsFromHtml(raw);
-                document.querySelector('main').innerHTML = safe;
-                document.querySelector('button').click(); document.querySelector('button').focus();
-                return {scripts:document.querySelectorAll('script').length,
+                const card = createFrozenEvidenceCard({label: "已归档", contentHtml: raw});
+                document.querySelector("main").append(card);
+                return {scripts:card.querySelectorAll('script').length, controls:card.querySelectorAll('button').length,
                   ids:[...document.querySelectorAll('main [id]')].map(x=>x.id),
                   events:[...document.querySelectorAll('main *')].flatMap(x=>[...x.attributes].filter(a=>/^on/i.test(a.name))),
-                  text:document.querySelector('button').textContent, cell:document.querySelector('td').textContent,
+                  text:card.querySelector('.agent-frozen-control').textContent, cell:document.querySelector('td').textContent,
                   executed:window.executed || null};
-            }""", "")
-            assert outcome == {"scripts": 0, "ids": [], "events": [], "text": "用户内容", "cell": "42", "executed": None}
+            }""")
+            assert outcome == {"scripts": 0, "controls": 0, "ids": [], "events": [], "text": "用户内容", "cell": "42", "executed": None}
         finally:
             browser.close()
 
@@ -195,24 +193,37 @@ def test_step_rail_keeps_scroll_and_nodes_while_elapsed_text_updates_in_browser(
             browser.close()
 
 
+def _bind_result_scroll(page):
+    page.evaluate("""async () => {
+      const {createResultScrollController} = await import("/marvis/static/js/result-scroll.js");
+      const {createTaskSession} = await import("/marvis/static/js/task-session.js");
+      const view = createResultScrollController({
+        $: id => document.getElementById(id), taskSession: createTaskSession(),
+        selectedTaskIsAgentMode: () => false, taskResolvedStatus: () => ({key: "running"}),
+        conversationResultFolds: {}, resultScrollPositionsStorageKey: "positions",
+      });
+      view.bind();
+      window.refreshGlass = view.syncTaskHeroGlassLayout;
+    }""")
+
+
 def test_workspace_wheel_glass_state_and_rebuilt_metric_tooltips_use_real_dom():
     playwright = pytest.importorskip("playwright.sync_api")
-    app_js = (Path(__file__).resolve().parents[1] / "marvis/static/app.js").read_text()
-    metrics_js = (Path(__file__).resolve().parents[1] / "marvis/static/js/metric-tables.js").read_text()
-    functions = "\n".join(slice_function(app_js, signature) for signature in (
-        "function scrollTargetIsWithin(", "function routeWorkspaceWheelToResult(",
-        "function setTaskHeroGlassActive(", "function updateTaskHeroGlassState(",
-    )) + "\n" + slice_function(metrics_js, "export function attachMetricTooltip(").replace("export ", "", 1)
-    with playwright.sync_playwright() as pw:
-        browser = pw.chromium.launch()
-        try:
-            page = browser.new_page(viewport={"width": 1600, "height": 1000})
-            page.set_content('''<div id="appShell"><div id="resultWorkspace"><div id="taskHero">标题</div>
+    markup = '''<div id="appShell"><div id="resultWorkspace"><div class="workspace-head"><div id="taskHero">标题</div></div>
             <div id="blank">空白</div><div id="progressRail">阶段</div><input id="input">
             <div id="resultScrollContent" style="height:100px;overflow:auto"><div style="height:500px">结果</div></div>
             <div id="metricPreview"><span data-tip="第一项说明">1</span></div></div></div>
-            <div id="metricTooltip" hidden></div>''')
-            page.evaluate("source => { const $=id=>document.getElementById(id); let taskHeroCanScroll=false,taskHeroGlassActive=null,metricTooltipAttached=false; eval(source + `\n document.addEventListener('wheel',routeWorkspaceWheelToResult,{passive:false});window.refreshGlass=()=>updateTaskHeroGlassState({measureScroll:true}); attachMetricTooltip($('metricPreview'));`); }", functions)
+            <div id="metricTooltip" hidden></div>'''
+    with _serve_smoke_page(markup) as address, playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1600, "height": 1000})
+            page.goto(address)
+            _bind_result_scroll(page)
+            page.evaluate("""async () => {
+              const {attachMetricTooltip} = await import("/marvis/static/js/metric-tables.js");
+              attachMetricTooltip(document.getElementById("metricPreview"));
+            }""")
             result = page.evaluate('''() => {
               const scroll=document.getElementById('resultScrollContent');
               const wheel=id=>{const event=new WheelEvent('wheel',{deltaY:30,bubbles:true,cancelable:true});document.getElementById(id).dispatchEvent(event);return event.defaultPrevented;};
@@ -304,16 +315,13 @@ def test_sidebar_preferences_settings_navigation_and_model_test_execute_in_brows
 
 def test_task_hero_toggle_updates_inert_details_and_ignores_controls_and_selection():
     playwright = pytest.importorskip("playwright.sync_api")
-    app_js = (Path(__file__).resolve().parents[1] / "marvis/static/app.js").read_text()
-    functions = "\n".join(slice_function(app_js, signature) for signature in (
-        "function setTaskHeroCollapsed(", "function handleTaskHeroToggle(",
-    ))
-    with playwright.sync_playwright() as pw:
+    markup = '<div id="resultScrollContent"></div><section id="taskHero"><span id="title">用户任务标题</span><button id="taskHeroToggle">详情</button><button id="action">操作</button><div id="taskHeroDetails">详情内容</div></section>'
+    with _serve_smoke_page(markup) as address, playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 1600, "height": 1000})
-            page.set_content('<section id="taskHero"><span id="title">用户任务标题</span><button id="taskHeroToggle">详情</button><button id="action">操作</button><div id="taskHeroDetails">详情内容</div></section>')
-            page.evaluate("source=>{const $=id=>document.getElementById(id);const syncTaskHeroGlassLayout=()=>{};eval(source+`\n$('taskHero').addEventListener('click',handleTaskHeroToggle);`);}", functions)
+            page.goto(address)
+            _bind_result_scroll(page)
             page.click("#title")
             assert page.locator("#taskHeroDetails").get_attribute("aria-hidden") == "true"
             assert page.locator("#taskHeroDetails").evaluate("element=>element.inert")

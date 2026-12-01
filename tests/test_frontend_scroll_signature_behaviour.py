@@ -35,52 +35,29 @@ const flushFrames = () => frames.splice(0).forEach(callback => callback());
     assert result.returncode == 0, result.stderr
 
 
-FOLLOW_DOUBLES = '''
-const AGENT_USER_SCROLL_INPUT_WINDOW_MS = 250;
-const AGENT_AUTO_SCROLL_BOTTOM_TOLERANCE_PX = 2;
-let agentAutoScrollFollows = true;
-let lastUserScrollInputAt = performance.now();
-let agentMode = true;
-const selectedTaskIsAgentMode = () => agentMode;
-const panel = { scrollHeight: 1000, clientHeight: 400, scrollTop: 600 };
-const $ = () => panel;
-const at = (scrollTop, overrides = {}) => {
-  Object.assign(panel, { scrollHeight: 1000, clientHeight: 400, scrollTop }, overrides);
-  lastUserScrollInputAt = performance.now();
-  recomputeAgentAutoScrollFollow();
-  return agentAutoScrollFollows;
-};
-'''
-
-
 def test_follow_mode_tracks_user_scrolls_and_ignores_impossible_distances():
-    run_node(FOLLOW_DOUBLES + '''
-assert.equal(at(300), false, "scrolling up disengages follow-mode");
-assert.equal(at(599), true, "within the 2px tolerance re-engages it");
-at(300);
-assert.equal(at(700), false, "overscroll bounce (negative distance) leaves it alone");
-assert.equal(at(0, { scrollHeight: 300 }), false, "a panel that cannot scroll leaves it alone");
-// Programmatic scrolls (no recent wheel/touch input) never flip the flag.
-lastUserScrollInputAt = performance.now() - 10_000;
-Object.assign(panel, { scrollHeight: 1000, clientHeight: 400, scrollTop: 600 });
-recomputeAgentAutoScrollFollow();
-assert.equal(agentAutoScrollFollows, false);
-agentMode = false;
-assert.equal(at(600), false, "manual mode does not own follow-mode");
-''', "function recomputeAgentAutoScrollFollow(")
-
-
-def test_result_scroll_recomputes_follow_mode_on_every_scroll():
-    run_node('''
-const rememberResultScrollPosition = () => calls.push("remember");
-const scheduleTaskHeroGlassState = () => calls.push("glass");
-const recomputeAgentAutoScrollFollow = () => calls.push("follow");
+    run_node("""
+const { createScrollFixture } = await import("./tests/js/result-scroll-fixture.mjs");
 taskSession.selectTask({ id: "a" });
-handleResultScroll();
-taskSession.panels.scroll.pendingRestoreTaskId = "a";
-handleResultScroll();
-assert.deepEqual(calls, ["remember", "glass", "follow", "glass", "follow"]);
-''', "function handleResultScroll(")
+const view = createScrollFixture(taskSession);
+const at = (top) => { view.scroll(top); return view.follows(); };
+assert.equal(at(600), true);
+assert.equal(at(590), false);
+assert.equal(at(200), false);
+assert.equal(at(599.4), true);
+view.scroll(300);
+assert.equal(at(700), false, "negative distance leaves follow-mode alone");
+view.panel.scrollHeight = 300;
+assert.equal(at(0), false, "a panel that cannot scroll leaves follow-mode alone");
+view.panel.scrollHeight = 1000;
+view.scroll(600, { user: false });
+assert.equal(view.follows(), false, "programmatic scroll cannot resume following");
+view.scroll(600);
+view.mode.agent = false;
+view.scroll(0);
+view.mode.agent = true;
+assert.equal(view.follows(), true, "manual scrolling does not change agent follow-mode");
+""")
 
 
 def test_step_fingerprint_keys_on_backend_progress_not_the_clock():

@@ -4433,42 +4433,6 @@ def test_submit_driver_confirm_shows_busy_state_and_polls_before_response_resolv
     assert payload["agentMessagesAfter"] == ["seed"]
 
 
-def test_recompute_agent_auto_scroll_follow_toggles_on_position():
-    """Any wheel that leaves the bottom must drop follow-mode to false, even
-    if the user only nudged up by a few pixels. Returning to the bottom (or
-    within sub-pixel rounding of it) must re-engage follow-mode so the next
-    typewriter tick resumes streaming.
-    """
-    app_js = _read_static("app.js")
-    recompute_body = _slice_function(app_js, "function recomputeAgentAutoScrollFollow")
-
-    script = f"let scrollContent = {{ scrollHeight: 1000, clientHeight: 400, scrollTop: 0 }};\nfunction $(id) {{ return id === 'resultScrollContent' ? scrollContent : null; }}\nlet isAgent = true;\nfunction selectedTaskIsAgentMode() {{ return isAgent; }}\nlet agentAutoScrollFollows = true;\nconst AGENT_AUTO_SCROLL_BOTTOM_TOLERANCE_PX = 2;\nconst AGENT_USER_SCROLL_INPUT_WINDOW_MS = 250;\nlet lastUserScrollInputAt = 0;\nconst performance = {{ now: () => 100 }};\n{recompute_body}\nlastUserScrollInputAt = 100;\nscrollContent.scrollTop = 600;\nrecomputeAgentAutoScrollFollow();\nconst atBottom = agentAutoScrollFollows;\nscrollContent.scrollTop = 590;\nrecomputeAgentAutoScrollFollow();\nconst slightlyAbove = agentAutoScrollFollows;\nscrollContent.scrollTop = 200;\nrecomputeAgentAutoScrollFollow();\nconst farAbove = agentAutoScrollFollows;\nscrollContent.scrollTop = 599.4;\nrecomputeAgentAutoScrollFollow();\nconst subpixelRounding = agentAutoScrollFollows;\nisAgent = false;\nscrollContent.scrollTop = 0;\nrecomputeAgentAutoScrollFollow();\nconst nonAgentLeft = agentAutoScrollFollows;\nprocess.stdout.write(JSON.stringify({{ atBottom, slightlyAbove, farAbove, subpixelRounding, nonAgentLeft }}));"
-
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-
-    out = json.loads(result.stdout)
-    assert out["atBottom"] is True
-    assert out["slightlyAbove"] is False, (
-        "Even a small upward scroll must disengage follow-mode — the user "
-        "explicitly asked for 'even a tiny bit up' to stop the auto-pull."
-    )
-    assert out["farAbove"] is False
-    assert out["subpixelRounding"] is True, (
-        "Sub-pixel rounding (<= 2px) must still count as at-bottom so the "
-        "typewriter's own scroll-to-bottom does not flip follow-mode off."
-    )
-    assert out["nonAgentLeft"] is True, (
-        "recompute must be a no-op outside agent mode; otherwise switching "
-        "tasks would wipe agent follow state."
-    )
-
-
 def test_agent_typewriter_continues_after_stream_ends():
     """The agent typewriter must not dump remaining content when the server
     flips metadata.streaming to false. Short messages caught up before the

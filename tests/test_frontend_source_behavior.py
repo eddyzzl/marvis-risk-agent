@@ -249,6 +249,9 @@ const rememberResultScrollPosition=()=>{},renderCurrentTask=()=>{},renderTaskLis
 const validationBatchPanelController={selectTask:()=>calls.push('batch')};
 const strategyCandidateLabController={renderAvailability:()=>{},refresh:()=>{}};
 const labelingSetupPanel={renderAvailability:()=>{}},portfolioSetupPanel=labelingSetupPanel,modelMonitoringPanel=labelingSetupPanel;
+const [modelDiagnosticPanel, featureFactoryPanel, featurePreprocessingPanel, featureDiagnosticPanel,
+  psiDiagnosticPanel, correlationDiagnosticPanel, rejectInferencePanel, calibrationPanel, badDefinitionPanel,
+  dataCleanupPanel, postLoanPanel, businessContextPanel] = Array(12).fill(labelingSetupPanel);
 selectTask({...taskCache[1],status:'executed'});
 assert.equal(taskRequests.current(visit),true);assert.equal(taskSession.task.status,'executed');assert.deepEqual(taskSession.panels.metrics.values,{ks:0.4});
 taskSession.selectTask(null);saved='missing';syncSelectedTaskFromCache();assert.equal(taskSession.taskId,null);assert.equal(saved,null);
@@ -318,9 +321,13 @@ assert.ok(html.includes('<svg'));assert.ok(!html.includes('<script>'));assert.ok
 def test_task_switch_clears_typing_cancels_old_follow_frame_and_loads_new_evidence():
     run_node(r'''
 const taskRequests=taskSession.requests;taskSession.selectTask({id:'a'});
-let agentAutoScrollFollows=false,agentAutoScrollFrame=7,agentTypingTimer=9;
+const { createScrollFixture } = await import("./tests/js/result-scroll-fixture.mjs");
+const view = createScrollFixture(taskSession);
+view.controller.requestAgentConversationScrollToLatest();
+const {prepareResultScrollRestoreForTask} = view.controller;
+let agentTypingTimer=9;
 const agentTypingState=new Map([['old',{text:'old'}]]),agentTypingCompleted=new Set(['old']);
-window.cancelAnimationFrame=id=>calls.push(['cancelFrame',id]);window.clearTimeout=id=>calls.push(['clearTimer',id]);
+window.clearTimeout=id=>calls.push(['clearTimer',id]);
 const rememberResultScrollPosition=()=>{},rememberSelectedTaskId=()=>{},applyAgentTaskComposerPreferences=()=>{};
 const setSelectedTask=value=>taskSession.selectTask(value),invalidateAgentBatchAutoRun=()=>{};
 const beginTaskContentLoad=()=>{},ensureActiveTaskProgressPolling=()=>{},renderMetricPreview=()=>{},renderStoredStateSummaries=()=>{};
@@ -330,10 +337,10 @@ const pending=[];const runAction=callback=>pending.push(callback());const render
 const loadTaskEvidence=async id=>calls.push(['evidence',id]),loadReportFields=async()=>{},loadAgentMessages=async()=>{};
 const renderAll=()=>{},restoreResultScrollPositionAfterRender=async()=>{},finishTaskContentLoad=()=>{},maybeResumeAgentValidationBatch=()=>{};
 selectTask({id:'b'});await Promise.all(pending);
-assert.equal(taskSession.taskId,'b');assert.equal(agentAutoScrollFollows,true);assert.equal(agentAutoScrollFrame,null);assert.equal(agentTypingTimer,null);
+assert.equal(taskSession.taskId,'b');assert.deepEqual(view.cancelled,[1]);assert.equal(agentTypingTimer,null);
 assert.equal(agentTypingState.size,0);assert.equal(agentTypingCompleted.size,0);assert.equal(taskSession.panels.scroll.pendingRestoreTaskId,'b');
-assert.deepEqual(calls,[['clearTimer',9],['cancelFrame',7],['evidence','b']]);
-''','function selectTask(','function resetAgentTypingState(','function prepareResultScrollRestoreForTask(')
+assert.deepEqual(calls,[['clearTimer',9],['evidence','b']]);
+''','function selectTask(','function resetAgentTypingState(')
 
 
 def test_manual_history_omits_overview_and_recovery_controls_follow_messages():

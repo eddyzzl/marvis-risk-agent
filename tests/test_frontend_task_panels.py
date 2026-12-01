@@ -203,57 +203,38 @@ assert.deepEqual(calls, ["repro", "metrics", ["rail", 14]]);
 ''', "function renderNotebookSteps(")
 
 
-SCROLL_DOUBLES = '''
-let agentMode = true;
-let agentAutoScrollFollows = true;
-let agentAutoScrollFrame = null;
-const scrolls = [];
-const scrollContent = { scrollHeight: 900, scrollTo: options => scrolls.push(options.top) };
-const $ = () => scrollContent;
-globalThis.window = {
-  requestAnimationFrame: callback => { callback(); return 1; },
-  cancelAnimationFrame: () => {},
-};
-const selectedTaskIsAgentMode = () => agentMode;
-const scheduleTaskHeroGlassState = () => calls.push("glass");
-const rememberResultScrollPosition = () => calls.push(["remember", taskSession.taskId]);
-const recomputeAgentAutoScrollFollow = () => calls.push("follow");
-const scroll = taskSession.panels.scroll;
-'''
-
-
 def test_agent_conversation_does_not_jump_while_its_scroll_is_being_restored():
-    run_node(SCROLL_DOUBLES + '''
+    run_node("""
+const { createScrollFixture } = await import("./tests/js/result-scroll-fixture.mjs");
+const view = createScrollFixture(taskSession);
 taskSession.selectTask({ id: "a" });
-requestAgentConversationScrollToLatest();
-assert.deepEqual(scrolls, [900]);
+assert.equal(view.follows(), true);
+const scroll = taskSession.panels.scroll;
 scroll.suppressAutoScrollTaskId = "a";
-requestAgentConversationScrollToLatest();
-assert.deepEqual(scrolls, [900], "restoring task a's scroll suppresses the jump");
+assert.equal(view.follows(), false);
 scroll.suppressAutoScrollTaskId = "b";
-requestAgentConversationScrollToLatest();
-assert.deepEqual(scrolls, [900, 900], "another task's restore does not");
+assert.equal(view.follows(), true);
 taskSession.panels.reportDraft.expanded = true;
-requestAgentConversationScrollToLatest();
-assert.equal(scrolls.length, 2, "an open report layer keeps its place");
+assert.equal(view.follows(), false);
 taskSession.panels.reportDraft.expanded = false;
-agentAutoScrollFollows = false;
-requestAgentConversationScrollToLatest();
-assert.equal(scrolls.length, 2, "disengaged follow-mode never jumps, regardless of distance");
-agentAutoScrollFollows = true;
-requestAgentConversationScrollToLatest();
-assert.equal(scrolls.length, 3, "only explicit follow-mode restores scrolling");
-''', "function requestAgentConversationScrollToLatest(")
+view.scroll(300);
+assert.equal(view.follows(), false);
+view.scroll(600);
+assert.equal(view.follows(), true);
+""")
 
 
 def test_result_scroll_is_remembered_except_while_this_task_restores_it():
-    run_node(SCROLL_DOUBLES + '''
+    run_node("""
+const { createScrollFixture } = await import("./tests/js/result-scroll-fixture.mjs");
+const view = createScrollFixture(taskSession);
 taskSession.selectTask({ id: "a" });
-handleResultScroll();
-scroll.pendingRestoreTaskId = "a";
-handleResultScroll();
-scroll.pendingRestoreTaskId = "b";
-handleResultScroll();
-assert.deepEqual(calls.filter(call => Array.isArray(call)), [["remember", "a"], ["remember", "a"]]);
-assert.equal(calls.filter(call => call === "glass").length, 3);
-''', "function handleResultScroll(")
+view.scroll(200);
+assert.deepEqual(JSON.parse(view.stored.get("positions")), { a: 200 });
+taskSession.panels.scroll.pendingRestoreTaskId = "a";
+view.scroll(330);
+assert.deepEqual(JSON.parse(view.stored.get("positions")), { a: 200 });
+taskSession.panels.scroll.pendingRestoreTaskId = "b";
+view.scroll(450);
+assert.deepEqual(JSON.parse(view.stored.get("positions")), { a: 450 });
+""")
