@@ -23,14 +23,16 @@ def governed(packaged):
     return app, *clients
 
 
-def _promotion(governed, package_hash, *, slot="production"):
+def _promotion(
+    governed, package_hash, *, slot="production", strategy_id="online-strategy"
+):
     _, maker, checker, admin = governed
     created = maker.post(
         "/api/production-governance/promotion-requests",
         json={
             "environment": "local-reference",
             "deployment_slot": slot,
-            "strategy_id": "online-strategy",
+            "strategy_id": strategy_id,
             "strategy_version": 1,
             "decision_package_hash": package_hash,
             "reason": "local reference acceptance",

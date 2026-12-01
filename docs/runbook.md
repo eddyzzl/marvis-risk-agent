@@ -295,6 +295,31 @@ workspace/tasks/<task_id>/
 4. 确认 outputs 里两份文件生成
 5. 打开 Excel/Word，对比原 `04_验证数据汇总表.xlsx` 与 `04_*验证文档*.docx`，指标一致即通过
 
+## 策略任务中的报价、实验与实收利润
+
+在工作台创建策略任务。下表中的相对路径均以 `/api/tasks/{task_id}` 开头。可在启动后的 `/docs` 查看请求字段。通过 `POST /datasets/upload` 上传报价历史、待报价客群和实验资格表，各保留一份回执中的 `datasets[0].id` 与 `content_hash`。报价和本金使用同一种货币和金额单位，年利率用小数表示，例如 12% 填 0.12。
+
+| 操作 | 本地入口 | 需要留存或核对的证据 |
+| --- | --- | --- |
+| 拟合报价响应 | `POST /price-response/models` | 传入报价历史的 `source.dataset_id`、`source.content_hash` 和 `training` 配置。保存模型的 `artifact_id`、`artifact_content_hash`、`model_hash`。 |
+| 比较额度与报价 | `POST /price-response/scenarios` | 传入上一步的三个模型字段、待报价客群引用、分数与 PD 列、特征可见时间、分数带、额度与年利率网格、逐期利润假设。回执附矩阵和可下载的情景文件。 |
+| 登记和复核设计 | `POST /randomized-trials`，再由另一位 checker 调用 `POST /randomized-trials/{trial_id}/approval` | maker 提交两个策略的 ID、版本、DSL 内容哈希及资格表引用。checker 用设计回执的 `design_hash` 和复核理由批准。 |
+| 入组和执行 | maker 调用 `POST /randomized-trials/{trial_id}/enroll`，然后 `GET /randomized-trials/{trial_id}/assignments` | 入组须同时提交 `design_hash` 和 `approval_hash`。保存 `membership_hash`。每条分配记录给出决策 ID、组别、策略版本和分配 ID。`GET /randomized-trials/{trial_id}/replay` 可复核分配。 |
+| 导入实收并监控 | `POST /randomized-trials/{trial_id}/accounting/import`，再调用同目录下的 `monitor` | 导入任务内已登记的流水 Parquet，提交 `dataset_id`、`dataset_content_hash` 和等于 `membership_hash` 的 `enrollment_hash`。监控请求提交 `enrollment_hash` 和含时区的 `evaluated_at`。 |
+| 生成下一轮样本 | `POST /randomized-trials/{trial_id}/accounting/development-dataset` | 复核监控结果后，使用相同的两个监控请求字段。按回执中的 `dataset_id` 从任务数据集中读取或下载，保留 `dataset_content_hash` 和 `snapshot_hash`。 |
+
+**怎样判断一个报价可以进实验**　在报价历史中，每行对应一个真实报价机会，保留观察窗完整且提款为零的记录。填报报价、特征可见及结果可见时间，声明提款观察天数与 train、validation、OOT 各自的观察区间和知识截止。先看 OOT 的成熟数、支持数、分价校准、提款 Brier 分数及已提款户使用率 MAE，再看情景中每个单元的 `response_status`、预期提款笔数、EAD 与利润。该模型在同一客群、同一额度的已观察价格间插值。缺少支持的单元利润为空。观察报价中的提款关联只能用于情景预测。
+
+逐期模型 `profit.v3` 使用 PD 观察月数、月提前结清率和支用本金比例。单独使用利润工具时，已支用余额的比例填 1，授信额度填声明的使用率。响应情景已经按每个报价的预计提款概率和条件使用率计算本金，因此情景接口的利润假设填写 `pd_horizon_months`、`monthly_prepayment_rate`、`term_months`、`lgd`、`funding_rate`、`cost_per_loan` 和 `el_ead_max`。经营费用按预计提款笔数计收。保存用于选定两个定价策略的情景回执，以便复核两组报价的来源。
+
+**实验分母和执行回执**　资格表使用唯一的决策 ID、脱敏主体键（64 位小写十六进制）、是否符合资格、是否为主记录和资格可见时间。同一符合资格主体恰有一条主记录，重复决策同组，按主记录计量。设计中预注册挑战者比例、功效、双侧显著性、最小可检测效应、流失率及固定样本停止规则。若比较确认利润，主指标填 `realized_profit_minor`，类型填 `continuous`、单位填 `minor_units`。同时登记标准差来源、币种、最小货币单位的小数位数、预期流水来源，并使主指标与记账观察天数一致。人数不足时，可查看设计的 `sample_plan.arms`，重新准备合格人群并登记新设计。
+
+本地参考执行需要独立的发布批准、安装与激活。使用该成员的 `decision_id` 作为 `POST /api/reference-decision/decisions` 的 `request_id`，提供对应的已激活生产槽包哈希、决策节点和特征，保存输出哈希。本地生产槽同时只有一个已激活包。按登记组核对包版本后再执行，并以决策回执确认执行结果。
+
+**怎样读实收结果**　以最小货币单位的非负整数登记流水，例如 CNY 的 `minor_unit_exponent=2` 时 105 表示 1.05 元。事件绑定分配 ID、决策 ID、输出及包哈希。每个声明的来源都须在观察窗结束时为每个主成员出具 `close`，即使该来源当窗没有流水。首次导入资金流水后，回执会返回各版本的 `event_hash`，供生成收齐清单。发生更正后重新出具对应来源的收齐记录。相同截至时间可以回放当时已登记且可见的版本。完整列名、冲正规则和收齐哈希计算见[记账合同](superpowers/specs/2026-12-01-closed-loop-decision-economics.md)。
+
+先看每组 `assigned_units`、`mature_units`、`coverage` 和 `status_counts`。尚未执行、窗口未到期与缺少来源分别可见。未知金额保持空值。确认利润包含实收利费、资金与经营支出、实际核销及核销收回。净现金流另计本金收付。满足固定样本及完整覆盖后，`challenger_minus_champion_primary_mean` 才给出两组人均货币主指标之差。它的单位与主指标一致，平台不据此自动换组或发布。执行证据来自本地参考运行时，机构侧实际执行与账务收齐需与业务记录另行核对。
+
 ## 开发人员相关
 
 如果你是建模人员，要让你的 notebook 能被当前模型验证工作流执行，请看 [docs/notebook_contract.md](notebook_contract.md)。
