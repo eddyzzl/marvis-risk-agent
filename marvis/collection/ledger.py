@@ -137,11 +137,13 @@ class CollectionLedger:
             or not path.is_file()
         ):
             raise CollectionEvidenceError("collection_source_path_invalid")
-        if (
-            path.stat().st_size > 64_000_000
-            or hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash
-        ):
+        if path.stat().st_size > 64_000_000:
             raise CollectionEvidenceError("collection_source_integrity_failed")
+        with path.open("rb") as stream:
+            content = stream.read(64_000_001)
+        if len(content) > 64_000_000 or hashlib.sha256(content).hexdigest() != expected_hash:
+            raise CollectionEvidenceError("collection_source_integrity_failed")
+        return content
 
     def create_case(self, task_id, case: CollectionCase, *, writer_guard=None):
         case = CollectionCase.model_validate(case.model_dump())
