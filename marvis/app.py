@@ -132,6 +132,7 @@ from marvis.routers.scans import router as scans_router
 from marvis.routers.skills import router as skills_router
 from marvis.routers.stage_controls import router as stage_controls_router
 from marvis.routers.strategy_candidate_lab import router as strategy_candidate_lab_router
+from marvis.routers.price_response import router as price_response_router
 from marvis.routers.strategy_asset_stability import router as strategy_asset_stability_router
 from marvis.routers.strategy_history_mapping import router as strategy_history_mapping_router
 from marvis.routers.field_directions import router as field_directions_router
@@ -772,6 +773,7 @@ def create_app(
     app.include_router(skills_router)
     app.include_router(stage_controls_router)
     app.include_router(strategy_candidate_lab_router)
+    app.include_router(price_response_router)
     app.include_router(strategy_asset_stability_router)
     app.include_router(strategy_history_mapping_router)
     app.include_router(field_directions_router)
