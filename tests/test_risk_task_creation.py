@@ -132,9 +132,11 @@ def test_agent_risk_task_start_asks_goal_without_llm_or_materials(client):
     assert assistant["metadata"]["risk_analysis_intake"]["phase"] == "ask_goal"
 
 
+@pytest.mark.parametrize("call_budget", [1, 10])
 def test_agent_risk_kind_uses_two_pass_semantics_without_menu_keywords(
     client,
     monkeypatch,
+    call_budget,
 ):
     callers: list[str] = []
 
@@ -174,6 +176,7 @@ def test_agent_risk_kind_uses_two_pass_semantics_without_menu_keywords(
                     "provider": "OpenAI Compatible",
                     "api_base_url": "https://example.test/v1",
                     "model_name": "intent-test",
+                    "turn_max_calls": call_budget,
                     "api_key": "secret",
                 }
             ],
@@ -193,18 +196,26 @@ def test_agent_risk_kind_uses_two_pass_semantics_without_menu_keywords(
     task_id = created.json()["id"]
     assert client.post(f"/api/tasks/{task_id}/agent/start", json={}).status_code == 202
 
-    response = client.post(
-        f"/api/tasks/{task_id}/agent/messages",
-        json={
-            "content": "我想知道这批客户到底能赚多少钱，顺便拆一下收入成本",
-            "model_id": "m1",
-        },
-    )
+    url = f"/api/tasks/{task_id}/agent/messages"
+    body = {"content": "我想知道这批客户到底能赚多少钱，顺便拆一下收入成本",
+            "model_id": "m1", "client_message_id": "risk-semantic-turn-01"}
+    response = client.post(url, json=body)
 
     assert response.status_code == 202, response.text
     assistant = [
         message for message in response.json()["messages"] if message["role"] == "assistant"
     ][-1]
+    if call_budget == 1:
+        assert assistant["metadata"]["code"] == "llm_turn_budget_exhausted"
+        retry = client.post(url, json=body)
+        assert retry.status_code == 202, retry.text
+        for result in (response, retry):
+            messages = result.json()["messages"]
+            assert [m["content"] for m in messages if m["role"] == "user"] == [body["content"]]
+            assert [m["role"] for m in messages[-2:]] == ["user", "assistant"]
+            assert messages[-1]["id"] == assistant["id"]
+        assert callers == ["semantic_intent_router"]
+        return
     intake = assistant["metadata"]["risk_analysis_intake"]
     assert intake["phase"] == "request_materials"
     assert intake["analysis_kind"] == "profitability"

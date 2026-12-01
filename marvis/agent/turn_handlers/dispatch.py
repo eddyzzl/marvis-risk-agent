@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from contextlib import contextmanager
 import hashlib
 import json
 from dataclasses import dataclass, replace
@@ -122,6 +123,17 @@ def _safe_semantic_intent_state_snapshot(
         return semantic_lane._semantic_intent_state_snapshot(runtime, repo, task)
     except Exception:  # noqa: BLE001 - an incomplete snapshot must fail closed
         return None
+
+
+@contextmanager
+def _record_interrupted_intake(repo: TaskRepository, task_id: str, text: str):
+    # Intake routing happens before a handler takes ownership of the user message.
+    try:
+        yield
+    except TurnBudgetExceeded:
+        repo.add_agent_message(task_id, role="user", stage="chat", content=text,
+                               metadata={"intent": "semantic_intent"})
+        raise
 
 
 def dispatch_driver_turn(
@@ -527,13 +539,12 @@ def _dispatch_contextual_turn(
                 user_text=text,
                 reason="当前任务或数据状态无法完成一致性校验，未创建计划。",
             )
-        intake_route, intake_reason = (
-            strategy_request_lane._specialized_workflow_intake_route(
+        with _record_interrupted_intake(repo, task.id, text):
+            intake_route, intake_reason = strategy_request_lane._specialized_workflow_intake_route(
                 runtime,
                 task,
                 instruction=text,
             )
-        )
         if intake_route is None:
             return semantic_lane._semantic_intent_clarification_response(
                 repo,
@@ -758,13 +769,14 @@ def _dispatch_semantic_turn(
                     repo.list_agent_messages(task.id)
                 ),
             )
-        semantic_decision = route_semantic_intent(
-            runtime.llm_client,
-            task_type=task.task_type,
-            instruction=text,
-            context=semantic_context,
-            allowed_intents=allowed_intents,
-        )
+        with _record_interrupted_intake(repo, task.id, text):
+            semantic_decision = route_semantic_intent(
+                runtime.llm_client,
+                task_type=task.task_type,
+                instruction=text,
+                context=semantic_context,
+                allowed_intents=allowed_intents,
+            )
         if not semantic_decision.accepted:
             return runtime, semantic_lane._semantic_intent_clarification_response(
                 repo,
