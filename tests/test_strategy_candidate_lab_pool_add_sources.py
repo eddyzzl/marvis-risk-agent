@@ -30,6 +30,7 @@ from tests.test_strategy_interactive_tree_frontier_tool import (
     _materialized_selection,
 )
 from tests.test_strategy_candidate_lab_api import (
+    CANDIDATE_LAB_VERIFICATION_ERROR,
     _install_fast_scorecard_live_revalidation,
     _register_refined_asset,
     _register_scorecard_candidate,
@@ -320,9 +321,7 @@ def test_candidate_lab_pool_add_sources_fail_closed_when_bytes_drift(
     response = client.get(f"/api/tasks/{task_id}/strategy-candidate-lab")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
-    )
+    assert response.json()["detail"] == CANDIDATE_LAB_VERIFICATION_ERROR
 
 
 def test_candidate_lab_pool_add_sources_are_task_scoped(
@@ -375,9 +374,7 @@ def test_candidate_lab_pool_add_sources_reject_duplicate_projected_identity(
     response = client.get(f"/api/tasks/{task_id}/strategy-candidate-lab")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
-    )
+    assert response.json()["detail"] == CANDIDATE_LAB_VERIFICATION_ERROR
 
 
 def test_candidate_lab_pool_add_source_window_reports_true_total_and_truncation(

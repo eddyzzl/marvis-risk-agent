@@ -16,6 +16,7 @@ from marvis.packs.strategy.interactive_tree_tools import (
     INTERACTIVE_TREE_REVISION_ARTIFACT_KIND,
     INTERACTIVE_TREE_REVISION_ORIGIN_TOOL,
 )
+from tests.test_strategy_candidate_lab_api import CANDIDATE_LAB_VERIFICATION_ERROR
 from tests.test_strategy_pool_interactive_tree_frontier import (
     _add_inputs as _interactive_pool_add_inputs,
     _materialize_frontier,
@@ -499,9 +500,7 @@ def test_candidate_lab_frontier_pool_source_tampering_fails_closed(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
-    )
+    assert response.json()["detail"] == CANDIDATE_LAB_VERIFICATION_ERROR
 
 
 @pytest.mark.parametrize("tamper", ["bytes", "provenance"])
@@ -542,9 +541,7 @@ def test_candidate_lab_interactive_revision_tampering_fails_closed(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
-    )
+    assert response.json()["detail"] == CANDIDATE_LAB_VERIFICATION_ERROR
 
 
 def test_candidate_lab_rejects_foreign_registered_interactive_revision(
@@ -572,6 +569,4 @@ def test_candidate_lab_rejects_foreign_registered_interactive_revision(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
-    )
+    assert response.json()["detail"] == CANDIDATE_LAB_VERIFICATION_ERROR

@@ -1,6 +1,6 @@
 # H1：已认证投影值的信任边界
 
-日期：2026-11-13。状态：设计，未实施。权威任务：[代码审计与开发计划 §5.2 / P3 H1](../../reviews/2026-11-10-code-only-audit-and-plan.md)。审计工作树为 `codex/audit-plan-development`；以下以函数名定位当前代码，不把变动中的行号当合同。
+初稿于 2026-11-13 完成。ImpactCube 和项目上下文的报告试点记录在开发计划中，Candidate Lab 的实施与测量见本文末节。权威任务：[代码审计与开发计划 §5.2 / P3 H1](../../reviews/2026-11-10-code-only-audit-and-plan.md)。审计工作树为 `codex/audit-plan-development`；以下以函数名定位当前代码，不把变动中的行号当合同。
 
 ## 核心设计（一页）
 
@@ -118,3 +118,15 @@ flowchart TD
 现有种子包括 `tests/test_strategy_report_bundle_adapters.py` 的 forged binding、sample/provenance drift；`tests/test_strategy_report_bundle_tools.py` 的锁内来源/输出变异与回滚；`tests/test_strategy_candidate_lab_api.py` 的来源重放、重复读取、历史窗口与累计预算；以及 pool stability、cross rule、scorecard 各专项。它们提供回归场景，不能替代上述信任边界的逐项证明。
 
 本设计交付只建立减法前提和分步验收，不表示 H1 已实施、生产已验收或已有性能收益。审计时两份目标源码 SHA-256：`report_bundle_adapters.py = 8a654b27e602b0f52fd55d793a2b2fe2059782852dd4c188f4e71053b9a17dfb`；`candidate_lab_projection.py = ba8fa3aec9f7aa4fab52f534945db5ac1fa93d2e5706b30222f732b50bfe2265`。
+
+## Candidate Lab 试点实施记录（2026-12-01）
+
+每次投影独立创建上下文。13 个既有来源加载器按实际执行的加载函数、完整注册表行和所需的上游引用登记；行包含任务、路径、类型、来源工具、创建时间、原始字节哈希和完整 provenance。交互树分支和分组选择还绑定来源与语义资产各自的 ID 和哈希。加载使用所捕获元数据的独立副本，通过后深度冻结结果，再次读取返回独立视图。父子关系、入池规则和执行信息仍逐边比对，工作台仍在投影前后读取当前登记状态。
+
+| 原先的复验 | 本次实现中的唯一负责处 | 继续执行的检查 |
+| --- | --- | --- |
+| 历史入口和候选池对相同已捕获原始字节再算 SHA-256 | `_read_record_bytes` 在有界物理读取后核对 SHA-256，成功后才按完整登记行保存字节 | 每次按期望来源核对 task/kind/origin/id/hash，首次读取验证路径、文件和剩余字节预算 |
+| 分带评分卡先深校验，又在 canonical serializer 内深校验同一规范化对象 | `validated_scorecard_band_asset_bytes` 在同一次完整校验中返回规范化值和用于字节预算的编码 | 原始字节相等、登记路径/来源、直接依赖、权威 loader 重放以及与其返回内容逐项相等 |
+| 截点选择先深校验，又在 canonical serializer 内深校验同一规范化对象 | `validated_scorecard_selection_bytes` 返回完整校验的选择和规范化字节 | 原始字节、父分带、业务截点、执行片段和池记录配对 |
+
+同一合成候选出现在历史视图与两个池时，最终 JSON 连同键顺序共 24,144 字节，与冻结实现相同。物理读取均为 4 次、31,519 字节，物理内容哈希从 7 次、66,855 字节降至 4 次、31,519 字节。另一个夹具通过平台训练原生加权评分卡、生成打分向量、分带和截点。其 19,492 字节投影、两种夹具的工作台证据及登记状态戳均相同。评分卡分带与截点的完整领域验证次数分别由 9 次降至 8 次、4 次降至 3 次。临时快照在第一个夹具的单次采样中约多占 78 KiB。以上为本机合成任务测量。请求之外的当前状态、报告发布事务和机构生产行为仍有各自的验证边界。
