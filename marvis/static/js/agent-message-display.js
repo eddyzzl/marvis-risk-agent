@@ -22,7 +22,7 @@ export function createAgentMessageDisplay() {
     if (["streaming", "optimistic", "join_c1", "tool_call", "confirmation_snapshot",
       "awaiting_confirmation", "awaiting_next_stage", "ui_action", "execution_completed",
       "conversation_action", "reply_hint", "draft_values", "tables", "report_downloads", "reason_downloads",
-      "report_download", "result_dataset", "model_delivery", "risk_analysis_report",
+      "post_loan_downloads", "report_download", "result_dataset", "model_delivery", "risk_analysis_report",
       "summary_download_url", "ingest_notices", "repair_report", "repair_undo",
       "feature_factory_result", "feature_factory_setup_required",
     ].some(key => Boolean(metadata[key]))) return false;

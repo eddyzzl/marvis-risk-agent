@@ -30,8 +30,19 @@ function bundleHref(reports, task) {
   return `api/tasks/${encodeURIComponent(task.id)}/driver-reports/download?${query}`;
 }
 
+function servicingDownloads(message) {
+  const items = message?.metadata?.post_loan_downloads;
+  if (!Array.isArray(items)) return "";
+  const links = items.map(item => {
+    const href = safeSameOriginApiHref(item?.download_url);
+    if (!href) return "";
+    return `<a class="button compact secondary" data-agent-servicing-download href="${escapeHtml(href)}" download>${escapeHtml(item.label || "下载逐户明细")}</a>`;
+  }).join("");
+  return links ? '<section class="result-dataset-download" data-result-delivery>' + links + '</section>' : "";
+}
+
 export function renderReportDownloadCard(message, { task = null } = {}) {
-  const reasonDownloads = renderReasonDownloadCard(message) + renderFeatureFactoryCard(message);
+  const reasonDownloads = renderReasonDownloadCard(message) + renderFeatureFactoryCard(message) + servicingDownloads(message);
   const multiple = Array.isArray(message?.metadata?.report_downloads)
     ? message.metadata.report_downloads
     : [];

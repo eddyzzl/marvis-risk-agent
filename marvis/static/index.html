@@ -1753,6 +1753,26 @@
                     <div id="dataCleanupStatus" class="model-monitoring-status" role="status"></div>
                   </form>
                 </details>
+                <details id="postLoanPanel" data-inspector-item data-inspector-label="贷后分析" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>贷后分析</summary>
+                  <form id="postLoanForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="postLoanRefresh" class="button compact secondary" type="button">刷新选项</button></div>
+                    <div class="model-monitoring-fields">
+                      <label>分析类型<select id="postLoanOperation"><option value="">请选择</option><option value="early_warning">贷后预警</option><option value="limit_adjustment">额度调整测算</option></select></label>
+                      <label>数据<select id="postLoanDataset"></select></label>
+                    </div>
+                    <div id="postLoanEditor"></div>
+                    <footer><p id="postLoanStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="postLoanSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
+                <details id="collectionScorecardPanel" data-inspector-item data-inspector-label="催收评分卡" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>催收评分卡</summary>
+                  <form id="collectionScorecardForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="collectionScorecardRefresh" class="button compact secondary" type="button">刷新材料</button></div>
+                    <div id="collectionScorecardEditor"></div>
+                    <footer><p id="collectionScorecardStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="collectionScorecardSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
                 <details id="businessContextPanel" data-inspector-item data-inspector-label="业务上下文" class="model-monitoring-panel model-diagnostic-panel" hidden>
                   <summary>业务上下文</summary>
                   <form id="businessContextForm" novalidate>

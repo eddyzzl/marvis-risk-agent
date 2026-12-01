@@ -39,6 +39,9 @@ const PLAN_RECONCILIATION_MESSAGE = "执行结果尚未核对，已暂停重试�
 const CONVERSATION_DIAGNOSTIC_TEMPLATES = new Map([
   ["strategy_diagnose_time_leakage", "strategy"],
   ["strategy_bind_business_context", "strategy"],
+  ["post_loan_early_warning", "strategy"],
+  ["post_loan_limit_adjustment", "strategy"],
+  ["post_loan_collection_scorecard", "strategy"],
   ["strategy_diagnose_selection_bias", "strategy"],
   ["strategy_segment_disparity_evidence", "strategy"],
   ["model_diagnostic_feature_csi_trend", "modeling"],

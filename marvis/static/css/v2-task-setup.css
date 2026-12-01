@@ -620,9 +620,22 @@
 .model-monitoring-status.success { color: var(--success, #18734b); }
 #businessContextPanel .model-monitoring-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .model-diagnostic-panel [hidden] { display: none; }
-.model-diagnostic-panel input:not([type="checkbox"]), .model-diagnostic-panel textarea { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
+.model-diagnostic-panel input:not([type="checkbox"]), .model-diagnostic-panel textarea, .model-diagnostic-panel select[multiple] { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); }
 .model-diagnostic-statement { display: grid; gap: 6px; font-size: var(--fs-xs); }
 .model-diagnostic-encoding { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: var(--fs-xs); }
-:is(#featureDiagnosticPanel, #psiDiagnosticPanel, #correlationDiagnosticPanel, #preprocessingPanel, #rejectInferencePanel, #calibrationPanel, #badDefinitionPanel, #businessContextPanel) .preprocessing-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); }
-:is(#featureDiagnosticPanel, #psiDiagnosticPanel, #correlationDiagnosticPanel, #preprocessingPanel, #rejectInferencePanel, #calibrationPanel, #badDefinitionPanel, #businessContextPanel) .preprocessing-check input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; flex: 0 0 16px; }
+:is(#featureDiagnosticPanel, #psiDiagnosticPanel, #correlationDiagnosticPanel, #preprocessingPanel, #rejectInferencePanel, #calibrationPanel, #badDefinitionPanel, #businessContextPanel, #postLoanPanel) .preprocessing-check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-xs); }
+:is(#featureDiagnosticPanel, #psiDiagnosticPanel, #correlationDiagnosticPanel, #preprocessingPanel, #rejectInferencePanel, #calibrationPanel, #badDefinitionPanel, #businessContextPanel, #postLoanPanel) .preprocessing-check input { width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; flex: 0 0 16px; }
 @media (max-width: 1023px) { .model-monitoring-fields { grid-template-columns: 1fr; } }
+
+:is(#postLoanEditor, #collectionScorecardEditor) .post-loan-group {
+  min-inline-size: 0;
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+}
+#postLoanEditor .post-loan-row + .post-loan-row { border-top: 1px solid var(--border); padding-top: 8px; }
+:is(#postLoanEditor, #collectionScorecardEditor) label[hidden] { display: none; }
+:is(#postLoanPanel, #collectionScorecardPanel) .model-monitoring-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+:is(#postLoanEditor, #collectionScorecardEditor) .post-loan-group > legend { font-size: var(--fs-xs); font-weight: 600; }
+#postLoanEditor .post-loan-row > .button { margin: 0 0 8px; }

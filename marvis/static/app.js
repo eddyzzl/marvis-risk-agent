@@ -218,6 +218,7 @@ import { createFeatureFactoryPanel } from "./js/v2/feature_factory_panel.js";
 import { createCalibrationPanel } from "./js/v2/calibration_panel.js";
 import { createBadDefinitionPanel } from "./js/v2/bad_definition_panel.js";
 import { createDataCleanupPanel } from "./js/v2/data_cleanup_panel.js";
+import { createPostLoanPanel } from "./js/v2/post_loan_panel.js";
 import { createBusinessContextPanel } from "./js/v2/business_context_panel.js";
 import { createRejectInferencePanel } from "./js/v2/reject_inference_panel.js";
 import { createFeaturePreprocessingPanel } from "./js/v2/feature_preprocessing_panel.js";
@@ -785,6 +786,15 @@ const dataCleanupPanel = createDataCleanupPanel({
     if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充数据清理口径。" : "数据清理提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
   },
 });
+const postLoanPanel = createPostLoanPanel({
+  getElementById: $, api, workspaceController: dataWorkspaceController,
+  getSelectedTask: () => taskSession.task, captureView: () => taskRequests.capture(),
+  isCurrentView: view => taskRequests.current(view),
+  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成贷后分析提案…", taskId, operation),
+  endActivity: releaseBusy,
+  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
+  onSubmitted: (_result, view) => { if (taskRequests.current(view)) renderAll(); },
+});
 const businessContextPanel = createBusinessContextPanel({
   getElementById: $, api,
   workspaceController: dataWorkspaceController,
@@ -890,6 +900,7 @@ const planRailController = createPlanRailController({
     calibrationPanel.acceptPlan(plan);
     badDefinitionPanel.acceptPlan(plan);
     dataCleanupPanel.acceptPlan(plan);
+    postLoanPanel.acceptPlan(plan);
     businessContextPanel.acceptPlan(plan);
     return true;
   },
@@ -3084,6 +3095,7 @@ function selectTask(task, { historyMode = "replace", itemId } = {}) {
     calibrationPanel.renderAvailability();
     badDefinitionPanel.renderAvailability();
     dataCleanupPanel.renderAvailability();
+    postLoanPanel.renderAvailability();
     businessContextPanel.renderAvailability();
     if (task.task_type === "strategy") {
       void strategyCandidateLabController.refresh(task.id, { silent: true });
@@ -4180,6 +4192,7 @@ function renderAll() {
   calibrationPanel.renderAvailability();
   badDefinitionPanel.renderAvailability();
   dataCleanupPanel.renderAvailability();
+  postLoanPanel.renderAvailability();
   businessContextPanel.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
@@ -4216,6 +4229,7 @@ function renderChangedValidationViews() {
   calibrationPanel.renderAvailability();
   badDefinitionPanel.renderAvailability();
   dataCleanupPanel.renderAvailability();
+  postLoanPanel.renderAvailability();
   businessContextPanel.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
