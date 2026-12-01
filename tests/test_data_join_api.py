@@ -677,13 +677,13 @@ def test_data_join_dedup_picker_resolves_conflicts(client: TestClient, tmp_path:
     client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": "确认"})
     done = _last_assistant(client.get(f"/api/tasks/{task_id}/agent/messages").json()["messages"])
     assert "拼接执行完成" in done["content"]
-    assert "1:1 保持" in done["content"]
+    assert "保持 1:1" in done["content"]
 
 
 @pytest.mark.slow
 def test_data_join_dedup_text_instruction_resolves_conflicts(client: TestClient, tmp_path: Path):
     """Manual-mode TEXT resolution of a same-key conflict when no §4 picker is wired: the C2
-    gate surfaces the conflict + the 「去重 first/last」 hint, and replying with that text
+    gate surfaces the conflict and its resolution action, and replying with 「去重 first」
     applies the strategy to every needs_dedup feature so the join completes 1:1. Without this
     a pure-text manual user dead-ends at 'all joins must be confirmed before execute'."""
     src = _join_dir_with_conflicts(tmp_path)
@@ -696,9 +696,9 @@ def test_data_join_dedup_text_instruction_resolves_conflicts(client: TestClient,
     client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": "开始"})  # run to C2 gate
 
     gate = _last_assistant(client.get(f"/api/tasks/{task_id}/agent/messages").json()["messages"])
-    # the gate surfaces the conflict + the text-resolution hint, naming the feature by its
+    # the gate surfaces the conflict and its resolution action, naming the feature by its
     # friendly file name (.parquet), not a raw ds_<hash> id
-    assert "同键冲突" in gate["content"] and "去重 first" in gate["content"]
+    assert "同键冲突" in gate["content"] and "应用去重并确认" in gate["content"]
     assert ".parquet" in gate["content"] and "`ds_" not in gate["content"]
 
     # plain-text dedup choice resolves every conflicting feature, re-pause at the clear gate
@@ -709,7 +709,7 @@ def test_data_join_dedup_text_instruction_resolves_conflicts(client: TestClient,
 
     client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": "确认"})
     done = _last_assistant(client.get(f"/api/tasks/{task_id}/agent/messages").json()["messages"])
-    assert "拼接执行完成" in done["content"] and "1:1 保持" in done["content"]
+    assert "拼接执行完成" in done["content"] and "保持 1:1" in done["content"]
 
 
 def test_data_join_c1_form_assignment_drives_the_join(client: TestClient, tmp_path: Path):
@@ -1910,7 +1910,7 @@ def test_data_join_s6_prefers_customer_id_and_switch_to_phone_keeps_rows(
     client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": "确认"})
     done = _last_assistant(client.get(f"/api/tasks/{task_id}/agent/messages").json()["messages"])
     assert "拼接执行完成" in done["content"]
-    assert "1:1 保持" in done["content"]
+    assert "保持 1:1" in done["content"]
     plan_repo = client.app.state.plan_repo
     plan = plan_repo.load_plan(done["metadata"]["result_dataset"]["plan_id"])
     steps = {step.tool_ref.tool: step for step in plan.steps}

@@ -20,7 +20,6 @@ import pytest
 from marvis.agent.plan_driver import PlanDriver
 from marvis.data.backend import DataBackend
 from marvis.data.registry import DatasetRegistry
-from marvis.db_schema import connect
 from marvis.domain import TaskCreate
 from marvis.db import DatasetRepository, PluginRepository, PlanRepository, TaskRepository, init_db
 from marvis.governance.repository import GovernanceRepository
@@ -57,8 +56,6 @@ def _join_driver(tmp_path):
         model_name="JOIN test", model_version="v1", validator="test",
         source_dir=str(tmp_path), task_type="data_join",
     ))
-    with connect(settings.db_path) as conn:
-        conn.execute("UPDATE tasks SET id=? WHERE id=?", ("task-1", task.id))
     plugin_repo = PluginRepository(settings.db_path)
     plugin_registry = PluginRegistry(plugin_repo)
     packs_root = Path(__file__).parents[1] / "marvis" / "packs"
@@ -106,17 +103,17 @@ def _join_driver(tmp_path):
         local_principal=principal,
     )
     load_builtin_templates()
-    return driver, registry, plan_repo
+    return driver, registry, plan_repo, task.id
 
 
-def _register_csv(registry, tmp_path, name, frame, *, role):
+def _register_csv(registry, task_id, tmp_path, name, frame, *, role):
     path = tmp_path / f"{name}.csv"
     frame.to_csv(path, index=False)
-    return registry.register_from_upload("task-1", path, role=role)
+    return registry.register_from_upload(task_id, path, role=role)
 
 
 def test_start_composer_failure_does_not_persist_plan(tmp_path, monkeypatch):
-    driver, _registry, plan_repo = _join_driver(tmp_path)
+    driver, _registry, plan_repo, task_id = _join_driver(tmp_path)
 
     def fail_overview(_plan):
         raise RuntimeError("overview rendering failed")
@@ -125,20 +122,21 @@ def test_start_composer_failure_does_not_persist_plan(tmp_path, monkeypatch):
 
     with pytest.raises(RuntimeError, match="overview rendering failed"):
         driver.start(
-            task_id="task-1",
+            task_id=task_id,
             template_id="data_join",
             slots={"anchor_id": "anchor", "feature_ids": ["feature"]},
         )
 
-    assert plan_repo.list_plans_for_task("task-1") == []
+    assert plan_repo.list_plans_for_task(task_id) == []
 
 
 def test_join_flow_pauses_at_forced_confirm_then_executes_1to1(tmp_path):
-    driver, registry, plan_repo = _join_driver(tmp_path)
+    driver, registry, plan_repo, task_id = _join_driver(tmp_path)
     phones = ["13800138000", "13900139000", "13700137000"]
-    anchor = _register_csv(registry, tmp_path, "anchor", pd.DataFrame({"mobile": phones}), role="sample")
+    anchor = _register_csv(registry, task_id, tmp_path, "anchor", pd.DataFrame({"mobile": phones}), role="sample")
     feature = _register_csv(
         registry,
+        task_id,
         tmp_path,
         "feature",
         pd.DataFrame({
@@ -148,7 +146,7 @@ def test_join_flow_pauses_at_forced_confirm_then_executes_1to1(tmp_path):
         role="feature",
     )
 
-    turn = driver.start(task_id="task-1", template_id="data_join",
+    turn = driver.start(task_id=task_id, template_id="data_join",
                         slots={"anchor_id": anchor.id, "feature_ids": [feature.id]})
 
     # start shows the plan overview and pauses at the plan-level 开始 gate (nothing run)
@@ -170,17 +168,18 @@ def test_join_flow_pauses_at_forced_confirm_then_executes_1to1(tmp_path):
     assert turn2.status == PlanStatus.DONE.value
     done = turn2.messages[-1]
     assert "拼接执行完成" in done.content
-    assert "1:1 保持" in done.content
+    assert "保持 1:1" in done.content
 
 
 def test_join_flow_blocks_execute_until_confirmed(tmp_path):
     """The plan must never reach execute_join without passing the gate: before
     confirming, only propose_join has run."""
-    driver, registry, plan_repo = _join_driver(tmp_path)
+    driver, registry, plan_repo, task_id = _join_driver(tmp_path)
     phones = ["13800138000", "13900139000"]
-    anchor = _register_csv(registry, tmp_path, "anchor", pd.DataFrame({"mobile": phones}), role="sample")
+    anchor = _register_csv(registry, task_id, tmp_path, "anchor", pd.DataFrame({"mobile": phones}), role="sample")
     feature = _register_csv(
         registry,
+        task_id,
         tmp_path,
         "feature",
         pd.DataFrame({
@@ -190,7 +189,7 @@ def test_join_flow_blocks_execute_until_confirmed(tmp_path):
         role="feature",
     )
 
-    turn = driver.start(task_id="task-1", template_id="data_join",
+    turn = driver.start(task_id=task_id, template_id="data_join",
                         slots={"anchor_id": anchor.id, "feature_ids": [feature.id]})
     # plan-overview gate: nothing has run before 开始
     assert turn.status == PlanStatus.VALIDATED.value
