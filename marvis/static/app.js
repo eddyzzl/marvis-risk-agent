@@ -1,3 +1,4 @@
+import { bindConversationInteractions, createConversationGateContexts } from "./js/conversation-interactions.js";
 import { createResultScrollController } from "./js/result-scroll.js";
 import { createLLMSettingsController } from "./js/llm-settings.js";
 import { createComposerPreferences } from "./js/composer-preferences.js";
@@ -29,7 +30,6 @@ import { createRiskContextPanel } from "./js/risk-context-panel.js";
 import { createInstitutionAdapterPanel } from "./js/institution-adapter-panel.js";
 import { createInstitutionPanel } from "./js/institution_panel.js";
 import { createInstanceSynchronizationPanel } from "./js/instance_sync_panel.js";
-import { handleBusinessObjectiveEvent } from "./js/business-objective.js";
 import { api, sleep, describeError } from "./js/api.js";
 import { installUiFeedback, reportUiError } from "./js/ui-feedback.js";
 import {
@@ -151,11 +151,7 @@ import {
   portfolioTurnUsesDeterministicRoute,
 } from "./js/v2/portfolio_setup_panel.js";
 import { uploadDataset } from "./js/v2/api_v2.js";
-import {
-  handleAdoptionConfirmClick as handleAdoptionConfirmClickController,
-  renderAdoptionGate as agentMessageAdoptionGateHtml,
-  submitAdoption as submitAdoptionController,
-} from "./js/v2/adoption_gate_controller.js";
+import { renderAdoptionGate as agentMessageAdoptionGateHtml } from "./js/v2/adoption_gate_controller.js";
 import {
   driverGateBodyHtml as driverGateBodyHtmlController,
   driverGateHasWidget as driverGateHasWidgetController,
@@ -164,7 +160,12 @@ import {
   gateMessageForCurrentTool,
   lastAssistantMessageId as lastAssistantMessageIdController,
 } from "./js/v2/driver_manual_analysis.js";
-import { emptyConversationAction, emptyConversationActionHtml, conversationActionCardHtml, handleConversationActionChange, handleConversationActionClick, settledConversationActionIds } from "./js/conversation-action-cards.js";
+import {
+  emptyConversationAction,
+  emptyConversationActionHtml,
+  conversationActionCardHtml,
+  settledConversationActionIds,
+} from "./js/conversation-action-cards.js";
 import { readableValueText } from "./js/table-presentation.js";
 import { createConversationResultFolds } from "./js/conversation-result-folds.js";
 import { createLazyRefreshPanel } from "./js/lazy-panel.js";
@@ -178,38 +179,16 @@ import {
   createDriverGateApi,
   driverGateActionable,
   driverGatePendingClaimSignature,
-  handleDriverConfirmClick as handleDriverConfirmClickController,
   reconcileDriverGateSubmissions,
   renderDriverGateButton,
-  submitDriverConfirm as submitDriverConfirmController,
 } from "./js/v2/driver_gate_confirm.js";
 import { mountGovernanceExtensionPanels } from "./js/v2/governance_extensions.js";
 import {
-  handleDatasetTablePointerOut,
-  handleDatasetTablePointerOver,
-} from "./js/v2/artifact_view.js";
-import {
-  handleC1ConfirmClick as handleC1ConfirmClickController,
-  handleC1PreviewClick as handleC1PreviewClickController,
-  handleC1RoleChange,
-  handleDedupConfirmClick as handleDedupConfirmClickController,
-  handleDedupExcludeClick as handleDedupExcludeClickController,
-  handleJoinKeyConfirmClick as handleJoinKeyConfirmClickController,
-  handleJoinKeyOptionChange,
   renderDedupPicker as agentMessageDedupPickerHtml,
   renderJoinKeyPicker as agentMessageJoinKeyPickerHtml,
   renderJoinC1Form as agentMessageC1FormHtml,
-  submitC1Assignment as submitC1AssignmentController,
-  submitDedupExclude as submitDedupExcludeController,
-  submitDedupStrategies as submitDedupStrategiesController,
-  submitJoinKeySelection as submitJoinKeySelectionController,
 } from "./js/v2/join_gate_controller.js";
-import {
-  handleModelingSetupInteraction,
-  handleModelingWeightAdjustClick as handleModelingWeightAdjustClickController,
-  renderModelingSetupPanel as agentMessageModelingSetupHtml,
-  submitModelingWeightAdjust as submitModelingWeightAdjustController,
-} from "./js/v2/modeling_setup_panel.js";
+import { renderModelingSetupPanel as agentMessageModelingSetupHtml } from "./js/v2/modeling_setup_panel.js";
 import { renderModelDeliveryPanel as agentMessageModelDeliveryHtml } from "./js/v2/model_delivery_panel.js";
 import { createModelMonitoringPanel } from "./js/v2/model_monitoring_panel.js";
 import { createModelDiagnosticPanel } from "./js/v2/model_diagnostic_panel.js";
@@ -228,41 +207,16 @@ import {
   normalizeModelTuningProgress,
   renderModelTuningMessageProgress,
 } from "./js/v2/model_tuning_progress.js";
-import {
-  mountWorkflowWidgetInteractions,
-} from "./js/v2/workflow_widgets.js";
-import {
-  handleFeatureBinningClick as handleFeatureBinningClickController,
-  renderFeatureBinningGate as agentMessageFeatureBinningHtml,
-} from "./js/v2/feature_binning_gate.js";
-import {
-  handleSpecialValueClick as handleSpecialValueClickController,
-  renderSpecialValueGate as agentMessageSpecialValuesHtml,
-} from "./js/v2/special_value_gate.js";
+import { renderFeatureBinningGate as agentMessageFeatureBinningHtml } from "./js/v2/feature_binning_gate.js";
+import { renderSpecialValueGate as agentMessageSpecialValuesHtml } from "./js/v2/special_value_gate.js";
 import {
   createPlanRailController,
   taskUsesPlanRail,
 } from "./js/v2/plan_rail_controller.js";
 import { renderPluginManager } from "./js/v2/plugin_manager.js";
-import {
-  handleScreenAdjustClick as handleScreenAdjustClickController,
-  handleScreenAgentRecommendClick as handleScreenAgentRecommendClickController,
-  handleScreenBulkClick as handleScreenBulkClickController,
-  handleScreenChipClick as handleScreenChipClickController,
-  handleScreenConfirmClick as handleScreenConfirmClickController,
-  handleScreenPageClick as handleScreenPageClickController,
-  handleScreenMetricFilterInput as handleScreenMetricFilterInputController,
-  handleScreenPickChange as handleScreenPickChangeController,
-  handleScreenSearchInput as handleScreenSearchInputController,
-  handleScreenSortClick as handleScreenSortClickController,
-  renderScreenGateTable as agentMessageScreenTableHtml,
-  submitScreenSelection as submitScreenSelectionController,
-  submitScreenThresholdAdjust as submitScreenThresholdAdjustController,
-} from "./js/v2/screen_gate_controller.js";
+import { renderScreenGateTable as agentMessageScreenTableHtml } from "./js/v2/screen_gate_controller.js";
 import { renderSkillManager } from "./js/v2/skill_manager.js";
 import {
-  handleStrategyClarificationChange,
-  handleStrategyClarificationSubmit as handleStrategyClarificationSubmitController,
   isStrategyClarificationMessage as isStrategyClarificationMessageController,
   renderStrategyClarification as agentMessageStrategyClarificationHtml,
 } from "./js/v2/strategy_clarification_controller.js";
@@ -4962,260 +4916,16 @@ async function refreshDriverGateState(taskId) {
   }
 }
 
-function handleStrategyClarificationSubmit(event) {
-  return handleStrategyClarificationSubmitController(
-    event,
-    strategyClarificationControllerContext(),
-  );
-}
-
-function strategyClarificationControllerContext() {
-  return {
-    ...driverConfirmControllerContext(),
-    refreshAgentMessages: refreshDriverGateState,
-  };
-}
-
-async function submitAdoption(button) {
-  return submitAdoptionController(button, driverConfirmControllerContext());
-}
-
-function handleAdoptionConfirmClick(event) {
-  return handleAdoptionConfirmClickController(event, driverConfirmControllerContext());
-}
-
-function handleFeatureBinningClick(event) {
-  return handleFeatureBinningClickController(event, driverConfirmControllerContext());
-}
-
-function handleSpecialValueClick(event) {
-  return handleSpecialValueClickController(event, driverConfirmControllerContext());
-}
-
-async function submitModelingWeightAdjust(button) {
-  return submitModelingWeightAdjustController(button, modelingSetupControllerContext());
-}
-
-function handleModelingWeightAdjustClick(event) {
-  return handleModelingWeightAdjustClickController(event, modelingSetupControllerContext());
-}
-
-function agentAcceptanceControllerContext() {
-  const selection = taskRequests.capture();
-  return {
-    getSelectedTaskId: () => taskSession.taskId,
-    api: typeof driverGateApi === "function" ? driverGateApi : api,
-    agentAcceptanceModeValue,
-    setActionStatus: (...args) => { if (taskRequests.current(selection)) setActionStatus(...args); },
-    setAgentMessages: (messages) => {
-      if (!taskRequests.current(selection)) return;
-      taskSession.replaceMessages(selection, messages);
-    },
-    renderAgentConversation,
-    // UX-1: let the v2 gate controllers show busy state + keep the agent-message
-    // stream and plan rail live while their driver turn (now job-wrapped, REL-1)
-    // runs, instead of freezing until the request finally resolves.
-    pollAgentMessagesUntilSettled,
-    refreshAgentMessages: typeof refreshDriverGateState === "function"
-      ? refreshDriverGateState
-      : async () => {},
-    resetFetchThrottle: (taskId) => planRailController.resetFetchThrottle(taskId),
-    renderWorkflowStepper,
-    setDriverExecutionBusy: taskActivities.channel("driver_execute", renderBusyActivity),
-  };
-}
-
-function modelingSetupControllerContext() {
-  return agentAcceptanceControllerContext();
-}
-
-async function handleTypedResultDownload(event) {
-  const link = event.target?.closest?.("[data-result-file-download]");
-  if (!link) return;
-  event.preventDefault();
-  if (link.dataset.downloading === "true") return;
-  link.dataset.downloading = "true";
-  try {
-    const blob = await api(link.getAttribute("href"), { responseType: "blob" });
-    const href = URL.createObjectURL(blob);
-    const download = document.createElement("a");
-    download.href = href;
-    download.download = link.getAttribute("download") || "";
-    download.click();
-    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
-  } catch (error) {
-    reportUiError(error);
-  } finally {
-    delete link.dataset.downloading;
-  }
-}
-if (typeof document !== "undefined") {
-  mountWorkflowWidgetInteractions(document);
-  document.addEventListener("click", handleTypedResultDownload);
-  document.addEventListener("click", handleEmptyConversationAction);
-  document.addEventListener("click", handleModelingSetupInteraction);
-  document.addEventListener("input", handleModelingSetupInteraction);
-  document.addEventListener("click", handleModelingWeightAdjustClick);
-  document.addEventListener("click", handleAdoptionConfirmClick);
-  // V3 D-6/D-8: SQL proposal and monitoring form cards in the conversation.
-  document.addEventListener("change", (event) => handleConversationActionChange(event, {
-    getMessages: () => taskSession.messages,
-  }));
-  document.addEventListener("click", (event) => handleConversationActionClick(event, {
-    getSelectedTaskId: () => taskSession.taskId,
-    getMessages: () => taskSession.messages,
-    api,
-    refreshAgentMessages: async (taskId) => {
-      await loadAgentMessages(taskId);
-      if (taskSession.taskId === taskId) renderAgentConversation();
-    },
-  }));
-  document.addEventListener("click", handleFeatureBinningClick);
-  document.addEventListener("click", handleSpecialValueClick);
-  document.addEventListener("click", handleStrategyClarificationSubmit);
-  document.addEventListener("click", (event) => businessAcceptanceController.handleClick(event));
-  for (const type of ["click", "input", "change", "submit"]) {
-    document.addEventListener(type, (event) => historicalReplayController.handle(event));
-    document.addEventListener(type, (event) => collectionWorkspaceController.handle(event));
-  }
-  document.addEventListener("click", handleBusinessObjectiveEvent);
-  document.addEventListener("change", handleBusinessObjectiveEvent);
-  document.addEventListener("change", handleStrategyClarificationChange);
-}
-
-async function submitC1Assignment(button) {
-  return submitC1AssignmentController(button, joinGateControllerContext());
-}
-
-function handleC1ConfirmClick(event) {
-  return handleC1ConfirmClickController(event, joinGateControllerContext());
-}
-
-function handleC1PreviewClick(event) {
-  return handleC1PreviewClickController(event, joinGateControllerContext());
-}
-
-function joinGateControllerContext() {
-  return agentAcceptanceControllerContext();
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("click", handleC1ConfirmClick);
-  document.addEventListener("click", handleC1PreviewClick);
-  document.addEventListener("change", handleC1RoleChange);
-  document.addEventListener("mouseover", handleDatasetTablePointerOver);
-  document.addEventListener("mouseout", handleDatasetTablePointerOut);
-}
-
-async function submitScreenThresholdAdjust(button) {
-  return submitScreenThresholdAdjustController(button, screenGateControllerContext());
-}
-
-async function submitScreenSelection(button) {
-  return submitScreenSelectionController(button, screenGateControllerContext());
-}
-
-function handleScreenAdjustClick(event) {
-  return handleScreenAdjustClickController(event, screenGateControllerContext());
-}
-
-function handleScreenConfirmClick(event) {
-  return handleScreenConfirmClickController(event, screenGateControllerContext());
-}
-
-function screenGateControllerContext() {
-  const selection = taskRequests.capture();
-  return {
-    getSelectedTaskId: () => taskSession.taskId,
-    // UX-4: the search/sort/chip/page/bulk handlers re-render a gate message's
-    // table client-side (no backend round trip), so they need to look the
-    // message back up by id from the live conversation state.
-    getAgentMessages: () => taskSession.messages,
-    api: typeof driverGateApi === "function" ? driverGateApi : api,
-    agentAcceptanceModeValue,
-    setActionStatus: (...args) => { if (taskRequests.current(selection)) setActionStatus(...args); },
-    setAgentMessages: (messages) => {
-      if (!taskRequests.current(selection)) return;
-      taskSession.replaceMessages(selection, messages);
-    },
-    renderAgentConversation,
-    // UX-1: let the v2 gate controllers show busy state + keep the agent-message
-    // stream and plan rail live while their driver turn (now job-wrapped, REL-1)
-    // runs, instead of freezing until the request finally resolves.
-    pollAgentMessagesUntilSettled,
-    refreshAgentMessages: typeof refreshDriverGateState === "function"
-      ? refreshDriverGateState
-      : async () => {},
-    resetFetchThrottle: (taskId) => planRailController.resetFetchThrottle(taskId),
-    renderWorkflowStepper,
-    setDriverExecutionBusy: taskActivities.channel("driver_execute", renderBusyActivity),
-  };
-}
-function handleScreenSearchInput(event) {
-  return handleScreenSearchInputController(event, screenGateControllerContext());
-}
-function handleScreenSortClick(event) {
-  return handleScreenSortClickController(event, screenGateControllerContext());
-}
-function handleScreenChipClick(event) {
-  return handleScreenChipClickController(event, screenGateControllerContext());
-}
-function handleScreenPageClick(event) {
-  return handleScreenPageClickController(event, screenGateControllerContext());
-}
-function handleScreenBulkClick(event) {
-  return handleScreenBulkClickController(event, screenGateControllerContext());
-}
-function handleScreenAgentRecommendClick(event) {
-  return handleScreenAgentRecommendClickController(event, screenGateControllerContext());
-}
-function handleScreenMetricFilterInput(event) {
-  return handleScreenMetricFilterInputController(event, screenGateControllerContext());
-}
-function handleScreenPickChange(event) {
-  return handleScreenPickChangeController(event, screenGateControllerContext());
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("click", handleScreenAdjustClick);
-  document.addEventListener("click", handleScreenConfirmClick);
-  document.addEventListener("click", handleScreenSortClick);
-  document.addEventListener("click", handleScreenChipClick);
-  document.addEventListener("click", handleScreenPageClick);
-  document.addEventListener("click", handleScreenBulkClick);
-  document.addEventListener("click", handleScreenAgentRecommendClick);
-  document.addEventListener("input", handleScreenSearchInput);
-  document.addEventListener("input", handleScreenMetricFilterInput);
-  document.addEventListener("change", handleScreenPickChange);
-}
-
-async function submitJoinKeySelection(button) {
-  return submitJoinKeySelectionController(button, joinGateControllerContext());
-}
-
-function handleJoinKeyConfirmClick(event) {
-  return handleJoinKeyConfirmClickController(event, joinGateControllerContext());
-}
-
-async function submitDedupStrategies(button) {
-  return submitDedupStrategiesController(button, joinGateControllerContext());
-}
-
-function handleDedupConfirmClick(event) {
-  return handleDedupConfirmClickController(event, joinGateControllerContext());
-}
-
-async function submitDedupExclude(button) {
-  return submitDedupExcludeController(button, joinGateControllerContext());
-}
-
-function handleDedupExcludeClick(event) {
-  return handleDedupExcludeClickController(event, joinGateControllerContext());
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("click", handleJoinKeyConfirmClick);
-  document.addEventListener("change", handleJoinKeyOptionChange);
-  document.addEventListener("click", handleDedupConfirmClick);
-  document.addEventListener("click", handleDedupExcludeClick);
-}
+const gateContexts = createConversationGateContexts({
+  taskSession, driverGateApi, agentAcceptanceModeValue, setActionStatus, renderAgentConversation,
+  pollAgentMessagesUntilSettled, refreshDriverGateState, renderWorkflowStepper,
+  planRailController, renderBusyActivity,
+});
+bindConversationInteractions(document, {
+  contexts: gateContexts, api, taskSession, handleEmptyConversationAction, loadAgentMessages,
+  renderAgentConversation, businessAcceptanceController, historicalReplayController,
+  collectionWorkspaceController, handleReportDraftConfirmClick,
+});
 
 function agentMessageGateButtonHtml(message) {
   // UX-10: resolve the gate step's own tool (the step it is confirming) so the
@@ -5225,43 +4935,6 @@ function agentMessageGateButtonHtml(message) {
     gateStepTool: step?.tool_ref?.tool || "",
     interactive: driverGateMessageIsActionable(message),
   });
-}
-
-async function submitDriverConfirm(button) {
-  return submitDriverConfirmController(button, driverConfirmControllerContext());
-}
-
-function handleDriverConfirmClick(event) {
-  return handleDriverConfirmClickController(event, driverConfirmControllerContext());
-}
-
-function driverConfirmControllerContext() {
-  const selection = taskRequests.capture();
-  return {
-    getSelectedTaskId: () => taskSession.taskId,
-    getSelectedTask: () => taskSession.task,
-    api: typeof driverGateApi === "function" ? driverGateApi : api,
-    setActionStatus: (...args) => { if (taskRequests.current(selection)) setActionStatus(...args); },
-    setAgentMessages: (messages) => {
-      if (!taskRequests.current(selection)) return;
-      taskSession.replaceMessages(selection, messages);
-    },
-    renderAgentConversation,
-    // UX-1: let the v2 gate controllers show busy state + keep the agent-message
-    // stream and plan rail live while their driver turn (now job-wrapped, REL-1)
-    // runs, instead of freezing until the request finally resolves.
-    pollAgentMessagesUntilSettled,
-    refreshAgentMessages: typeof refreshDriverGateState === "function"
-      ? refreshDriverGateState
-      : async () => {},
-    resetFetchThrottle: (taskId) => planRailController.resetFetchThrottle(taskId),
-    renderWorkflowStepper,
-    setDriverExecutionBusy: taskActivities.channel("driver_execute", renderBusyActivity),
-  };
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("click", handleDriverConfirmClick);
-  document.addEventListener("click", handleReportDraftConfirmClick);
 }
 
 function handleReportDraftConfirmClick(event) {
