@@ -1857,16 +1857,117 @@
                     <footer><p id="rejectInferenceStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="rejectInferenceSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
                   </form>
                 </details>
+                <details id="featureDiagnosticPanel" data-inspector-item data-inspector-label="单变量分箱" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>单变量分箱</summary>
+                  <form id="featureDiagnosticForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="featureDiagnosticRefresh" class="button compact secondary" type="button">刷新选项</button></div>
+                    <div class="model-monitoring-fields">
+                      <label>数据<select id="featureDiagnosticDataset"></select></label>
+                      <label>特征<select id="featureDiagnosticFeature"></select></label>
+                      <label>拟合范围<select id="featureDiagnosticScope"><option value="training">训练分区</option><option value="exploratory_full">全量探索</option></select></label>
+                    </div>
+                    <div id="featureDiagnosticTraining" class="model-monitoring-fields">
+                      <label>分区列<select id="featureDiagnosticSplitCol"></select></label>
+                      <label>训练分区取值<input id="featureDiagnosticTrainValues" placeholder="多个取值用逗号分隔" /></label>
+                      <label>评估分区取值<input id="featureDiagnosticHoldoutValues" placeholder="多个取值用逗号分隔" /></label>
+                      <label class="preprocessing-check"><input id="featureDiagnosticNoHoldout" type="checkbox" />无评估分区</label>
+                    </div>
+                    <label id="featureDiagnosticExploration" class="preprocessing-check" hidden><input id="featureDiagnosticExplorationAck" type="checkbox" />仅作探索，不用于独立评估</label>
+                    <div class="model-monitoring-fields">
+                      <label>方法<select id="featureDiagnosticMethod"><option value="">请选择方法</option><option value="equal_frequency">等频</option><option value="equal_width">等宽</option><option value="manual">手动边界</option><option value="chimerge">卡方合并</option><option value="tree">决策树</option></select></label>
+                      <label>单调要求<select id="featureDiagnosticMonotonic"><option value="">请选择单调要求</option><option value="none">不约束</option><option value="auto">自动方向</option><option value="increasing">递增</option><option value="decreasing">递减</option></select></label>
+                      <label id="featureDiagnosticBins" hidden>最多分箱<input id="featureDiagnosticMaxBins" type="number" min="2" max="1000" step="1" /></label>
+                      <label id="featureDiagnosticMinShare" hidden>最小分箱占比<input id="featureDiagnosticMinBinPct" type="number" min="0" max="0.5" step="0.01" /></label>
+                      <label id="featureDiagnosticSeedGroup" hidden>随机种子<input id="featureDiagnosticSeed" type="number" min="0" max="2147483647" step="1" /></label>
+                    </div>
+                    <label id="featureDiagnosticBreakpointsGroup" hidden>递增手动边界<input id="featureDiagnosticBreakpoints" placeholder="多个数值用逗号分隔" /></label>
+                    <label>按缺失处理的特殊值<input id="featureDiagnosticSentinels" placeholder="留空则按原值处理" /></label>
+                    <div class="model-monitoring-fields">
+                      <label>标签列<select id="featureDiagnosticTarget"></select></label>
+                      <label>缺失标签<select id="featureDiagnosticMissingLabels"><option value="">请选择处理方式</option><option value="reject">发现缺失则拒绝</option><option value="exclude_from_label_statistics">仅从标签统计排除；无监督分箱仍使用全部拟合特征值</option></select></label>
+                    </div>
+                    <label class="model-diagnostic-statement">标签来源<textarea id="featureDiagnosticLabelSource" rows="2" maxlength="1000"></textarea></label>
+                    <label class="preprocessing-check"><input id="featureDiagnosticLabelObserved" type="checkbox" />标签来自实际观察，编码为 1 坏、0 好</label>
+                    <footer><p id="featureDiagnosticStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="featureDiagnosticSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
+                <details id="psiDiagnosticPanel" data-inspector-item data-inspector-label="两总体 PSI" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>两总体 PSI</summary>
+                  <form id="psiDiagnosticForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="psiDiagnosticRefresh" class="button compact secondary" type="button">刷新选项</button></div>
+                    <div class="model-monitoring-fields">
+                      <label>数据<select id="psiDiagnosticDataset"></select></label>
+                      <label>特征<select id="psiDiagnosticFeature"></select></label>
+                    </div>
+                    <div class="model-monitoring-fields">
+                      <label>基准人群字段<select id="psiDiagnosticBaseColumn"></select></label>
+                      <label>基准人群取值<input id="psiDiagnosticBaseValues" placeholder="多个取值用逗号分隔" /></label>
+                      <label>比较人群字段<select id="psiDiagnosticCompareColumn"></select></label>
+                      <label>比较人群取值<input id="psiDiagnosticCompareValues" placeholder="多个取值用逗号分隔" /></label>
+                    </div>
+                    <div class="model-monitoring-fields">
+                      <label>分箱数<input id="psiDiagnosticBins" type="number" min="2" max="100" step="1" /></label>
+                      <label>每个人群最少行数<input id="psiDiagnosticMinRows" type="number" min="1" step="1" /></label>
+                    </div>
+                    <label>按缺失处理的特殊值<input id="psiDiagnosticSentinels" placeholder="留空则按原值处理" /></label>
+                    <footer><p id="psiDiagnosticStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="psiDiagnosticSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
+                <details id="correlationDiagnosticPanel" data-inspector-item data-inspector-label="相关性诊断" class="model-monitoring-panel model-diagnostic-panel" hidden>
+                  <summary>相关性诊断</summary>
+                  <form id="correlationDiagnosticForm" novalidate>
+                    <div class="model-monitoring-tools"><button id="correlationDiagnosticRefresh" class="button compact secondary" type="button">刷新选项</button></div>
+                    <div class="model-monitoring-fields">
+                      <label>数据<select id="correlationDiagnosticDataset"></select></label>
+                      <label>特征<select id="correlationDiagnosticFeatures" multiple size="6"></select></label>
+                    </div>
+                    <div class="model-monitoring-fields">
+                      <label>相关方法<select id="correlationDiagnosticMethod"><option value="">请选择相关方法</option><option value="pearson">Pearson 线性相关</option><option value="spearman">Spearman 秩相关</option></select></label>
+                      <label>相关阈值<input id="correlationDiagnosticThreshold" type="number" min="0" max="1" step="0.01" /></label>
+                      <label>最少成对行数<input id="correlationDiagnosticMinPairs" type="number" min="3" step="1" /></label>
+                      <label>样本范围<select id="correlationDiagnosticScope"><option value="">请选择样本范围</option><option value="all_rows">本数据全部行</option><option value="population">指定人群</option></select></label>
+                    </div>
+                    <div id="correlationDiagnosticPopulationGroup" class="model-monitoring-fields" hidden>
+                      <label>人群字段<select id="correlationDiagnosticPopulationColumn"></select></label>
+                      <label>人群取值<input id="correlationDiagnosticPopulationValues" placeholder="多个取值用逗号分隔" /></label>
+                    </div>
+                    <label>按缺失处理的特殊值<input id="correlationDiagnosticSentinels" placeholder="留空则按原值处理" /></label>
+                    <footer><p id="correlationDiagnosticStatus" class="model-monitoring-status" role="status" aria-live="polite"></p><button id="correlationDiagnosticSubmit" class="button compact primary" type="submit">生成审阅提案</button></footer>
+                  </form>
+                </details>
                 <details id="preprocessingPanel" data-inspector-item data-inspector-label="特征预处理" class="model-monitoring-panel model-diagnostic-panel" hidden>
                   <summary>特征预处理</summary>
                   <form id="preprocessingForm" novalidate>
                     <div class="model-monitoring-tools"><button id="preprocessingRefresh" class="button compact secondary" type="button">刷新选项</button><button id="preprocessingUseDataset" class="button compact secondary" type="button">选择为活动数据…</button></div>
                     <div class="model-monitoring-fields">
                       <label>数据<select id="preprocessingDataset"></select></label>
-                      <label>操作<select id="preprocessingOperation"><option value="">请选择操作</option><option value="woe_encode">数值 WOE 编码</option><option value="woe_encode_categorical">类别 WOE 编码</option><option value="onehot_encode">One-hot 编码</option><option value="normalize">标准化</option><option value="impute_missing">缺失填补</option><option value="cap_outliers">异常值截尾</option></select></label>
-                      <label>拟合范围<select id="preprocessingScope"><option value="training">训练分区</option><option value="exploratory_full">全量探索</option></select></label>
+                      <label>操作<select id="preprocessingOperation"><option value="">请选择操作</option><option value="woe_encode">数值 WOE 编码</option><option value="woe_encode_categorical">类别 WOE 编码</option><option value="onehot_encode">One-hot 编码</option><option value="normalize">标准化</option><option value="impute_missing">缺失填补</option><option value="cap_outliers">异常值截尾</option><option value="derive_date_features">日期衍生</option></select></label>
+                      <label id="preprocessingScopeGroup">拟合范围<select id="preprocessingScope"><option value="training">训练分区</option><option value="exploratory_full">全量探索</option></select></label>
                     </div>
-                    <label class="model-diagnostic-statement">特征<select id="preprocessingColumns" multiple size="5"></select></label>
+                    <label id="preprocessingColumnsGroup" class="model-diagnostic-statement">特征<select id="preprocessingColumns" multiple size="5"></select></label>
+                    <div id="preprocessingDateGroup" hidden>
+                      <div id="preprocessingDateRows"></div>
+                      <div class="model-monitoring-fields">
+                        <label>衍生方式<select id="preprocessingDateKind"><option value="">请选择衍生方式</option><option value="month">公历月份</option><option value="datediff">日期差</option><option value="tenure_months">平均月时长</option></select></label>
+                        <label>日期字段<select id="preprocessingDateColumn"></select></label>
+                        <label>输出字段<input id="preprocessingDateOutput" /></label>
+                        <label>日期格式<select id="preprocessingDateFormat"><option value="">请选择日期格式</option><option value="%Y-%m-%d">2024-01-31</option><option value="%Y/%m/%d">2024/01/31</option><option value="%Y%m%d">20240131</option><option value="%d/%m/%Y">31/01/2024（日/月/年）</option><option value="%m/%d/%Y">01/31/2024（月/日/年）</option><option value="%Y-%m-%d %H:%M:%S">2024-01-31 12:30:00</option><option value="native">原生日期</option></select></label>
+                        <label>无效日期处理<select id="preprocessingDateInvalid"><option value="">请选择处理方式</option><option value="reject">发现无效日期则拒绝</option><option value="missing">无效日期转为缺失</option></select></label>
+                      </div>
+                      <div id="preprocessingDateReference" hidden>
+                        <label>参考类型<select id="preprocessingDateAnchorKind"><option value="">请选择参考类型</option><option value="literal">固定日期</option><option value="column">日期字段</option></select></label>
+                        <label id="preprocessingDateLiteralGroup" hidden>固定参考日期<input id="preprocessingDateLiteral" type="date" /></label>
+                        <div id="preprocessingDateColumnGroup" class="model-monitoring-fields" hidden>
+                          <label>参考日期字段<select id="preprocessingDateAnchorColumn"></select></label>
+                          <label>参考格式<select id="preprocessingDateAnchorFormat"><option value="">请选择日期格式</option><option value="%Y-%m-%d">2024-01-31</option><option value="%Y/%m/%d">2024/01/31</option><option value="%Y%m%d">20240131</option><option value="%d/%m/%Y">31/01/2024（日/月/年）</option><option value="%m/%d/%Y">01/31/2024（月/日/年）</option><option value="%Y-%m-%d %H:%M:%S">2024-01-31 12:30:00</option><option value="native">原生日期</option></select></label>
+                          <label>无效参考日期处理<select id="preprocessingDateAnchorInvalid"><option value="">请选择处理方式</option><option value="reject">发现无效日期则拒绝</option><option value="missing">无效日期转为缺失</option></select></label>
+                        </div>
+                        <label id="preprocessingDateUnitGroup" hidden>差值单位<select id="preprocessingDateUnit"><option value="">请选择单位</option><option value="days">天</option><option value="months">平均月</option></select></label>
+                        <p>输入日期减参考日期，保留负值。平均月为整日差除以 30.436875 后向下取整，不是日历完整月差。</p>
+                      </div>
+                      <button id="preprocessingDateAdd" class="button compact secondary" type="button">添加下一项</button>
+                      <label class="model-diagnostic-statement">时间用途声明<textarea id="preprocessingDateUse" rows="2"></textarea></label>
+                    </div>
                     <div id="preprocessingTraining" class="model-monitoring-fields">
                       <label>分区列<select id="preprocessingSplitCol"></select></label>
                       <label>训练分区取值<input id="preprocessingTrainValues" placeholder="多个取值用逗号分隔" /></label>

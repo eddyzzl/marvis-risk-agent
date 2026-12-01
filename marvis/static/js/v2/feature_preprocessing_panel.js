@@ -1,6 +1,7 @@
 import { sendAgentMessage } from "../agent-message-submission.js";
 import { escapeHtml } from "../ui-utils.js";
 import { getDataWorkspace, listDatasets } from "./api_v2.js";
+import { createDateRecipeEditor } from "./date_recipe_editor.js";
 
 const TASK_TYPES = new Set(["data_join", "feature_analysis", "modeling"]);
 const TERMINAL = new Set(["done", "failed", "cancelled"]);
@@ -21,9 +22,11 @@ export function createFeaturePreprocessingPanel(dependencies) {
     "CategoryWoe", "MinCount", "Smoothing", "Onehot", "MaxCategories", "Range", "RangeLow", "RangeHigh",
     "Impute", "Strategy", "Constant", "FillType", "FillValue", "Indicators", "Quantiles", "LowerQ", "UpperQ",
     "Labels", "Target", "LabelSource", "LabelObserved", "MissingLabels", "SentinelsGroup", "Sentinels", "Submit", "Status",
+    "DateGroup", "ScopeGroup", "ColumnsGroup", "DateColumn", "DateAnchorColumn",
   ].map(name => [name, get(`preprocessing${name}`)]));
   let taskId = "", generation = 0, pending = false, snapshot = null, datasets = [], plans = null;
   let notice = "", noticeKind = "";
+  const dateEditor = createDateRecipeEditor(get, status);
   const active = () => plans?.some(plan => !TERMINAL.has(plan.status));
   function renderStatus() {
     const blocked = !pending && active() && noticeKind !== "error";
@@ -32,8 +35,9 @@ export function createFeaturePreprocessingPanel(dependencies) {
   }
   function status(text, kind = "") { notice = text; noticeKind = kind; renderStatus(); }
   function fields() {
-    const operation = el.Operation.value, supervised = operation.startsWith("woe_");
-    el.Training.hidden = el.Scope.value !== "training"; el.Exploration.hidden = el.Scope.value !== "exploratory_full";
+    const operation = el.Operation.value, supervised = operation.startsWith("woe_"), dates = operation === "derive_date_features";
+    el.DateGroup.hidden = !dates; el.ScopeGroup.hidden = dates; el.ColumnsGroup.hidden = dates;
+    el.Training.hidden = dates || el.Scope.value !== "training"; el.Exploration.hidden = dates || el.Scope.value !== "exploratory_full";
     el.MethodGroup.hidden = !METHODS[operation]; el.Bins.hidden = operation !== "woe_encode";
     el.BreakpointsGroup.hidden = operation !== "woe_encode" || el.Method.value !== "manual";
     el.CategoryWoe.hidden = operation !== "woe_encode_categorical"; el.Onehot.hidden = operation !== "onehot_encode";
@@ -41,7 +45,8 @@ export function createFeaturePreprocessingPanel(dependencies) {
     el.Impute.hidden = operation !== "impute_missing"; el.Constant.hidden = el.Strategy.value !== "constant";
     el.Quantiles.hidden = operation !== "cap_outliers" || el.Method.value !== "quantile";
     el.Labels.hidden = !supervised;
-    el.SentinelsGroup.hidden = !operation || ["onehot_encode", "woe_encode_categorical"].includes(operation);
+    el.SentinelsGroup.hidden = !operation || dates || ["onehot_encode", "woe_encode_categorical"].includes(operation);
+    dateEditor.fields();
     el.HoldoutValues.disabled = pending || el.NoHoldout.checked;
   }
   function operationChanged() {
@@ -55,6 +60,7 @@ export function createFeaturePreprocessingPanel(dependencies) {
     if ((visible ? selected.id : "") !== taskId) {
       taskId = visible ? selected.id : ""; generation++; pending = false; snapshot = null; datasets = []; plans = null;
       el.Form.reset();
+      dateEditor.reset();
       for (const name of ["Dataset", "Columns", "SplitCol", "Target"]) el[name].innerHTML = "";
       operationChanged(); status("");
       if (visible && el.Panel.open) void reload();
@@ -71,6 +77,9 @@ export function createFeaturePreprocessingPanel(dependencies) {
     el.Columns.innerHTML = options;
     el.SplitCol.innerHTML = '<option value="">请选择字段</option>' + options;
     el.Target.innerHTML = '<option value="">请选择字段</option>' + options;
+    el.DateColumn.innerHTML = '<option value="">请选择字段</option>' + options;
+    el.DateAnchorColumn.innerHTML = '<option value="">请选择字段</option>' + options;
+    dateEditor.reset();
     el.TrainValues.value = ""; el.HoldoutValues.value = ""; el.NoHoldout.checked = false; el.LabelObserved.checked = false;
   }
   async function readPlans(id) {
@@ -112,6 +121,10 @@ export function createFeaturePreprocessingPanel(dependencies) {
   function request() {
     const dataset = datasets.find(item => item.id === el.Dataset.value);
     const columns = Array.from(el.Columns.selectedOptions, option => option.value), operation = el.Operation.value;
+    if (operation === "derive_date_features") {
+      if (!dataset) throw new Error("请选择数据。");
+      return {dataset_id: dataset.id, content_hash: dataset.content_hash, workspace_revision: snapshot.revision, ...dateEditor.request()};
+    }
     if (!dataset || !columns.length || !operation) throw new Error("请选择数据、特征和预处理操作。");
     const fit = { scope: el.Scope.value };
     if (fit.scope === "training") {

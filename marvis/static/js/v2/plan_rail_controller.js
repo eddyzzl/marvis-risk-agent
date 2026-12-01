@@ -1290,6 +1290,9 @@ export function createPlanRailController({
       const conversationStartAttr = plan?.status === "validated"
         && ((CONVERSATION_DIAGNOSTIC_TEMPLATES.has(String(plan?.template_id || ""))
           && CONVERSATION_DIAGNOSTIC_TEMPLATES.get(String(plan?.template_id || "")) === selectedTask()?.task_type)
+          || (["feature_diagnostic_bin_feature", "feature_diagnostic_compute_psi", "feature_diagnostic_correlation"]
+            .includes(String(plan?.template_id || ""))
+            && ["data_join", "feature_analysis", "modeling"].includes(selectedTask()?.task_type))
           || (plan?.template_id === "dataset_transform"
             && ["data_join", "feature_analysis", "modeling", "strategy"].includes(selectedTask()?.task_type)))
         ? ' data-driver-conversation-start="1"' : "";

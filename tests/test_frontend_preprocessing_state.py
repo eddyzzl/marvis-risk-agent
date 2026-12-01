@@ -119,3 +119,27 @@ const selecting=panel.selectDataset();task={id:'task-b',task_type:'modeling'};pa
 resolveData({datasets:[{id:'source-task-a',task_id:'task-a',content_hash:hash}]});
 assert.equal(await selecting,false);assert.equal(activated.length,0);
 """)
+
+
+def test_date_recipe_never_inherits_fit_scope_or_reference_defaults():
+    run("""
+await ready('derive_date_features');
+assert.equal(el('Training').hidden,true);assert.equal(el('ColumnsGroup').hidden,true);
+assert.equal(await panel.submit(),false);assert.equal(posts.length,0);
+for(const [name,value] of Object.entries({Kind:'datediff',Column:'x',Output:'elapsed',Format:'%Y-%m-%d',Invalid:'reject',Use:'explicit time use'}))el('Date'+name).value=value;
+assert.equal(await panel.submit(),false);assert.equal(posts.length,0);
+el('DateAnchorKind').value='literal';el('DateLiteral').value='2024-01-31';el('DateUnit').value='days';
+assert.equal(await panel.submit(),true);const body=posts[0].feature_preprocessing_request;
+assert.equal('fit' in body,false);assert.equal('columns' in body,false);
+assert.deepEqual(body.transform,{operation:'derive_date_features',recipe:[{kind:'datediff',col:'x',output_col:'elapsed',date_format:'%Y-%m-%d',invalid_dates:'reject',anchor_kind:'literal',anchor:'2024-01-31',unit:'days'}]});
+assert.equal(body.time_use_declaration,'explicit time use');
+""")
+
+
+def test_date_source_change_clears_every_recipe_and_time_declaration():
+    run("""
+await ready('derive_date_features');el('DateKind').value='month';el('DateColumn').value='x';el('DateOutput').value='new_month';el('DateUse').value='old meaning';
+el('Dataset').events.change();
+for(const name of ['Kind','Column','Output','Use'])assert.equal(el('Date'+name).value,'');
+assert.equal(await panel.submit(),false);assert.equal(posts.length,0);
+""")
