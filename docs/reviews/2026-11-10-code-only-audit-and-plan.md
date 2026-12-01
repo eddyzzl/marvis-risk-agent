@@ -914,6 +914,10 @@ HTML 门禁 152 文件／3,686 条目／2,101 审阅零待审或错误；62 条�
 
 最小合成项目上下文“加载＋一次投影”深校验 **6→4**、canonical serializer **3→2**，读取仍 **1 次／7,821 bytes**。本机五次暖运行中位数 12.71→10.53ms，单次 tracemalloc 峰值 1,084,246→1,085,493 bytes；只是该合成窄阶段观测，未宣称端到端加速或内存下降。冻结原文件／函数、计数脚本、测试日志和最终源码位于 `.omc/eval-artifacts/current-plan/h1-project-context-20261116/`。样本、池、其他报告来源及 Candidate Lab 仍按各自认证／组合边界推进，H1 未整体闭合。
 
+**H1 报告与候选实验室的复验收敛完成（本地软件，2026-12-01）**。在 ImpactCube 和项目上下文两项基础上，候选实验室同一请求的相同已读取来源复用原字节，重复计算文件哈希从 7 次降至 4 次；原生加权评分卡的分带深校验从 9 次降至 8 次，截点从 4 次降至 3 次。两份夹具的投影、键顺序及工作台状态戳与冻结实现一致，183 项相关回归通过。提交 `765d002a`。
+
+报告侧逐项处置 12 类来源。带候选稳定性的合成报告中，样本深校验 4→1 次，池深校验 9→1 次，池编译 3→1 次。15 次投影或预检对照一致，实际报告 Tool 发布的 JSON、Markdown、XLSX、DOCX 均逐字节一致。来源与规则搜索 98 项、报告工具与发布 79 项、池和编译 80 项、最终发布及锁内检查 4 项分别通过，集合有重叠。独立装入的父池、样本、训练、向量仍核验各自内容和配对；当前登记、发布锁内的两次来源检查及失败回滚继续生效。提交 `0ac21b03`。逐来源说明见[投影边界设计](../superpowers/specs/2026-11-13-authenticated-projection-boundaries.md)，原始测量及日志见 `.omc/eval-artifacts/current-plan/h1-candidate-lab-20261201/`、`h1-report-families-20261201/`。耗时、内存和哈希次数限于该本机夹具。
+
 **H2 声明生成完成（2026-11-16）**：当前库存实际为 74 个模块中的 **191 个 schema 字符串赋值＋2 个别名**，以及 67 工具的 134 份输入／输出 schema。`contracts/versions.json` 单一维护 182 个不同 schema ID 和既有 Python 名称映射；开发时只生成指定赋值的字符串表达式，保持原 import 图、别名及领域函数。17 个有明确共享语义的 fragment 与 `manifest.source.json` 管理手写差异，展开为运行时原本读取的独立 `manifest.json`，无新增 runtime registry。普通 JSON Schema `$ref` 及封闭键／nullable／required／顺序／界限原样保留，不做 overlay 或默认字段填充。
 
 首次生成全部 74 个 Python 源文件逐字节不变；manifest 仅规范排版，**整份解析 JSON、全部 134 schema、工具策略与副作用元数据均相同**。实际 builtin 存储比较和 ToolRunner manifest receipt hash 不变。生成器拒绝重复 JSON key、非有限值、未知／循环引用、新增未登记版本、别名来源漂移及无效运行时 schema；`scripts/check` 默认执行 `--check`，明确 `--skip-contracts` 可用于隔离的工具测试。源码被手改、生成物缺失或未同步时会失败；应用启动和公开安装包不执行生成器。
