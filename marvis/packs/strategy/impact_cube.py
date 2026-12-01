@@ -49,7 +49,7 @@ from marvis.packs.strategy.evaluator import (
     evaluate_strategy_frame,
 )
 from marvis.packs.strategy.pool import compile_strategy_pool, validate_strategy_pool
-from marvis.packs.strategy.profit import ProfitParams, validate_profit_convention
+from marvis.packs.strategy.profit import CASHFLOW_FIELDS, ProfitParams, validate_profit_convention
 from marvis.packs.strategy.sample_design_execution import (
     StrategyRiskDevelopmentRef,
 )
@@ -2074,6 +2074,8 @@ def _economics_arguments(
                 "economics term_months",
             ),
             default_timing_fraction=resolved.get("default_timing_fraction", 0.5),
+            monthly_prepayment_rate=resolved.get("monthly_prepayment_rate"),
+            cashflow_utilization_rate=resolved.get("cashflow_utilization_rate"),
             pd_horizon_months=(
                 _positive_int(resolved["pd_horizon_months"], "economics pd_horizon_months")
                 if "pd_horizon_months" in resolved else None
@@ -2100,7 +2102,7 @@ def _economics_binding(
 ) -> dict[str, Any]:
     required = _ECONOMIC_COMPONENTS[strategy_type]
     optional = (
-        {"default_timing_fraction", "pd_horizon_months"}
+        {"default_timing_fraction", "pd_horizon_months"} | CASHFLOW_FIELDS
         if strategy_type in {"approval", "reject", "pricing"} else set()
     )
     if strategy_type == "segmentation":

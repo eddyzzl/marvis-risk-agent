@@ -114,6 +114,8 @@ def pricing_metrics(
     operating_cost_per_loan: NumericInput | None = None,
     default_timing_fraction: float = 0.5,
     pd_horizon_months: int | None = None,
+    monthly_prepayment_rate: float | None = None,
+    cashflow_utilization_rate: float | None = None,
 ) -> dict[str, Any]:
     """Summarize risk-based prices and, when complete, row-level economics.
 
@@ -126,6 +128,8 @@ def pricing_metrics(
     profit_convention(
         default_timing_fraction=default_timing_fraction,
         pd_horizon_months=pd_horizon_months,
+        monthly_prepayment_rate=monthly_prepayment_rate,
+        cashflow_utilization_rate=cashflow_utilization_rate,
     )
     rates = _required_series(
         assigned_rate,
@@ -216,10 +220,14 @@ def pricing_metrics(
             operating_cost=operating_values,
             default_timing_fraction=default_timing_fraction,
             pd_horizon_months=pd_horizon_months,
+            monthly_prepayment_rate=monthly_prepayment_rate,
+            cashflow_utilization_rate=cashflow_utilization_rate,
         )
         result["profit_convention"] = profit_convention(
             default_timing_fraction=default_timing_fraction,
             pd_horizon_months=pd_horizon_months, term_months=term_values,
+            monthly_prepayment_rate=monthly_prepayment_rate,
+            cashflow_utilization_rate=cashflow_utilization_rate,
         )
     return result
 
@@ -236,6 +244,8 @@ def _pricing_economics(
     operating_cost: pandas.Series,
     default_timing_fraction: float,
     pd_horizon_months: int | None,
+    monthly_prepayment_rate: float | None,
+    cashflow_utilization_rate: float | None,
 ) -> dict[str, Any]:
     rows: list[dict[str, float | int | None]] = []
     revenue_values: list[float] = []
@@ -261,6 +271,8 @@ def _pricing_economics(
             operating_cost_per_loan=float(operating_cost.iloc[position]),
             default_timing_fraction=default_timing_fraction,
             pd_horizon_months=pd_horizon_months,
+            monthly_prepayment_rate=monthly_prepayment_rate,
+            cashflow_utilization_rate=cashflow_utilization_rate,
         )
         components = profit_components(
             annual_rate=float(rates.iloc[position]), **component_args,
@@ -280,7 +292,8 @@ def _pricing_economics(
             "funding_cost": funding_cost,
             "operating_cost": op_cost,
             "profit": profit,
-            "roa": _ratio_or_none(profit, exposure),
+            "roa": _ratio_or_none(profit, exposure if cashflow_utilization_rate is None
+                                  else exposure * cashflow_utilization_rate),
             "profit_delta_vs_baseline": None,
         }
         if baseline_rates is not None:
@@ -306,11 +319,12 @@ def _pricing_economics(
         operating_values.append(op_cost)
         profit_values.append(profit)
 
-    total_ead = _finite_sum(ead.tolist(), name="total_ead")
+    drawn = ead if cashflow_utilization_rate is None else ead * cashflow_utilization_rate
+    total_ead = _finite_sum(drawn.tolist(), name="total_ead")
     total_profit = _finite_sum(profit_values, name="profit")
     ead_weighted_rate = _ratio_or_none(
         _finite_sum(
-            _products(rates, ead, name="ead_weighted_rate_numerator"),
+            _products(rates, drawn, name="ead_weighted_rate_numerator"),
             name="ead_weighted_rate_numerator",
         ),
         total_ead,

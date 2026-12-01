@@ -24,7 +24,7 @@ from marvis.feature.binning import assign_bins, degraded_bin_diagnostic, equal_f
 from marvis.packs.strategy.dsl import parse_strategy_spec, strategy_spec_hash
 from marvis.packs.strategy.economics import limit_metrics, pricing_metrics
 from marvis.packs.strategy.errors import StrategyError
-from marvis.packs.strategy.profit import validate_profit_timing
+from marvis.packs.strategy.profit import CASHFLOW_FIELDS, validate_profit_timing
 
 
 CANDIDATE_DESIGN_SCHEMA_VERSION = "strategy.candidate_design.v1"
@@ -325,7 +325,7 @@ def normalize_candidate_economics_inputs(
 
     names = _ECONOMIC_NAMES[strategy_type]
     allowed = {key for name in names for key in (f"{name}_col", f"{name}_value")}
-    optional = {"default_timing_fraction", "pd_horizon_months"} if strategy_type == "pricing" else set()
+    optional = {"default_timing_fraction", "pd_horizon_months"} | CASHFLOW_FIELDS if strategy_type == "pricing" else set()
     allowed |= optional
     unexpected = sorted(set(economics_inputs) - allowed)
     if unexpected:
@@ -345,6 +345,8 @@ def normalize_candidate_economics_inputs(
             validate_profit_timing(
                 economics_inputs.get("default_timing_fraction", 0.5),
                 economics_inputs.get("pd_horizon_months"),
+                economics_inputs.get("monthly_prepayment_rate"),
+                economics_inputs.get("cashflow_utilization_rate"),
             )
         except ValueError as exc:
             raise CandidateDesignError(str(exc)) from exc
@@ -701,6 +703,8 @@ def _design_pricing_actions(
                 ),
                 default_timing_fraction=economics_inputs.get("default_timing_fraction", 0.5),
                 pd_horizon_months=economics_inputs.get("pd_horizon_months"),
+                monthly_prepayment_rate=economics_inputs.get("monthly_prepayment_rate"),
+                cashflow_utilization_rate=economics_inputs.get("cashflow_utilization_rate"),
             )
             economics = metrics["economics"]
             assert economics is not None

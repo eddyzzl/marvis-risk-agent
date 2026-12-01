@@ -55,6 +55,7 @@ from marvis.feature.metrics import compute_psi
 from marvis.files import sha256_file
 from marvis.packs.strategy.backtest import strategy_approval_mask
 from marvis.packs.strategy.economics import limit_metrics, pricing_metrics
+from marvis.packs.strategy.profit import CASHFLOW_FIELDS, CASHFLOW_FORMULA_VERSION, validate_profit_convention
 from marvis.packs.strategy.evaluator import evaluate_strategy_frame
 from marvis.packs.strategy.errors import StrategyError, StrategyNotAdoptedError
 from marvis.strategy_lifecycle import (
@@ -1201,7 +1202,7 @@ def _resolve_economics_inputs(
             f"V2 {strategy_type} monitoring plan requires economics_bindings"
         )
     actual = set(bindings)
-    optional = {"default_timing_fraction", "pd_horizon_months"} if strategy_type == "pricing" else set()
+    optional = {"default_timing_fraction", "pd_horizon_months"} | CASHFLOW_FIELDS if strategy_type == "pricing" else set()
     if not expected <= actual or actual - expected - optional:
         missing = sorted(expected - actual)
         unexpected = sorted(actual - expected)
@@ -1238,9 +1239,18 @@ def _resolve_economics_inputs(
         convention = plan.expectation_baseline.get("profit_convention") or {}
         # An existing plan retains its adopted formula; loading it never rewrites
         # its immutable baseline or changes the comparison's economics.
-        resolved.setdefault("default_timing_fraction", convention.get("default_timing_fraction", 1.0))
-        if convention.get("pd_horizon_months") is not None:
-            resolved.setdefault("pd_horizon_months", convention["pd_horizon_months"])
+        if convention.get("formula_version") == CASHFLOW_FORMULA_VERSION:
+            validate_profit_convention(convention)
+            for key in CASHFLOW_FIELDS | {"pd_horizon_months"}:
+                if key in resolved and resolved[key] != convention[key]:
+                    raise StrategyError("monitoring cashflow bindings differ from adopted convention")
+                resolved[key] = convention[key]
+        else:
+            if CASHFLOW_FIELDS.intersection(resolved):
+                raise StrategyError("monitoring cashflow bindings require an adopted cashflow convention")
+            resolved.setdefault("default_timing_fraction", convention.get("default_timing_fraction", 1.0))
+            if convention.get("pd_horizon_months") is not None:
+                resolved.setdefault("pd_horizon_months", convention["pd_horizon_months"])
     return resolved
 
 

@@ -24,7 +24,7 @@ from marvis.packs.strategy.economics import (
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.evaluator import evaluate_strategy_frame
 from marvis.packs.strategy.profit import (
-    ProfitParams, profit_convention, validate_profit_convention, validate_profit_timing,
+    CASHFLOW_FIELDS, CASHFLOW_FORMULA_VERSION, ProfitParams, profit_convention, validate_profit_convention, validate_profit_timing,
 )
 from marvis.packs.strategy.sample_design_execution import (
     StrategyRiskDevelopmentRef,
@@ -338,7 +338,7 @@ _PRICING_ECONOMICS_INPUT_KEYS = {
     "term_months",
     "operating_cost_per_loan",
 }
-_OPTIONAL_PROFIT_INPUT_KEYS = {"default_timing_fraction", "pd_horizon_months"}
+_OPTIONAL_PROFIT_INPUT_KEYS = {"default_timing_fraction", "pd_horizon_months"} | CASHFLOW_FIELDS
 
 
 def _validate_backtest_semantics(result: StrategyBacktestResult) -> None:
@@ -510,6 +510,15 @@ def _validate_normalized_input(result: StrategyBacktestResult) -> None:
             "calculated approval economics requires approval profit input"
         )
 
+    convention = normalized.get("profit_convention", {})
+    declared = (approval_input["params"] if approval_input is not None else
+                {key: item.get("value") for key, item in evidence.items()})
+    if CASHFLOW_FIELDS.intersection(declared) or convention.get("formula_version") == CASHFLOW_FORMULA_VERSION:
+        frozen = CASHFLOW_FIELDS | {"pd_horizon_months"}
+        if (convention.get("formula_version") != CASHFLOW_FORMULA_VERSION
+                or any(declared.get(key) != convention.get(key) for key in frozen)):
+            raise StrategyError("cashflow convention differs from frozen economics inputs")
+
     baseline_present = baseline_hash is not None
     if result.strategy_type in {"approval", "reject", "segmentation"}:
         transition_baseline = bool(result.transitions)
@@ -574,7 +583,8 @@ def _validate_approval_profit_input(value: object) -> None:
         name="normalized_input.approval_profit_input.params",
     )
     validate_profit_timing(
-        params.get("default_timing_fraction", 1.0), params.get("pd_horizon_months")
+        params.get("default_timing_fraction", 0.5), params.get("pd_horizon_months"),
+        params.get("monthly_prepayment_rate"), params.get("cashflow_utilization_rate"),
     )
 
 
@@ -1567,6 +1577,8 @@ def run_typed_backtest(
             calculated_convention = profit_convention(
                 default_timing_fraction=params.default_timing_fraction,
                 pd_horizon_months=params.pd_horizon_months,
+                monthly_prepayment_rate=params.monthly_prepayment_rate,
+                cashflow_utilization_rate=params.cashflow_utilization_rate,
                 term_months=params.term_months,
             )
     elif parsed.strategy_type == "segmentation":
@@ -1923,6 +1935,8 @@ def _approval_profit_economics(
         operating_cost_per_loan=params.operating_cost_per_loan,
         default_timing_fraction=params.default_timing_fraction,
         pd_horizon_months=params.pd_horizon_months,
+        monthly_prepayment_rate=params.monthly_prepayment_rate,
+        cashflow_utilization_rate=params.cashflow_utilization_rate,
     )
     economics = dict(calculated["economics"] or {})
     economics["expected_profit"] = economics["profit"]
@@ -1947,6 +1961,7 @@ def _approval_profit_input_summary(
             "term_months": params.term_months,
             "default_timing_fraction": params.default_timing_fraction,
             "pd_horizon_months": params.pd_horizon_months,
+            **{key: getattr(params, key) for key in CASHFLOW_FIELDS if getattr(params, key) is not None},
         },
     }
 
@@ -1974,9 +1989,7 @@ def _normalized_economic_inputs(
             "funding_rate",
             "term_months",
             "operating_cost_per_loan",
-            "default_timing_fraction",
-            "pd_horizon_months",
-        }
+        } | _OPTIONAL_PROFIT_INPUT_KEYS
     )
     unsupported = sorted(set(keys) - allowed)
     if unsupported:
