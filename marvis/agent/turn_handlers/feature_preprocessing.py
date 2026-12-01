@@ -6,8 +6,7 @@ from marvis.agent.feature_preprocessing_setup import (
 )
 from marvis.data.errors import DataLayerError
 from marvis.feature.errors import FeatureError
-from marvis.feature.preprocessing_contracts import PreprocessingRequest
-from marvis.feature.preprocessing_review import prepare_preprocessing
+from marvis.feature.preprocessing_review import prepare_preprocessing, parse_preprocessing_request
 from marvis.orchestrator.evidence import payload_hash
 from marvis.orchestrator.templates.feature_preprocessing import TITLES
 from . import responses as responses_lane
@@ -17,6 +16,9 @@ from . import shared as shared_lane
 def _overview(proposal):
     binding = proposal["slots"]["preprocessing_review"]
     request = binding["request"]
+    if request["transform"]["operation"] == "derive_date_features":
+        from marvis.agent.presenters.date_derivation import date_review_tables
+        return date_review_tables(binding)
     return [
         {"title": "预处理定义", "columns": ["项目", "值"], "rows": [
             ["数据", request["dataset_id"]], ["内容哈希", request["content_hash"]],
@@ -49,7 +51,7 @@ def handle_feature_preprocessing_request(runtime, repo, task, *, user_text, feat
             or shared_lane.latest_open_gate(repo.list_agent_messages(task.id)) is not None):
         raise DriverError("当前任务已有待确认或执行中的计划，请完成或取消后再发起预处理。")
     try:
-        request = (PreprocessingRequest.model_validate(feature_preprocessing_request)
+        request = (parse_preprocessing_request(feature_preprocessing_request)
                    if feature_preprocessing_request is not None else
                    compile_feature_preprocessing_request(runtime.settings, task.id, str(user_text or "")))
         proposal = prepare_preprocessing(runtime.settings, task.id, request)
@@ -78,7 +80,9 @@ def handle_feature_preprocessing_request(runtime, repo, task, *, user_text, feat
             content = message.content
             if metadata.get("kind") == "plan_overview":
                 metadata["tables"] = _overview(proposal)
-                content = TITLES[request.transform.operation] + "：请审阅拟合范围和参数。结果保存为新数据，供后续按原参数回放。\n" + content
+                content = ("日期衍生：请审阅日期格式、参考时间与计算方向。结果保存为新数据，活动数据不自动切换。\n"
+                           if request.transform.operation == "derive_date_features" else
+                           TITLES[request.transform.operation] + "：请审阅拟合范围和参数。结果保存为新数据，供后续按原参数回放。\n") + content
             repo.add_agent_message_on_connection(conn, task.id, role="assistant", stage="chat", content=content, metadata=metadata)
 
     shared_lane._driver(runtime).start(task_id=task.id, template_id=proposal["template_id"], tier=runtime.tier,

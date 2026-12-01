@@ -372,6 +372,7 @@ def dispatch_driver_turn(
     model_monitoring_request: Mapping[str, object] | None = None,
     model_diagnostic_request: Mapping[str, object] | None = None,
     feature_preprocessing_request: Mapping[str, object] | None = None,
+    feature_diagnostic_request: Mapping[str, object] | None = None,
     reject_inference_request: Mapping[str, object] | None = None,
     calibration_request: Mapping[str, object] | None = None,
     bad_definition_request: Mapping[str, object] | None = None,
@@ -480,6 +481,7 @@ def dispatch_driver_turn(
             model_monitoring_request=model_monitoring_request,
             model_diagnostic_request=model_diagnostic_request,
             feature_preprocessing_request=feature_preprocessing_request,
+            feature_diagnostic_request=feature_diagnostic_request,
             reject_inference_request=reject_inference_request,
             calibration_request=calibration_request,
             bad_definition_request=bad_definition_request,
@@ -494,6 +496,7 @@ def dispatch_driver_turn(
                 or model_monitoring_request is not None
                 or model_diagnostic_request is not None
                 or feature_preprocessing_request is not None
+                or feature_diagnostic_request is not None
                 or reject_inference_request is not None
                 or calibration_request is not None
                 or bad_definition_request is not None

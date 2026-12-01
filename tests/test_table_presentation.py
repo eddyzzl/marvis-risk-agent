@@ -358,3 +358,43 @@ def test_messages_api_adds_contract_without_db_write_and_download_uses_existing_
     paged = client.get(f"/api/tasks/{task_id}/agent/messages", params={"after_id": message["id"], "limit": 1})
     assert paged.status_code == 200
     assert paged.json()["messages"] == []
+
+
+def test_mixed_summary_cell_hints_translate_only_owned_platform_values():
+    table = {"title": "分箱诊断结果", "columns": ["项目", "值"],
+             "rows": [["特征", "手动边界"], ["方法", "手动边界"], ["标签来源", "不约束"]],
+             "presentation_hints": {"platform_columns": [0], "platform_cells": [[1, 1]]}}
+    from marvis.agent.presenters.table_presentation import present_table
+    result = present_table(table)
+    assert result['rows'] == table['rows']
+    specs = result['presentation']['cells']
+    assert specs[1][1]['label'] == '手动边界'
+    assert 'label' not in specs[0][1] and 'label' not in specs[2][1]
+
+
+def test_invalid_cell_hints_cannot_capture_other_rows_or_override_raw_columns():
+    from marvis.agent.presenters.table_presentation import present_table
+    table = {"title": "分箱诊断结果", "columns": ["项目", "值"], "rows": [["特征", "手动边界"]],
+             "presentation_hints": {"raw_columns": [1], "platform_cells": [[0, 1], [-1, 0], [True, 0], [0, 99], 'bad']}}
+    result = present_table(table)
+    assert 'label' not in result['presentation']['cells'][0][1]
+
+
+def test_diagnostic_review_applies_cell_provenance_before_delivery():
+    from marvis.agent.turn_handlers.feature_diagnostics import _overview
+    from tests.test_reviewed_feature_binning import definition
+    request = definition()
+    request['feature'] = '手动边界'
+    request['labels']['source_declaration'] = '不约束'
+    context = {'request': request, 'parent_preprocessing_assurance': 'unknown',
+               'members': {'fit': {'rows': 8, 'label_rows': 8, 'membership_sha256': 'fit'},
+                           'evaluations': {'test': {'rows': 3, 'label_rows': 2, 'membership_sha256': 'test'}}}}
+    tables = _overview({'slots': {'diagnostic_review': context}})
+    source, members, labels = tables
+    feature_index = next(i for i, row in enumerate(source['rows']) if row[0] == '特征')
+    method_index = next(i for i, row in enumerate(source['rows']) if row[0] == '方法')
+    label_index = next(i for i, row in enumerate(labels['rows']) if row[0] == '标签来源')
+    assert 'label' not in source['presentation']['cells'][feature_index][1]
+    assert source['presentation']['cells'][method_index][1]['label'] == '手动边界'
+    assert members['presentation']['cells'][0][0]['label'] == '拟合样本'
+    assert 'label' not in labels['presentation']['cells'][label_index][1]

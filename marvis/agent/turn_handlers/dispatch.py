@@ -9,6 +9,9 @@ import json
 from dataclasses import dataclass, replace
 from marvis.agent.auto_drive import decide_gate
 from marvis.agent.memory_bridge import build_memory_anchor
+from marvis.agent.feature_diagnostic_setup import (
+    FEATURE_DIAGNOSTIC_TASK_TYPES, is_feature_diagnostic_start, is_feature_diagnostic_text,
+)
 from marvis.agent.model_diagnostic_setup import is_model_diagnostic_text
 from marvis.agent.feature_factory_setup import is_feature_factory_text, FEATURE_FACTORY_TASK_TYPES
 from marvis.agent.feature_preprocessing_setup import (
@@ -39,6 +42,7 @@ from marvis.agent.semantic_intent import INTENT_MONITORING_SCHEDULE
 from marvis.agent.semantic_intent import INTENT_MODEL_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_FEATURE_FACTORY
 from marvis.agent.semantic_intent import INTENT_FEATURE_PREPROCESSING
+from marvis.agent.semantic_intent import INTENT_FEATURE_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_REJECT_INFERENCE, INTENT_CALIBRATION
 from marvis.agent.calibration_setup import is_calibration_text, is_calibration_start
 from marvis.agent.semantic_intent import INTENT_BAD_DEFINITION
@@ -181,6 +185,7 @@ class _DriverTurnInput:
     model_monitoring_request: Mapping[str, object] | None
     model_diagnostic_request: Mapping[str, object] | None
     feature_preprocessing_request: Mapping[str, object] | None
+    feature_diagnostic_request: Mapping[str, object] | None
     reject_inference_request: Mapping[str, object] | None
     calibration_request: Mapping[str, object] | None
     bad_definition_request: Mapping[str, object] | None
@@ -254,6 +259,14 @@ def _dispatch_typed_turn(
         from .reject_inference import handle_reject_inference_request
         return handle_reject_inference_request(runtime, repo, task, user_text=turn.user_text,
             reject_inference_request=turn.reject_inference_request)
+    if turn.feature_diagnostic_request is not None:
+        from .feature_diagnostics import handle_feature_diagnostic_request
+        return handle_feature_diagnostic_request(runtime, repo, task, user_text=turn.user_text,
+                                                 feature_diagnostic_request=turn.feature_diagnostic_request)
+    if (task.task_type in FEATURE_DIAGNOSTIC_TASK_TYPES and turn.ui_action is None
+            and is_feature_diagnostic_start(turn.user_text)
+            and shared_lane._active_plan(runtime.plan_repo, task.id) is not None):
+        raise DriverError("当前任务已有待确认或执行中的计划，请完成或取消后再发起特征诊断。")
     if turn.feature_preprocessing_request is not None:
         from .feature_preprocessing import handle_feature_preprocessing_request
         return handle_feature_preprocessing_request(runtime, repo, task, user_text=turn.user_text,
@@ -523,6 +536,7 @@ def _dispatch_contextual_turn(
         and not (task.task_type == TASK_TYPE_MODELING and is_model_diagnostic_text(text))
         and not (task.task_type in FEATURE_FACTORY_TASK_TYPES and is_feature_factory_text(text))
         and not (task.task_type in PREPROCESSING_TASK_TYPES and is_feature_preprocessing_text(text))
+        and not (task.task_type in FEATURE_DIAGNOSTIC_TASK_TYPES and is_feature_diagnostic_text(text))
         and not (task.task_type == TASK_TYPE_MODELING and is_reject_inference_text(text))
         and not (task.task_type == TASK_TYPE_MODELING and is_calibration_text(text))
         and not (task.task_type in BAD_DEFINITION_TASK_TYPES and is_bad_definition_text(text))
@@ -606,6 +620,11 @@ def _handle_reject_inference_turn(runtime, repo, task, user_text):
     return handle_reject_inference_request(runtime, repo, task, user_text=user_text)
 
 
+def _handle_feature_diagnostic_turn(runtime, repo, task, user_text):
+    from .feature_diagnostics import handle_feature_diagnostic_request
+    return handle_feature_diagnostic_request(runtime, repo, task, user_text=user_text)
+
+
 def _handle_feature_preprocessing_turn(runtime, repo, task, user_text):
     from .feature_preprocessing import handle_feature_preprocessing_request
     return handle_feature_preprocessing_request(runtime, repo, task, user_text=user_text)
@@ -625,6 +644,7 @@ def _dispatch_semantic_handler(
         INTENT_CALIBRATION: lambda: _handle_calibration_turn(runtime, repo, task, turn.user_text),
         INTENT_BAD_DEFINITION: lambda: _handle_bad_definition_turn(runtime, repo, task, turn.user_text),
         INTENT_REJECT_INFERENCE: lambda: _handle_reject_inference_turn(runtime, repo, task, turn.user_text),
+        INTENT_FEATURE_DIAGNOSTIC: lambda: _handle_feature_diagnostic_turn(runtime, repo, task, turn.user_text),
         INTENT_FEATURE_PREPROCESSING: lambda: _handle_feature_preprocessing_turn(runtime, repo, task, turn.user_text),
         INTENT_FEATURE_FACTORY: lambda: _handle_feature_factory_turn(runtime, repo, task, turn.user_text),
         INTENT_MODEL_DIAGNOSTIC: lambda: _handle_model_diagnostic_turn(runtime, repo, task, turn.user_text),
@@ -843,6 +863,8 @@ def _dispatch_legacy_text_turn(
         return _handle_calibration_turn(runtime, repo, task, turn.user_text)
     if task.task_type == TASK_TYPE_MODELING and is_reject_inference_text(text):
         return _handle_reject_inference_turn(runtime, repo, task, turn.user_text)
+    if task.task_type in FEATURE_DIAGNOSTIC_TASK_TYPES and is_feature_diagnostic_text(text):
+        return _handle_feature_diagnostic_turn(runtime, repo, task, turn.user_text)
     if task.task_type in PREPROCESSING_TASK_TYPES and is_feature_preprocessing_text(text):
         return _handle_feature_preprocessing_turn(runtime, repo, task, turn.user_text)
     if task.task_type in FEATURE_FACTORY_TASK_TYPES and is_feature_factory_text(text):
@@ -973,6 +995,7 @@ def _dispatch_driver_turn(
     model_monitoring_request: Mapping[str, object] | None = None,
     model_diagnostic_request: Mapping[str, object] | None = None,
     feature_preprocessing_request: Mapping[str, object] | None = None,
+    feature_diagnostic_request: Mapping[str, object] | None = None,
     reject_inference_request: Mapping[str, object] | None = None,
     calibration_request: Mapping[str, object] | None = None,
     bad_definition_request: Mapping[str, object] | None = None,
@@ -1001,6 +1024,7 @@ def _dispatch_driver_turn(
         model_monitoring_request=model_monitoring_request,
         model_diagnostic_request=model_diagnostic_request,
         feature_preprocessing_request=feature_preprocessing_request,
+        feature_diagnostic_request=feature_diagnostic_request,
         reject_inference_request=reject_inference_request,
         calibration_request=calibration_request,
         bad_definition_request=bad_definition_request,

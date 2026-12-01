@@ -19,6 +19,8 @@ from marvis.agent.presenters.modeling_evidence import (
 from marvis.agent.presenters.modeling_reasons import reason_status_table
 from marvis.agent.presenters.model_diagnostics import render_model_segments
 from marvis.agent.presenters.feature_preprocessing import render_preprocessing
+from marvis.agent.presenters.date_derivation import render_date_derivation
+from marvis.agent.presenters.feature_diagnostics import render_binning, render_correlation, render_psi
 from marvis.agent.presenters.reject_inference import render_reject_inference
 from marvis.agent.presenters.calibration import render_calibration
 from marvis.agent.presenters.bad_definition import render_bad_definition
@@ -3359,12 +3361,16 @@ def _render_resolve_special_values(o: dict):
 
 
 _RENDERERS = {
+    "bin_feature": render_binning,
+    "compute_psi": render_psi,
+    "correlation_analysis": render_correlation,
     "woe_encode": render_preprocessing,
     "woe_encode_categorical": render_preprocessing,
     "onehot_encode": render_preprocessing,
     "normalize": render_preprocessing,
     "impute_missing": render_preprocessing,
     "cap_outliers": render_preprocessing,
+    "derive_date_features": render_date_derivation,
     "reject_inference": render_reject_inference,
     "calibrate_model": render_calibration,
     "suggest_bad_definition": render_bad_definition,

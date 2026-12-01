@@ -326,20 +326,33 @@ def present_table(table: dict, *, workspace: Path | str | None = None,
     hints = table.get("presentation_hints") or {}
     platform_columns = hints.get("platform_columns", []) if isinstance(hints, dict) else []
     platform_columns = {index for index in platform_columns if type(index) is int} if isinstance(platform_columns, list) else set()
+    # A mixed key/value table can label selected system-owned values without
+    # translating adjacent user names or declarations.
+    def cell_positions(key):
+        positions = hints.get(key, []) if isinstance(hints, dict) else []
+        return {
+            tuple(position) for position in positions
+            if isinstance(position, (list, tuple)) and len(position) == 2
+            and all(type(index) is int for index in position)
+            and 0 <= position[0] < len(rows) and 0 <= position[1] < len(columns)
+        } if isinstance(positions, list) else set()
+
+    platform_cells = cell_positions("platform_cells")
+    raw_cells = cell_positions("raw_cells")
     cells = []
-    for row in rows:
+    for row_index, row in enumerate(rows):
         if not isinstance(row, (list, tuple)):
             cells.append([])
             continue
         specs = []
         for index, value in enumerate(row):
-            if index in raw_columns:
+            if index in raw_columns or (row_index, index) in raw_cells:
                 specs.append({"type": "text"})
                 continue
             if index in number_columns:
                 specs.append({"type": "number", "decimals": 4} if _number(value) else {"type": "text"})
                 continue
-            if index in platform_columns and isinstance(value, str):
+            if (index in platform_columns or (row_index, index) in platform_cells) and isinstance(value, str):
                 # The producer explicitly marks system copy. Source rows stay
                 # unchanged; user names remain raw unless separately declared.
                 specs.append({"type": "text", "label": value})

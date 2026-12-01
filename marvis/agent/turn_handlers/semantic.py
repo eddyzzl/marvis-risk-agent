@@ -29,6 +29,7 @@ from marvis.agent.semantic_intent import INTENT_MONITORING_SCHEDULE
 from marvis.agent.semantic_intent import INTENT_MODEL_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_FEATURE_FACTORY
 from marvis.agent.semantic_intent import INTENT_FEATURE_PREPROCESSING
+from marvis.agent.semantic_intent import INTENT_FEATURE_DIAGNOSTIC
 from marvis.agent.semantic_intent import INTENT_REJECT_INFERENCE, INTENT_CALIBRATION
 from marvis.agent.semantic_intent import INTENT_BAD_DEFINITION
 from marvis.agent.semantic_intent import INTENT_SQL_QUERY
@@ -637,8 +638,11 @@ def _semantic_intent_route_contract(
         allowed.append(INTENT_CALIBRATION)
     from marvis.agent.feature_factory_setup import FEATURE_FACTORY_TASK_TYPES
     from marvis.agent.feature_preprocessing_setup import PREPROCESSING_TASK_TYPES
+    from marvis.agent.feature_diagnostic_setup import FEATURE_DIAGNOSTIC_TASK_TYPES
     if task.task_type in PREPROCESSING_TASK_TYPES:
         allowed.append(INTENT_FEATURE_PREPROCESSING)
+    if task.task_type in FEATURE_DIAGNOSTIC_TASK_TYPES:
+        allowed.append(INTENT_FEATURE_DIAGNOSTIC)
     if task.task_type in FEATURE_FACTORY_TASK_TYPES:
         # Missing sources/roles are an intake clarification, never inferred
         # facts or permission to execute. The two-pass intent check still owns

@@ -22,6 +22,8 @@ from marvis.packs.labeling.contracts import LabelingRequest as LabelingContractR
 from marvis.agent.monitoring_setup import ModelMonitoringSetupRequest
 from marvis.agent.model_diagnostic_setup import ModelDiagnosticSetupRequest
 from marvis.feature.preprocessing_contracts import PreprocessingRequest
+from marvis.feature.date_contracts import DateDerivationRequest
+from marvis.feature.diagnostic_contracts import AnyFeatureDiagnosticRequest
 from marvis.packs.modeling.reject_inference_contracts import RejectInferenceRequest
 from marvis.packs.modeling.calibration_contracts import CalibrationRequest
 from marvis.packs.labeling.suggestion_contracts import BadDefinitionRequest
@@ -2301,7 +2303,8 @@ class AgentMessageRequest(BaseModel):
     labeling_request: LabelingSetupRequest | None = None
     model_monitoring_request: ModelMonitoringSetupRequest | None = None
     model_diagnostic_request: ModelDiagnosticSetupRequest | None = None
-    feature_preprocessing_request: PreprocessingRequest | None = None
+    feature_preprocessing_request: PreprocessingRequest | DateDerivationRequest | None = None
+    feature_diagnostic_request: AnyFeatureDiagnosticRequest | None = None
     reject_inference_request: RejectInferenceRequest | None = None
     calibration_request: CalibrationRequest | None = None
     bad_definition_request: BadDefinitionRequest | None = None

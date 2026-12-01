@@ -47,6 +47,7 @@ INTENT_MONITORING_SCHEDULE = "monitoring_schedule"
 INTENT_MODEL_DIAGNOSTIC = "model_diagnostic"
 INTENT_FEATURE_FACTORY = "feature_factory"
 INTENT_FEATURE_PREPROCESSING = "feature_preprocessing"
+INTENT_FEATURE_DIAGNOSTIC = "feature_diagnostic"
 INTENT_REJECT_INFERENCE = "reject_inference"
 INTENT_CALIBRATION = "model_calibration"
 INTENT_BAD_DEFINITION = "bad_definition_suggestion"
@@ -73,6 +74,7 @@ ALL_SEMANTIC_INTENTS = frozenset(
         INTENT_MODEL_DIAGNOSTIC,
         INTENT_FEATURE_FACTORY,
         INTENT_FEATURE_PREPROCESSING,
+        INTENT_FEATURE_DIAGNOSTIC,
         INTENT_REJECT_INFERENCE,
         INTENT_CALIBRATION,
         INTENT_BAD_DEFINITION,
@@ -95,9 +97,15 @@ _INTENT_DEFINITIONS = {
         "先生成独立审阅计划，确认后创建带推断来源与权重的新数据；不能把推断标签当观察标签或独立评估。"
         "缺项须澄清，不能默认拒绝坏率、猜决策编码或自动采用结果。讨论、否定、提问不发起。"
     ),
+    INTENT_FEATURE_DIAGNOSTIC: (
+        "用户明确发起独立特征诊断并审阅结果。单变量分箱指定拟合和评估样本、标签、方法与单调要求。"
+        "两总体 PSI 指定基准与比较人群、特征和分箱口径。相关性诊断指定特征、方法、阈值与样本范围。"
+        "缺项先澄清。对当前数据概况的一般询问沿用数据概况入口。"
+    ),
     INTENT_FEATURE_PREPROCESSING: (
-        "用户明确请求可回放的特征预处理：数值/类别 WOE、One-hot、标准化、缺失填补或截尾。"
-        "需要明确任务内数据、特征、训练/评估分区和方法参数，先生成审阅计划；缺项先澄清。"
+        "用户明确请求可回放的特征预处理：数值/类别 WOE、One-hot、标准化、缺失填补、截尾或日期衍生。"
+        "拟合型操作需要明确任务内数据、特征、训练/评估分区和方法参数，先生成审阅计划；缺项先澄清。"
+        "日期衍生是逐行变换，需要显式日期格式、无效值处理、输出名、时间用途及必要的参考日期，不默认今天。"
         "全量拟合必须单独声明仅作探索，WOE 必须明确观察标签口径；讨论、否定、提问不发起。"
         "普通一次性列加工仍属于 dataset_transform；这里请求的是保存拟合参数供后续回放的预处理。"
     ),

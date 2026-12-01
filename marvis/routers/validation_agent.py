@@ -814,6 +814,7 @@ def _dispatch_agent_driver_message(
             or payload.model_monitoring_request is not None
             or payload.model_diagnostic_request is not None
             or payload.feature_preprocessing_request is not None
+            or payload.feature_diagnostic_request is not None
             or payload.reject_inference_request is not None
             or payload.calibration_request is not None
             or payload.bad_definition_request is not None
@@ -900,6 +901,10 @@ def _dispatch_agent_driver_message(
         feature_preprocessing_request=(
             None if payload.feature_preprocessing_request is None
             else payload.feature_preprocessing_request.model_dump(exclude_none=True)
+        ),
+        feature_diagnostic_request=(
+            None if payload.feature_diagnostic_request is None
+            else payload.feature_diagnostic_request.model_dump(exclude_none=True)
         ),
         feature_factory_request=(
             None if payload.feature_factory_request is None
@@ -1008,6 +1013,17 @@ def _validate_labeling_message_controls(payload: AgentMessageRequest, content: s
 
 
 def _validate_monitoring_message_controls(payload: AgentMessageRequest, content: str) -> None:
+    if payload.feature_diagnostic_request is not None:
+        from marvis.agent.feature_diagnostic_setup import feature_diagnostic_command
+        mixed = [name for name in (
+            "strategy_input", "strategy_request", "portfolio_request", "labeling_request", "reject_inference_request",
+            "model_monitoring_request", "model_diagnostic_request", "feature_factory_request", "feature_preprocessing_request",
+            "calibration_request", "bad_definition_request", "selection", "dedup_strategies", "adjust_params",
+            "expected_step_id", "expected_plan_id", "expected_plan_status", "expected_plan_revision",
+            "expected_plan_fingerprint", "expected_step_fingerprint", "ui_action",
+        ) if getattr(payload, name) is not None]
+        if mixed or feature_diagnostic_command(content) != payload.feature_diagnostic_request.operation:
+            raise unprocessable("特征诊断请求须为与诊断类型一致的单一明确动作，不能混入其他操作、否定或提问。")
     if payload.bad_definition_request is not None:
         from marvis.agent.bad_definition_setup import is_bad_definition_start
         typed_content = content.strip().removesuffix("，待审阅后执行。")
@@ -1172,6 +1188,10 @@ def _prepare_agent_message_input(task, payload: AgentMessageRequest) -> tuple:
             raise unprocessable("当前任务类型不支持坏定义建议。")
     if payload.reject_inference_request is not None and task.task_type != TASK_TYPE_MODELING:
         raise unprocessable("拒绝推断只能用于建模任务。")
+    if payload.feature_diagnostic_request is not None:
+        from marvis.agent.feature_diagnostic_setup import FEATURE_DIAGNOSTIC_TASK_TYPES
+        if task.task_type not in FEATURE_DIAGNOSTIC_TASK_TYPES:
+            raise unprocessable("当前任务类型不支持独立特征诊断。")
     if payload.feature_preprocessing_request is not None:
         from marvis.agent.turn_handlers.feature_preprocessing import PREPROCESSING_TASK_TYPES
         if task.task_type not in PREPROCESSING_TASK_TYPES:
@@ -1188,7 +1208,7 @@ def _prepare_agent_message_input(task, payload: AgentMessageRequest) -> tuple:
     if business_objective_provided:
         from marvis.business_acceptance import BusinessObjective
         business_objective = None if payload.business_objective is None else BusinessObjective.from_dict(payload.business_objective)
-        if payload.ui_action is not None or payload.strategy_request is not None or payload.portfolio_request is not None or payload.labeling_request is not None or payload.model_monitoring_request is not None or payload.model_diagnostic_request is not None or payload.feature_factory_request is not None or payload.feature_preprocessing_request is not None or payload.reject_inference_request is not None or payload.calibration_request is not None or payload.bad_definition_request is not None:
+        if payload.ui_action is not None or payload.strategy_request is not None or payload.portfolio_request is not None or payload.labeling_request is not None or payload.model_monitoring_request is not None or payload.model_diagnostic_request is not None or payload.feature_factory_request is not None or payload.feature_preprocessing_request is not None or payload.feature_diagnostic_request is not None or payload.reject_inference_request is not None or payload.calibration_request is not None or payload.bad_definition_request is not None:
             raise unprocessable("business_objective 不能与确认或其他业务动作同时提交。")
     else:
         business_objective = None

@@ -13,7 +13,8 @@ PREPROCESSING_TASK_TYPES = frozenset({"data_join", "feature_analysis", "modeling
 OPERATIONS = {"数值WOE": "woe_encode", "数值WOE编码": "woe_encode",
               "类别WOE": "woe_encode_categorical", "类别WOE编码": "woe_encode_categorical",
               "One-hot编码": "onehot_encode", "独热编码": "onehot_encode",
-              "标准化": "normalize", "缺失填补": "impute_missing", "异常值截尾": "cap_outliers", "截尾": "cap_outliers"}
+              "标准化": "normalize", "缺失填补": "impute_missing", "异常值截尾": "cap_outliers", "截尾": "cap_outliers",
+              "日期衍生": "derive_date_features"}
 _SUBJECT = "|".join(re.escape(name) for name in (*OPERATIONS, "特征预处理"))
 _COMMAND = re.compile(r"(?:请)?(?:帮我)?(?:发起|执行|运行|做)\s*(" + _SUBJECT + r")", re.I)
 _FIELDS = {"操作": "operation", "数据": "dataset", "数据表": "dataset", "特征": "columns", "特征列": "columns",
@@ -50,6 +51,10 @@ def _operation(value):
 
 
 def compile_feature_preprocessing_request(settings, task_id, text):
+    first = re.split(r"[；;\n]", str(text or ""))[0].strip().rstrip("。")
+    if "日期衍生" in first:
+        from marvis.agent.date_derivation_setup import compile_date_derivation_request
+        return compile_date_derivation_request(settings, task_id, text)
     from marvis.data.backend import DataBackend
     from marvis.data.registry import DatasetRegistry
     from marvis.repositories.data_workspace import DataWorkspaceRepository
