@@ -70,18 +70,6 @@ def test_frontend_entrypoint_serves_declared_es_modules(tmp_path):
     assert 'data-governance-nav="capabilities"' in index_response.text
     app_response = client.get("/" + parser.module_srcs[0])
     assert app_response.status_code == 200
-    assert "function refreshActiveGovernancePanel" in app_response.text
-    assert "runGovernanceExtensionAction(refreshGovernancePlugins)" in app_response.text
-    assert "runGovernanceExtensionAction(refreshGovernanceSkills)" in app_response.text
-    assert "runGovernanceExtensionAction(refreshGovernanceCapability)" in app_response.text
-    assert "async function refreshGovernancePlugins" in app_response.text
-    assert "async function refreshGovernanceSkills" in app_response.text
-    assert "async function refreshGovernanceCapability" in app_response.text
-    assert "mountGovernanceExtensionPanels(root, governanceExtensionActions())" in app_response.text
-    assert '$("openGovernanceSettingsButton").addEventListener("pointerdown", handleGovernanceSettingsPointerDown, true);' in app_response.text
-    assert '$("openGovernanceSettingsButton").onclick' in app_response.text
-    assert '$("closeGovernanceSettingsButton").onclick = closeGovernanceSettingsDialog;' in app_response.text
-    assert '$("governanceRefreshButton").onclick = refreshActiveGovernancePanel;' in app_response.text
     declared_hrefs = browser_stylesheet_hrefs(STATIC_DIR)
     assert [urlparse(href).path for href in parser.stylesheet_hrefs] == [
         urlparse(href).path for href in declared_hrefs
@@ -123,6 +111,7 @@ def test_frontend_entrypoint_serves_declared_es_modules(tmp_path):
     assert "/static/js/render-agent.js" in loaded_modules
     assert "/static/js/state.js" in loaded_modules
     assert "/static/js/ui-utils.js" in loaded_modules
+    assert "/static/js/governance-settings.js" in loaded_modules
     assert "/static/js/v2/governance_extensions.js" in loaded_modules
 
 

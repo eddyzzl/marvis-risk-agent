@@ -41,6 +41,7 @@ export function mountGovernanceExtensionPanels(root, options = {}) {
   if (!root || typeof root.querySelector !== "function" || typeof root.appendChild !== "function") {
     throw new Error("mountGovernanceExtensionPanels requires a stable root element");
   }
+  /** @type {Record<string, HTMLElement>} */
   const panels = {};
   for (const definition of panelDefinitions) {
     panels[definition.id] = ensurePanel(root, definition);

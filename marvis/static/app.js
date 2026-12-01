@@ -1,3 +1,4 @@
+import { createGovernanceSettings } from "./js/governance-settings.js";
 import { bindConversationInteractions, createConversationGateContexts } from "./js/conversation-interactions.js";
 import { createResultScrollController } from "./js/result-scroll.js";
 import { createLLMSettingsController } from "./js/llm-settings.js";
@@ -22,14 +23,11 @@ import { createCollectionWorkspaceController } from "./js/collection-workspace-c
 import { createBusinessAcceptanceController } from "./js/business-acceptance.js";
 import { createOperationsController } from "./js/operations-controller.js";
 import { createOperationsExtensionsPanel } from "./js/operations-extensions-panel.js";
-import { createProductionGovernanceController } from "./js/production-governance-controller.js";
 import { createHistoricalReplayController } from "./js/historical-replay-controller.js";
 import { createWorkerIsolationPanel } from "./js/worker_isolation_panel.js";
 import { createNotebookTrustController } from "./js/notebook-trust.js";
 import { createRiskContextPanel } from "./js/risk-context-panel.js";
 import { createInstitutionAdapterPanel } from "./js/institution-adapter-panel.js";
-import { createInstitutionPanel } from "./js/institution_panel.js";
-import { createInstanceSynchronizationPanel } from "./js/instance_sync_panel.js";
 import { api, sleep, describeError } from "./js/api.js";
 import { installUiFeedback, reportUiError } from "./js/ui-feedback.js";
 import {
@@ -137,12 +135,11 @@ import {
   preferredStartupTaskId,
   usesAgentValidationWorkbench,
 } from "./js/validation-batch.js";
-import { renderTierSettings, selectedTierStorageKey } from "./js/v2/capability.js";
+import { selectedTierStorageKey } from "./js/v2/capability.js";
 import { createDataWorkspaceController } from "./js/v2/data_workspace_controller.js";
 import { createDataWorkspacePanel } from "./js/v2/data_workspace_panel.js";
 import { createSqlImportPanel } from "./js/v2/sql_import_panel.js";
 import { createStrategyHistoryMappingPanel } from "./js/v2/strategy_history_mapping_panel.js";
-import { createGovernedCapabilitiesPanel } from "./js/governed_capabilities_panel.js";
 import {
   createLabelingSetupPanel,
 } from "./js/v2/labeling_setup_panel.js";
@@ -182,7 +179,6 @@ import {
   reconcileDriverGateSubmissions,
   renderDriverGateButton,
 } from "./js/v2/driver_gate_confirm.js";
-import { mountGovernanceExtensionPanels } from "./js/v2/governance_extensions.js";
 import {
   renderDedupPicker as agentMessageDedupPickerHtml,
   renderJoinKeyPicker as agentMessageJoinKeyPickerHtml,
@@ -213,9 +209,7 @@ import {
   createPlanRailController,
   taskUsesPlanRail,
 } from "./js/v2/plan_rail_controller.js";
-import { renderPluginManager } from "./js/v2/plugin_manager.js";
 import { renderScreenGateTable as agentMessageScreenTableHtml } from "./js/v2/screen_gate_controller.js";
-import { renderSkillManager } from "./js/v2/skill_manager.js";
 import {
   isStrategyClarificationMessage as isStrategyClarificationMessageController,
   renderStrategyClarification as agentMessageStrategyClarificationHtml,
@@ -338,9 +332,7 @@ const executionEnvironmentController = createExecutionEnvironmentController({
   },
 });
 const {
-  setExecutionEnvironmentStatus,
   renderExecutionEnvironmentSummary,
-  loadExecutionEnvironmentSettings,
   refreshExecutionEnvironmentOptions,
   handleExecutionEnvironmentListKeydown,
   handleExecutionEnvironmentListClick,
@@ -358,7 +350,7 @@ const llmSettingsController = createLLMSettingsController({
     }
   },
 });
-const { setLLMSettingsStatus, renderLLMSettingsSummary, loadLLMSettings } = llmSettingsController;
+const { renderLLMSettingsSummary, loadLLMSettings } = llmSettingsController;
 
 const composerPreferences = createComposerPreferences({ taskSession, findTaskInCache });
 const { applyAgentTaskComposerPreferences, resetAgentComposerToGlobalDefaults } = composerPreferences;
@@ -830,7 +822,7 @@ const agentMemoryPanel = createAgentMemoryPanelController({
   api,
   runAction,
   showPlatformConfirm,
-  openMemorySettings: (navKey, options) => openGovernanceSettingsCenter(navKey, options),
+  openMemorySettings: (navKey, options) => governanceSettings.open(navKey, options),
   openMemoryDetails: () => {
     // The management workspace is always visible now (no longer a fold), so
     // "查看记忆" just scrolls it into view within the 记忆 panel.
@@ -958,11 +950,7 @@ const operationsExtensionsPanel = createOperationsExtensionsPanel({
   getElement: () => $("operationsExtensionsPanel"), getTask: () => taskSession.task,
   captureView: () => taskRequests.capture(), isCurrentView: (view) => taskRequests.current(view),
 });
-const productionGovernanceController = createProductionGovernanceController({
-  root: $("productionGovernancePanel"),
-  isVisible: () => $("governanceSettingsDialog").open && activeGovernanceNav === "production",
-  openIdentity: () => { closeGovernanceSettingsDialog(); $("operationsOpenButton").click(); },
-});
+
 const blindOotController = createBlindOotController({
   root: $("blindOotPanel"), getTask: () => taskSession.task,
   openIdentity: () => $("operationsOpenButton").click(),
@@ -1025,12 +1013,12 @@ const strategyHistoryMappingPanel = {
 const dataHistoryMappingPanel = createStrategyHistoryMappingPanel({
   root: $("dataHistoryMappingPanel"), taskTypes: ["data_join"], registerSources: true, hideOutsideTaskTypes: true,
 });
-const governedCapabilitiesPanel = createLazyRefreshPanel(() => createGovernedCapabilitiesPanel({ container: $("governedCapabilitiesPanel") }));
+
 const workerIsolationPanel = createLazyRefreshPanel(() => createWorkerIsolationPanel({ container: $("workerIsolationPanel"), onSettings: (settings) => {
   executionEnvironmentController.mergeSettings(settings);
 }, getPendingSettings: executionEnvironmentController.getSettings }));
-const institutionPanel = createLazyRefreshPanel(() => createInstitutionPanel({ container: $("institutionPanel"), onIdentityChange: () => window.location.reload() }));
-const instanceSynchronizationPanel = createLazyRefreshPanel(() => createInstanceSynchronizationPanel({ container: $("instanceSynchronizationPanel"), getTaskId: () => taskSession.taskId }));
+
+
 const taskSearchController = createTaskSearchController({
   getElementById: $,
   getQuery: taskListModel.getQuery,
@@ -1260,234 +1248,11 @@ function bindRunModeDeselectableCards() {
   createTaskDialog.bindRunModeDeselectableCards();
 }
 
-function openLLMSettingsDialog() {
-  setLLMSettingsStatus("正在读取大模型配置...");
-  openGovernanceSettingsCenter("llm");
-}
+const governanceSettings = createGovernanceSettings({
+  $, getTaskId: () => taskSession.taskId, runAction, showPlatformConfirm,
+  agentMemoryPanel, executionEnvironmentController, llmSettingsController, workerIsolationPanel,
+});
 
-const governanceSettingsCopy = {
-  "signed-capabilities": { title: "签名与版本", subtitle: "核验发布者、确认安装权限，并管理保留版本与回滚。" },
-  "institution": { title: "身份与资源授权", subtitle: "配置受信签发方、登录身份，以及按任务和资源授予权限。" },
-  "instance-sync": { title: "跨实例交接", subtitle: "核验节点和签名材料，接收准确资源版本并读取原生产物。" },
-  "execution-environment": {
-    title: "执行环境",
-    subtitle: "选择 Notebook 和工具运行使用的 Python 环境。",
-  },
-  llm: {
-    title: "模型引擎",
-    subtitle: "配置 Agent 会话可调用的大模型连接信息。",
-  },
-  production: {title:"决策服务与发布", subtitle:"构建冻结方案，通过独立审批、安装证据和治理指针管理本地决策服务。"},
-  "memory-policy": {
-    title: "记忆",
-    subtitle: "控制 Agent 记忆的引用范围与沉淀规则；下方可查看与管理已积累的记忆。",
-  },
-  plugins: {
-    title: "插件",
-    subtitle: "管理可调用工具包，启停插件并查看插件暴露的工具。",
-    extensionTitle: "插件",
-    extensionDescription: "管理可调用工具包，启停插件并查看插件暴露的工具。",
-  },
-  workflows: {
-    title: "Workflow 模板",
-    subtitle: "任务编排模板：内置模板开箱即用，也可以编写自定义模板扩展平台能力。",
-    extensionTitle: "Workflow 模板",
-    extensionDescription: "任务编排模板：内置模板开箱即用，也可以编写自定义模板扩展平台能力。",
-  },
-  capabilities: {
-    title: "能力档位",
-    subtitle: "选择 Agent 自治程度；证据、确认门和安全护栏保持不变。",
-    extensionTitle: "能力档位",
-    extensionDescription: "选择 Agent 自治程度；证据、确认门和安全护栏保持不变。",
-  },
-};
-
-let activeGovernanceNav = "execution-environment";
-
-function governanceNavButton(navKey) {
-  return document.querySelector(`[data-governance-nav="${navKey}"]`);
-}
-
-function activeGovernanceButton(navKey = activeGovernanceNav) {
-  return governanceNavButton(navKey) || governanceNavButton("execution-environment");
-}
-
-function setGovernanceCopy(navKey, button) {
-  const copy = governanceSettingsCopy[navKey] || governanceSettingsCopy["execution-environment"];
-  $("governanceSettingsTitle").textContent = copy.title;
-  $("governanceSettingsSubtitle").textContent = copy.subtitle;
-  if (button?.dataset?.extensionView) {
-    $("governanceExtensionTitle").textContent = copy.extensionTitle || copy.title;
-    $("governanceExtensionDescription").textContent = copy.extensionDescription || copy.subtitle;
-  }
-}
-
-// Single, context-aware refresh for the dialog title bar. Only panels that load
-// remote data appear here; execution-environment keeps its own 扫描环境 action.
-const governanceRefreshActions = {
-  "signed-capabilities": () => governedCapabilitiesPanel.refresh(),
-  "institution": () => institutionPanel.refresh(),
-  "instance-sync": () => instanceSynchronizationPanel.refresh(),
-  production: () => productionGovernanceController.refresh(),
-  plugins: () => runGovernanceExtensionAction(refreshGovernancePlugins),
-  workflows: () => runGovernanceExtensionAction(refreshGovernanceSkills),
-  capabilities: () => runGovernanceExtensionAction(refreshGovernanceCapability),
-};
-
-function syncGovernanceRefreshButton(navKey = activeGovernanceNav) {
-  const button = $("governanceRefreshButton");
-  if (!button) return;
-  const unavailable = !governanceRefreshActions[navKey];
-  button.classList.toggle("is-unavailable", unavailable);
-  button.disabled = unavailable;
-  button.setAttribute("aria-hidden", unavailable ? "true" : "false");
-}
-
-function refreshActiveGovernancePanel() {
-  const action = governanceRefreshActions[activeGovernanceNav];
-  if (!action) return;
-  const button = $("governanceRefreshButton");
-  if (button) {
-    button.classList.add("is-spinning");
-    window.setTimeout(() => button.classList.remove("is-spinning"), 700);
-  }
-  action();
-}
-
-function setGovernanceSettingsPanel(navKey = "execution-environment", options = {}) {
-  const button = activeGovernanceButton(navKey);
-  const group = button?.closest("details.governance-nav-group");
-  if (group) {
-    group.open = true;
-    if (Object.hasOwn(group.dataset, "searchOpen")) group.dataset.searchOpen = "true";
-  }
-  const normalizedNav = button?.dataset?.governanceNav || "execution-environment";
-  const panel = button?.dataset?.governancePanel || "execution-environment";
-  if (activeGovernanceNav === "production" && normalizedNav !== "production") productionGovernanceController.leave();
-  activeGovernanceNav = normalizedNav;
-  syncGovernanceRefreshButton(normalizedNav);
-  for (const item of document.querySelectorAll("[data-governance-nav]")) {
-    const selected = item === button;
-    item.classList.toggle("selected", selected);
-    item.setAttribute("aria-selected", selected ? "true" : "false");
-  }
-  for (const section of document.querySelectorAll("[data-governance-panel-content]")) {
-    section.classList.toggle("selected", section.dataset.governancePanelContent === panel);
-  }
-  const dialog = $("governanceSettingsDialog");
-  dialog.dataset.governanceActive = normalizedNav;
-  dialog.dataset.extensionView = button?.dataset?.extensionView || "";
-  setGovernanceCopy(normalizedNav, button);
-  if (panel === "extensions") {
-    mountGovernanceExtensions();
-    setGovernanceExtensionStatus("");
-  }
-}
-
-function refreshGovernancePanel(navKey = activeGovernanceNav, options = {}) {
-  if (navKey === "signed-capabilities" && options.load !== false) void governedCapabilitiesPanel.refresh();
-  if (navKey === "institution" && options.load !== false) void institutionPanel.refresh().catch(reportUiError);
-  if (navKey === "instance-sync" && options.load !== false) void instanceSynchronizationPanel.refresh().catch(reportUiError);
-  if (navKey === "execution-environment" && options.load !== false) void workerIsolationPanel.refresh().catch((error) => {
-    const message = error?.status === 401 ? "请先登录机构身份，再配置执行环境。"
-      : error?.status === 403 ? "当前身份不能配置执行环境，请由管理员处理。" : "执行设置读取失败，请刷新后重试。";
-    setExecutionEnvironmentStatus(message, "error");
-  });
-  if (navKey === "production" && options.load !== false) void productionGovernanceController.refresh();
-  const button = activeGovernanceButton(navKey);
-  if (button?.dataset?.governancePanel === "execution-environment" && options.load !== false) {
-    runAction(loadExecutionEnvironmentSettings, {
-      actionId: "executionEnvironment",
-      busyText: "正在读取执行环境...",
-      taskScoped: false,
-    });
-  }
-  if (button?.dataset?.governancePanel === "llm" && options.load !== false) {
-    runAction(loadLLMSettings, { actionId: "llmSettings", busyText: "正在读取大模型配置...", taskScoped: false });
-  }
-  if (button?.dataset?.governancePanel === "memory-policy" && options.load !== false) {
-    runAction(loadMemoryPolicySettings, { actionId: "memoryPolicy", busyText: "正在读取记忆策略...", taskScoped: false });
-    // The management workspace is always visible now, so load its records when
-    // the panel opens (once) instead of lazily on a fold's toggle event.
-    if (options.loadMemoryItems !== false && !agentMemoryPanel.hasItems()) {
-      runAction(loadAgentMemoryItems, { actionId: "agentMemory", busyText: "正在读取 Agent 记忆...", taskScoped: false });
-    }
-  }
-}
-
-function openGovernanceSettingsCenter(navKey = "execution-environment", options = {}) {
-  closeSidebarSettingsMenu();
-  setGovernanceSettingsPanel(navKey, { reloadMemory: false });
-  const dialog = $("governanceSettingsDialog");
-  if (!dialog.open) {
-    dialog.showModal();
-  }
-  refreshGovernancePanel(navKey, options);
-}
-
-function closeGovernanceSettingsDialog() {
-  $("governanceSettingsDialog").close();
-}
-
-function closeSidebarSettingsMenu() {
-  const settings = $("sidebarSettings");
-  if (!settings) return;
-  settings.open = false;
-}
-
-let sidebarSettingsOpenFrame = 0;
-
-function scheduleGovernanceSettingsFromSidebar() {
-  if (sidebarSettingsOpenFrame || $("governanceSettingsDialog")?.open) return;
-  sidebarSettingsOpenFrame = window.requestAnimationFrame(() => {
-    sidebarSettingsOpenFrame = 0;
-    openGovernanceSettingsCenter("execution-environment");
-  });
-}
-
-function handleGovernanceSettingsNavClick(event) {
-  const viewTab = event.target.closest("[data-agent-memory-view]");
-  if (viewTab) {
-    setAgentMemoryViewMode(viewTab.dataset.agentMemoryView, { reload: true });
-    return;
-  }
-  const jump = event.target.closest("[data-governance-jump]");
-  const navKey = jump
-    ? jump.dataset.governanceJump
-    : event.target.closest("[data-governance-nav]")?.dataset.governanceNav;
-  if (!navKey) return;
-  setGovernanceSettingsPanel(navKey, { reloadMemory: false });
-  refreshGovernancePanel(navKey);
-}
-
-function handleGovernanceSettingsSearch(event) {
-  const query = String(event.target.value || "").trim().toLowerCase();
-  let visibleCount = 0;
-  for (const item of document.querySelectorAll("[data-governance-nav]")) {
-    const hidden = Boolean(query && !item.textContent.toLowerCase().includes(query));
-    item.classList.toggle("hidden", hidden);
-    if (!hidden) visibleCount += 1;
-  }
-  for (const group of document.querySelectorAll(".governance-nav-group")) {
-    const visibleItems = group.querySelectorAll("[data-governance-nav]:not(.hidden)");
-    group.classList.toggle("hidden", visibleItems.length === 0);
-    if (group.matches("details")) {
-      if (query) {
-        if (!Object.hasOwn(group.dataset, "searchOpen")) group.dataset.searchOpen = String(group.open);
-        if (visibleItems.length) group.open = true;
-      } else if (Object.hasOwn(group.dataset, "searchOpen")) {
-        group.open = group.dataset.searchOpen === "true";
-        delete group.dataset.searchOpen;
-      }
-    }
-  }
-  const empty = $("governanceSettingsNavEmpty");
-  if (empty) empty.hidden = visibleCount !== 0;
-}
-
-function setAgentMemoryViewMode(mode, { reload = true } = {}) {
-  agentMemoryPanel.setViewMode(mode, { reload });
-}
 
 function openWordPreviewDialog() {
   const taskId = workbenchTaskId();
@@ -1639,74 +1404,6 @@ function setAgentMemoryStatus(message = "", kind = "") {
   agentMemoryPanel.setStatus(message, kind);
 }
 
-function setGovernanceExtensionStatus(message = "", kind = "") {
-  const status = $("governanceExtensionStatus");
-  if (!status) return;
-  status.textContent = message;
-  status.className = ["status", kind].filter(Boolean).join(" ");
-}
-
-function governanceExtensionActions() {
-  const showExtensionError = (message) => {
-    setGovernanceExtensionStatus(message || "操作失败", "error");
-  };
-  return {
-    pluginActions: {
-      showError: showExtensionError,
-      confirmRemove: (name) => showPlatformConfirm({
-        title: "移除插件",
-        message: `确定移除插件「${name}」？移除后该插件提供的工具将不可用。`,
-        confirmText: "移除",
-        cancelText: "取消",
-        tone: "danger",
-      }),
-    },
-    skillActions: {
-      showError: showExtensionError,
-    },
-    capabilityActions: {
-      showError: showExtensionError,
-    },
-  };
-}
-
-function mountGovernanceExtensions() {
-  const root = $("governanceExtensionMount");
-  return root ? mountGovernanceExtensionPanels(root, governanceExtensionActions()) : null;
-}
-
-async function refreshGovernancePlugins() {
-  const mounted = mountGovernanceExtensions();
-  if (!mounted) return;
-  const actions = governanceExtensionActions();
-  setGovernanceExtensionStatus("正在读取插件...");
-  await renderPluginManager(mounted.panels.pluginPanel, actions.pluginActions);
-  setGovernanceExtensionStatus("插件已更新。", "success");
-}
-
-async function refreshGovernanceSkills() {
-  const mounted = mountGovernanceExtensions();
-  if (!mounted) return;
-  const actions = governanceExtensionActions();
-  setGovernanceExtensionStatus("正在读取 Workflow 模板...");
-  await renderSkillManager(mounted.panels.skillPanel, actions.skillActions);
-  setGovernanceExtensionStatus("Workflow 模板已更新。", "success");
-}
-
-async function refreshGovernanceCapability() {
-  const mounted = mountGovernanceExtensions();
-  if (!mounted) return;
-  const actions = governanceExtensionActions();
-  setGovernanceExtensionStatus("正在读取能力档位...");
-  await renderTierSettings(mounted.panels.capabilityPanel, actions.capabilityActions);
-  setGovernanceExtensionStatus("能力档位已更新。", "success");
-}
-
-function runGovernanceExtensionAction(action) {
-  action().catch((error) => {
-    setGovernanceExtensionStatus(error?.message || "扩展设置操作失败", "error");
-  });
-}
 
 async function loadAgentMemoryItems() {
   return agentMemoryPanel.loadItems();
@@ -1756,56 +1453,6 @@ function requireTaskId(taskId, actionName = "当前操作") {
   return normalizedTaskId;
 }
 
-function setMemoryPolicyStatus(message, kind = "info") {
-  const status = $("memoryPolicyStatus");
-  if (!status) return;
-  status.textContent = message || "";
-  status.className = `status ${kind}`;
-}
-
-function applyMemoryPolicy(settings = {}) {
-  for (const input of document.querySelectorAll(".memory-policy-switch")) {
-    const key = input.dataset.memoryPolicy;
-    if (key && key in settings) input.checked = Boolean(settings[key]);
-  }
-}
-
-function collectMemoryPolicy() {
-  const out = {};
-  for (const input of document.querySelectorAll(".memory-policy-switch")) {
-    if (input.dataset.memoryPolicy) out[input.dataset.memoryPolicy] = Boolean(input.checked);
-  }
-  return out;
-}
-
-async function loadMemoryPolicySettings({ silent = false } = {}) {
-  try {
-    const payload = await api("/api/settings/memory-policy");
-    applyMemoryPolicy(payload.settings || {});
-    if (!silent) setMemoryPolicyStatus("");
-  } catch (error) {
-    if (!silent) setMemoryPolicyStatus(error.message || "记忆策略读取失败。", "error");
-  }
-}
-
-async function saveMemoryPolicySettings() {
-  try {
-    setMemoryPolicyStatus("正在保存记忆策略...");
-    const payload = await api("/api/settings/memory-policy", {
-      method: "PUT",
-      body: JSON.stringify(collectMemoryPolicy()),
-    });
-    applyMemoryPolicy(payload.settings || {});
-    setMemoryPolicyStatus("记忆策略已保存。", "success");
-  } catch (error) {
-    setMemoryPolicyStatus(error.message || "记忆策略保存失败。", "error");
-    loadMemoryPolicySettings({ silent: true });
-  }
-}
-
-function handleMemoryPolicyChange(event) {
-  if (event.target.closest(".memory-policy-switch")) saveMemoryPolicySettings();
-}
 
 function rememberSelectedTaskId(taskId, { historyMode = "replace", itemId: requestedItemId } = {}) {
   rememberStoredSelectedTaskId(selectedTaskStorageKey, taskId);
@@ -4169,7 +3816,7 @@ async function handleEmptyConversationAction(event) {
   const action = control.dataset.emptyConversationAction;
   if (action !== currentEmptyConversationAction()) return;
   event.preventDefault();
-  if (action === "configure") { openLLMSettingsDialog(); return; }
+  if (action === "configure") { governanceSettings.openModelSettings(); return; }
   if (action === "instruction") { $("agentComposerInput")?.focus(); return; }
   control.disabled = true;
   const view = taskRequests.capture();
@@ -6990,25 +6637,6 @@ async function copyText(text) {
   }
 }
 
-function closeSidebarSettingsOnOutsideClick(event) {
-  const settings = $("sidebarSettings");
-  if (!settings?.open) return;
-  const target = event.target;
-  if (target instanceof Element && target.closest("#sidebarSettings")) return;
-  settings.open = false;
-}
-
-function openGovernanceSettingsFromSidebar() {
-  closeSidebarSettingsMenu();
-  scheduleGovernanceSettingsFromSidebar();
-}
-
-function handleGovernanceSettingsPointerDown(event) {
-  event.preventDefault();
-  event.stopPropagation();
-  closeSidebarSettingsMenu();
-  scheduleGovernanceSettingsFromSidebar();
-}
 
 function workflowActionConfig(actionId) {
   if (actionId === "scan") {
@@ -7153,9 +6781,7 @@ function handleWorkflowStepperKeydown(event) {
 }
 
 $("createTaskOpenButton").onclick = () => openTaskTypeWelcome({ focusComposer: true });
-$("configureAgentModelButton").onclick = openLLMSettingsDialog;
-$("homeConfigureAgentModelButton").onclick = openLLMSettingsDialog;
-$("createConfigureAgentModelButton").onclick = openLLMSettingsDialog;
+
 $("collapsedCreateTaskButton").onclick = () => openTaskTypeWelcome({ focusComposer: true });
 $("welcomeTaskCards").onclick = pickWelcomeTaskType;
 homeComposer.bind();
@@ -7163,17 +6789,7 @@ $("taskDialog").addEventListener("close", () => {
   homeAdvancedDraft = null;
 });
 $("closeTaskDialogButton").onclick = closeTaskDialog;
-$("openGovernanceSettingsButton").addEventListener("pointerdown", handleGovernanceSettingsPointerDown, true);
-$("openGovernanceSettingsButton").onclick = openGovernanceSettingsFromSidebar;
-$("closeGovernanceSettingsButton").onclick = closeGovernanceSettingsDialog;
-$("governanceSettingsDialog").addEventListener("click", handleGovernanceSettingsNavClick);
-$("governanceSettingsDialog").addEventListener("close", () => productionGovernanceController.leave());
-for (const type of ["click", "submit", "change", "input"]) {
-  $("productionGovernancePanel").addEventListener(type, event => productionGovernanceController.handle(event));
-}
-$("governanceSettingsDialog").addEventListener("change", handleMemoryPolicyChange);
-$("governanceSettingsSearch").oninput = handleGovernanceSettingsSearch;
-$("governanceRefreshButton").onclick = refreshActiveGovernancePanel;
+governanceSettings.bind();
 $("closeWordPreviewButton").onclick = closeWordPreviewDialog;
 $("refreshExecutionEnvironmentOptionsButton").onclick = refreshExecutionEnvironmentOptions;
 $("executionEnvironmentList").addEventListener("click", handleExecutionEnvironmentListClick);
@@ -7486,7 +7102,7 @@ bindTaskSnapshotActions({
   revealDirectory: (taskId) => api(`/api/tasks/${encodeURIComponent(taskId)}/source-directory/reveal`, { method: "POST" }),
   onError: reportUiError,
 });
-document.addEventListener("click", closeSidebarSettingsOnOutsideClick);
+document.addEventListener("click", governanceSettings.closeSidebarSettingsOnOutsideClick);
 
 // D-10: platform UI language (sidebar 中文 | English). Frontend text swaps in
 // place; backend labels follow on the next fetch, so re-read the open task.
