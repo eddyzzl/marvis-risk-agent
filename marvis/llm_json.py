@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any
 
@@ -52,6 +53,39 @@ def strip_thinking(text: str) -> str:
     if "<think>" in stripped.lower():
         stripped = _OPEN_THINK_RE.sub("", stripped)
     return stripped
+
+
+class DuplicateDecisionField(ValueError):
+    """The same field appeared twice in a decision object."""
+
+
+def _unique_decision_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise DuplicateDecisionField("duplicate decision field")
+        result[key] = value
+    return result
+
+
+def _finite_decision_number(text):
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("non-finite decision number")
+    return value
+
+
+def decode_decision_json(text):
+    """Decode one JSON value for a decision. Callers own envelope and schema policy."""
+    try:
+        return json.loads(
+            text,
+            object_pairs_hook=_unique_decision_fields,
+            parse_constant=_finite_decision_number,
+            parse_float=_finite_decision_number,
+        )
+    except RecursionError as exc:
+        raise ValueError("decision JSON exceeds nesting limit") from exc
 
 
 def load_json_object(raw: Any) -> tuple[dict[str, Any] | None, str | None]:

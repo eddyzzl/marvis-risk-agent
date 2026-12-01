@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-import json
+from marvis.llm_json import DuplicateDecisionField, decode_decision_json
 
 from marvis.agent.semantic_diagnostics import (
     decision_fields,
@@ -74,10 +74,6 @@ class SemanticAuthorizationReview:
     requests_change: bool
     withholds_authorization: bool
     diagnostics: dict | None = field(default=None, compare=False)
-
-
-class _DuplicateAuthorizationKey(ValueError):
-    pass
 
 
 def review_semantic_authorization(
@@ -158,17 +154,9 @@ def _parse_review(raw, *, instruction: str) -> SemanticAuthorizationReview:
     if not isinstance(raw, str):
         return failed("non_text")
 
-    def unique_object(pairs):
-        data = {}
-        for key, value in pairs:
-            if key in data:
-                raise _DuplicateAuthorizationKey
-            data[key] = value
-        return data
-
     try:
-        data = json.loads(raw.strip(), object_pairs_hook=unique_object)
-    except _DuplicateAuthorizationKey:
+        data = decode_decision_json(raw.strip())
+    except DuplicateDecisionField:
         return failed("duplicate_key")
     except (TypeError, ValueError) as exc:
         return failed("non_json", error=exc)

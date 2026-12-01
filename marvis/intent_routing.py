@@ -6,7 +6,6 @@ Budget stops inherit from BaseException and deliberately escape these fallbacks.
 """
 from __future__ import annotations
 
-import json
 from typing import Callable, Mapping, Sequence
 
 from marvis.intent_contracts import (
@@ -14,7 +13,7 @@ from marvis.intent_contracts import (
     _PassAttempt, _PassResult,
 )
 from marvis.intent_diagnostics import decision_fields, json_error_shape, response_shape
-from marvis.llm_json import extract_sole_json_object
+from marvis.llm_json import DuplicateDecisionField, decode_decision_json, extract_sole_json_object
 
 def _invoke_and_parse(
     client,
@@ -115,14 +114,6 @@ def _invoke_and_parse(
     return finish(result=repaired.result, failure_code=None)
 
 
-class _DuplicateKeyError(ValueError):
-    pass
-
-
-def _reject_nonstandard_json_constant(value: str):
-    raise ValueError(f"non-standard JSON constant: {value}")
-
-
 def _parse(raw, *, instruction: str, allowed: Sequence[str]) -> _ParseOutcome:
     def failure(code, *, parsed_object=None, error=None):
         return _parse_failure(
@@ -142,21 +133,6 @@ def _parse(raw, *, instruction: str, allowed: Sequence[str]) -> _ParseOutcome:
     if not raw.strip():
         return failure("empty_response")
 
-    def unique_object(pairs):
-        value = {}
-        for key, item in pairs:
-            if key in value:
-                raise _DuplicateKeyError
-            value[key] = item
-        return value
-
-    def load(text):
-        return json.loads(
-            text,
-            object_pairs_hook=unique_object,
-            parse_constant=_reject_nonstandard_json_constant,
-        )
-
     # Only the wrapper is forgiven (code fence, <think> block, a line of prose
     # around exactly one object). Every field check below still applies, so a
     # weak local model that fences its JSON stops stalling the turn without
@@ -164,16 +140,16 @@ def _parse(raw, *, instruction: str, allowed: Sequence[str]) -> _ParseOutcome:
     wrapper_stripped = False
     try:
         try:
-            data = load(raw.strip())
-        except _DuplicateKeyError:
+            data = decode_decision_json(raw.strip())
+        except DuplicateDecisionField:
             raise
         except (TypeError, ValueError) as exc:
             sole_object = extract_sole_json_object(raw)
             if sole_object is None or sole_object == raw.strip():
                 return failure("non_json", error=exc)
-            data = load(sole_object)
+            data = decode_decision_json(sole_object)
             wrapper_stripped = True
-    except _DuplicateKeyError:
+    except DuplicateDecisionField:
         return failure("duplicate_key")
     except (TypeError, ValueError) as exc:
         return failure("non_json", error=exc)
@@ -282,10 +258,7 @@ def _repair_prompt(
 ) -> str:
     """Build a data-only normalization request without forwarding extra fields."""
 
-    original_request = json.loads(
-        user_prompt,
-        parse_constant=_reject_nonstandard_json_constant,
-    )
+    original_request = decode_decision_json(user_prompt)
     if not isinstance(original_request, dict):
         raise ValueError("semantic intent request must be an object")
     intent = first_pass.get("intent")
