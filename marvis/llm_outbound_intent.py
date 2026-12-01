@@ -60,7 +60,7 @@ def semantic_intent_context(value):
 
 
 def semantic_intent_prompt(*, task_type, instruction, context, allowed_intents):
-    from marvis.agent.semantic_intent import ALL_SEMANTIC_INTENTS, _INTENT_DEFINITIONS
+    from marvis.intent_contracts import ALL_SEMANTIC_INTENTS, _INTENT_DEFINITIONS
     from marvis.domain import VALID_TASK_TYPES
 
     allowed = list(allowed_intents)
@@ -75,8 +75,8 @@ def semantic_intent_prompt(*, task_type, instruction, context, allowed_intents):
 
 
 def semantic_intent_repair_prompt(prompt, *, fields, failure_code, had_unexpected_fields):
-    from marvis.agent.semantic_diagnostics import _FAILURES
-    from marvis.agent.semantic_intent import _FIELDS
+    from marvis.intent_diagnostics import _FAILURES
+    from marvis.intent_contracts import _FIELDS
 
     if not isinstance(prompt, StructuralPrompt):
         raise OutboundContextError("语义修复需要已批准的原始请求，未发送请求。")

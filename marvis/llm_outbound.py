@@ -559,7 +559,7 @@ def _installed_application_schema(contract, bindings):
             "required": ["choice"], "additionalProperties": False,
         }}
     if contract == "semantic_intent":
-        from marvis.agent.semantic_intent import ALL_SEMANTIC_INTENTS, _schema
+        from marvis.intent_contracts import ALL_SEMANTIC_INTENTS, _schema
 
         if set(bindings) != {"allowed_intents"}:
             raise OutboundContextError("语义意图契约绑定无效，未发送请求。")
