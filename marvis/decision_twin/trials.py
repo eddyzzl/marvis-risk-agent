@@ -260,6 +260,9 @@ class RandomizedTrials:
     def _check_frozen(self, conn, design):
         spec = TrialDesign.model_validate(design["design"])
         self._policies(conn, spec)
+        return self._frozen_population(design, spec)
+
+    def _frozen_population(self, design, spec):
         rows, current = self._population(
             spec, timestamp(design["frozen_at"], "trial_frozen_at")
         )
@@ -370,10 +373,17 @@ class RandomizedTrials:
             enrollment = self._get(conn, trial_id, "enrollment")
             if (
                 approval["approval"]["decision"] != "approve"
+                or approval["approval"]["design_hash"] != design["design_hash"]
+                or enrollment["design_hash"] != design["design_hash"]
+                or enrollment["approval_hash"] != approval["approval_hash"]
                 or not enrollment["members"]
             ):
                 _error("enrollment_binding_invalid")
-            frozen = self._check_frozen(conn, design)
+            # Historical assignment uses the policy references signed during enrollment.
+            # A later retirement is valid and has no effect on the frozen allocation.
+            frozen = self._frozen_population(
+                design, TrialDesign.model_validate(design["design"])
+            )
             calculated = self._allocate(
                 design, approval, frozen, enrollment["members"][0]["assigned_at"]
             )

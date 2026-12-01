@@ -381,3 +381,16 @@ def test_registration_rolls_back_and_revalidates_policies_before_writing(
     assert env.maker.get(url + "/assignments").status_code == 404
     with connect(db) as conn, pytest.raises(sqlite3.IntegrityError, match="immutable"):
         conn.execute("UPDATE decision_trial_evidence SET body='{}' WHERE kind='design'")
+
+
+def test_retired_policy_still_replays_the_original_enrollment(tmp_path):
+    env = trial_environment(tmp_path)
+    url, _, enrollment = enrolled_trial(env)
+    with connect(env.settings.db_path) as conn:
+        conn.execute(
+            "UPDATE strategies SET status='retired', asset_status='retired' WHERE id=?",
+            (env.design["champion"]["strategy_id"],),
+        )
+    replayed = env.checker.get(url + "/replay")
+    assert replayed.status_code == 200, replayed.text
+    assert replayed.json()["membership_hash"] == enrollment["membership_hash"]
