@@ -195,7 +195,7 @@ import { createDataCleanupPanel } from "./js/v2/data_cleanup_panel.js";
 import { createPostLoanPanel } from "./js/v2/post_loan_panel.js";
 import { createBusinessContextPanel } from "./js/v2/business_context_panel.js";
 import { createRejectInferencePanel } from "./js/v2/reject_inference_panel.js";
-import { createFeaturePreprocessingPanel } from "./js/v2/feature_preprocessing_panel.js";
+import { createPreprocessingInspector } from "./js/v2/feature_preprocessing_panel.js";
 import { createFeatureDiagnosticPanel } from "./js/v2/feature_diagnostic_panel.js";
 import { createCorrelationDiagnosticPanel, createPsiDiagnosticPanel } from "./js/v2/population_diagnostic_panels.js";
 import {
@@ -635,7 +635,7 @@ const modelDiagnosticPanel = createModelDiagnosticPanel({
     if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充诊断口径。" : "诊断计划已生成，请审阅后开始。", result.status === "clarification_required" ? "warning" : "success");
   },
 });
-const featurePreprocessingPanel = createFeaturePreprocessingPanel({
+const featurePreprocessingPanel = createPreprocessingInspector({
   getElementById: $, api,
   workspaceController: dataWorkspaceController,
   getSelectedTask: () => taskSession.task,
