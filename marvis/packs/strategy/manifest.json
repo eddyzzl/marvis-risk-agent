@@ -7,6 +7,160 @@
   "python_requires": ">=3.10,<3.14",
   "tools": [
     {
+      "name": "post_loan_early_warning",
+      "summary": "Measure reviewed post-loan early warning and publish protected account-level results.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "post_loan_review": {
+            "type": "object",
+            "required": ["signature", "request", "task_id", "schema_version"]
+          }
+        },
+        "required": ["post_loan_review"],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {"const": "early_warning"},
+          "row_count": {"type": "integer", "minimum": 0},
+          "artifact_id": {"type": "string", "minLength": 1},
+          "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "download_url": {"type": "string", "minLength": 1},
+          "summary": {"type": "object"},
+          "counts": {"type": "object"}
+        },
+        "required": ["operation", "row_count", "artifact_id", "artifact_sha256", "download_url", "summary", "counts"],
+        "additionalProperties": false
+      },
+      "determinism": "deterministic",
+      "timeout_seconds": 600,
+      "failure_policy": "fail",
+      "entrypoint": "tool_post_loan_early_warning",
+      "side_effects": ["read:dataset", "write:artifact"],
+      "policy": {"schema_version": "tool-policy.v1", "human_decision_gate": "required", "effect_authorization": "none"},
+      "memory_limit_mb": 4096
+    },
+    {
+      "name": "post_loan_limit_adjustment",
+      "summary": "Measure reviewed post-loan limit adjustment and publish protected account-level results.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "post_loan_review": {
+            "type": "object",
+            "required": ["signature", "request", "task_id", "schema_version"]
+          }
+        },
+        "required": ["post_loan_review"],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {"const": "limit_adjustment"},
+          "row_count": {"type": "integer", "minimum": 0},
+          "artifact_id": {"type": "string", "minLength": 1},
+          "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "download_url": {"type": "string", "minLength": 1},
+          "summary": {"type": "object"},
+          "counts": {"type": "object"}
+        },
+        "required": ["operation", "row_count", "artifact_id", "artifact_sha256", "download_url", "summary", "counts"],
+        "additionalProperties": false
+      },
+      "determinism": "deterministic",
+      "timeout_seconds": 600,
+      "failure_policy": "fail",
+      "entrypoint": "tool_post_loan_limit_adjustment",
+      "side_effects": ["read:dataset", "write:artifact"],
+      "policy": {"schema_version": "tool-policy.v1", "human_decision_gate": "required", "effect_authorization": "none"},
+      "memory_limit_mb": 4096
+    },
+    {
+      "name": "post_loan_collection_scorecard",
+      "summary": "Fit the reviewed collection scorecard and publish its model, partition evaluation and protected account scores.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "post_loan_review": {
+            "type": "object",
+            "required": ["signature", "request", "task_id", "schema_version"]
+          }
+        },
+        "required": ["post_loan_review"],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "operation": {"const": "collection_scorecard"},
+          "row_count": {"type": "integer", "minimum": 0},
+          "artifact_id": {"type": "string", "minLength": 1},
+          "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "download_url": {"type": "string", "minLength": 1},
+          "summary": {"type": "object"},
+          "counts": {"type": "object"},
+          "artifacts": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "object",
+                "properties": {
+                  "artifact_id": {"type": "string", "minLength": 1},
+                  "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "download_url": {"type": "string", "minLength": 1}
+                },
+                "required": ["artifact_id", "artifact_sha256", "download_url"],
+                "additionalProperties": false
+              },
+              "report": {
+                "type": "object",
+                "properties": {
+                  "artifact_id": {"type": "string", "minLength": 1},
+                  "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "download_url": {"type": "string", "minLength": 1}
+                },
+                "required": ["artifact_id", "artifact_sha256", "download_url"],
+                "additionalProperties": false
+              },
+              "accounts": {
+                "type": "object",
+                "properties": {
+                  "artifact_id": {"type": "string", "minLength": 1},
+                  "artifact_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                  "download_url": {"type": "string", "minLength": 1}
+                },
+                "required": ["artifact_id", "artifact_sha256", "download_url"],
+                "additionalProperties": false
+              }
+            },
+            "required": ["model", "report", "accounts"],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "operation",
+          "row_count",
+          "artifact_id",
+          "artifact_sha256",
+          "download_url",
+          "summary",
+          "counts",
+          "artifacts"
+        ],
+        "additionalProperties": false
+      },
+      "determinism": "deterministic",
+      "timeout_seconds": 600,
+      "failure_policy": "fail",
+      "entrypoint": "tool_post_loan_collection_scorecard",
+      "side_effects": ["read:artifacts", "write:artifact"],
+      "policy": {"schema_version": "tool-policy.v1", "human_decision_gate": "required", "effect_authorization": "none"},
+      "memory_limit_mb": 4096
+    },
+    {
       "name": "diagnose_time_leakage",
       "summary": "Evidence-only time-leakage diagnostics: compare each feature's observation time with the label performance window and report overlap counts and red flags; never blocks or renders a verdict.",
       "input_schema": {

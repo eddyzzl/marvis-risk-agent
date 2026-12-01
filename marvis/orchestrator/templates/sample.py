@@ -105,11 +105,13 @@ from marvis.orchestrator.templates.reject_inference import REJECT_INFERENCE_TEMP
 from marvis.orchestrator.templates.calibration import CALIBRATION_TEMPLATE
 from marvis.orchestrator.templates.bad_definition import BAD_DEFINITION_TEMPLATE
 from marvis.orchestrator.templates.business_context import BUSINESS_CONTEXT_TEMPLATE
+from marvis.orchestrator.templates.post_loan import POST_LOAN_TEMPLATES
 
 # This module is the builtin-template aggregation facade: the template
 # definitions themselves live in per-domain modules below; this file only wires
 # them into the registry in the product display order.
 BUILTIN_TEMPLATES = (
+    *POST_LOAN_TEMPLATES,
     *FEATURE_PREPROCESSING_TEMPLATES,
     REJECT_INFERENCE_TEMPLATE,
     CALIBRATION_TEMPLATE,
