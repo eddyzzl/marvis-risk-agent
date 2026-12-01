@@ -7,6 +7,7 @@ Each repayment observation uses a native CollectionLedger.reconcile receipt.
 
 from collections import Counter, defaultdict
 from datetime import UTC, datetime, timedelta
+import json
 from typing import Annotated, Literal
 
 from pydantic import AfterValidator, Field, model_validator
@@ -111,6 +112,16 @@ class ScorecardEvidence(Contract):
     principal_allocations: list[PrincipalAllocation] = Field(
         default_factory=list, max_length=100000
     )
+
+
+def parse_scorecard_input(raw, contract):
+    """Public materials wrap the declared contract; legacy task sources contain it directly."""
+    body = json.loads(raw)
+    if isinstance(body, dict) and body.get("schema_version") == "collection.declaration.v1":
+        if body.get("source_truth_verified") is not False:
+            raise CollectionEvidenceError("collection_scorecard_declaration_invalid")
+        body = body.get("declarations")
+    return contract.model_validate(body)
 
 
 def _unique(items, key):
@@ -278,7 +289,7 @@ def build_collection_scorecard_outcomes(
     with connect(ledger.settings.db_path) as conn:
         conn.execute("BEGIN")
         raw = ledger._source(conn, task_id, artifact_id, artifact_hash)
-        evidence = ScorecardEvidence.model_validate_json(raw)
+        evidence = parse_scorecard_input(raw, ScorecardEvidence)
         observations = _unique(evidence.queue, lambda q: (q.account_id, q.observed_at))
         _unique(evidence.queue, lambda q: (q.case_id, q.observed_at))
         states = _unique(
