@@ -1633,7 +1633,7 @@ def test_report_bundle_passes_exact_voting_search_binding_and_audits_it(
         },
     )
     observed = {}
-    original_adapter = report_tools.build_strategy_report_bundle_source_inputs
+    original_adapter = report_tools.build_strategy_report_bundle_source_inputs_from_session
 
     def load_search(runtime, **kwargs):
         observed["loader"] = (runtime, kwargs)
@@ -1658,7 +1658,7 @@ def test_report_bundle_passes_exact_voting_search_binding_and_audits_it(
     )
     monkeypatch.setattr(
         report_tools,
-        "build_strategy_report_bundle_source_inputs",
+        "build_strategy_report_bundle_source_inputs_from_session",
         capture_search_binding,
     )
 
@@ -1728,7 +1728,7 @@ def test_report_bundle_passes_exact_cross_search_binding_and_audits_it(
         },
     )
     observed = {}
-    original_adapter = report_tools.build_strategy_report_bundle_source_inputs
+    original_adapter = report_tools.build_strategy_report_bundle_source_inputs_from_session
 
     def load_search(runtime, **kwargs):
         observed["loader"] = (runtime, kwargs)
@@ -1753,7 +1753,7 @@ def test_report_bundle_passes_exact_cross_search_binding_and_audits_it(
     )
     monkeypatch.setattr(
         report_tools,
-        "build_strategy_report_bundle_source_inputs",
+        "build_strategy_report_bundle_source_inputs_from_session",
         capture_search_binding,
     )
 
@@ -2391,7 +2391,7 @@ def test_report_bundle_passes_exact_cross_rule_search_binding_and_audits_it(
         },
     )
     observed = {}
-    original_adapter = report_tools.build_strategy_report_bundle_source_inputs
+    original_adapter = report_tools.build_strategy_report_bundle_source_inputs_from_session
 
     def load_search(runtime, **kwargs):
         observed["loader"] = (runtime, kwargs)
@@ -2414,7 +2414,7 @@ def test_report_bundle_passes_exact_cross_rule_search_binding_and_audits_it(
     )
     monkeypatch.setattr(
         report_tools,
-        "build_strategy_report_bundle_source_inputs",
+        "build_strategy_report_bundle_source_inputs_from_session",
         capture_search_binding,
     )
 
@@ -2459,7 +2459,7 @@ def test_build_report_bundle_revalidates_voting_search_immediately_before_commit
             "content_hash": voting_ref["expected_search_content_hash"],
         },
     )
-    original_adapter = report_tools.build_strategy_report_bundle_source_inputs
+    original_adapter = report_tools.build_strategy_report_bundle_source_inputs_from_session
     guard_calls = 0
 
     def adapter_without_fake_binding(**kwargs):
@@ -2487,7 +2487,7 @@ def test_build_report_bundle_revalidates_voting_search_immediately_before_commit
     )
     monkeypatch.setattr(
         report_tools,
-        "build_strategy_report_bundle_source_inputs",
+        "build_strategy_report_bundle_source_inputs_from_session",
         adapter_without_fake_binding,
     )
 
@@ -2534,7 +2534,7 @@ def test_build_report_bundle_revalidates_cross_search_immediately_before_commit(
             "content_hash": cross_ref["expected_search_content_hash"],
         },
     )
-    original_adapter = report_tools.build_strategy_report_bundle_source_inputs
+    original_adapter = report_tools.build_strategy_report_bundle_source_inputs_from_session
     guard_calls = 0
 
     def adapter_without_fake_binding(**kwargs):
@@ -2562,7 +2562,7 @@ def test_build_report_bundle_revalidates_cross_search_immediately_before_commit(
     )
     monkeypatch.setattr(
         report_tools,
-        "build_strategy_report_bundle_source_inputs",
+        "build_strategy_report_bundle_source_inputs_from_session",
         adapter_without_fake_binding,
     )
 
