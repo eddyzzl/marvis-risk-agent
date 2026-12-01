@@ -7,6 +7,7 @@ from marvis.institution import schema as institution_schema
 from marvis.plugins import capability_versions
 from marvis.reference_decision import schema as reference_schema
 from marvis.risk_context import source_schema
+from marvis.scoring_service import schema as scoring_schema
 from tests.schema_fixture_support import install_historical_schema
 
 
@@ -14,6 +15,7 @@ COMPONENTS = {
     "agent_memory": agent_memory_schema,
     "institution": institution_schema,
     "source": source_schema,
+    "scoring_service": scoring_schema,
     "reference_decision": reference_schema,
     "capability": capability_versions,
 }

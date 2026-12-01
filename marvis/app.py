@@ -89,6 +89,7 @@ from marvis.plugins.hooks import HookDispatcher
 from marvis.plugins.assembly import build_tool_runtime
 from marvis.plugins.runner import ToolRunner
 from marvis.production_governance.router import router as production_governance_router
+from marvis.scoring_service.router import router as scoring_service_router
 from marvis.reference_decision.router import router as reference_decision_router
 from marvis.reference_decision.service import ReferenceDecisionService
 from marvis.risk_context.source_service import SourceService
@@ -759,6 +760,7 @@ def create_app(
     app.include_router(plans_router)
     app.include_router(production_governance_router)
     app.include_router(reference_decision_router)
+    app.include_router(scoring_service_router)
     app.include_router(risk_source_router)
     app.include_router(risk_event_router)
     app.include_router(institution_adapters_router)

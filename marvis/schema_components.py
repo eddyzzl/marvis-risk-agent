@@ -22,6 +22,7 @@ def _components():
     from marvis import agent_memory_schema
     from marvis.institution import schema as institution
     from marvis.risk_context import source_schema
+    from marvis.scoring_service import schema as scoring_service
     from marvis.reference_decision import schema as reference_decision
     from marvis.plugins import capability_versions
 
@@ -31,6 +32,7 @@ def _components():
         "source": source_schema,
         "reference_decision": reference_decision,
         "capability": capability_versions,
+        "scoring_service": scoring_service,
     }
 
 
