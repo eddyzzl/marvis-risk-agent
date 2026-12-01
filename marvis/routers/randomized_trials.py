@@ -11,10 +11,12 @@ from marvis.decision_twin.trials import RandomizedTrials
 from marvis.production_governance.router import _local_principal_id
 from marvis.reference_decision.contracts import DecisionError
 from marvis.risk_context.source_contracts import SourceError
+from marvis.routers.trial_feedback import router as feedback_router
 
 router = APIRouter(
     prefix="/tasks/{task_id}/randomized-trials", tags=["randomized-trials"]
 )
+router.include_router(feedback_router)
 
 
 def _invoke(task_id, request, method, *args, **kwargs):
