@@ -498,7 +498,7 @@ def _connect_sqlite_read_only(spec: SqlSourceSpec) -> sqlite3.Connection:
 
 
 def _connect_postgres_read_only(spec: SqlSourceSpec) -> Any:
-    dsn = _build_postgres_dsn(spec)
+    dsn = postgres_dsn(spec)
     try:
         import psycopg  # noqa: PLC0415 - optional driver, imported lazily
     except ImportError:
@@ -525,7 +525,8 @@ def _connect_postgres_read_only(spec: SqlSourceSpec) -> Any:
     return conn
 
 
-def _build_postgres_dsn(spec: SqlSourceSpec) -> str:
+def postgres_dsn(spec: SqlSourceSpec) -> str:
+    """Validate PostgreSQL connection settings and construct the private driver DSN."""
     if spec.dsn:
         return str(spec.dsn)
     if not spec.host:

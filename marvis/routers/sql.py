@@ -11,7 +11,7 @@ from marvis.api_data_payloads import dataset_payload
 from marvis.data.errors import DatasetTooLargeError
 from marvis.data.sql_query import SqlQueryError
 from marvis.data.sql_ingest import SqlQueryTimeoutError
-from marvis.data.sql_sources import SqlSourceError, list_sql_sources
+from marvis.data.sql_sources import SqlSourceError, list_sql_sources, resolve_sql_source
 from marvis.llm_client import LLMClientError, OpenAICompatibleLLMClient
 from marvis.llm_outbound import OutboundContextError
 from marvis.llm_settings import LLMSettingsError, resolve_llm_model
@@ -90,7 +90,17 @@ def sources(task_id: str, request: Request):
     actor = _actor(request, task_id)
     settings = request.app.state.settings
     try:
-        return {"sources": list_sql_sources(settings, actor, secret=_secret(settings)), "credentials_local_only": True}
+        return {"sources": list_sql_sources(settings, actor), "credentials_local_only": True}
+    except Exception as exc:
+        raise _failure(exc) from None
+
+
+@router.get("/sources/{source_id}")
+def source_schema(task_id: str, source_id: str, request: Request):
+    actor = _actor(request, task_id)
+    settings = request.app.state.settings
+    try:
+        return resolve_sql_source(settings, source_id, actor, secret=_secret(settings)).public()
     except Exception as exc:
         raise _failure(exc) from None
 

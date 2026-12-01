@@ -14,6 +14,7 @@ def test_sql_panel_preserves_confirmation_gate_and_ignores_stale_task_responses(
       const selectors = ['source','mode','input','preview','confirm','propose','status','schema','refresh',
         'result','result-meta','result-table','result-status','result-refresh','download','cancel-read'];
       const fields = Object.fromEntries(selectors.map(key => [`[data-sql-${key}]`, element()]));
+      fields.details = element();
       const root = {innerHTML:'', querySelector: selector => fields[selector]};
       const listeners = [];
       let state = {taskId:'', serverSnapshot:null, dirty:false};

@@ -39,6 +39,7 @@ export function createSqlImportPanel({ controller, getElementById, onImported = 
       <button class="button compact secondary" type="button" data-sql-cancel-read hidden>取消结果读取</button>
     </section>
   </details>`;
+  const details = root.querySelector("details");
   const sourceSelect = root.querySelector("[data-sql-source]");
   const mode = root.querySelector("[data-sql-mode]");
   const input = root.querySelector("[data-sql-input]");
@@ -56,6 +57,7 @@ export function createSqlImportPanel({ controller, getElementById, onImported = 
   const download = root.querySelector("[data-sql-download]");
   const cancelRead = root.querySelector("[data-sql-cancel-read]");
   let taskId = "", revision = null, epoch = 0, sources = [], proposal = null, busy = false;
+  let sourceEpoch = 0, pendingSource = null, selectedDetail = null;
   let result = null, resultEpoch = 0, readAbort = null, readBusy = false, resultVerified = false;
 
   function clearResult() {
@@ -120,7 +122,9 @@ export function createSqlImportPanel({ controller, getElementById, onImported = 
     preview.textContent = "";
     confirm.disabled = true;
   }
-  function currentSource() { return sources.find((item) => item.source_id === sourceSelect.value); }
+  function currentSource() {
+    return selectedDetail || sources.find((item) => item.source_id === sourceSelect.value);
+  }
   function sync() {
     const state = controller.getState();
     const source = currentSource();
@@ -134,31 +138,62 @@ export function createSqlImportPanel({ controller, getElementById, onImported = 
     cancelRead.hidden = !readBusy;
     schema.textContent = source?.status === "ready"
       ? source.tables.map((table) => `${table.table}：${table.columns.map((column) => `${column.name} (${column.dtype})`).join("、")}`).join("；")
-      : source?.next_action || "请由管理员在本地配置数据源，然后重新读取。";
+      : source?.next_action || (source?.status === "configured" ? "" : "请由管理员在本地配置数据源，然后重新读取。");
   }
-  async function loadSources() {
-    if (busy) return;
-    const task = taskId, operation = ++epoch;
-    invalidate(); clearResult();
-    if (!task) { sources = []; sourceSelect.innerHTML = ""; sync(); return; }
+  async function inspectSelection() {
+    const source = currentSource();
+    if (!details.open || source?.status !== "configured" || pendingSource === source) return;
+    const operation = ++sourceEpoch;
+    pendingSource = source;
     status.textContent = "正在读取已配置来源的字段结构…";
     try {
-      const response = await get(`/api/tasks/${encodeURIComponent(task)}/sql/sources`);
-      if (operation !== epoch || task !== taskId) return;
-      sources = response.sources || [];
-      sourceSelect.innerHTML = sources.map((item) => `<option value="${escapeHtml(item.source_id)}">${escapeHtml(item.name)}${item.status === "ready" ? "" : " · 不可用"}</option>`).join("");
-      status.textContent = sources.length ? "来源已读取。核对字段后生成查询。" : "没有已配置来源，请由管理员在本地配置后刷新。";
+      const result = await get(`/api/tasks/${encodeURIComponent(taskId)}/sql/sources/${encodeURIComponent(source.source_id)}`);
+      if (operation !== sourceEpoch) return;
+      if (result.source_id !== source.source_id || result.status !== "ready" || !Array.isArray(result.tables)) {
+        throw new Error("SQL 请求未完成，请重试。");
+      }
+      selectedDetail = result;
+      status.textContent = "来源已读取。核对字段后生成查询。";
     } catch (error) {
-      if (operation !== epoch || task !== taskId) return;
+      if (operation !== sourceEpoch) return;
+      status.textContent = message(error);
+    } finally {
+      if (operation === sourceEpoch) { pendingSource = null; sync(); }
+    }
+  }
+  async function loadSources(selectedId = sourceSelect.value) {
+    if (busy) return;
+    const task = taskId, operation = ++sourceEpoch;
+    ++epoch; pendingSource = null; selectedDetail = null;
+    invalidate(); clearResult();
+    sources = []; sourceSelect.innerHTML = ""; sync();
+    if (!task) return;
+    status.textContent = "读取中";
+    try {
+      const response = await get(`/api/tasks/${encodeURIComponent(task)}/sql/sources`);
+      if (operation !== sourceEpoch) return;
+      sources = response.sources || [];
+      sourceSelect.innerHTML = sources.map((item) => `<option value="${escapeHtml(item.source_id)}">${escapeHtml(item.name)}${item.status === "unavailable" ? " · 不可用" : ""}</option>`).join("");
+      if (sources.some(item => item.source_id === selectedId)) sourceSelect.value = selectedId;
+      status.textContent = sources.length ? "来源已读取。核对字段后生成查询。" : "没有已配置来源，请由管理员在本地配置后刷新。";
+      await inspectSelection();
+    } catch (error) {
+      if (operation !== sourceEpoch) return;
       sources = []; sourceSelect.innerHTML = ""; status.textContent = message(error);
     }
     sync();
   }
   function selectionChanged() { epoch += 1; busy = false; invalidate(); clearResult(); sync(); }
-  sourceSelect.addEventListener("change", selectionChanged);
+  sourceSelect.addEventListener("change", () => {
+    ++sourceEpoch; pendingSource = null; selectedDetail = null; selectionChanged();
+    const source = currentSource();
+    status.textContent = source?.next_action || "";
+    return inspectSelection();
+  });
+  details.addEventListener("toggle", inspectSelection);
   mode.addEventListener("change", selectionChanged);
   input.addEventListener("input", selectionChanged);
-  sourceRefresh.addEventListener("click", loadSources);
+  sourceRefresh.addEventListener("click", () => loadSources());
   propose.addEventListener("click", async () => {
     const state = controller.getState();
     if (propose.disabled || !input.value.trim()) { status.textContent = "请填写查询目标。"; return; }
@@ -209,11 +244,11 @@ export function createSqlImportPanel({ controller, getElementById, onImported = 
     if (result && !matchesSqlResultWorkspace(result, state)) clearResult();
     if (state.taskId !== taskId) {
       taskId = state.taskId; revision = state.serverSnapshot?.revision ?? null;
-      busy = false; input.value = ""; loadSources();
+      busy = false; input.value = ""; loadSources("");
     } else if (state.serverSnapshot?.revision !== revision) {
       revision = state.serverSnapshot?.revision ?? null; invalidate(); sync();
     } else sync();
   });
   sync();
-  return { refresh: loadSources, destroy: () => { epoch += 1; clearResult(); unsubscribe(); } };
+  return { refresh: loadSources, destroy: () => { epoch += 1; sourceEpoch += 1; clearResult(); unsubscribe(); } };
 }

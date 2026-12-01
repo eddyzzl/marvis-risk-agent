@@ -71,7 +71,7 @@ def _confirm(client, task, proposal):
 def test_manual_sql_confirm_registers_hash_and_workspace_and_replays_without_query(monkeypatch, tmp_path):
     client, settings, task, _ = _runtime(tmp_path)
     sources = client.get(f"/api/tasks/{task.id}/sql/sources").json()
-    assert sources["sources"][0]["status"] == "ready"
+    assert sources["sources"][0]["status"] == "configured"
     assert "path" not in json.dumps(sources) and PRIVATE not in json.dumps(sources)
     before = DataWorkspaceRepository(settings.db_path).get_or_default(task.id)
     proposal = _proposal(client, task)
@@ -213,16 +213,55 @@ def test_unsupported_or_external_sql_is_explicitly_refused_before_execution(tmp_
     assert DatasetRepository(settings.db_path).list_datasets(task.id) == []
 
 
+def test_catalog_and_agent_availability_never_discover_unselected_sources(monkeypatch, tmp_path):
+    from marvis.agent.conversation_sql import ready_sql_sources
+    from marvis.data import sql_sources
+
+    client, settings, task, _ = _runtime(tmp_path)
+    config_path = settings.workspace / "sql_sources.json"
+    config = json.loads(config_path.read_text())
+    config["slow warehouse"] = {"backend": "oracle", "dsn": "alias", "user": "reader",
+                                "password": "synthetic", "allowed_tables": ["APP.LOANS"]}
+    config_path.write_text(json.dumps(config))
+    calls = []
+    connect_source = sql_sources.read_only_connect
+
+    def tracked(spec):
+        calls.append(spec.name)
+        if spec.backend == "oracle":
+            raise RuntimeError("warehouse offline")
+        return connect_source(spec)
+
+    monkeypatch.setattr(sql_sources, "read_only_connect", tracked)
+    url = f"/api/tasks/{task.id}/sql/sources"
+    for _ in range(2):
+        rows = client.get(url).json()["sources"]
+        assert [item["status"] for item in rows] == ["configured", "configured"]
+        assert all("tables" not in item for item in rows)
+        assert len(ready_sql_sources(settings, "maker")) == 2
+    assert calls == []
+    selected = url + "/" + rows[0]["source_id"]
+    assert client.get(selected).json()["tables"][0]["table"] == "loans"
+    assert calls == ["business source"]
+    denied = client.get(selected, headers={"x-test-actor": "other-maker"})
+    assert denied.json()["detail"]["code"] == "sql_source_forbidden"
+    assert calls == ["business source"]
+    offline = client.get(url + "/" + rows[1]["source_id"])
+    assert offline.json()["detail"]["code"] == "sql_source_connection_failed"
+    assert calls == ["business source", "slow warehouse"]
+
+
 def test_unavailable_sources_remain_visible_and_credentials_stay_local(tmp_path):
     client, settings, task, _ = _runtime(tmp_path)
     config = json.loads((settings.workspace / "sql_sources.json").read_text())
     config["missing local source"] = {"backend": "sqlite", "path": "/private/missing/source.sqlite"}
     config["bad source"] = "password=private-secret"
+    config["incomplete postgres"] = {"backend": "postgresql", "host": "unconfigured.invalid"}
     config["denied source"] = {"backend": "sqlite", "path": "/private/another.sqlite", "allowed_actor_ids": ["checker"]}
     (settings.workspace / "sql_sources.json").write_text(json.dumps(config))
     response = client.get(f"/api/tasks/{task.id}/sql/sources")
     assert response.status_code == 200
-    assert len(response.json()["sources"]) == 4
+    assert len(response.json()["sources"]) == 5
     assert all(item["status"] == "unavailable" and item["next_action"] for item in response.json()["sources"][1:])
     assert "/private/" not in response.text and "private-secret" not in response.text
     client.headers.pop("x-test-actor")
@@ -295,7 +334,9 @@ def test_duckdb_source_uses_same_manual_proposal_and_atomic_import(tmp_path):
     connection.close()
     (settings.workspace / "sql_sources.json").write_text(json.dumps({"business source": {"backend": "duckdb", "path": str(path)}}))
     response = client.get(f"/api/tasks/{task.id}/sql/sources")
-    assert response.status_code == 200 and response.json()["sources"][0]["tables"][0]["table"] == "main.loans"
+    assert response.status_code == 200
+    detail = client.get(f"/api/tasks/{task.id}/sql/sources/{response.json()['sources'][0]['source_id']}")
+    assert detail.status_code == 200 and detail.json()["tables"][0]["table"] == "main.loans"
     proposal = _proposal(client, task, query="SELECT amount FROM main.loans WHERE amount >= 20")
     confirmed = _confirm(client, task, proposal)
     assert confirmed.status_code == 200 and confirmed.json()["evidence"]["row_count"] == 1

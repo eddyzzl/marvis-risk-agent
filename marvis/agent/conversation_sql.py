@@ -10,7 +10,7 @@ import hashlib
 
 from filelock import FileLock, Timeout
 
-from marvis.agent.sql_import import SqlProposalError, _secret, confirm_sql_import, propose_sql_import
+from marvis.agent.sql_import import SqlProposalError, confirm_sql_import, propose_sql_import
 from marvis.data.sql_sources import list_sql_sources
 from marvis.db_schema import connect
 from marvis.repositories.audit import _write_audit_row
@@ -24,15 +24,15 @@ _MAX_RESULT_COLUMNS = 60
 
 
 def ready_sql_sources(settings, actor_id):
-    """Sources this actor may query; any configuration failure means none."""
+    """Configured choices for this actor; drafting checks the selected source live."""
     if not actor_id:
         return []
     try:
-        sources = list_sql_sources(settings, actor_id, secret=_secret(settings))
+        sources = list_sql_sources(settings, actor_id)
     except Exception:  # noqa: BLE001 - an unreadable source config offers nothing
         return []
     return [{"source_id": item["source_id"], "name": item.get("name") or item["source_id"]}
-            for item in sources if item.get("status") == "ready"]
+            for item in sources if item.get("status") == "configured"]
 
 
 def _assistant(repo, task_id, content, action, **metadata):

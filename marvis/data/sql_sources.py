@@ -5,7 +5,7 @@ import hmac
 import json
 from pathlib import Path
 
-from marvis.data.sql_ingest import SqlSourceSpec, read_only_connect, resolve_source_spec
+from marvis.data.sql_ingest import SqlSourceSpec, postgres_dsn, read_only_connect, resolve_source_spec
 from marvis.llm_outbound import OutboundContextError
 from marvis.llm_outbound_instructions import column_identifiers
 
@@ -89,7 +89,10 @@ def _spec(entry, name, actor_id):
     if set(entry) - fields - {"allowed_actor_ids", "name"}:
         raise SqlSourceError("sql_source_config_invalid")
     try:
-        return resolve_source_spec(SqlSourceSpec(**{key: value for key, value in entry.items() if key in fields}, name=name))
+        spec = resolve_source_spec(SqlSourceSpec(**{key: value for key, value in entry.items() if key in fields}, name=name))
+        if spec.backend == "postgresql":
+            postgres_dsn(spec)
+        return spec
     except Exception:
         raise SqlSourceError("sql_source_config_invalid") from None
 
@@ -180,12 +183,16 @@ def resolve_sql_source(settings, source_id, actor_id, *, secret):
     return SqlSourceSnapshot(source_id, name, spec, schema, fingerprint, _token=_SOURCE_TOKEN)
 
 
-def list_sql_sources(settings, actor_id, *, secret):
+def list_sql_sources(settings, actor_id):
+    """List local configuration and actor eligibility without probing a database."""
     result = []
-    for name in _configured_sources(settings.workspace):
+    for name, entry in _configured_sources(settings.workspace).items():
         identity = source_identity(name)
         try:
-            result.append(resolve_sql_source(settings, identity, actor_id, secret=secret).public())
+            spec = _spec(entry, name, actor_id)
+            if spec.backend in {"sqlite", "duckdb"} and not Path(spec.path).is_file():
+                raise SqlSourceError("sql_source_connection_failed")
+            result.append({"source_id": identity, "name": name, "backend": spec.backend, "status": "configured"})
         except SqlSourceError as exc:
             result.append({"source_id": identity, "name": str(name), "status": "unavailable", "code": exc.code,
                 "next_action": "在本地修正数据源配置或连接权限，然后重新读取；未省略该来源。"})
