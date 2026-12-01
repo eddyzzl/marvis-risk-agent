@@ -479,6 +479,15 @@ def register_native_outcome_verifiers(registry, settings, event_service):
     def read_guard(run_id, conn, actor_id):
         authorize_native_read(settings, event_repository, run_id, conn, actor_id)
 
+    def read_collection_inputs(task_id, inputs, conn, actor_id):
+        from marvis.collection.scorecard_review import authorize_scorecard_plan
+        try:
+            authorize_scorecard_plan(settings, task_id, inputs["post_loan_review"], actor_id)
+        except (ValueError, TypeError, OSError, KeyError, PermissionError) as exc:
+            raise PermissionError("当前用户无权读取该催收评分口径。") from exc
+
+    registry.register_input_guard("strategy.post_loan_collection_scorecard", read_collection_inputs)
+
     for producer in PRODUCERS:
 
         def input_read_guard(task_id, inputs, conn, actor_id, producer=producer):

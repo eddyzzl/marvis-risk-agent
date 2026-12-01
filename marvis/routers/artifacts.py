@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import BinaryIO
 from urllib.parse import quote, unquote
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from marvis.api_task_helpers import get_task_or_404
@@ -165,6 +165,14 @@ def list_task_artifacts(task_id: str, request: Request) -> dict:
     integrity_failures: dict[Path, str | None] = {}
     artifacts = []
     for row in rows:
+        permitted_domain = None
+        if _collection_domain(row):
+            try:
+                permitted_domain = _authorize_collection_download(settings, task_id, row, request)
+            except HTTPException as exc:
+                if exc.status_code in (401, 403, 404):
+                    continue
+                raise
         path = _available_task_artifact_path(
             settings=settings,
             task_id=task_id,
@@ -179,7 +187,7 @@ def list_task_artifacts(task_id: str, request: Request) -> dict:
                     records=registry_records,
                 )
             if integrity_failures[path] is not None or _scoped_artifact_domain(
-                settings=settings, candidate=path, records=registry_records
+                settings=settings, candidate=path, records=registry_records, permitted_domain=permitted_domain
             ):
                 path = None
         artifact_id = str(row.get("id") or "")
@@ -217,7 +225,7 @@ def download_task_artifact(
     settings = request.app.state.settings
     task = get_task_or_404(TaskRepository(settings.db_path), task_id)
     artifact = snapshot_task_artifact(
-        settings=settings,
+        settings=settings, request=request,
         task_id=task_id,
         artifact_id=artifact_id,
         expected_content_hash=expected_content_hash,
@@ -238,6 +246,7 @@ def download_task_artifact(
 def snapshot_task_artifact(
     *,
     settings,
+    request: Request | None = None,
     task_id: str,
     artifact_id: str,
     expected_content_hash: str | None = None,
@@ -256,7 +265,8 @@ def snapshot_task_artifact(
     ):
         raise conflict("task artifact expected content hash changed")
     domain = _restricted_row_domain(row)
-    if domain:
+    permitted_domain = _authorize_collection_download(settings, task_id, row, request) if _collection_domain(row) else None
+    if domain and domain != permitted_domain:
         _require_domain_route(domain)
     path = _available_task_artifact_path(
         settings=settings,
@@ -269,7 +279,7 @@ def snapshot_task_artifact(
         snapshot, content_length = _verified_artifact_snapshot(
             settings=settings,
             task_id=task_id,
-            candidate=path,
+            candidate=path, permitted_domain=permitted_domain,
             required_content_hash=row.get("content_hash"),
         )
     except _ArtifactSnapshotFailure as exc:
@@ -332,12 +342,13 @@ def _verified_artifact_snapshot(
     settings,
     task_id: str,
     candidate: Path,
+    permitted_domain: str | None = None,
     required_content_hash: object = None,
     required_content_size: object = None,
 ) -> tuple[BinaryIO, int]:
     registry_records = _registered_artifact_records(settings=settings)
     domain = _scoped_artifact_domain(
-        settings=settings, candidate=candidate, records=registry_records
+        settings=settings, candidate=candidate, records=registry_records, permitted_domain=permitted_domain
     )
     if domain:
         _require_domain_route(domain)
@@ -566,12 +577,12 @@ def _registered_artifact_records(*, settings) -> list[dict[str, object]]:
     with connect(settings.db_path) as conn:
         rows = conn.execute(
             """
-            SELECT 'strategy' AS registry, s.task_id, a.path, a.kind, NULL AS origin_tool,
+            SELECT 'strategy' AS registry, a.id AS id, s.task_id, a.path, a.kind, NULL AS origin_tool,
                    a.content_hash, a.content_size, a.provenance_json
               FROM strategy_artifacts a
               JOIN strategies s ON s.id = a.strategy_id
             UNION ALL
-            SELECT 'task' AS registry, task_id, path, kind, origin_tool, content_hash,
+            SELECT 'task' AS registry, id, task_id, path, kind, origin_tool, content_hash,
                    NULL AS content_size, provenance_json
               FROM task_artifacts
             """
@@ -590,6 +601,7 @@ def _registered_artifact_records(*, settings) -> list[dict[str, object]]:
         records.append(
             {
                 "registry": str(row["registry"]),
+                "id": row["id"],
                 "kind": str(row["kind"]),
                 "origin_tool": row["origin_tool"],
                 "task_id": str(row["task_id"]),
@@ -602,12 +614,47 @@ def _registered_artifact_records(*, settings) -> list[dict[str, object]]:
     return records
 
 
+def _collection_domain(row):
+    from marvis.collection.scorecard_review import ORIGIN, OUTPUT_KINDS
+    if (row.get("origin_tool") == ORIGIN and row.get("kind") in OUTPUT_KINDS.values()
+            or (row.get("kind"), row.get("origin_tool")) == ("collection_declared_source", "collection.declare_material")):
+        identifier = row["id"]
+        return f"/api/tasks/{quote(str(row['task_id']), safe='')}/task-artifacts/{quote(identifier, safe='')}/download"
+    return None
+
+
+def _authorize_collection_download(settings, task_id, row, request):
+    from marvis.collection.scorecard_review import authorize_scorecard_artifact
+    from marvis.risk_context.source_repository import require_actor
+
+    domain = _collection_domain(row)
+    if request is None:
+        _require_domain_route(domain)
+    actor = getattr(getattr(request.state, "local_principal", None), "id", None)
+    try:
+        if row["kind"] == "collection_declared_source":
+            svc = request.app.state.collection
+            with connect(settings.db_path) as conn:
+                role = require_actor(conn, actor, {"maker", "checker", "admin"})
+                owner = svc._owner(conn, task_id, "material", row["provenance"]["material_id"])
+                if role == "maker" and owner["actor_id"] != actor:
+                    raise PermissionError
+        else:
+            authorize_scorecard_artifact(settings, task_id, row, actor)
+    except (ValueError, TypeError, OSError, KeyError, PermissionError) as exc:
+        raise forbidden("当前用户无权下载该催收材料或评分结果。") from exc
+    return domain
+
+
 def _restricted_row_domain(record: dict) -> str | None:
     """Source assessments require the domain's current grant, not a file hash.
 
     Match the producer and kind together. Ordinary artifacts retain their
     existing download contract, including ordinary historical batch receipts.
     """
+    collection = _collection_domain(record)
+    if collection:
+        return collection
     pair = (record.get("kind"), record.get("origin_tool"))
     provenance = record.get("provenance")
     if provenance is None:
@@ -645,14 +692,14 @@ def _restricted_row_domain(record: dict) -> str | None:
     return None
 
 
-def _scoped_artifact_domain(*, settings, candidate, records=None):
+def _scoped_artifact_domain(*, settings, candidate, records=None, permitted_domain=None):
     # Scope follows every registry alias of the resolved file, just as integrity
     # does. An ordinary alias cannot downgrade an existing source restriction.
     for record in _registered_artifact_records_for_path(
         settings=settings, candidate=candidate, records=records
     ):
         domain = _restricted_row_domain(record)
-        if domain:
+        if domain and domain != permitted_domain:
             return domain
     return None
 

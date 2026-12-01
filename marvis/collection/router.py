@@ -71,6 +71,16 @@ def capabilities(task_id: str, request: Request):
     }
 
 
+@router.get("/scorecard-materials")
+def scorecard_materials(task_id: str, request: Request):
+    from marvis.collection.scorecard_intake import list_materials
+
+    try:
+        return list_materials(service(request), task_id, _local_principal_id(request))
+    except (ValueError, RuntimeError, KeyError, OSError) as exc:
+        error(exc)
+
+
 @router.post("/materials", status_code=201)
 async def material(task_id: str, request: Request):
     payload = await body(request, CollectionMaterial)

@@ -50,6 +50,7 @@ class OutcomeVerifierRegistry:
         self._verifiers: dict[
             tuple[str, str], tuple[str, Callable, Callable | None, Callable | None]
         ] = {}
+        self._input_guards: dict[str, Callable] = {}
         self._reader = ContextVar("reconciliation_reader", default=None)
 
     def register(
@@ -66,6 +67,11 @@ class OutcomeVerifierRegistry:
         if key in self._verifiers:
             raise ValueError("outcome verifier already registered")
         self._verifiers[key] = (verifier_id, verifier, read_guard, input_read_guard)
+
+    def register_input_guard(self, producer: str, guard: Callable) -> None:
+        if producer in self._input_guards:
+            raise ValueError("input guard already registered")
+        self._input_guards[producer] = guard
 
     @contextmanager
     def reader(self, actor_id):
@@ -89,12 +95,13 @@ class OutcomeVerifierRegistry:
 
     def authorize_inputs(self, producer, task_id, inputs, connection):
         configured = self._verifiers.get(("tool", producer))
-        if configured is None or configured[3] is None:
+        guard = self._input_guards.get(producer) or (configured[3] if configured else None)
+        if guard is None:
             return
         prior = connection.execute("PRAGMA query_only").fetchone()[0]
         connection.execute("PRAGMA query_only = ON")
         try:
-            configured[3](task_id, inputs, connection, self._reader.get())
+            guard(task_id, inputs, connection, self._reader.get())
         finally:
             connection.execute(f"PRAGMA query_only = {int(prior)}")
 

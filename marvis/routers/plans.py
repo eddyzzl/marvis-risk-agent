@@ -558,7 +558,11 @@ def _load_plan_payload(request: Request, plan_id: str) -> dict:
 
 def _load_plan(request: Request, plan_id: str):
     try:
-        return request.app.state.plan_repo.load_plan(plan_id)
+        plan = request.app.state.plan_repo.load_plan(plan_id)
+        if any(step.tool_ref.plugin == "strategy" and step.tool_ref.tool == "post_loan_collection_scorecard"
+               for step in plan.steps):
+            require_native_read(request, plan_id=plan_id)
+        return plan
     except PlanNotFoundError as exc:
         raise not_found(exception_detail(exc)) from exc
 

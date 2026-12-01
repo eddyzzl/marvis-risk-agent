@@ -173,6 +173,9 @@ class CollectionService:
                     provenance={
                         "material_id": value.material_id,
                         "actor_id": actor_id,
+                        **({"declaration_schema": value.declarations["schema_version"]}
+                           if isinstance(value.declarations.get("schema_version"), str) and not owner else
+                           self._existing_schema_hint(conn, task_id, path) if owner else {}),
                         "source_truth_verified": False,
                     },
                 )
@@ -184,6 +187,16 @@ class CollectionService:
             "source_artifact_hash": digest,
             "source_assurance": "historical_import_unverified",
         }
+
+    def _existing_schema_hint(self, conn, task_id, path):
+        # Replay preserves the exact provenance registered by earlier workspaces.
+        row = conn.execute("SELECT provenance_json FROM task_artifacts WHERE task_id=? AND kind=? AND path=?",
+                           (task_id, "collection_declared_source", str(path.relative_to(self.settings.workspace)))).fetchone()
+        if row:
+            provenance = json.loads(row["provenance_json"])
+            if "declaration_schema" in provenance:
+                return {"declaration_schema": provenance["declaration_schema"]}
+        return {}
 
     def create_case(self, task_id, case: CollectionCase, actor_id):
         def guard(conn):
