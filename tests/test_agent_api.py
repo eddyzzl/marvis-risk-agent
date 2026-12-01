@@ -3154,6 +3154,9 @@ def test_agent_continue_generate_report_after_intervening_chat_dispatches_word_d
     tmp_path,
     monkeypatch,
 ):
+    from tests.test_intent_surfaces_eval import ScriptedGateClient
+
+    reviews: list[str] = []
     calls: list[str] = []
     chat_prompts: list[dict] = []
 
@@ -3162,6 +3165,9 @@ def test_agent_continue_generate_report_after_intervening_chat_dispatches_word_d
             self.profile = profile
 
         def complete(self, **kwargs):
+            if kwargs.get("prompt_name") in {"GATE_INSTRUCTION_ROUTER_SYS", "GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS"}:
+                reviews.append(kwargs["prompt_name"])
+                return ScriptedGateClient().complete(**kwargs)
             prompt = json.loads(kwargs["user_prompt"])
             calls.append(prompt["stage"])
             if prompt["stage"] == "word_conclusion_draft":
@@ -3222,6 +3228,7 @@ def test_agent_continue_generate_report_after_intervening_chat_dispatches_word_d
 
     assert response.status_code == 202, response.text
     assert response.json()["status"] == "accepted"
+    assert reviews == ["GATE_INSTRUCTION_ROUTER_SYS", "GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS"]
     assert calls == ["word_conclusion_draft"]
     assert chat_prompts == []
     messages = repo.list_agent_messages(task_id)
