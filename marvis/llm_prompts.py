@@ -292,18 +292,19 @@ TOP_LEVEL_INTENT_REVIEW_SYS = PromptSpec(
 
 _RISK_INTAKE_SWITCH_CONTRACT = (
     "本次处于风险分析等待材料阶段。用户明确改选不同于 analysis_kind 的另一种允许的风险分析，"
-    "就是选择该风险意图本身。requests_change 仍按替换已选分析如实填写；撤回旧分析不等于"
+    "就是选择该风险意图本身。仅改选分析种类时 requests_change=false。检查整句：如果还要求"
+    "修改阈值、字段、材料、其他参数或执行另一项操作，requests_change=true，即使引文只包含改选。撤回旧分析不等于"
     "拒绝新分析请求，withholds_action 应针对新请求判断。evidence_quote 必须引用原文中"
     "明确提出新分析的部分，不能只引用‘算了’或取消旧分析的部分；疑问、条件或暂缓新请求"
     "仍须如实标记。"
 )
 
 RISK_INTAKE_INTENT_ROUTER_SYS = PromptSpec(
-    name="RISK_INTAKE_INTENT_ROUTER_SYS", version=2,
+    name="RISK_INTAKE_INTENT_ROUTER_SYS", version=3,
     text=TOP_LEVEL_INTENT_ROUTER_SYS.text + _RISK_INTAKE_SWITCH_CONTRACT,
 )
 RISK_INTAKE_INTENT_REVIEW_SYS = PromptSpec(
-    name="RISK_INTAKE_INTENT_REVIEW_SYS", version=2,
+    name="RISK_INTAKE_INTENT_REVIEW_SYS", version=3,
     text=TOP_LEVEL_INTENT_REVIEW_SYS.text + _RISK_INTAKE_SWITCH_CONTRACT,
 )
 

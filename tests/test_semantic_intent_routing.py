@@ -85,7 +85,7 @@ def test_two_independent_semantic_passes_route_profitability_without_magic_words
     ("profitability", INTENT_RISK_STANDARD_VINTAGE, "收益先不算了，改看标准账龄", "改看标准账龄"),
 ])
 def test_materials_phase_can_switch_to_another_risk_analysis(phase, current, intent, instruction, quote):
-    reply = _reply(intent=intent, quote=quote, requests_change=True)
+    reply = _reply(intent=intent, quote=quote)
     client = FakeClient([reply, reply])
     result = route_semantic_intent(
         client, task_type="vintage", instruction=instruction,
@@ -95,8 +95,23 @@ def test_materials_phase_can_switch_to_another_risk_analysis(phase, current, int
     assert result.accepted
     assert result.intent == intent
     assert result.route_evidence_quote == result.review_evidence_quote == quote
-    assert result.requests_change and not result.withholds_action
+    assert not result.requests_change and not result.withholds_action
     assert len(client.calls) == 2
+
+
+@pytest.mark.parametrize("flagged_pass", [0, 1])
+@pytest.mark.parametrize("quote", ["改成算利润", "改成算利润，另外阈值改成 30"])
+def test_risk_switch_and_parameter_change_requires_separate_requests(flagged_pass, quote):
+    instruction = "改成算利润，另外阈值改成 30"
+    replies = [_reply(intent=INTENT_RISK_PROFITABILITY, quote=quote) for _ in range(2)]
+    replies[flagged_pass] = _reply(intent=INTENT_RISK_PROFITABILITY, quote=quote, requests_change=True)
+    decision = route_semantic_intent(
+        FakeClient(replies), task_type="vintage", instruction=instruction,
+        context={"risk_setup_phase": "await_materials", "analysis_kind": "standard_vintage"},
+        allowed_intents=(INTENT_RISK_PROFITABILITY, INTENT_CURRENT_WORKFLOW, INTENT_NONE),
+    )
+    assert not decision.accepted
+    assert decision.failure_code == "semantic_intent_switch_with_changes"
 
 
 @pytest.mark.parametrize(("phase", "current", "overrides"), [

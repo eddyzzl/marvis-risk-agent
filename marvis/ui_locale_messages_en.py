@@ -1406,6 +1406,7 @@ EN_MESSAGE_TEMPLATES: dict[str, str] = {
     "在变好：最新一批在参考 MOB 的坏账率低于最早一批": "improving: the latest cohort's bad rate at the reference MOB is below the earliest",
     "基本持平：最新一批与最早一批在参考 MOB 的坏账率相同": "flat: the latest and earliest cohorts have the same bad rate at the reference MOB",
     "- 还没到 MOB{0} 的批次没有参与比较：{1}。": "- Cohorts that have not reached MOB{0} are not compared: {1}.",
+    "请先单独发送要切换到的分析，再说明参数修改或其他操作。": "Send the analysis you want to switch to in a separate message first, then specify parameter changes or other actions.",
     "我还不能安全确定这句话要进入哪条流程，因此没有创建计划、执行工具或改变当前状态。请直接说明要继续当前步骤，还是要做风险收益、Vintage/VTG、策略、数据处理、导出或问数。": "I cannot tell safely which flow this message belongs to, so no plan was created, no tool ran and nothing changed. Say whether to continue the current step, or to do risk/return, vintage/VTG, strategy, data processing, export or a query.",
     "在约束范围内，你希望优先尽量提高通过率，还是尽量提高收益？": "Within the constraints, should the priority be a higher approval rate or higher returns?",
     "还没有创建计划或执行工具。": "No plan was created and no tool ran yet.",

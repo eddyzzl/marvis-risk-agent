@@ -343,15 +343,21 @@ def route_semantic_intent(
                 passes=[first_attempt.diagnostics, second_attempt.diagnostics],
             ),
         )
-    if not (_pass_is_safe(first, context=context, risk_intake=risk_intake)
-            and _pass_is_safe(second, context=context, risk_intake=risk_intake)):
+    if not (_pass_is_safe(first) and _pass_is_safe(second)):
+        code = "semantic_intent_unsafe_decision"
+        reason = "当前表达仍有疑问、条件、修改或保留，未执行任何动作。"
+        next_kind = _RISK_ANALYSIS_KINDS.get(first.intent)
+        if (risk_intake and next_kind and next_kind != context["analysis_kind"]
+                and (first.requests_change or second.requests_change)
+                and all(p.confidence == "high" and not (p.withholds_action or p.is_question or p.is_conditional)
+                        for p in (first, second))):
+            code = "semantic_intent_switch_with_changes"
+            reason = "改选分析时还请求了其他修改。"
         return _failed_decision(
-            "当前表达仍有疑问、条件、修改或保留，未执行任何动作。",
-            failure_code="semantic_intent_unsafe_decision",
+            reason,
+            failure_code=code,
             diagnostics=diagnostic(
-                "intent",
-                failure_code="semantic_intent_unsafe_decision",
-                passes=[first_attempt.diagnostics, second_attempt.diagnostics],
+                "intent", failure_code=code, passes=[first_attempt.diagnostics, second_attempt.diagnostics],
             ),
         )
     return SemanticIntentDecision(
@@ -750,23 +756,9 @@ def _normalizable_bool(value: object) -> bool | None:
     return None
 
 
-def _pass_is_safe(result: _PassResult, *, context: Mapping[str, object], risk_intake: bool = False) -> bool:
+def _pass_is_safe(result: _PassResult) -> bool:
     if result.confidence != "high" or result.intent == INTENT_NONE:
         return False
-    next_kind = _RISK_ANALYSIS_KINDS.get(result.intent)
-    current_kind = context.get("analysis_kind")
-    if (
-        risk_intake
-        and context.get("risk_setup_phase") in {"request_materials", "await_materials"}
-        and current_kind in _RISK_ANALYSIS_KINDS.values()
-        and next_kind is not None
-        and next_kind != current_kind
-    ):
-        # Changing the selected analysis during intake is an allowed request.
-        # Only requests_change is exempted: the existing flags cannot prove
-        # whether a withdrawal concerns the old choice or the new request.
-        # Either independent pass withholding the new action must still stop it.
-        return not result.is_question and not result.is_conditional and not result.withholds_action
     if result.intent == INTENT_ADHOC_REJECT:
         return (
             result.withholds_action

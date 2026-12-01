@@ -103,6 +103,8 @@ def _semantic_intent_clarification_response(
                 "我会先给出计划，再请你确认。"
             )
             if about_results
+            else "请先单独发送要切换到的分析，再说明参数修改或其他操作。"
+            if (safe_diagnostics or {}).get("failure_code") == "semantic_intent_switch_with_changes"
             else (
                 "我还不能安全确定这句话要进入哪条流程，因此没有创建计划、"
                 "执行工具或改变当前状态。请直接说明要继续当前步骤，还是要做风险收益、"

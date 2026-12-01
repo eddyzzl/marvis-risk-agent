@@ -271,6 +271,7 @@ def advance_risk_analysis_setup(
     user_text: str | None,
     conversation: Sequence[dict],
     analysis_kind_override: str | None = None,
+    allow_text_switch: bool = True,
     target_col: str | None = None,
     time_col: str | None = None,
 ) -> RiskAnalysisSetupDecision:
@@ -312,7 +313,9 @@ def advance_risk_analysis_setup(
 
     analysis_kind = str(previous.get("analysis_kind") or "")
     analysis_scope = _bounded_scope(previous.get("analysis_scope"))
-    changed_kind = semantic_kind or _parse_explicit_analysis_switch(user_text)
+    changed_kind = semantic_kind
+    if changed_kind is None and allow_text_switch:
+        changed_kind = _parse_explicit_analysis_switch(user_text)
     if changed_kind is not None and changed_kind != analysis_kind:
         return _select_analysis(
             registry,

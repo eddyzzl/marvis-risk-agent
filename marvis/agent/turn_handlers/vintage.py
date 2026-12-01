@@ -122,6 +122,7 @@ def _run_vintage_setup(
         user_text=user_text,
         conversation=repo.list_agent_messages(task.id),
         analysis_kind_override=semantic_analysis_kind,
+        allow_text_switch=runtime.semantic_intent is None,
         target_col=getattr(task, "target_col", "") or None,
         time_col=getattr(task, "time_col", "") or None,
     )
