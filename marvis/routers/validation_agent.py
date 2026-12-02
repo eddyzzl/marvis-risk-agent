@@ -80,7 +80,7 @@ from marvis.api_schemas import (
     AgentReportDraftSaveRequest,
     StrategyTaskInputRequest,
 )
-from marvis.intent_commands import is_rerun_and_continue, text_may_request_stop
+from marvis.intent_commands import is_exact_rerun, is_rerun_and_continue, text_may_request_stop
 from marvis.api_task_helpers import get_task_or_404, reject_if_task_has_active_job
 from marvis.data.backend import DataBackend
 from marvis.data.registry import DatasetRegistry
@@ -1371,6 +1371,7 @@ def _confirm_exact_agent_report_message(
 def _rerun_agent_validation_message(
     request: Request, repo, task, *, task_id: str, payload: AgentMessageRequest,
     content: str, model_profile, rerun_stage: str, background_tasks: BackgroundTasks,
+    semantic_authorization: dict | None = None,
 ) -> dict:
     """Validate a reached rerun stage, record intent, then reset and dispatch it."""
     reject_if_task_has_active_job(repo, task_id)
@@ -1443,6 +1444,7 @@ def _rerun_agent_validation_message(
             "intent": rerun_intent,
             "target_stage": rerun_stage,
             "continue_after_rerun": continue_after_rerun,
+            **({"semantic_authorization": semantic_authorization} if semantic_authorization else {}),
         },
     )
     capture_user_preference_memory(request, task_id, user_message)
@@ -1661,9 +1663,20 @@ def _post_agent_message_once(
     model_profile = resolve_agent_model(request, payload.model_id, payload.effort)
     rerun_stage = agent_rerun_stage(content)
     if rerun_stage:
+        rerun_evidence = None
+        # A structured report edit has its own exact field/operation parser.
+        if not (is_exact_rerun(content) or is_agent_report_regenerate_intent(content)
+                or is_agent_report_revision_intent(content)):
+            rerun_evidence = review_validation_semantic_authorization(
+                request, repo, task, instruction=content, model_id=payload.model_id,
+                effort=payload.effort, target_stage=rerun_stage, rerun=True,
+            )
+            if rerun_evidence is None:
+                return _answer_agent_validation_chat(request, repo, task, task_id, content, model_profile)
         return _rerun_agent_validation_message(
             request, repo, task, task_id=task_id, payload=payload, content=content,
             model_profile=model_profile, rerun_stage=rerun_stage, background_tasks=background_tasks,
+            semantic_authorization=rerun_evidence,
         )
     if is_agent_report_regenerate_intent(content) and pending_report_draft:
         return _regenerate_agent_report_message(

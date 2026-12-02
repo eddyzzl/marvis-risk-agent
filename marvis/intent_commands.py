@@ -74,6 +74,18 @@ def is_rerun_and_continue(text: str) -> bool:
     ) is not None
 
 
+_RERUN = re.compile(
+    r"(?:请|帮我)?(?:重新|重跑|再跑|再执行)(?:执行|运行|检查|验证|扫描|读取|计算|写|生成)?(?:一下)?"
+    r"(?:第?[一二三四1234]步|步骤[一二三四1234]|材料|文件|复现性验证|分数一致性|"
+    r"材料完备性验证|效果稳定性验证|效果与稳定性|压力测试|报告|报告草稿|三段结论草稿|word报告)"
+    r"|(?:从头|从一开始)(?:执行|运行|重跑)(?:一下|一遍)?"
+)
+
+
+def is_exact_rerun(text: str) -> bool:
+    return is_rerun_and_continue(text) or _RERUN.fullmatch(_compact(text)) is not None
+
+
 def is_stop_validation_intent(text: str) -> bool:
     return _STOP.fullmatch(_compact(text)) is not None
 
