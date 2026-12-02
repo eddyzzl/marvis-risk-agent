@@ -230,6 +230,15 @@ def _run(monkeypatch, scenario, *, original):
 
     def dispatch(name):
         def call(*args, **kwargs):
+            if original and name == "driver_dispatch":
+                # Historical requests omit the eight later workflow DTOs.
+                # The current HTTP adapter must forward exactly None for each.
+                kwargs.update(dict.fromkeys((
+                    "model_diagnostic_request", "feature_factory_request",
+                    "feature_preprocessing_request", "feature_diagnostic_request",
+                    "post_loan_request", "reject_inference_request",
+                    "calibration_request", "bad_definition_request",
+                )))
             hit(name, *args, **kwargs)
             return {"task_id": task.id, "status": name, "messages": deepcopy(repo.messages)}
         return call

@@ -10,7 +10,6 @@ from types import SimpleNamespace
 
 from marvis.agent.plan_message_composer import PlanMessageComposer
 from marvis.data.field_aliases import attach_field_labels
-from tests.javascript_source import slice_function
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -63,30 +62,17 @@ def test_composer_attaches_workspace_names_to_feature_and_modeling_tables_only(m
 
 
 def test_conversation_table_shows_the_name_under_the_code():
-    app_js = (ROOT / "marvis" / "static" / "app.js").read_text(encoding="utf-8")
-    start = app_js.index("const FIELD_LABEL_HEADERS")
-    headers = app_js[start : app_js.index("\n", start)]
-    tables = slice_function(app_js, "function agentMessageTablesHtml(")
-    script = f"""
-const escapeHtml = (v) => String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
-const platformLabelSource = (v) => v;
-const driverColumnKindFromHeader = () => "text";
-const columnFractions = () => new Map();
-const driverTableCellHtml = (cell) => ({{ cls: "", html: escapeHtml(cell), platform: false }});
-const driverTableChartHtml = () => "";
-const renderWorkflowDataWidget = ({{ tableHtml }}) => tableHtml;
-{headers}
-{tables}
-const html = agentMessageTablesHtml({{ id: "m", metadata: {{ tables: [
-  {{ title: "特征指标", columns: ["特征", "IV"], rows: [["dpd_30", "0.3"], ["age", "0.1"]], field_labels: {{ dpd_30: "近30天<逾期>" }} }},
-] }} }});
-process.stdout.write(JSON.stringify({{ html }}));
-"""
-    result = subprocess.run(["node", "--input-type=module", "-e", script], check=False, cwd=ROOT, capture_output=True, text=True, timeout=30)
-    assert result.returncode == 0, result.stderr
-    html = json.loads(result.stdout)["html"]
-    assert 'translate="no">dpd_30<small class="field-alias">近30天&lt;逾期></small></td>' in html
-    assert 'translate="no">age</td>' in html
+    html = _node("""
+import { createDriverResultTables } from "./marvis/static/js/driver-result-tables.js";
+const { renderTables } = createDriverResultTables({ getTaskId: () => "alias-test" });
+const html = renderTables({ id: "m", metadata: { tables: [
+  { title: "特征指标", columns: ["特征", "IV"], rows: [["dpd_30", "0.3"], ["age", "0.1"]],
+    field_labels: { dpd_30: "近30天<逾期>" } },
+] } });
+process.stdout.write(JSON.stringify({ html }));
+""")["html"]
+    assert '<span translate="no">dpd_30</span><small class="field-alias">近30天&lt;逾期&gt;</small></td>' in html
+    assert '<span translate="no">age</span></td>' in html
 
 
 def _node(script: str) -> dict:
