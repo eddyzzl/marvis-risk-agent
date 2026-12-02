@@ -201,6 +201,14 @@ def test_catalogue_and_wire_schema_match_current_frozen_owner():
 
     frozen = _frozen_module("semantic_intent")
     assert intent_contracts.ALL_SEMANTIC_INTENTS == frozen.ALL_SEMANTIC_INTENTS
-    assert intent_contracts._INTENT_DEFINITIONS == frozen._INTENT_DEFINITIONS
+    # The project-context description extends the existing strategy workflow.
+    # All other candidate descriptions retain their preimage bytes.
+    strategy = intent_contracts.INTENT_STRATEGY_WORKFLOW
+    current = dict(intent_contracts._INTENT_DEFINITIONS)
+    previous = dict(frozen._INTENT_DEFINITIONS)
+    updated = current.pop(strategy)
+    assert updated.startswith(previous.pop(strategy))
+    assert hashlib.sha256(updated.encode()).hexdigest() == '9d4a6e7126ddc878188c638996e46a7093c36d1efe99472c8f46dfdacbb2d93c'
+    assert current == previous
     allowed = sorted(frozen.ALL_SEMANTIC_INTENTS)
     assert intent_contracts._schema(allowed) == frozen._schema(allowed)

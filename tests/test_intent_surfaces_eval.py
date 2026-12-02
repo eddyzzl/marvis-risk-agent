@@ -165,6 +165,8 @@ class ScriptedStrategyClient:
 
         if kwargs.get("caller", "").startswith("semantic_intent"):
             request = json.loads(kwargs["user_prompt"])
+            definition = request["intent_definitions"]["strategy_workflow"]
+            assert all(term in definition for term in ("项目现状", "截止日", "历史策略"))
             return json.dumps({"intent": "strategy_workflow", "evidence_quote": request["instruction"],
                                "reason": "synthetic", "confidence": "high", "is_question": False,
                                "is_conditional": False, "requests_change": False, "withholds_action": False})
@@ -182,6 +184,10 @@ def test_actual_strategy_dispatch_compiler_binds_source_before_blocked_execution
     assert result["execution_attempts"] == 1
     assert result["execution"][0]["bindings"][0]["user_message_bound"] is True
     assert result["execution"][0]["bindings"][0]["expected_revision"] == 0
+    assert [call["caller"] for call in result["calls"]] == [
+        "semantic_intent_router", "semantic_intent_reviewer",
+        "strategy_request_compiler", "strategy_operation_reviewer",
+    ]
     assert result["llm_failed_calls"] == 0
 
 
