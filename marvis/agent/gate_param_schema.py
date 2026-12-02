@@ -151,6 +151,8 @@ def _bounds_for(key: str) -> dict | None:
 
 
 def _enum_for(key: str) -> list[str] | None:
+    if key == "woe_weight_mode":
+        return ["frequency", "sampling"]
     if key == "recipes":
         return list(_MODELING_RECIPE_ENUM)
     return None

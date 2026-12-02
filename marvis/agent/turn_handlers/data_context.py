@@ -59,6 +59,12 @@ def _modeling_intake_param_schema(task: TaskRecord) -> list[dict[str, object]]:
             "bounds": {"min": 1, "max": 200},
         },
         {
+            "name": "woe_weight_mode",
+            "type": "string",
+            "current": getattr(task, "woe_weight_mode", "frequency"),
+            "bounds": {"enum": ["frequency", "sampling"]},
+        },
+        {
             "name": "sample_weight_col",
             "type": "string",
             "current": getattr(task, "sample_weight_col", "") or "",

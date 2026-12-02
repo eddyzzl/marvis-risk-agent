@@ -337,6 +337,7 @@ def _migration_001_baseline(conn: sqlite3.Connection) -> None:
         column="sample_weight_col",
         definition="TEXT NOT NULL DEFAULT ''",
     )
+    _ensure_column(conn, table="tasks", column="woe_weight_mode", definition="TEXT NOT NULL DEFAULT 'frequency'")
     _ensure_column(
         conn,
         table="tasks",

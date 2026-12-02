@@ -142,7 +142,7 @@ def route_instruction(
 
 
 _MODELING_ADJUST_PARAM_NAMES = frozenset(
-    {"split_config", "target_type", "recipes", "n_trials", "sample_weight_col"}
+    {"split_config", "target_type", "recipes", "n_trials", "sample_weight_col", "woe_weight_mode"}
 )
 _MODELING_ADJUST_CUES = (
     "oot",

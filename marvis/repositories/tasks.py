@@ -2003,6 +2003,7 @@ def _task_record_from_create(payload: TaskCreate) -> TaskRecord:
         target_type=payload.target_type,
         recipes=list(payload.recipes),
         sample_weight_col=payload.sample_weight_col,
+        woe_weight_mode=payload.woe_weight_mode,
         oot_ks_min=payload.oot_ks_min,
         strategy_input=payload.strategy_input,
         business_objective=_resolved_business_objective(payload.business_objective, payload.strategy_input),
@@ -2036,12 +2037,12 @@ def _insert_task_record_row(
         (
             id, task_type, validation_workflow_version, model_name, model_version, validator, source_dir,
             algorithm, run_mode, target_col, score_col, split_col,
-            time_col, feature_columns_json, target_type, recipes_json, sample_weight_col, oot_ks_min, strategy_input_json, business_objective_json, metrics_json, metrics_configured, capability_tier, notebook_path, sample_path,
+            time_col, feature_columns_json, target_type, recipes_json, sample_weight_col, woe_weight_mode, oot_ks_min, strategy_input_json, business_objective_json, metrics_json, metrics_configured, capability_tier, notebook_path, sample_path,
             pmml_path, dictionary_path, report_values_json,
             report_values_revision, status, status_message,
             status_reason_code, created_at, updated_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             record.id,
@@ -2061,6 +2062,7 @@ def _insert_task_record_row(
             record.target_type,
             _dump_json_list(record.recipes),
             record.sample_weight_col,
+            record.woe_weight_mode,
             record.oot_ks_min,
             _dump_strategy_input(record.strategy_input),
             None if record.business_objective is None else json.dumps(record.business_objective.to_dict(), ensure_ascii=False),
@@ -2105,6 +2107,7 @@ def _row_to_task(row: sqlite3.Row) -> TaskRecord:
         target_type=(row["target_type"] if "target_type" in row.keys() else "") or "",
         recipes=_load_json_list(row["recipes_json"]),
         sample_weight_col=(row["sample_weight_col"] if "sample_weight_col" in row.keys() else "") or "",
+        woe_weight_mode=row["woe_weight_mode"] if "woe_weight_mode" in row.keys() else "frequency",
         oot_ks_min=(row["oot_ks_min"] if "oot_ks_min" in row.keys() else None),
         strategy_input=_load_strategy_input(
             row["strategy_input_json"] if "strategy_input_json" in row.keys() else None

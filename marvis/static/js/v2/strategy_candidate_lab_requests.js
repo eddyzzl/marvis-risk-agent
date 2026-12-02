@@ -831,6 +831,10 @@ function collectScorecardModelScoreEvidenceInputs(form) {
     "sample_weight_col",
     formValue(form, "scorecard_model_sample_weight_col"),
   );
+  if (formValue(form, "scorecard_model_woe_weight_mode") === "sampling") {
+    if (!inputs.sample_weight_col) throw new Error("使用抽样权重时请填写样本权重列。");
+    inputs.woe_weight_mode = "sampling";
+  }
   if (inputs.sample_weight_col && features.includes(inputs.sample_weight_col)) {
     throw new Error("评分卡样本权重列不能同时作为建模特征。");
   }

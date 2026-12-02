@@ -134,6 +134,8 @@ def _controls(value):
         if name in {"sample_weight_col", "features", "selection"} and isinstance(schema.get("enum"), list):
             item["schema"]["enum"] = [entry for entry in schema["enum"]
                                       if entry == "" or _identifier(entry) is not _DROP]
+        if name == "woe_weight_mode" and isinstance(schema.get("enum"), list):
+            item["schema"]["enum"] = [entry for entry in schema["enum"] if entry in ("frequency", "sampling")]
         if name == "split_config":
             from marvis.modeling_split_schema import split_configuration_schema, split_configuration_semantics
 

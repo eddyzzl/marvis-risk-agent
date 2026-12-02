@@ -83,8 +83,9 @@ def test_scorecard_band_build_accepts_only_user_owned_banding(
     assert "不会入池、应用、采纳或部署" in result.confirmation
 
 
-def test_scorecard_model_score_evidence_accepts_only_bounded_user_controls() -> None:
-    payload = _model_score_payload(sample_weight_col="weight")
+@pytest.mark.parametrize("controls", [{}, {"woe_weight_mode": "sampling"}])
+def test_scorecard_model_score_evidence_accepts_only_bounded_user_controls(controls) -> None:
+    payload = _model_score_payload(sample_weight_col="weight", **controls)
 
     result = validate_strategy_request(
         payload,
@@ -105,6 +106,8 @@ def test_scorecard_model_score_evidence_accepts_only_bounded_user_controls() -> 
         _model_score_payload(features=["age", "age"]),
         _model_score_payload(features=["bad_flag"]),
         _model_score_payload(features=["age"], sample_weight_col="age"),
+        _model_score_payload(woe_weight_mode="sampling"),
+        _model_score_payload(sample_weight_col="weight", woe_weight_mode="other"),
         _model_score_payload(seed=-1),
         _model_score_payload(max_iter=19),
         _model_score_payload(scorecard_max_bins=21),

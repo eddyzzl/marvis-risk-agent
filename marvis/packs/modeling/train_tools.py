@@ -227,7 +227,8 @@ def tool_configure_tuning(inputs: dict, ctx) -> dict:
     cv_folds = _optional_int(inputs.get("cv_folds"))
     if cv_folds is not None and cv_folds < 2:
         raise ModelingError("cv_folds must be at least 2")
-    sample_weight_col = str(inputs.get("sample_weight_col") or "").strip()
+    params = _training_params(inputs)
+    sample_weight_col = str(inputs.get("sample_weight_col", params.get("sample_weight_col")) or "").strip()
     seed = _effective_seed(inputs, ctx)
     tunable = [item for item in recipes if item in DEFAULT_TRIAL_BUDGET]
     budgets = {
@@ -239,7 +240,6 @@ def tool_configure_tuning(inputs: dict, ctx) -> dict:
     }
     tune_enabled = bool(tunable)
     total_budget = sum(budgets.values())
-    params = _training_params(inputs)
     budget_note = ', '.join(f'{item}={budgets[item]}' for item in tunable)
     non_tunable = [item for item in recipes if item not in DEFAULT_TRIAL_BUDGET]
     reason = (
@@ -261,6 +261,7 @@ def tool_configure_tuning(inputs: dict, ctx) -> dict:
         "n_trials_by_recipe": budgets,
         "total_n_trials": total_budget,
         "sample_weight_col": sample_weight_col,
+        "woe_weight_mode": params.get("woe_weight_mode", "frequency"),
         "seed": seed,
         "cv_folds": cv_folds,
         "params": _jsonable(params),
@@ -341,7 +342,7 @@ def tool_tune_hyperparameters(inputs: dict, ctx) -> dict:
     from marvis.packs.modeling.tune import _group_cols_from_params
 
     fold_plan = build_fold_selection_plan(runtime.registry, ctx.task_id,
-        {**inputs, "sample_weight_col": control_params.get("sample_weight_col", "")})
+        {**inputs, **control_params})
     if fold_plan is not None:
         base_params["fold_selection_plan"] = fold_plan
 
@@ -582,6 +583,7 @@ def tool_tune_hyperparameters(inputs: dict, ctx) -> dict:
                     "max_boost_round": max_boost_round,
                     "overfit_penalty": overfit_penalty,
                     "sample_weight_col": control_params.get("sample_weight_col", ""),
+                    **({"woe_weight_mode": control_params["woe_weight_mode"]} if "woe_weight_mode" in control_params else {}),
                     "base_params": _jsonable(base_params),
                     "selection_evidence_refs": selection_evidence["references"],
                     "drop_nan_labels": drop_nan_labels,
@@ -603,7 +605,7 @@ def tool_tune_hyperparameters(inputs: dict, ctx) -> dict:
             }
             if fold_plan is not None:
                 current_plan = build_fold_selection_plan(runtime.registry, ctx.task_id,
-                    {**inputs, "sample_weight_col": control_params.get("sample_weight_col", "")})
+                    {**inputs, **control_params})
                 if current_plan != fold_plan:
                     raise ModelingError("fold selection plan changed while tuning")
                 per_recipe[item]["selected_features"] = isolated["selected_features"]

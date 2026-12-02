@@ -527,6 +527,13 @@ def infer_gate_envelope(meta: Mapping[str, Any]) -> GateEnvelope:
             default=_clean_str(setup.get("sample_weight_col")),
             schema={"enum": ["", *candidates]},
         ))
+        controls.append(GateControl(
+            id="woe_weight_mode",
+            kind="select",
+            label="WOE weight convention",
+            default=_clean_str(setup.get("woe_weight_mode")) or "frequency",
+            schema={"enum": ["frequency", "sampling"]},
+        ))
         render_blocks.append(GateRenderBlock(kind="modeling_setup", title="Modeling setup"))
 
     return GateEnvelope(

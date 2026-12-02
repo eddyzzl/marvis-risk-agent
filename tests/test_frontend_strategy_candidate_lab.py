@@ -1036,6 +1036,15 @@ def test_scorecard_launchers_submit_only_visible_projection_ids_and_user_control
           },
         });
 
+        const sampling = {scorecard_model_features: "age", scorecard_model_seed: "23",
+          scorecard_model_max_iter: "200", scorecard_model_max_bins: "4",
+          scorecard_model_woe_weight_mode: "sampling"};
+        assert.throws(() => collectStrategyCandidateLabRequest(makeForm(
+          "scorecard_model_score_evidence_build", sampling)), /抽样权重/);
+        sampling.scorecard_model_sample_weight_col = "sample_w";
+        assert.equal(collectStrategyCandidateLabRequest(makeForm(
+          "scorecard_model_score_evidence_build", sampling)).workflow_inputs.woe_weight_mode, "sampling");
+
         const equalFrequency = collectStrategyCandidateLabRequest(makeForm(
           "scorecard_band_build",
           {

@@ -172,6 +172,16 @@ def _recipe_seed(seed: int, recipe: str) -> int:
     return int(digest[:8], 16) % 2_147_483_647
 
 
+def _woe_mode(inputs: dict, weight_col: str | None) -> str:
+    from marvis.feature.errors import FeatureError
+    from marvis.feature.weights import resolve_woe_weight_mode
+
+    try:
+        return resolve_woe_weight_mode(inputs.get("woe_weight_mode", "frequency"), weight_col)
+    except FeatureError as exc:
+        raise ModelingError(str(exc)) from exc
+
+
 def _training_params(inputs: dict) -> dict:
     params = dict(inputs.get("params") or {})
     return {**params, **_training_control_params(inputs, params)}
@@ -185,6 +195,9 @@ def _training_control_params(inputs: dict, params: dict | None = None) -> dict:
         if value not in (None, ""):
             controls["sample_weight_col"] = str(value).strip()
             break
+    if "woe_weight_mode" in inputs or "woe_weight_mode" in params:
+        mode = _woe_mode({**params, **inputs}, controls.get("sample_weight_col"))
+        controls["woe_weight_mode"] = mode
     raw_group_cols = inputs.get("valid_group_cols", params.get("valid_group_cols"))
     if raw_group_cols not in (None, ""):
         group_values = raw_group_cols if isinstance(raw_group_cols, list) else [raw_group_cols]

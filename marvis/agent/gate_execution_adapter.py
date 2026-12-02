@@ -61,6 +61,7 @@ _PARAM_LABELS = {
     "recipes": "算法",
     "target_type": "目标类型",
     "sample_weight_col": "样本权重列",
+    "woe_weight_mode": "WOE 权重口径",
     "split_config": "样本切分",
     "key_overrides": "拼接键",
     "band_edges": "分数带边界",
@@ -529,6 +530,16 @@ class GateExecutionAdapter:
             # gates can still be repaired in place instead of forcing a new task.
             if dep.tool_ref.tool == "propose_join" and "key_overrides" in params:
                 overrides["key_overrides"] = params["key_overrides"]
+            if dep.tool_ref.tool == "choose_modeling_spec" and "woe_weight_mode" in params:
+                overrides["woe_weight_mode"] = params["woe_weight_mode"]
+            elif dep.tool_ref.tool != "choose_modeling_spec":
+                overrides.pop("woe_weight_mode", None)
+            if dep.tool_ref.tool == "choose_modeling_spec" and ("woe_weight_mode" in overrides or "sample_weight_col" in overrides):
+                prior = self._safe_output(dep.id) or {}
+                mode = overrides.get("woe_weight_mode", prior.get("woe_weight_mode", "frequency"))
+                weight = overrides.get("sample_weight_col", prior.get("sample_weight_col"))
+                if mode == "sampling" and not str(weight or "").strip():
+                    return self._instruction_message(plan, gate, run_seq, "抽样权重口径须先选择样本权重列。")
             if "sample_weight_col" in overrides:
                 if dep.tool_ref.tool != "choose_modeling_spec":
                     overrides.pop("sample_weight_col", None)
@@ -553,6 +564,10 @@ class GateExecutionAdapter:
                 run_seq,
                 f"没有识别到可调整的参数，未重算。{hint}",
             )
+        if "woe_weight_mode" in params:
+            spec_ids = {step.id for step in candidates if step.tool_ref.tool == "choose_modeling_spec"
+                        and step.id in replacement_inputs_by_step}
+            self._wire_existing_woe_consumers(plan, spec_ids, replacement_inputs_by_step)
         adjusted_ids = list(replacement_inputs_by_step)
         reset_ids = self._ordered_adjustment_reset_ids(
             plan,
@@ -730,6 +745,23 @@ class GateExecutionAdapter:
                     dependency_ids.add(normalized)
                     pending.append(normalized)
         return dependency_ids
+
+    @staticmethod
+    def _wire_existing_woe_consumers(plan, spec_ids, replacements) -> None:
+        """Carry a changed WOE convention along the existing weight references of pre-mode plans."""
+        references = {f"$ref:{step_id}.output.sample_weight_col" for step_id in spec_ids}
+        supported = {"screen_features", "select_features", "configure_tuning", "tune_hyperparameters", "train_model", "train_models"}
+        for step in plan.steps:
+            if step.tool_ref.plugin != "modeling" or step.tool_ref.tool not in supported:
+                continue
+            inputs = replacements.get(step.id, step.inputs or {})
+            weight_ref = inputs.get("sample_weight_col")
+            if not isinstance(weight_ref, str) or weight_ref not in references:
+                continue
+            if step.tool_ref.tool == "configure_tuning":
+                references.add(f"$ref:{step.id}.output.sample_weight_col")
+            if "woe_weight_mode" not in inputs:
+                replacements[step.id] = {**inputs, "woe_weight_mode": weight_ref.removesuffix("sample_weight_col") + "woe_weight_mode"}
 
     def _sample_weight_adjust_error(self, step_id: str, value) -> str | None:
         selected = str(value or "").strip()

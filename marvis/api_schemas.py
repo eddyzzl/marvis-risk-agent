@@ -193,6 +193,7 @@ class CreateTaskRequest(BaseModel):
     target_type: str = ""
     recipes: list[str] = Field(default_factory=list)
     sample_weight_col: str = ""
+    woe_weight_mode: Literal["frequency", "sampling"] = "frequency"
     # AGT-4 (optional, modeling tasks only): None/absent → no success criterion is
     # injected into the plan. Never defaulted to a platform-chosen number.
     oot_ks_min: float | None = None
@@ -213,6 +214,8 @@ class CreateTaskRequest(BaseModel):
     @model_validator(mode="after")
     def validate_business_contract(self):
         _validate_task_business_contract(self)
+        if self.woe_weight_mode == "sampling" and (self.task_type != "modeling" or not self.sample_weight_col.strip()):
+            raise ValueError("sampling WOE requires a modeling task with sample_weight_col")
         return self
 
 
@@ -794,6 +797,7 @@ class ManualScorecardModelScoreEvidenceInputs(BaseModel):
         AfterValidator(_unique_strings),
     ]
     sample_weight_col: StrictCanonicalNonEmptyStr | None = None
+    woe_weight_mode: Literal["frequency", "sampling"] | None = None
     seed: StrictInt = Field(ge=0, le=4_294_967_295)
     max_iter: StrictInt = Field(ge=20, le=5_000)
     scorecard_max_bins: StrictInt = Field(ge=2, le=20)
@@ -808,6 +812,10 @@ class ManualScorecardModelScoreEvidenceInputs(BaseModel):
                 "optional fields must be omitted instead of null: "
                 "sample_weight_col"
             )
+        if "woe_weight_mode" in self.model_fields_set and self.woe_weight_mode is None:
+            raise ValueError("optional fields must be omitted instead of null: woe_weight_mode")
+        if self.woe_weight_mode == "sampling" and not self.sample_weight_col:
+            raise ValueError("sampling WOE requires sample_weight_col")
         if self.sample_weight_col in self.features:
             raise ValueError(
                 "sample_weight_col cannot also be a scorecard feature"

@@ -845,3 +845,25 @@ def test_task_list_preferences_and_locale_keep_row_focus_and_raw_name(visual_bro
             assert row.locator(".task-row-name").text_content() == "用户名称_原样"
             assert page.locator(".task-group-title").inner_text() == "用户负责人"
             assert row.evaluate("node => node === window.listRowBefore && node === document.activeElement")
+
+def test_create_scorecard_posts_sampling_only_when_explicit(visual_browser):
+    with visual_page(visual_browser) as page:
+        open_create(page, "modeling")
+        page.locator('.run-mode-card:has(input[value="manual"])').click()
+        page.locator('input[name="modelAlgorithm"][value="scorecard"]').check()
+        page.fill("#modelName", "Weight example")
+        page.fill("#validator", "Reviewer")
+        page.fill("#sourceDir", "/synthetic/materials")
+        page.select_option("#modelSampleWeightPolicy", "sampling")
+        page.fill("#modelSampleWeightCol", "sample_w")
+        page.route("**/api/tasks", lambda route: route.fulfill(status=422, json={"detail": "Fixture response"}))
+        for policy in ("sampling", "explicit"):
+            page.select_option("#modelSampleWeightPolicy", policy)
+            with page.expect_request(lambda r: r.method == "POST" and r.url.endswith("/api/tasks")) as sent:
+                page.click("#createTaskButton")
+            payload = sent.value.post_data_json
+            assert payload["sample_weight_col"] == "sample_w"
+            if policy == "sampling":
+                assert payload["woe_weight_mode"] == "sampling"
+            else:
+                assert "woe_weight_mode" not in payload

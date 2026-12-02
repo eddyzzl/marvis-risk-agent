@@ -249,6 +249,7 @@ def _run_modeling_setup(
             if isinstance(intake_recipes, list)
             else data_context_lane._modeling_recipes(task)
         ),
+        woe_weight_mode=intake_params.get("woe_weight_mode", getattr(task, "woe_weight_mode", "frequency")),
         sample_weight_col=(
             intake_weight_col
             if intake_weight_col is not None

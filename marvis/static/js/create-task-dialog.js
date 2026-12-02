@@ -240,6 +240,8 @@ export function createCreateTaskDialogController({
     });
     const weightPolicy = $("modelSampleWeightPolicy");
     if (weightPolicy) weightPolicy.value = "none";
+    const sampling = $("modelSamplingWeightOption");
+    if (sampling) sampling.disabled = true;
     const weightInput = $("modelSampleWeightCol");
     if (weightInput) weightInput.value = "";
     updateSampleWeightCreateState();
@@ -347,7 +349,7 @@ export function createCreateTaskDialogController({
     const policy = $("modelSampleWeightPolicy")?.value || "none";
     const weightInput = $("modelSampleWeightCol");
     if (!weightInput) return;
-    const explicit = policy === "explicit";
+    const explicit = policy === "explicit" || policy === "sampling";
     weightInput.disabled = !explicit;
     weightInput.classList.toggle("is-disabled", !explicit);
     if (!explicit) weightInput.value = "";
@@ -355,10 +357,16 @@ export function createCreateTaskDialogController({
 
   function normalizeModelAlgorithmFamilies(changedInput = null) {
     const checked = [...document.querySelectorAll('input[name="modelAlgorithm"]:checked')];
+    const activeInput = changedInput?.checked ? changedInput : checked[0];
+    const activeFamily = activeInput ? modelRecipeFamily(activeInput.value) : null;
+    const sampling = $("modelSamplingWeightOption");
+    if (sampling) {
+      sampling.disabled = activeFamily !== "binary";
+      if (sampling.disabled && $("modelSampleWeightPolicy").value === "sampling") {
+        $("modelSampleWeightPolicy").value = "explicit";
+      }
+    }
     if (!checked.length) return;
-    const activeFamily = changedInput?.checked
-      ? (changedInput.dataset.recipeFamily || modelRecipeFamily(changedInput.value))
-      : (checked[0].dataset.recipeFamily || modelRecipeFamily(checked[0].value));
     for (const input of document.querySelectorAll('input[name="modelAlgorithm"]')) {
       const family = input.dataset.recipeFamily || modelRecipeFamily(input.value);
       if (family !== activeFamily) input.checked = false;
@@ -677,13 +685,14 @@ export function createCreateTaskDialogController({
       }
       payload.target_type = targetType;
       const sampleWeightPolicy = $("modelSampleWeightPolicy")?.value || "none";
-      if (sampleWeightPolicy === "explicit") {
+      if (sampleWeightPolicy === "explicit" || sampleWeightPolicy === "sampling") {
         const sampleWeightCol = $("modelSampleWeightCol")?.value.trim();
         if (!sampleWeightCol) {
           setCreateStatus("请填写样本权重列，或改选不使用样本权重。", "error");
           return null;
         }
         payload.sample_weight_col = sampleWeightCol;
+        if (sampleWeightPolicy === "sampling") payload.woe_weight_mode = "sampling";
       }
     }
     // AGT-4: optional minimum OOT KS success criterion. Left blank by default —
