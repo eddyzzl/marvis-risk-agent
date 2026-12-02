@@ -243,7 +243,8 @@ def test_scorecard_tuning_uses_the_same_weighted_encoding_as_final_training(monk
     assert result["params"]["woe_weighting"]["version"] == "marvis.woe.frequency_weighted.v1"
 
 
-def test_fractional_scorecard_masses_and_weighting_convention_reach_workbook(tmp_path):
+@pytest.mark.parametrize("mode", ["frequency", "sampling"])
+def test_fractional_scorecard_masses_and_weighting_convention_reach_workbook(tmp_path, mode):
     from openpyxl import load_workbook
 
     from marvis.output.model_report import ModelReportPayload, render_model_report
@@ -255,25 +256,32 @@ def test_fractional_scorecard_masses_and_weighting_convention_reach_workbook(tmp
     train = pd.DataFrame({"x": values, "y": target, "weight": weights, "split": "train"})
     path = tmp_path / "weighted.parquet"
     pd.concat([train, train.assign(split="test")], ignore_index=True).to_parquet(path, index=False)
-    result = train_scorecard(DataBackend(tmp_path), path, _config("weight"), out_dir=tmp_path / "model")
+    config = _config("weight")
+    if mode == "sampling":
+        config = replace(config, params={**config.params, "woe_weight_mode": mode})
+    mass = weights if mode == "frequency" else weights / weights.mean()
+    version = f"marvis.woe.{mode}_weighted.v1"
+    result = train_scorecard(DataBackend(tmp_path), path, config, out_dir=tmp_path / "model")
     metadata = result.artifact.params["woe_weighting"]
-    assert metadata["version"] == "marvis.woe.frequency_weighted.v1"
+    assert metadata["version"] == version
     assert metadata["sample_weight_col"] == "weight"
     rows = [row for row in result.artifact.scorecard_table if row["feature"] == "x"]
-    assert sum(row["count"] for row in rows) == pytest.approx(weights.sum())
-    assert sum(row["bad_count"] for row in rows) == pytest.approx(weights[target == 1].sum())
+    assert sum(row["count"] for row in rows) == pytest.approx(mass.sum())
+    assert sum(row["bad_count"] for row in rows) == pytest.approx(mass[target == 1].sum())
     report = render_model_report(ModelReportPayload(
         project_meta=_scorecard_weighting_report_meta(result.artifact), dataset_split=[], stability=[],
         sample_analysis=[], vintage=None, feature_importance=[], scorecard_table=list(result.artifact.scorecard_table),
     ), tmp_path / "report.xlsx")
     workbook = load_workbook(report, read_only=True, data_only=True)
     cells = [cell for row in workbook["汇总"].values for cell in row]
-    assert "分箱与 WOE 按样本权重计算" in cells
-    assert "marvis.woe.frequency_weighted.v1" in cells
+    assert version in cells
+    assert ("样本权重之和" if mode == "frequency" else "归一化抽样权重之和") in cells
+    if mode == "frequency":
+        assert "分箱与 WOE 按样本权重计算" in cells
     worksheet_rows = list(workbook["评分卡"].values)
     header = worksheet_rows[0]
     count_column = header.index("count")
-    assert sum(row[count_column] for row in worksheet_rows[1:] if row[count_column] is not None) == pytest.approx(weights.sum())
+    assert sum(row[count_column] for row in worksheet_rows[1:] if row[count_column] is not None) == pytest.approx(mass.sum())
     workbook.close()
     old_artifact = replace(result.artifact, params={"sample_weight_col": "weight"})
     assert _scorecard_weighting_report_meta(old_artifact) == {}
