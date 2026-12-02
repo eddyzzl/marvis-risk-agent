@@ -87,19 +87,17 @@ _STRATEGY_SAMPLE_V2_POLICY = {
     },
 }
 
+# Only standalone commands can resolve a previously displayed sample policy.
 _STRATEGY_DROP_NAN_CONFIRM_RE = re.compile(
-    r"(?:确认|同意|允许|可以).{0,12}(?:丢弃|排除|剔除|删除).{0,12}"
-    r"(?:NaN|nan|空标签|缺失标签|无效标签)|"
-    r"(?:确认|同意|允许|可以).{0,12}"
-    r"(?:NaN|nan|空标签|缺失标签|无效标签).{0,24}"
-    r"(?:风险|坏账).{0,8}分母.{0,8}(?:排除|剔除)|"
-    r"(?:confirm|allow).{0,12}(?:drop|exclude).{0,12}(?:nan|missing)\s+labels?",
+    r"(?:确认|同意|允许|可以)(?:丢弃|排除|剔除|删除)(?:空标签|缺失标签|无效标签|NaN标签)(?:并继续)?|"
+    r"(?:确认|同意|允许)(?:将)?(?:空标签|缺失标签|NaN标签)仅从(?:风险|坏账率)分母(?:中)?排除(?:并继续)?|"
+    r"(?:confirm|allow)\s+(?:drop|exclude)\s+(?:nan|missing)\s+labels?",
     re.IGNORECASE,
 )
 
 _STRATEGY_DROP_NAN_CANCEL_RE = re.compile(
-    r"(?:不丢弃|不排除|不剔除|不删除|取消|停止|"
-    r"do\s+not\s+(?:drop|exclude)|don't\s+(?:drop|exclude))",
+    r"(?:不丢弃|不排除|不剔除|不删除)(?:空标签|缺失标签|NaN标签)?|取消(?:本次操作)?|停止|"
+    r"(?:do\s+not|don't)\s+(?:drop|exclude)(?:\s+(?:nan|missing)\s+labels?)?",
     re.IGNORECASE,
 )
 
@@ -143,8 +141,8 @@ _STRATEGY_AUTOMATIC_TREE_SHORTHAND_RE = re.compile(
 )
 
 _STRATEGY_REQUEST_CANCEL_RE = re.compile(
-    r"(?:先别|不要|不用|不执行|先不|暂不|暂停|停止|取消|"
-    r"do\s*not|don't|dont|stop|cancel|wait)",
+    r"(?:先别|不要|不用|先不|暂不|不)(?:执行|运行)|(?:暂停|停止|取消)(?:本次|当前)?(?:操作|草案|执行)?|"
+    r"(?:do\s+not|don't|dont)\s+(?:execute|run)|stop|cancel|wait",
     re.IGNORECASE,
 )
 

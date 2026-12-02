@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from typing import Any
 
@@ -52,6 +53,70 @@ def strip_thinking(text: str) -> str:
     if "<think>" in stripped.lower():
         stripped = _OPEN_THINK_RE.sub("", stripped)
     return stripped
+
+
+class DuplicateDecisionField(ValueError):
+    """The same field appeared twice in a decision object."""
+
+
+def _unique_decision_fields(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise DuplicateDecisionField("duplicate decision field")
+        result[key] = value
+    return result
+
+
+def _finite_decision_number(text):
+    value = float(text)
+    if not math.isfinite(value):
+        raise ValueError("non-finite decision number")
+    return value
+
+
+def decode_decision_json(text):
+    """Decode one JSON value for a decision. Callers own envelope and schema policy."""
+    try:
+        return json.loads(
+            text,
+            object_pairs_hook=_unique_decision_fields,
+            parse_constant=_finite_decision_number,
+            parse_float=_finite_decision_number,
+        )
+    except RecursionError as exc:
+        raise ValueError("decision JSON exceeds nesting limit") from exc
+
+
+class AmbiguousDecisionObject(ValueError):
+    """A completion could select multiple operations or contains invalid decision values."""
+
+
+def decode_single_decision_object(raw):
+    """Accept one JSON object, including the established single-object model wrapper."""
+    if isinstance(raw, dict):
+        # Local structured providers can already return a decoded object.
+        return raw
+    if not isinstance(raw, str):
+        raise ValueError("decision is not text")
+    text = strip_thinking(raw).strip()
+    try:
+        try:
+            data = decode_decision_json(text)
+        except json.JSONDecodeError:
+            objects = _top_level_objects(text)
+            if objects and len(objects) > 1:
+                raise AmbiguousDecisionObject("multiple decision objects") from None
+            if not objects or text.startswith(("{", "[")) or objects[0] == text:
+                raise
+            data = decode_decision_json(objects[0])
+    except json.JSONDecodeError:
+        raise
+    except ValueError as exc:
+        raise AmbiguousDecisionObject("invalid or ambiguous decision") from exc
+    if not isinstance(data, dict):
+        raise ValueError("decision is not an object")
+    return data
 
 
 def load_json_object(raw: Any) -> tuple[dict[str, Any] | None, str | None]:

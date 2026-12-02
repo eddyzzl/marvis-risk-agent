@@ -151,7 +151,7 @@ def create_plan(request: Request, task_id: str, body: CreatePlanRequest) -> dict
                 autonomy=body.autonomy_level,
             )
             plan.tier = tier.name
-        else:
+        elif intent.kind == "novel":
             plan = planner.generate(
                 body.goal,
                 task_id,
@@ -160,6 +160,8 @@ def create_plan(request: Request, task_id: str, body: CreatePlanRequest) -> dict
                 tier=tier,
                 novel_mode=body.novel_mode,
             )
+        else:
+            raise unprocessable({"code": "workflow_intent_unclear", "message": "请明确需要创建的工作流计划。"})
         bound_objective = task_objective or explicit_objective
         if bound_objective is not None:
             existing = [item for item in plan.success_criteria if item.get("schema_version") == OBJECTIVE_VERSION]

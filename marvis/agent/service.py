@@ -1,5 +1,12 @@
 from __future__ import annotations
 
+from marvis.intent_commands import (
+    is_agent_material_reselection_intent as is_agent_material_reselection_intent,
+    is_start_validation_intent as is_start_validation_intent,
+    is_continue_validation_intent as is_continue_validation_intent,
+    is_stop_validation_intent as is_stop_validation_intent,
+)
+
 from collections.abc import Callable
 import json
 import re
@@ -84,292 +91,12 @@ AGENT_RESPONSE_PREAMBLE_PATTERNS = (
 )
 AGENT_RESPONSE_LEADING_SEPARATOR_PATTERN = re.compile(r"^(?:[-*_]\s*){3,}\s*")
 
-# Start-family negation markers — mirror is_continue_validation_intent's
-# negation_markers so "先别开始验证" / "不要开始验证" short-circuit to chat
-# before the direct-phrase substring branch can fire. Includes the generic
-# negators plan_driver._NEGATED_CONFIRM already trusts (先别/别/不要/不用/
-# 不需要/先不/暂不) so phrasings not enumerated below are still caught.
-START_VALIDATION_NEGATION_MARKERS = (
-    "不开始",
-    "不要开始",
-    "先别开始",
-    "别开始",
-    "暂不开始",
-    "暂时不开始",
-    "不用开始",
-    "无需开始",
-    "不需要开始",
-    "不想开始",
-    "没必要开始",
-    "不打算开始",
-    "不会开始",
-    "先不开始",
-    "不启动",
-    "不要启动",
-    "别启动",
-    "不执行",
-    "不要执行",
-    "别执行",
-    "不运行",
-    "不要运行",
-    "不跑",
-    "不要跑",
-    "先别",
-    "别",
-    "不要",
-    "不用",
-    "不需要",
-    "先不",
-    "暂不",
-    "暂停",
-)
-# English-negation parity with plan_driver._NEGATED_CONFIRM's do-not / don't
-# family, so "do not start validation" / "don't run validation" stay chat.
-_START_VALIDATION_ENGLISH_NEGATION = re.compile(
-    r"\b(?:do\s*not|don't|dont|not)\s+(?:start|run|validate)\b",
-    re.IGNORECASE,
-)
-# Interrogative guard — mirror plan_driver._QUESTION's particle set plus
-# start-context interrogatives. NOTE: bare trailing '吧' is intentionally
-# EXCLUDED (unlike plan_driver._QUESTION) because '开始吧'/'启动吧'/'运行吧'/
-# '跑吧' are legitimate start affirmatives in direct_commands, not questions.
-_START_QUESTION = re.compile(
-    r"[?？]|吗|呢$|什么时候|何时|要不要|需不需要|能不能|可不可以|是不是",
-    re.IGNORECASE,
-)
 _VALIDATION_AUTHORIZATION_QUESTION = re.compile(
     r"[?？]|吗(?:[\s。.!！]*$)|呢(?:[\s。.!！]*$)|为什么|怎么(?:样)?|如何|"
     r"什么是|是什么|什么(?:意思|影响|原因|作用)|有什么(?:影响|区别|含义)|"
     r"要不要|需不需要|能不能|可不可以|行不行|好不好|对不对|是不是",
     re.IGNORECASE,
 )
-# A sentence that only *mentions* starting — asking what it does, asking for an
-# explanation, or making the start depend on something that has not happened —
-# is not a start command. The direct phrases below are matched as substrings, so
-# without this guard "解释一下开始验证会做哪些检查" would launch the run.
-_START_MENTION_NOT_COMMAND = re.compile(
-    r"解释|说明一下|介绍|讲讲|讲一下|讲一讲|告诉我|想知道|想了解|了解一下|"
-    r"哪些|哪个|哪几|多久|多长时间|会做什么|会怎么|会不会|意味着|"
-    r"之前|以前|前先|前要|前需要|"
-    r"稍后|等会|等一下|晚点|过会|回头|明天|后天|下周|改天|"
-    r"如果|假如|要是|万一|的话|等.{0,12}再|先.{0,12}再(?:开始|启动|运行|执行|跑)|"
-    r"\b(?:explain|what|why|how|when|before|after|if|whether|later|tomorrow)\b",
-    re.IGNORECASE,
-)
-_START_DIRECT_PHRASES = (
-    "开始验证",
-    "开始模型验证",
-    "启动验证",
-    "启动模型验证",
-    "执行验证",
-    "执行模型验证",
-    "运行验证",
-    "运行模型验证",
-    "跑验证",
-    "跑模型验证",
-    "开始执行",
-    "开始运行",
-    "开始跑",
-    "跑一下",
-    "跑一遍",
-    "跑起来",
-    "启动任务",
-    "开始任务",
-    "startvalidation",
-    "runvalidation",
-    "validatethistask",
-)
-_CLAUSE_BREAK = re.compile(r"[，。；,;.!！\n]+")
-
-
-def _start_is_only_mentioned(text: str) -> bool:
-    """True when every clause that names the start is an explanation, a
-    question or a deferred/conditional start.
-
-    The guard is applied per clause so that an instruction with a trailing
-    remark ("开始验证，跑完告诉我结果") still starts: only the clause carrying
-    the start phrase decides, not unrelated words elsewhere in the sentence.
-    """
-    clauses = [clause for clause in _CLAUSE_BREAK.split(text) if clause.strip()]
-    carrying = [
-        clause
-        for clause in clauses
-        if any(phrase in "".join(clause.split()) for phrase in _START_DIRECT_PHRASES)
-    ]
-    return all(
-        _START_MENTION_NOT_COMMAND.search(clause)
-        or _VALIDATION_AUTHORIZATION_QUESTION.search(clause)
-        for clause in (carrying or clauses)
-    )
-
-
-def is_start_validation_intent(content: str) -> bool:
-    text = content.strip().lower()
-    if not text:
-        return False
-    # Question guard on RAW text (like plan_driver.is_confirm) so trailing
-    # particles / question marks disqualify interrogatives before any positive
-    # match. '吧$' is deliberately not treated as a question here.
-    if _START_QUESTION.search(text):
-        return False
-    if _start_is_only_mentioned(text):
-        return False
-    if _START_VALIDATION_ENGLISH_NEGATION.search(text):
-        return False
-    compact = "".join(text.split())
-    # Drop interior punctuation for the negation scan, same as
-    # is_continue_validation_intent, so "先别，开始验证" normalizes cleanly.
-    compact_np = compact
-    for ch in "，。、；：,;:":
-        compact_np = compact_np.replace(ch, "")
-    if any(marker in compact_np for marker in START_VALIDATION_NEGATION_MARKERS):
-        return False
-    if any(phrase in compact for phrase in _START_DIRECT_PHRASES):
-        return True
-    direct_commands = {
-        "开始",
-        "开始吧",
-        "启动",
-        "启动吧",
-        "运行",
-        "运行吧",
-        "执行",
-        "执行吧",
-        "跑吧",
-        "start",
-        "run",
-        "validate",
-    }
-    return compact.strip("。.!！?？") in direct_commands
-
-
-def is_continue_validation_intent(content: str) -> bool:
-    text = content.strip().lower()
-    if not text:
-        return False
-    compact = "".join(text.split()).strip("。.!！?？")
-    # Drop interior punctuation so acknowledged-continue phrasings like
-    # "明白了，继续验证吧" share a normal form with "继续验证吧". Without
-    # this, the Chinese comma blocks affix stripping and the matcher
-    # routes the user's intent into the chat-question branch.
-    for ch in "，。、；：,;:":
-        compact = compact.replace(ch, "")
-    negation_markers = (
-        "不继续",
-        "不要继续",
-        "先不继续",
-        "暂不继续",
-        "暂时不继续",
-        "不用继续",
-        "别继续",
-        "无需继续",
-        "不需要继续",
-        "不想继续",
-        "没必要继续",
-        "不打算继续",
-        "不会继续",
-    )
-    if any(marker in compact for marker in negation_markers):
-        return False
-    direct_phrases = {
-        "继续",
-        "继续吧",
-        "请继续",
-        "下一步",
-        "继续下一步",
-        "执行下一步",
-        "继续执行",
-        "继续验证",
-        "往下走",
-        "可以继续",
-        "确认继续",
-        "goon",
-        "continue",
-        "next",
-    }
-    if compact in direct_phrases:
-        return True
-    if _is_continue_report_draft_intent(compact):
-        return True
-    # Substring fallback for unambiguous continue fragments. After the
-    # negation markers above were ruled out, finding any of these inside
-    # the compacted message means the user wants to advance even though
-    # they prefixed an acknowledgment.
-    unambiguous_continue_fragments = (
-        "继续验证",
-        "继续执行",
-        "继续下一步",
-        "执行下一步",
-    )
-    if any(fragment in compact for fragment in unambiguous_continue_fragments):
-        return True
-    normalized = _strip_continue_command_affixes(compact)
-    return normalized in direct_phrases or _is_continue_report_draft_intent(normalized)
-
-
-def _is_continue_report_draft_intent(value: str) -> bool:
-    if "继续" not in value and "下一步" not in value and "执行" not in value:
-        return False
-    report_actions = (
-        "继续生成报告",
-        "继续生成word",
-        "继续写报告",
-        "继续起草报告",
-        "继续生成草稿",
-        "继续起草草稿",
-        "继续生成结论",
-        "继续起草结论",
-        "继续生成三段",
-        "继续起草三段",
-        "下一步生成报告",
-        "下一步生成word",
-        "执行报告",
-        "执行报告结论",
-    )
-    return any(action in value for action in report_actions)
-
-
-def _strip_continue_command_affixes(value: str) -> str:
-    text = value
-    # Sorted longest-first so multi-char acknowledgments ("明白了") strip
-    # cleanly before the shorter overlap ("明白") gets a chance to leave a
-    # trailing "了" stuck on the front of the remaining phrase.
-    prefixes = (
-        "明白了",
-        "了解了",
-        "知道了",
-        "懂了",
-        "收到",
-        "了解",
-        "知道",
-        "明白",
-        "好的",
-        "麻烦",
-        "帮我",
-        "确认",
-        "可以",
-        "请",
-        "那",
-        "先",
-        "好",
-        "嗯",
-        "ok",
-    )
-    suffixes = ("一下", "下", "吧", "了")
-    changed = True
-    while changed:
-        changed = False
-        for prefix in prefixes:
-            if text.startswith(prefix) and len(text) > len(prefix):
-                text = text[len(prefix) :]
-                changed = True
-        for suffix in suffixes:
-            if text.endswith(suffix) and len(text) > len(suffix):
-                text = text[: -len(suffix)]
-                changed = True
-    return text
-
-
 def is_agent_advance_intent(content: str) -> bool:
     return is_start_validation_intent(content) or is_continue_validation_intent(content)
 
@@ -433,34 +160,6 @@ def review_validation_instruction_authorization(
 
 def _compact_agent_command(content: str) -> str:
     return "".join(str(content or "").strip().lower().split()).strip("。.!！?？")
-
-
-def is_agent_material_reselection_intent(content: str) -> bool:
-    compact = _compact_agent_command(content)
-    if not compact:
-        return False
-    selection_markers = (
-        "重新选择",
-        "重新选",
-        "重选",
-        "更换",
-        "换一下",
-        "换一个",
-        "重新绑定",
-        "修改材料选择",
-        "修改文件选择",
-    )
-    material_markers = (
-        "材料",
-        "验证文件",
-        "notebook",
-        "样本",
-        "pmml",
-        "数据字典",
-    )
-    return any(marker in compact for marker in selection_markers) and any(
-        marker in compact for marker in material_markers
-    )
 
 
 def is_agent_report_revision_intent(content: str) -> bool:
@@ -707,51 +406,6 @@ def agent_rerun_stage(content: str) -> str | None:
 
 def _matches_rerun_stage(compact: str, markers: tuple[str, ...]) -> bool:
     return any(marker in compact for marker in markers)
-
-
-def is_stop_validation_intent(content: str) -> bool:
-    text = content.strip().lower()
-    if not text:
-        return False
-    negated_phrases = (
-        "不要停止",
-        "不用停止",
-        "无需停止",
-        "别停止",
-        "先别停止",
-        "不要取消",
-        "不用取消",
-        "别取消",
-        "先别取消",
-        "不要中止",
-        "别中止",
-    )
-    if any(phrase in text for phrase in negated_phrases):
-        return False
-    if re.search(r"[?？]|为什么|为何|怎么|如何|是否|有没有|停止了没|停止了吗", text):
-        return False
-    if re.search(
-        r"(?:"
-        r"(?:到|等到|待|运行到|执行到).{1,40}(?:处|后|时)?"
-        r"|在.{1,40}(?:处|时)"
-        r")(?:停止|停下|暂停|中止)",
-        text,
-    ):
-        return False
-    keywords = (
-        "停止",
-        "停下",
-        "终止",
-        "中止",
-        "取消",
-        "别跑",
-        "不用跑",
-        "stop",
-        "cancel",
-        "abort",
-        "terminate",
-    )
-    return any(keyword in text for keyword in keywords)
 
 
 def _is_greeting_message(content: str) -> bool:

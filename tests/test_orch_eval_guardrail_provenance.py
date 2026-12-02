@@ -608,11 +608,11 @@ def test_template_hit_router_llm_failure_is_recorded_as_typed_case_error():
     }
 
 
-def test_production_intent_router_keeps_novel_fallback_on_llm_failure():
+def test_production_intent_router_abstains_on_llm_failure():
     result = IntentRouter(
         lambda: _FailingLLM(),
         tool_registry=None,
     ).route("zzqv unmatched intent phrase", {})
 
-    assert result.kind == "novel"
+    assert result.kind == "abstain"
     assert result.template_id is None

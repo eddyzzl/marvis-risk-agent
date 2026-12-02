@@ -19,7 +19,7 @@ from __future__ import annotations
 import json
 
 from marvis.agent.adjust_specs import normalize_adjust_params
-from marvis.llm_json import load_json_object, rejects_positive_decision
+from marvis.llm_json import decode_decision_json, load_json_object, rejects_positive_decision
 from marvis.llm_prompts import GATE_INSTRUCTION_ROUTER_SYS as _GATE_INSTRUCTION_ROUTER_SYS_SPEC
 from marvis.modeling_split_schema import split_configuration_schema
 from marvis.llm_outbound import application_schema
@@ -624,16 +624,8 @@ def _load_strict_route_object(raw) -> tuple[dict | None, str | None]:
     if not isinstance(raw, str):
         return None, "reply is not text"
 
-    def unique_object(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise ValueError(f"duplicate key: {key}")
-            result[key] = value
-        return result
-
     try:
-        data = json.loads(raw.strip(), object_pairs_hook=unique_object)
+        data = decode_decision_json(raw.strip())
     except (TypeError, ValueError) as exc:
         return None, str(exc)
     if not isinstance(data, dict):

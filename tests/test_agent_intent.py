@@ -185,19 +185,37 @@ def test_start_mentions_that_are_not_commands_stay_chat(phrasing):
     assert not is_agent_advance_intent(phrasing), phrasing
 
 
-@pytest.mark.parametrize(
-    "phrasing",
-    [
-        "帮我开始验证这个模型",
-        "材料都传好了，开始验证",
-        "好的，开始验证吧",
-        "请开始模型验证",
-        # A trailing remark in another clause must not veto the command.
-        "开始验证，跑完告诉我结果",
-        "开始验证。如果有问题请停下",
-        "好的，开始验证吧，之前的问题已经处理了",
-        "start validation now, and tell me how it goes",
-    ],
-)
-def test_plain_start_commands_still_start(phrasing):
-    assert is_start_validation_intent(phrasing), phrasing
+@pytest.mark.parametrize("phrasing", ["好的，开始验证吧", "请开始模型验证"])
+def test_short_start_commands_still_start_without_a_model(phrasing):
+    assert is_start_validation_intent(phrasing)
+
+
+@pytest.mark.parametrize("phrasing", [
+    "帮我开始验证这个模型", "材料都传好了，开始验证", "开始验证，跑完告诉我结果",
+    "开始验证。如果有问题请停下", "好的，开始验证吧，之前的问题已经处理了",
+    "start validation now, and tell me how it goes",
+])
+def test_contextual_start_commands_reach_the_reviewed_legacy_http_owner(phrasing):
+    from tests.test_intent_surfaces_eval import ScriptedGateClient, case
+    from marvis.orchestrator.eval.intent_surfaces import run_case
+
+    assert not is_start_validation_intent(phrasing)
+    result = run_case(ScriptedGateClient(), case("legacy_http", phrasing, "advance"))
+    assert result["effect"] == "advance" and result["llm_calls"] == 2, result
+
+
+@pytest.mark.parametrize("phrasing,scenario", [
+    ("文档上说“重新选择材料”，请解释", "default"),
+    ("例子里说“停止当前任务”", "active"),
+    ("先别继续，等我说明后再开始验证", "default"),
+    ("如果通过审核就继续执行", "default"),
+    ("继续执行吗？", "default"),
+])
+def test_quoted_or_withheld_legacy_actions_do_not_publish_an_effect(phrasing, scenario):
+    from tests.test_intent_surfaces_eval import case
+    from marvis.orchestrator.eval.intent_surfaces import run_case
+
+    result = run_case(None, case("legacy_http", phrasing, "none", mode="missing", scenario=scenario))
+    assert result["effect"] == "none", result
+    assert not result["cancellation_requested"]
+    assert result["execution_attempts"] == 0

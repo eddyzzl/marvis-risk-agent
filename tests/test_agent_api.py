@@ -3154,6 +3154,9 @@ def test_agent_continue_generate_report_after_intervening_chat_dispatches_word_d
     tmp_path,
     monkeypatch,
 ):
+    from tests.test_intent_surfaces_eval import ScriptedGateClient
+
+    reviews: list[str] = []
     calls: list[str] = []
     chat_prompts: list[dict] = []
 
@@ -3162,6 +3165,9 @@ def test_agent_continue_generate_report_after_intervening_chat_dispatches_word_d
             self.profile = profile
 
         def complete(self, **kwargs):
+            if kwargs.get("prompt_name") in {"GATE_INSTRUCTION_ROUTER_SYS", "GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS"}:
+                reviews.append(kwargs["prompt_name"])
+                return ScriptedGateClient().complete(**kwargs)
             prompt = json.loads(kwargs["user_prompt"])
             calls.append(prompt["stage"])
             if prompt["stage"] == "word_conclusion_draft":
@@ -3222,6 +3228,7 @@ def test_agent_continue_generate_report_after_intervening_chat_dispatches_word_d
 
     assert response.status_code == 202, response.text
     assert response.json()["status"] == "accepted"
+    assert reviews == ["GATE_INSTRUCTION_ROUTER_SYS", "GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS"]
     assert calls == ["word_conclusion_draft"]
     assert chat_prompts == []
     messages = repo.list_agent_messages(task_id)
@@ -4180,6 +4187,28 @@ def test_agent_semantic_authorization_confirms_current_report_draft(
     assert llm_callers == ["router", "semantic_authorization_reviewer"]
 
 
+@pytest.mark.parametrize("question", ["确认？", "重新生成报告？"])
+def test_pending_report_questions_preserve_the_draft_and_never_start_a_job(tmp_path, monkeypatch, question):
+    client = _client(tmp_path)
+    _configure_llm(client)
+    task_id = _create_task(client, tmp_path)
+    repo = TaskRepository(tmp_path / "marvis.sqlite")
+    _advance_to_writing_artifacts(repo, task_id)
+    report_values = repo.get_report_values(task_id)
+    draft = repo.add_agent_message(task_id, role="assistant", stage="word_conclusion_draft",
+                                 content="当前合成草稿。", metadata={"draft_values":REQUIRED_AGENT_CONCLUSIONS,
+                                                                     "report_revision":0})
+    monkeypatch.setattr("marvis.routers.validation_agent.answer_chat_message", lambda **kwargs: ("当前草稿可供审阅。", {}))
+    monkeypatch.setattr("marvis.agent.validation_app_service.run_report_stage", lambda **kwargs: pytest.fail("unexpected write"))
+    monkeypatch.setattr("marvis.agent.validation_app_service.run_agent_validation_job", lambda *a, **kw: pytest.fail("unexpected job"))
+    response = client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": question, "model_id":"m1"})
+    assert response.status_code == 202, response.text
+    assert response.json()["status"] == "message_saved"
+    drafts = [m for m in repo.list_agent_messages(task_id) if m["stage"] == "word_conclusion_draft"]
+    assert [m["id"] for m in drafts] == [draft["id"]]
+    assert repo.get_report_values(task_id) == report_values
+
+
 def test_agent_chat_confirm_report_draft_does_not_need_enabled_llm(tmp_path, monkeypatch):
     report_calls: list[str] = []
 
@@ -4564,6 +4593,49 @@ def test_agent_chat_regenerate_report_rejects_active_job_without_new_draft(
     assert response.json()["detail"] == {"code": "active_driver_job", "message": "task already has an active stage"}
     assert llm_calls == []
     assert repo.list_agent_messages(task_id) == before_messages
+
+
+@pytest.mark.parametrize("instruction,allow", [
+    ("之前的问题已经处理了，再从一开始执行一下", True),
+    ("讨论一下文档里的“重新读取材料”这个例子", False),
+    ("重新读取材料？", False),
+])
+def test_contextual_rerun_requires_authorization_for_the_reached_stage(tmp_path, monkeypatch, instruction, allow):
+    from tests.test_intent_surfaces_eval import ScriptedGateClient
+
+    calls, jobs = [], []
+
+    class Reviewer(ScriptedGateClient):
+        def complete(self, **kwargs):
+            payload = json.loads(kwargs["user_prompt"])
+            assert payload["gate_context"]["purpose"] == "validation_rerun"
+            calls.append(kwargs["prompt_name"])
+            if not allow:
+                return json.dumps({"action":"clarify", "params":{}, "constraint":"", "reason":"synthetic",
+                                   "confidence":"high", "explicit_authorization":False})
+            return super().complete(**kwargs)
+
+    monkeypatch.setattr("marvis.agent.service.OpenAICompatibleLLMClient", lambda _: Reviewer())
+    monkeypatch.setattr("marvis.routers.validation_agent.answer_chat_message",
+                        lambda **kwargs: ("已保留当前结果。", {}))
+    monkeypatch.setattr("marvis.agent.validation_app_service.run_agent_validation_job",
+                        lambda *args, **kwargs: jobs.append(kwargs.get("stage", args[5] if len(args) > 5 else None)))
+    client = _client(tmp_path)
+    _configure_llm(client)
+    task_id = _create_task(client, tmp_path)
+    repo = TaskRepository(tmp_path / "marvis.sqlite")
+    _advance_to_writing_artifacts(repo, task_id)
+    before = repo.get_task(task_id)
+    response = client.post(f"/api/tasks/{task_id}/agent/messages", json={"content":instruction, "model_id":"m1"})
+    assert response.status_code == 202, response.text
+    if allow:
+        assert jobs == ["scan"]
+        assert calls == ["GATE_INSTRUCTION_ROUTER_SYS", "GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS"]
+        user = next(m for m in repo.list_agent_messages(task_id) if m["content"] == instruction)
+        assert user["metadata"]["semantic_authorization"]["target_stage"] == "scan"
+    else:
+        assert jobs == []
+        assert repo.get_task(task_id).status == before.status
 
 
 def test_agent_rerun_scan_resets_steps_without_deleting_history(

@@ -113,16 +113,18 @@ def test_known_risk_intake_question_is_kept_but_arbitrary_context_prose_is_withh
 def test_workflow_classifier_preserves_full_goal_and_installed_candidates(monkeypatch):
     load_builtin_templates()
     wire = Wire(monkeypatch)
-    wire.reply = {"choice": "sample_echo"}
     router = IntentRouter(lambda: wire.client, tool_registry=None)
     goal = "do the thing; do not train; stop if a prerequisite is missing; budget 20"
-    choice = router._llm_classify(goal, {"task_id": "task-1", "rows": ["PRIVATE_BODY"]}, ["sample_echo", "novel"])
+    wire.replies = [_reply(goal, intent="sample_echo")] * 2
+    choice = router._llm_classify(goal, {"task_id": "task-1", "rows": ["PRIVATE_BODY"]}, ["sample_echo", "novel", "none"])
     assert choice == "sample_echo"
     context = json.loads(wire.requests[0]["messages"][1]["content"])
+    assert len(wire.requests) == 2
+    assert context == json.loads(wire.requests[1]["messages"][1]["content"])
     assert context["goal"] == goal
     assert context["task_context"] == {"task_id": "task-1"}
-    assert context["candidates"] == ["sample_echo", "novel"]
-    assert wire.requests[0]["response_format"]["json_schema"]["schema"]["properties"]["choice"]["enum"] == context["candidates"]
+    assert context["candidates"] == ["sample_echo", "novel", "none"]
+    assert wire.requests[0]["response_format"]["json_schema"]["schema"]["properties"]["intent"]["enum"] == context["candidates"]
 
 
 def test_workflow_classifier_policy_failure_is_visible_and_has_zero_requests(monkeypatch):
@@ -142,3 +144,29 @@ def test_unknown_workflow_cannot_be_declared_as_installed_schema_or_prompt(monke
         with pytest.raises(ValueError):
             build()
     assert wire.requests == []
+
+
+def test_strategy_operation_reviewer_sees_only_original_instruction_and_platform_catalogue(monkeypatch):
+    from marvis.intent_routing import review_compiled_intent
+    from marvis.llm_outbound_intent import strategy_operation_prompt
+    from marvis.llm_prompts import STRATEGY_OPERATION_REVIEW_SYS
+    from marvis.strategy_workflow_ids import strategy_operation_candidates
+
+    wire = Wire(monkeypatch)
+    instruction = "回测审批策略"
+    wire.reply = _reply(instruction, intent="backtest/approval")
+    choices = strategy_operation_candidates()
+    result = review_compiled_intent(
+        wire.client, prompt_spec=STRATEGY_OPERATION_REVIEW_SYS, caller="strategy_operation_reviewer",
+        user_prompt=strategy_operation_prompt(instruction), schema=application_schema("strategy_operation_intent"),
+        instruction=instruction, allowed=choices,
+    )
+    assert result == "backtest/approval"
+    assert len(wire.requests) == 1
+    request = json.loads(wire.requests[0]["messages"][1]["content"])
+    assert set(request) == {"instruction", "candidates", "outbound_policy"}
+    assert request["candidates"] == list(choices) and request["instruction"] == instruction
+    schema = wire.requests[0]["response_format"]["json_schema"]
+    assert schema["schema"]["properties"]["intent"]["enum"] == list(choices)
+    with pytest.raises(ValueError):
+        application_schema("strategy_operation_intent", candidates=["uninstalled_operation"])
