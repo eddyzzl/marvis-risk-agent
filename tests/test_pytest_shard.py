@@ -42,7 +42,7 @@ def test_collection_hook_partitions_full_and_filtered_nodeids_exactly_once(monke
         for index in range(total):
             monkeypatch.setenv("PYTEST_SHARD_INDEX", str(index))
             deselected = []
-            config = SimpleNamespace(rootpath=tmp_path, hook=SimpleNamespace(
+            config = SimpleNamespace(rootpath=tmp_path, getoption=lambda _: None, hook=SimpleNamespace(
                 pytest_deselected=lambda *, items: deselected.extend(items),
             ))
             items = list(original)
@@ -72,14 +72,18 @@ def test_collection_hook_partitions_full_and_filtered_nodeids_exactly_once(monke
     ]
 
 
-def test_collection_balances_by_recorded_file_duration(monkeypatch, tmp_path):
+@pytest.mark.parametrize("override", [False, True])
+def test_collection_balances_by_recorded_file_duration(monkeypatch, tmp_path, override):
     files = [f"tests/test_{letter}.py" for letter in "abcd"]
     for filename in files:
         path = tmp_path / filename
         path.parent.mkdir(exist_ok=True)
         path.write_text("# file\n", encoding="utf-8")
-    timings = tmp_path / "docs/reviews/2026-11-11-test-timing-by-file.csv"
-    timings.parent.mkdir(parents=True)
+    timing_name = "docs/reviews/2026-11-11-test-timing-by-file.csv"
+    if override:
+        timing_name = "linux-fast.csv"
+    timings = tmp_path / timing_name
+    timings.parent.mkdir(parents=True, exist_ok=True)
     timings.write_text("file,total_seconds\n" + "\n".join(
         f"{filename},{seconds}" for filename, seconds in zip(files, (8, 7, 3, 2), strict=True)
     ), encoding="utf-8")
@@ -88,10 +92,21 @@ def test_collection_balances_by_recorded_file_duration(monkeypatch, tmp_path):
     for index in range(2):
         monkeypatch.setenv("PYTEST_SHARD_INDEX", str(index))
         items = [SimpleNamespace(nodeid=f"{filename}::test_case") for filename in files]
-        config = SimpleNamespace(rootpath=tmp_path, hook=SimpleNamespace(pytest_deselected=lambda **kw: None))
+        config = SimpleNamespace(
+            rootpath=tmp_path,
+            getoption=lambda _: Path(timing_name) if override else None,
+            hook=SimpleNamespace(pytest_deselected=lambda **kw: None),
+        )
         pytest_collection_modifyitems(config, items)
         loads.append(sum(dict(zip(files, (8, 7, 3, 2), strict=True))[item.nodeid.split("::")[0]] for item in items))
     assert loads == [10, 10]
+
+
+def test_explicit_missing_shard_timings_fail_loudly(monkeypatch, tmp_path):
+    monkeypatch.setenv("PYTEST_SHARD_INDEX", "0")
+    monkeypatch.setenv("PYTEST_SHARD_TOTAL", "8")
+    with pytest.raises(pytest.UsageError, match="Missing shard timing file"):
+        pytest_collection_modifyitems(SimpleNamespace(rootpath=tmp_path, getoption=lambda _: Path("missing.csv")), [])
 
 
 @pytest.mark.parametrize("job_name", ["fast_tests", "full_checks"])

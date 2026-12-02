@@ -127,6 +127,7 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked --extra dev
 
+      # File costs combine Linux run 46834829933 progress intervals and per-case JUnit timings.
       - name: Run fast-test shard
         env:
           PYTEST_SHARD_INDEX: ${{ matrix.index }}
@@ -134,6 +135,7 @@ jobs:
         run: |
           uv run python -m pytest -q --durations=25 \
             -p scripts.pytest_shard \
+            --shard-timings docs/reviews/2026-12-02-linux-fast-shard-weights.csv \
             -m "not slow and not e2e and not llm and not pmml_runtime"
 
   full_checks:

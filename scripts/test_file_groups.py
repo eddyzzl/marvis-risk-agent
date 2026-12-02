@@ -25,7 +25,9 @@ def _line_count(path: Path) -> int:
         return 1
 
 
-def file_weights(files: Iterable[str], *, root: Path) -> dict[str, float]:
+def file_weights(
+    files: Iterable[str], *, root: Path, timings: Path = DEFAULT_TIMINGS,
+) -> dict[str, float]:
     """Prefer measured seconds; estimate new files from their line counts.
 
     Convert line counts to seconds using the median measured seconds per line,
@@ -35,7 +37,7 @@ def file_weights(files: Iterable[str], *, root: Path) -> dict[str, float]:
     """
     paths = sorted(set(files))
     measured: dict[str, float] = {}
-    timing_path = root / DEFAULT_TIMINGS
+    timing_path = root / timings
     if timing_path.is_file():
         with timing_path.open(encoding="utf-8", newline="") as stream:
             for row in csv.DictReader(stream):
@@ -52,11 +54,13 @@ def file_weights(files: Iterable[str], *, root: Path) -> dict[str, float]:
     }
 
 
-def balanced_file_groups(files: Iterable[str], total: int, *, root: Path) -> list[list[str]]:
+def balanced_file_groups(
+    files: Iterable[str], total: int, *, root: Path, timings: Path = DEFAULT_TIMINGS,
+) -> list[list[str]]:
     """Longest files first, each assigned to the currently lightest group."""
     if total < 1:
         raise ValueError("total must be at least 1")
-    weights = file_weights(files, root=root)
+    weights = file_weights(files, root=root, timings=timings)
     groups: list[list[str]] = [[] for _ in range(total)]
     loads = [0.0] * total
     for path in sorted(weights, key=lambda path: (-weights[path], path)):

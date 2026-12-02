@@ -14,7 +14,19 @@ from pathlib import Path
 
 import pytest
 
-from scripts.test_file_groups import balanced_file_groups, file_for_nodeid, repository_test_files
+from scripts.test_file_groups import (
+    DEFAULT_TIMINGS,
+    balanced_file_groups,
+    file_for_nodeid,
+    repository_test_files,
+)
+
+
+def pytest_addoption(parser):
+    parser.addoption(
+        "--shard-timings", type=Path,
+        help="CSV of per-file scheduling costs, relative to the repository root.",
+    )
 
 
 def shard_for_nodeid(nodeid: str, total: int) -> int:
@@ -56,11 +68,13 @@ def pytest_collection_modifyitems(config, items) -> None:
         return
     index, total = resolved
     root = Path(config.rootpath)
-    assignments = {
-        filename: shard
-        for shard, files in enumerate(balanced_file_groups(repository_test_files(root), total, root=root))
-        for filename in files
-    }
+    timings = DEFAULT_TIMINGS
+    if override := config.getoption("--shard-timings"):
+        timings = override
+        if not (root / timings).is_file():
+            raise pytest.UsageError(f"Missing shard timing file: {timings}")
+    groups = balanced_file_groups(repository_test_files(root), total, root=root, timings=timings)
+    assignments = {filename: shard for shard, files in enumerate(groups) for filename in files}
 
     def assigned_shard(item):
         filename = file_for_nodeid(item.nodeid)
