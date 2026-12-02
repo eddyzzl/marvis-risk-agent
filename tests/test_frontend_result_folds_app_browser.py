@@ -48,6 +48,14 @@ def _fold_state():
     return {"task": task, "messages": messages, "plans": [plan]}
 
 
+def _wait_for_restored_task_content(page, task):
+    owner = ("article[data-agent-message-id]" if task.get("run_mode") == "agent"
+             else ".driver-analysis-section[data-result-owner-id]")
+    # pendingRestore is also empty before startup has selected a task.
+    page.wait_for_selector(f"body:not(.app-booting) {owner}")
+    page.wait_for_function("() => window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore")
+
+
 @contextmanager
 def _fold_app_page(state, *, theme="light", baseline_static=None):
     """Serve only fixtures; no source function bodies or runtime state replaced."""
@@ -122,10 +130,7 @@ window.__resultFoldApp = {
             page.route("**/api/**", api)
             page.add_init_script(f"localStorage.setItem('marvis_ui_locale','zh');localStorage.setItem('marvis_theme',{json.dumps(theme)});")
             page.goto(address.rsplit("/", 1)[0] + "/?task=" + task["id"])
-            page.wait_for_selector("body:not(.app-booting)")
-            page.wait_for_selector("article[data-agent-message-id]" if task.get("run_mode") == "agent"
-                                   else ".driver-analysis-section[data-result-owner-id]")
-            page.wait_for_function('() => (window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore)')
+            _wait_for_restored_task_content(page, task)
             page.evaluate("document.fonts.ready")
             yield page, errors
         finally:
@@ -163,13 +168,13 @@ def test_completed_task_lands_on_delivery_and_restores_scroll_folds_and_rail(tmp
         page.locator("#resultScrollContent").evaluate("e=>e.scrollTop=140")
         page.wait_for_function('() => (Math.abs((window.__resultFoldApp.state().saved||0)-140)<2)')
         page.reload()
-        page.wait_for_function('() => (window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore)')
+        _wait_for_restored_task_content(page, state["task"])
         assert abs(_scroll_state(page)["top"] - 140) < 3
 
         old.locator(":scope > summary").click()
         assert old.evaluate("e=>e.open")
         page.reload()
-        page.wait_for_function('() => (window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore)')
+        _wait_for_restored_task_content(page, state["task"])
         assert old.evaluate("e=>e.open")
         old.locator(":scope > summary").click()
         assert not old.evaluate("e=>e.open")
@@ -248,7 +253,7 @@ def test_old_structured_gate_cards_fold_without_hiding_delivery_or_prose(run_mod
         setup.locator("xpath=parent::details/summary").click()
         expect(setup).to_be_visible()
         page.reload()
-        page.wait_for_function('() => (window.__resultFoldApp && !window.__resultFoldApp.state().pendingRestore)')
+        _wait_for_restored_task_content(page, state["task"])
         expect(setup).to_be_visible()
         assert not errors, errors
 
