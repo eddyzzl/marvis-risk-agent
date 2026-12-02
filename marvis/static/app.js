@@ -1,3 +1,4 @@
+import { createWorkflowInspectors } from "./js/workflow-inspectors.js";
 import { createGovernanceSettings } from "./js/governance-settings.js";
 import { bindConversationInteractions, createConversationGateContexts } from "./js/conversation-interactions.js";
 import { createResultScrollController } from "./js/result-scroll.js";
@@ -186,18 +187,6 @@ import {
 } from "./js/v2/join_gate_controller.js";
 import { renderModelingSetupPanel as agentMessageModelingSetupHtml } from "./js/v2/modeling_setup_panel.js";
 import { renderModelDeliveryPanel as agentMessageModelDeliveryHtml } from "./js/v2/model_delivery_panel.js";
-import { createModelMonitoringPanel } from "./js/v2/model_monitoring_panel.js";
-import { createModelDiagnosticPanel } from "./js/v2/model_diagnostic_panel.js";
-import { createFeatureFactoryPanel } from "./js/v2/feature_factory_panel.js";
-import { createCalibrationPanel } from "./js/v2/calibration_panel.js";
-import { createBadDefinitionPanel } from "./js/v2/bad_definition_panel.js";
-import { createDataCleanupPanel } from "./js/v2/data_cleanup_panel.js";
-import { createPostLoanPanel } from "./js/v2/post_loan_panel.js";
-import { createBusinessContextPanel } from "./js/v2/business_context_panel.js";
-import { createRejectInferencePanel } from "./js/v2/reject_inference_panel.js";
-import { createPreprocessingInspector } from "./js/v2/feature_preprocessing_panel.js";
-import { createFeatureDiagnosticPanel } from "./js/v2/feature_diagnostic_panel.js";
-import { createCorrelationDiagnosticPanel, createPsiDiagnosticPanel } from "./js/v2/population_diagnostic_panels.js";
 import {
   hideSupersededTuningThinking,
   normalizeModelTuningProgress,
@@ -603,219 +592,10 @@ const portfolioSetupPanel = createPortfolioSetupPanel({
     setActionStatus("组合分析口径提交失败。", "error", String(error?.message || error || ""));
   },
 });
-const modelMonitoringPanel = createModelMonitoringPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成监控计划…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (_result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus("监控计划已生成，请在对话中确认。", "success");
-  },
-});
-const modelDiagnosticPanel = createModelDiagnosticPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成诊断计划…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充诊断口径。" : "诊断计划已生成，请审阅后开始。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const featurePreprocessingPanel = createPreprocessingInspector({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成预处理提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充预处理口径。" : "预处理提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-  onDatasetPrepared: view => {
-    if (!taskRequests.current(view)) return;
-    workbenchChrome.openInspectorItem("dataWorkspacePanel");
-    setActionStatus("已选择数据，请检查字段语义并保存数据工作区。", "warning");
-  },
-});
-const featureDiagnosticPanel = createFeatureDiagnosticPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成分箱提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充分箱口径。" : "分箱提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const psiDiagnosticPanel = createPsiDiagnosticPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成诊断提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充诊断口径。" : "诊断提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const correlationDiagnosticPanel = createCorrelationDiagnosticPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成诊断提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充诊断口径。" : "诊断提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const rejectInferencePanel = createRejectInferencePanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成拒绝推断提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充拒绝推断口径。" : "拒绝推断提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-  onDatasetPrepared: view => {
-    if (!taskRequests.current(view)) return;
-    workbenchChrome.openInspectorItem("dataWorkspacePanel");
-    setActionStatus("已选择数据，请检查字段语义并保存数据工作区。", "warning");
-  },
-});
-const dataCleanupPanel = createDataCleanupPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成数据清理提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充数据清理口径。" : "数据清理提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const postLoanPanel = createPostLoanPanel({
-  getElementById: $, api, workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task, captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成贷后分析提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: (_result, view) => { if (taskRequests.current(view)) renderAll(); },
-});
-const businessContextPanel = createBusinessContextPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成业务上下文提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充业务上下文口径。" : "业务上下文提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const badDefinitionPanel = createBadDefinitionPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成坏定义建议提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充坏定义建议口径。" : "坏定义建议提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const calibrationPanel = createCalibrationPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成模型校准提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充模型校准口径。" : "模型校准提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const featureFactoryPanel = createFeatureFactoryPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成明细特征提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充明细特征口径。" : "明细特征提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-  onDatasetPrepared: view => {
-    if (!taskRequests.current(view)) return;
-    workbenchChrome.openInspectorItem("dataWorkspacePanel");
-    setActionStatus("已选择特征宽表，请检查字段语义并保存数据工作区。", "warning");
-  },
-  onError: error => setActionStatus(error.message || "选择失败，请刷新后重试。", "error"),
+const workflowInspectors = createWorkflowInspectors({
+  taskSession, workspaceController: dataWorkspaceController, claimBusy, releaseBusy,
+  renderAll, reloadDataWorkspace, setActionStatus,
+  openWorkspace: () => workbenchChrome.openInspectorItem("dataWorkspacePanel"),
 });
 const agentMemoryPanel = createAgentMemoryPanelController({
   $,
@@ -843,19 +623,7 @@ const planRailController = createPlanRailController({
   requestOwner: taskRequests,
   onPlanProjection: (view, taskId, plan) => {
     if (!taskSession.acceptPlan(view, taskId, plan)) return false;
-    modelMonitoringPanel.acceptPlan(plan);
-    modelDiagnosticPanel.acceptPlan(plan);
-    featureFactoryPanel.acceptPlan(plan);
-    featurePreprocessingPanel.acceptPlan(plan);
-    featureDiagnosticPanel.acceptPlan(plan);
-    psiDiagnosticPanel.acceptPlan(plan);
-    correlationDiagnosticPanel.acceptPlan(plan);
-    rejectInferencePanel.acceptPlan(plan);
-    calibrationPanel.acceptPlan(plan);
-    badDefinitionPanel.acceptPlan(plan);
-    dataCleanupPanel.acceptPlan(plan);
-    postLoanPanel.acceptPlan(plan);
-    businessContextPanel.acceptPlan(plan);
+    workflowInspectors.acceptPlan(plan);
     return true;
   },
   captureView: () => taskRequests.capture(),
@@ -2409,19 +2177,7 @@ function selectTask(task, { historyMode = "replace", itemId } = {}) {
     strategyCandidateLabController.renderAvailability();
     labelingSetupPanel.renderAvailability();
     portfolioSetupPanel.renderAvailability();
-    modelMonitoringPanel.renderAvailability();
-    modelDiagnosticPanel.renderAvailability();
-    featureFactoryPanel.renderAvailability();
-    featurePreprocessingPanel.renderAvailability();
-    featureDiagnosticPanel.renderAvailability();
-    psiDiagnosticPanel.renderAvailability();
-    correlationDiagnosticPanel.renderAvailability();
-    rejectInferencePanel.renderAvailability();
-    calibrationPanel.renderAvailability();
-    badDefinitionPanel.renderAvailability();
-    dataCleanupPanel.renderAvailability();
-    postLoanPanel.renderAvailability();
-    businessContextPanel.renderAvailability();
+    workflowInspectors.renderAvailability();
     if (task.task_type === "strategy") {
       void strategyCandidateLabController.refresh(task.id, { silent: true });
     }
@@ -3506,19 +3262,7 @@ function renderAll() {
   strategyCandidateLabController.renderAvailability();
   labelingSetupPanel.renderAvailability();
   portfolioSetupPanel.renderAvailability();
-  modelMonitoringPanel.renderAvailability();
-  modelDiagnosticPanel.renderAvailability();
-  featureFactoryPanel.renderAvailability();
-  featurePreprocessingPanel.renderAvailability();
-  featureDiagnosticPanel.renderAvailability();
-  psiDiagnosticPanel.renderAvailability();
-  correlationDiagnosticPanel.renderAvailability();
-  rejectInferencePanel.renderAvailability();
-  calibrationPanel.renderAvailability();
-  badDefinitionPanel.renderAvailability();
-  dataCleanupPanel.renderAvailability();
-  postLoanPanel.renderAvailability();
-  businessContextPanel.renderAvailability();
+  workflowInspectors.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
   institutionAdapterPanel.render();
@@ -3543,19 +3287,7 @@ function renderChangedValidationViews() {
   strategyCandidateLabController.renderAvailability();
   labelingSetupPanel.renderAvailability();
   portfolioSetupPanel.renderAvailability();
-  modelMonitoringPanel.renderAvailability();
-  modelDiagnosticPanel.renderAvailability();
-  featureFactoryPanel.renderAvailability();
-  featurePreprocessingPanel.renderAvailability();
-  featureDiagnosticPanel.renderAvailability();
-  psiDiagnosticPanel.renderAvailability();
-  correlationDiagnosticPanel.renderAvailability();
-  rejectInferencePanel.renderAvailability();
-  calibrationPanel.renderAvailability();
-  badDefinitionPanel.renderAvailability();
-  dataCleanupPanel.renderAvailability();
-  postLoanPanel.renderAvailability();
-  businessContextPanel.renderAvailability();
+  workflowInspectors.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
   institutionAdapterPanel.render();
