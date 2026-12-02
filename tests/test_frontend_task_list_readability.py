@@ -1,5 +1,6 @@
 """U4: actual app DOM/CSS proves names, hover geometry and selected-row restoration."""
 import os
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -69,8 +70,10 @@ def test_sidebar_middle_ellipsis_stable_hover_and_selected_row_after_reload():
             out = Path(os.environ.get('MARVIS_UI_ARTIFACT_DIR', '/tmp/marvis-u4-ui'))
             out.mkdir(parents=True, exist_ok=True)
             page.screenshot(path=str(out / 'sidebar-default.png'))
-            page.evaluate("document.documentElement.style.setProperty('--sidebar-width','520px')")
-            page.wait_for_function("document.querySelector('[data-task-id=\"task-0\"] .task-row-name-head').scrollWidth <= document.querySelector('[data-task-id=\"task-0\"] .task-row-name-head').clientWidth")
+            # Resize through the keyboard-accessible separator up to its desktop maximum.
+            for _ in range(5):
+                page.locator("#leftResizeHandle").press("Shift+ArrowRight")
+            playwright.expect(page.locator(".app-shell")).to_have_css("grid-template-columns", re.compile(r"^380px "))
             assert head.evaluate("e=>e.scrollWidth<=e.clientWidth")
             page.screenshot(path=str(out / 'sidebar-wide.png'))
             assert errors == []

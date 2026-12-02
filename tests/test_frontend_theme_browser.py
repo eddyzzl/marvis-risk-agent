@@ -77,9 +77,10 @@ def test_theme_first_frames_are_correct_before_the_application_module(
               background: getComputedStyle(document.body).backgroundColor,
             });
             if (window.themeFrames.length < 4) requestAnimationFrame(sample);
+            else document.documentElement.dataset.themeFramesReady = "true";
           });""")
         page.goto(theme_url, wait_until="domcontentloaded")
-        page.wait_for_function("window.themeFrames.length >= 4")
+        page.locator('html[data-theme-frames-ready="true"]').wait_for(state="attached")
         frames = page.evaluate("window.themeFrames")
         assert frames and all(frame["root"] == frame["body"] == expected for frame in frames)
         expected_color = "rgb(24, 24, 24)" if expected == "dark" else "rgb(255, 255, 255)"
@@ -160,7 +161,13 @@ def test_ten_listed_controls_have_translatable_names_in_the_real_document(theme_
     with _context(theme_browser, theme_url) as context:
         page = context.new_page()
         page.goto(theme_url, wait_until="domcontentloaded")
-        page.wait_for_function("!document.body.classList.contains('app-booting')")
+        page.locator("body:not(.app-booting)").wait_for()
+        page.locator("#sidebarSettings > summary").click()
+        page.locator("#openGovernanceSettingsButton").click()
+        page.locator("#governanceManagementGroup > summary").click()
+        page.locator('[data-governance-panel="signed-capabilities"]').click()
+        expect(page.locator('[data-capability-field="mode"]')).to_be_visible()
+        page.locator("#closeGovernanceSettingsButton").click()
         for selector, (chinese, _) in names.items():
             expect(page.locator(selector)).to_have_attribute("aria-label", chinese)
         page.locator("#sidebarSettings > summary").click()

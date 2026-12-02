@@ -115,7 +115,8 @@ def test_fixed_widgets_round_trip_while_agent_prose_and_raw_values_stay(initial_
             "run_seq": 2,
             "memory_references": [{
                 "id": "通过", "source_task_id": "raw-task", "confidence": 0.86,
-                "support_count": 4, "use_reason": "验证完成。",
+                "support_count": 4, "use_reason": "chat",
+                "display": {"source_available": True, "has_source": True, "source_task_name": "通过"},
             }],
             "tables": [{
                 "title": "材料识别",
@@ -198,7 +199,8 @@ def test_fixed_widgets_round_trip_while_agent_prose_and_raw_values_stay(initial_
                     references.locator("summary").click()
                 memory = article.locator(".agent-memory-reference")
                 assert memory.locator("strong").inner_text() == "通过"
-                assert memory.locator(".agent-memory-reference-main > span").inner_text() == "验证完成。"
+                assert memory.locator("strong").get_attribute("translate") == "no"
+                assert memory.locator("[data-agent-memory-inline-inspect]").get_attribute("data-agent-memory-inline-inspect") == "通过"
                 expected_support = "Supports 4" if locale == "en" else "支持 4"
                 assert expected_support in memory.locator("small").inner_text()
 
