@@ -1,0 +1,73 @@
+{
+  "rule": "every legacy-daily retained exact nodeid passing and >=5.000 seconds in each of three independent JUnit measurements",
+  "source_runs": [
+    {
+      "run": "t0-fast8-20261202-final",
+      "source_sha": "5f2210539d61ffcf3b8c6f4d8cec5704f277ca12",
+      "started": "2026-12-02T05:59:21.959060+00:00",
+      "source_exit_code": 1,
+      "selection_count": 37867,
+      "passed_count": 37858,
+      "sha256": {
+        "run-fqptpnhs/collected.json": "159ed478eb3685ca5e1f0d1a9dcd419127fd2841fab579eb5a6eedb77a682ff7",
+        "run.json": "fa15c976606481afb3e19fccc09b8cffcafae6a22f168cd84ff452becc4a9cf3",
+        "junit-group-1.xml": "2b66e17494ea45258c003771284756c89fe24f566cafdf6d2c9476e834b7e406",
+        "junit-group-2.xml": "1cfb93e873a9f59450f0b75b3e48c2c1b44ea8902c5a04e0fabe926590473ff3",
+        "junit-group-3.xml": "2507162cf66c7e9d49c82ef9e935db361e00e49068ae587f7f58086138988a5f",
+        "junit-group-4.xml": "5535f677ed05ceefd4c2eaa649fc89ea19c00fee49df90a14942fa8a00f69335",
+        "junit-group-5.xml": "428215361d033b6b7dade5015097859d1cb99bddc564e011de79bd971117284c",
+        "junit-group-6.xml": "1600dce2e250e9b46a8c8a484545b874e4a3b8fc994cd6ecf71224aaea8f1087",
+        "junit-group-7.xml": "a4f50c198579e7ce313de36040837819c5b7f73e1274c67e82c7c03e4576a002",
+        "junit-group-8.xml": "7c639e126d7ae82c4251c54e7627aafb2fc94f172139a376be387da7f399fc5a"
+      }
+    },
+    {
+      "run": "t0-fast8-afe8b5d5",
+      "source_sha": "afe8b5d5ac8319142369c053fd404ef7addc686c",
+      "started": "2026-12-02T06:30:30.146500+00:00",
+      "source_exit_code": 0,
+      "selection_count": 37867,
+      "passed_count": 37859,
+      "sha256": {
+        "run-9q_o3scg/collected.json": "159ed478eb3685ca5e1f0d1a9dcd419127fd2841fab579eb5a6eedb77a682ff7",
+        "run.json": "e9a79287b53e78f636f79456db745fd76dd4210c6a1be496c7076dff9163d077",
+        "junit-group-1.xml": "84bf617c18e015fe900b70e557f9f85844db5bab8be9585dde0c5544d63d1c88",
+        "junit-group-2.xml": "962da0a8065a9a1cb6db38cbb39146ab02c1965e5ec9dcb6f100be56f54a6b57",
+        "junit-group-3.xml": "e347b953d35451a8a5e48699ae75c107c29a8a99f88b851b07c6913c9d52e9f3",
+        "junit-group-4.xml": "8099e5975e21f9cdf7bed7ff4020ac7fd198f378b9fdf29227d2727dbc3073a7",
+        "junit-group-5.xml": "8ae3e3c2de26265d34c7bf54b498014cffd6ed49627bdc754080a57b6d5ce8e9",
+        "junit-group-6.xml": "436a1395b62dca849d47fb59a3662a2613374b6eab4694df15dd7b3d4238195b",
+        "junit-group-7.xml": "100eabbef85bf3da4e8dfb28d4c897580bc8fbe14daf84b51e133e76cdac02b0",
+        "junit-group-8.xml": "5d653f74c30a77cc37f928ab1abbf94c775649573a0a18113296e036f3878cbf"
+      }
+    },
+    {
+      "run": "t0-daily8-afe8b5d5",
+      "source_sha": "afe8b5d5ac8319142369c053fd404ef7addc686c",
+      "started": "2026-12-02T07:43:33.217458+00:00",
+      "source_exit_code": 0,
+      "selection_count": 37378,
+      "passed_count": 37370,
+      "sha256": {
+        "run-kgz7njxg/collected.json": "dcfc096a5d5f42cda29f565949932c31ddd4624830ffca0217877ba3d41af864",
+        "run.json": "b3becc8ea87a7687bdab7932844b19f00474c732aa07f2e66fcfcea0dd8b1d66",
+        "junit-group-1.xml": "fef5e497480e5df078ea85bb62de8a5f3b13f97a1eb59d48cbe532eb5b726b2d",
+        "junit-group-2.xml": "125111de61a7d15309914630864faf02af6a1284b463aa588baee1f0bf549b0c",
+        "junit-group-3.xml": "8de0feb9b1ee410455ae01c26c60dcecbe9c6eabf957e1efdfd1f49712e4998b",
+        "junit-group-4.xml": "33c4313c417e496dcb3b9572c42bec31fc01001c44cf65e448034e0f02e36dd6",
+        "junit-group-5.xml": "98cf8e2eabe9432630b95c8557a599c99d3944e50b9bb5c37c484eed4ef51033",
+        "junit-group-6.xml": "1340d369ee81192e75163fe461b80cc18c8206a0592b949b17b76bee68b9c998",
+        "junit-group-7.xml": "0b2eb19253da65de9e92e7975fab8a3232ecea2491f3f4f4830b9af04a3b8dae",
+        "junit-group-8.xml": "8ebab44229f7028df135a29c41c6c90f1c9becd63b6def612a90ddeac54b17ac"
+      }
+    }
+  ],
+  "selected_count": 62,
+  "selected_cost_seconds": {
+    "full_5f221053_seconds": "508.316",
+    "full_afe8b5d5_seconds": "562.647",
+    "daily_afe8b5d5_seconds": "583.877"
+  },
+  "supplement_sha256": "74da9d1d0c0d2e60c2acab33a5dd2669f8059bca8fdf0112bf4f8e70744bc373",
+  "original_487_csv_sha256": "3c511225073d31cbd1c1da18a5a0349e9116e9eb06fdc39491bb8d978890924c"
+}

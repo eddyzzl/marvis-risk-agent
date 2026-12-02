@@ -1,8 +1,8 @@
 """Mark exact measured cases as heavy without changing CI's fast-tier coverage.
 
-The reviewed CSV is the sole catalog. Its timings are rounded to tenths, so
-listed 5.0-second cases belong to the measured >=5-second tier too. This marker
-does not imply ``slow`` and never deselects tests by itself.
+The historical catalog retains its legacy family matches. The dated supplement
+adds only exact nodeids passing in five seconds or more in all three recorded
+runs. CI fast retains both sets.
 """
 from __future__ import annotations
 
@@ -13,13 +13,16 @@ from pathlib import Path, PurePosixPath
 import pytest
 
 CATALOG_RELATIVE_PATH = Path("docs/reviews/2026-11-11-test-timing-slow-tests.csv")
+REPEAT_CATALOG_RELATIVE_PATH = Path("docs/reviews/2026-12-02-test-timing-repeat-heavy.csv")
+REPEAT_DURATION_COLUMNS = ("full_5f221053_seconds", "full_afe8b5d5_seconds", "daily_afe8b5d5_seconds")
 
 
-def load_heavy_catalog(path: Path) -> dict[str, float]:
+def load_heavy_catalog(path: Path, *, duration_columns: tuple[str, ...] = ("seconds",)) -> dict[str, float]:
     with path.open(encoding="utf-8", newline="") as stream:
         reader = csv.DictReader(stream)
-        if reader.fieldnames != ["seconds", "nodeid"]:
-            raise ValueError("heavy catalog requires seconds,nodeid columns")
+        columns = [*duration_columns, "nodeid"]
+        if reader.fieldnames != columns:
+            raise ValueError(f"heavy catalog requires {','.join(columns)} columns")
         catalog = {}
         for row in reader:
             nodeid = row.get("nodeid") or ""
@@ -28,12 +31,12 @@ def load_heavy_catalog(path: Path) -> dict[str, float]:
             if (not separator or not case or not filename.startswith("tests/")
                     or not filename.endswith(".py") or ".." in parts or "\\" in filename):
                 raise ValueError(f"invalid heavy catalog nodeid: {nodeid!r}")
-            seconds = float(row["seconds"])
-            if not math.isfinite(seconds) or seconds < 5:
+            durations = [float(row[key]) for key in duration_columns]
+            if any(not math.isfinite(value) or value < 5 for value in durations):
                 raise ValueError(f"invalid heavy catalog duration for {nodeid}")
             if nodeid in catalog:
                 raise ValueError(f"duplicate heavy catalog nodeid: {nodeid}")
-            catalog[nodeid] = seconds
+            catalog[nodeid] = min(durations)
     return catalog
 
 
@@ -52,9 +55,11 @@ def heavy_catalog_key(nodeid: str, catalog: dict[str, float]) -> str | None:
 def pytest_collection_modifyitems(config, items):
     # Must precede pytest's -m filtering and optional CI shard selection.
     try:
-        catalog = load_heavy_catalog(Path(config.rootpath) / CATALOG_RELATIVE_PATH)
+        root = Path(config.rootpath)
+        catalog = load_heavy_catalog(root / CATALOG_RELATIVE_PATH)
+        repeated = load_heavy_catalog(root / REPEAT_CATALOG_RELATIVE_PATH, duration_columns=REPEAT_DURATION_COLUMNS)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise pytest.UsageError(f"cannot load reviewed heavy-test catalog: {exc}") from exc
     for item in items:
-        if heavy_catalog_key(item.nodeid, catalog) is not None:
+        if item.nodeid in repeated or heavy_catalog_key(item.nodeid, catalog) is not None:
             item.add_marker(pytest.mark.heavy)

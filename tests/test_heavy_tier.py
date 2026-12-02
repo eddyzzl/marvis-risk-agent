@@ -9,7 +9,10 @@ import sys
 
 import pytest
 
-from scripts.pytest_heavy import CATALOG_RELATIVE_PATH, heavy_catalog_key, load_heavy_catalog
+from scripts.pytest_heavy import (
+    CATALOG_RELATIVE_PATH, REPEAT_CATALOG_RELATIVE_PATH, REPEAT_DURATION_COLUMNS,
+    heavy_catalog_key, load_heavy_catalog,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 FAST = "not slow and not e2e and not llm and not pmml_runtime"
@@ -17,6 +20,9 @@ FAST = "not slow and not e2e and not llm and not pmml_runtime"
 
 def test_reviewed_catalog_marks_exact_parameter_cases_and_preserves_durations():
     catalog = load_heavy_catalog(ROOT / CATALOG_RELATIVE_PATH)
+    repeated = load_heavy_catalog(ROOT / REPEAT_CATALOG_RELATIVE_PATH, duration_columns=REPEAT_DURATION_COLUMNS)
+    assert len(repeated) == 62
+    assert all(heavy_catalog_key(nodeid, catalog) is None for nodeid in repeated)
     assert len(catalog) == 487
     assert all(seconds >= 5 for seconds in catalog.values())
     assert catalog["tests/test_runtime_workflow_families.py::test_portfolio_and_vintage_real_runtime_journeys"] == 73.5
@@ -69,6 +75,10 @@ def _project(tmp_path):
     catalog.parent.mkdir(parents=True)
     catalog.write_text("seconds,nodeid\n6.1,tests/test_core.py::test_measured[0]\n"
                       r"6.5,tests/test_core.py::test_unicode[\u4e2d\u6587]" + "\n")
+    repeated = root / REPEAT_CATALOG_RELATIVE_PATH
+    repeated.write_text(",".join((*REPEAT_DURATION_COLUMNS, "nodeid")) + "\n"
+                        "5.0,5.1,5.2,tests/test_core.py::test_measured\n"
+                        "7.0,8.0,6.0,tests/test_other.py::test_other\n")
     subprocess.run(["git", "init", "-q"], cwd=root, check=True)
     subprocess.run(["git", "add", "."], cwd=root, check=True)
     subprocess.run(["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
@@ -105,7 +115,10 @@ def test_collection_is_unchanged_for_ci_and_only_exact_heavy_parameter_is_filter
     full = _collected(root)
     assert before == ci_fast == full
     assert len(full) == 5
-    assert daily == full - {"tests/test_core.py::test_measured[0]", r"tests/test_core.py::test_unicode[\u4e2d\u6587]"}
+    assert daily == full - {
+        "tests/test_core.py::test_measured[0]", r"tests/test_core.py::test_unicode[\u4e2d\u6587]",
+        "tests/test_other.py::test_other",
+    }
     assert "tests/test_core.py::test_measured[1]" in daily
 
 
