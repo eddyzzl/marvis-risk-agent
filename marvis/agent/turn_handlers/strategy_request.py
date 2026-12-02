@@ -1039,8 +1039,8 @@ def _maybe_handle_strategy_request_turn(
             # a compiler clarification the user cannot answer precisely.
             slots = merge_development_slots(_task_contract_development_slots(task), parse_development_slots(text))
             strategy_type = slots.get("strategy_type")
-            if (review_operation and strategy_type and
-                    _review_strategy_operation(runtime, repo, task, text) != f"develop/{strategy_type}"):
+            proposed = f"develop/{strategy_type}" if strategy_type else "develop"
+            if review_operation and _review_strategy_operation(runtime, repo, task, text) != proposed:
                 return _unconfirmed_strategy_operation(repo, task)
             return _continue_strategy_development(
                 runtime,

@@ -121,10 +121,10 @@ WORKFLOW_INTENT_REVIEW_SYS = PromptSpec(
 
 STRATEGY_OPERATION_REVIEW_SYS = PromptSpec(
     name="STRATEGY_OPERATION_REVIEW_SYS",
-    version=1,
+    version=2,
     text=(
         "独立核对原话要求现在执行的策略操作。从平台目录选择唯一 intent。标准工作流用其标识，"
-        "策略生命周期用 operation/type，无法确定精确类型时选择 none。分析、回测、应用、采纳、"
+        "策略生命周期用 operation/type。明确要求开发但未指定类型时，只能选择 develop 收集口径。其余缺失选择 none。分析、回测、应用、采纳、"
         "开发、生成报告不得互换。解释、引用、假设、问题、暂缓或修改已有草案均选择 none。"
         "evidence_quote 须逐字引自原话。必须填写置信度、理由和每个安全标记。"
     ),

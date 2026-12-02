@@ -77,4 +77,4 @@ FRESH_STANDARD_STRATEGY_WORKFLOWS = (
 
 def strategy_operation_candidates():
     lifecycle = tuple(f"{operation}/{kind}" for operation in STRATEGY_OPERATIONS for kind in STRATEGY_TYPES)
-    return (*FRESH_STANDARD_STRATEGY_WORKFLOWS, *lifecycle, "none")
+    return (*FRESH_STANDARD_STRATEGY_WORKFLOWS, *lifecycle, "develop", "none")
