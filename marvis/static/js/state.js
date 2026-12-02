@@ -54,10 +54,6 @@ export function createRenderSignatures() {
     // dataset) and gate the CSS entry animation so it only plays for the
     // first populated render of a given task - not every time a transient
     // empty evidence payload arrives between populated ones.
-    reproducibilityEvidence: "",
-    reproducibilityEmpty: "",
-    reproducibilityTaskId: "",
-    reproducibilityAnimatedTaskId: "",
   };
 }
 

@@ -4002,15 +4002,15 @@ def test_reproducibility_render_skips_replay_and_disables_animation_on_rebuild()
             "const writesAfter2 = globalThis.__writes.length;",
             f"renderReproducibilityEvidence({json.dumps(populated_b)});",
             "const writesAfter3 = globalThis.__writes.length;",
+            f"renderReproducibilityEvidence({json.dumps(populated_b)});",
             "const writes = globalThis.__writes;",
+            "const writesAfterRepeat = writes.length;",
             "process.stdout.write(JSON.stringify({",
             "  writesAfter1,",
             "  writesAfter2,",
-            "  writesAfter3,",
+            "  writesAfter3, writesAfterRepeat,",
             "  firstWriteHadAnimation: writes[0] ? !writes[0].includes('data-animation=\"none\"') : null,",
             "  lastWriteHasNoAnimation: writes.length >= 2 ? writes[writes.length - 1].includes('data-animation=\"none\"') : null,",
-            "  animatedTaskAfter: renderSignatures.reproducibilityAnimatedTaskId,",
-            "  signatureTaskAfter: renderSignatures.reproducibilityTaskId,",
             "}));",
         ]
     )
@@ -4022,9 +4022,8 @@ def test_reproducibility_render_skips_replay_and_disables_animation_on_rebuild()
     assert data["firstWriteHadAnimation"] is True, data
     assert data["writesAfter2"] == 1, data
     assert data["writesAfter3"] == 2, data
+    assert data["writesAfterRepeat"] == 2, data
     assert data["lastWriteHasNoAnimation"] is True, data
-    assert data["animatedTaskAfter"] == "task-A", data
-    assert data["signatureTaskAfter"] == "task-A", data
 
 
 def test_reproducibility_render_handles_task_switch_animation_policy():
@@ -4061,14 +4060,12 @@ def test_reproducibility_render_handles_task_switch_animation_policy():
             "taskSession.selectTask({ id: 'task-A', status: 'running' });",
             f"renderReproducibilityEvidence({json.dumps(populated)});",
             "const writesAfter_A_populated = globalThis.__writes.length;",
-            "const animatedTaskAfter_A = renderSignatures.reproducibilityAnimatedTaskId;",
             # Switch to task B and render the SAME evidence shape — should
             # rebuild (different task) AND re-enable animation.
             "taskSession.selectTask(null, 'task-B');",
             "taskSession.selectTask({ id: 'task-B', status: 'running' });",
             f"renderReproducibilityEvidence({json.dumps(populated)});",
             "const writesAfter_B_populated = globalThis.__writes.length;",
-            "const animatedTaskAfter_B = renderSignatures.reproducibilityAnimatedTaskId;",
             "const writeForB = globalThis.__writes[writesAfter_B_populated - 1];",
             # Switch to task C and feed empty evidence — placeholder should
             # appear; previous chart must not be preserved across tasks.
@@ -4076,15 +4073,11 @@ def test_reproducibility_render_handles_task_switch_animation_policy():
             "taskSession.selectTask({ id: 'task-C', status: 'running' });",
             f"renderReproducibilityEvidence({json.dumps(empty)});",
             "const reproElText = document.getElementById('reproducibilitySummary').textContent;",
-            "const signatureAfter_C = renderSignatures.reproducibilityEvidence;",
             "process.stdout.write(JSON.stringify({",
             "  writesAfter_A_populated,",
             "  writesAfter_B_populated,",
-            "  animatedTaskAfter_A,",
-            "  animatedTaskAfter_B,",
             "  bWriteHadAnimation: writeForB ? !writeForB.includes('data-animation=\"none\"') : null,",
             "  reproElText,",
-            "  signatureAfter_C,",
             "}));",
         ]
     )
@@ -4092,15 +4085,12 @@ def test_reproducibility_render_handles_task_switch_animation_policy():
     data = _run_node_capture_json(script)
 
     assert data["writesAfter_A_populated"] == 1, data
-    assert data["animatedTaskAfter_A"] == "task-A", data
     # Switching to task-B with same payload still rebuilds (signature carries
     # taskId) AND plays the animation again for the new task.
     assert data["writesAfter_B_populated"] == 2, data
-    assert data["animatedTaskAfter_B"] == "task-B", data
     assert data["bWriteHadAnimation"] is True, data
     # Empty evidence on a brand-new task clears to placeholder text.
     assert "暂无分数一致性证据" in data["reproElText"], data
-    assert data["signatureAfter_C"] == "", data
 
 
 def test_writing_artifacts_idle_shows_metrics_complete():

@@ -127,13 +127,14 @@ controller.renderPetState();assert.equal(pet.dataset.petMood, "idle");
 
 def test_reproducibility_scores_render_missing_values_as_a_dash():
     run_node('''
+const { formatScoreValue } = await import("./marvis/static/js/validation-scoring-evidence.js");
 assert.equal(formatScoreValue(null), "-");
 assert.equal(formatScoreValue(undefined), "-");
 assert.equal(formatScoreValue(""), "-");
 assert.equal(formatScoreValue("abc"), "-");
 assert.equal(formatScoreValue(0), "0.000000");
 assert.equal(formatScoreValue("0.1234567"), "0.123457");
-''', "function formatScoreValue(")
+''')
 
 
 def test_sparkline_raw_html_cannot_be_trusted_by_a_json_marker():
