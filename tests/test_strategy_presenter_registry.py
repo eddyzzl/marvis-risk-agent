@@ -14,6 +14,8 @@ from marvis.agent.presenters.strategy_candidates import CANDIDATE_PRESENTERS
 from marvis.agent.presenters.strategy_evidence import EVIDENCE_PRESENTERS
 from marvis.agent.presenters.strategy_lifecycle import LIFECYCLE_PRESENTERS
 from marvis.agent.presenters.strategy_pool import POOL_PRESENTERS
+from marvis.agent.presenters.strategy_diagnostics import DIAGNOSTIC_PRESENTERS
+from marvis.agent.presenters.table_presentation import present_tables
 from marvis.agent.strategy_workflows._catalog import build_catalog
 
 
@@ -34,7 +36,7 @@ def test_strategy_presenter_registry_is_the_live_dispatch_source(monkeypatch) ->
         lambda _output: sentinel,
     )
 
-    assert renderers.render_tool_output("build_strategy", {}) == sentinel
+    assert renderers.render_tool_output("build_strategy", {}) == (sentinel[0], present_tables(sentinel[1]))
 
 
 def test_strategy_integrity_fallback_is_owned_by_domain_presenter() -> None:
@@ -62,6 +64,7 @@ def test_strategy_registry_covers_governed_candidate_and_pool_presenters() -> No
 def test_strategy_registry_is_composed_from_change_reason_domains() -> None:
     domain_keys = [
         set(CANDIDATE_PRESENTERS),
+        set(DIAGNOSTIC_PRESENTERS),
         set(EVIDENCE_PRESENTERS),
         set(LIFECYCLE_PRESENTERS),
         set(POOL_PRESENTERS),
@@ -77,6 +80,7 @@ def test_strategy_registry_is_composed_from_change_reason_domains() -> None:
 def test_strategy_presenter_domains_do_not_reach_into_sibling_implementations() -> None:
     domain_modules = {
         "strategy_candidates",
+        "strategy_diagnostics",
         "strategy_evidence",
         "strategy_lifecycle",
         "strategy_pool",

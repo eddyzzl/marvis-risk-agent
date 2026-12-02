@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from marvis.agent.presenters.table_presentation import present_table
 from marvis.agent.renderers import render_tool_output
 
 
@@ -60,7 +61,7 @@ def test_interactive_tree_frontier_renderer_surfaces_pointer_identity_and_bounda
     assert "推荐" not in text
 
     [identity] = tables
-    assert identity == {
+    assert identity == present_table({
         "title": "交互式决策树前沿节点引用",
         "columns": ["字段", "值"],
         "rows": [
@@ -79,7 +80,7 @@ def test_interactive_tree_frontier_renderer_surfaces_pointer_identity_and_bounda
             ["Artifact Content Hash", output["artifacts"][0]["content_hash"]],
             ["Selection Reason", output["selection_reason"]],
         ],
-    }
+    })
 
 
 def test_interactive_tree_frontier_renderer_marks_absent_optional_reason() -> None:

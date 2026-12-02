@@ -285,6 +285,7 @@ def validate_development_refit(db_path, experiment, artifact, directory):
         or experiment.config.split_col != parent.config.split_col
         or experiment.config.split_values != parent.config.split_values
         or experiment.config.drop_nan_labels != parent.config.drop_nan_labels
+        or experiment.config.params.get("woe_weight_mode", "frequency") != parent.config.params.get("woe_weight_mode", "frequency")
         or sample_weight_col(experiment.config) != sample_weight_col(parent.config)
         or artifact.params.get("refit_on_train_plus_test") is not True
     ):

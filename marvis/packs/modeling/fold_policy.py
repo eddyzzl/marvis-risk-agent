@@ -20,8 +20,8 @@ from marvis.packs.modeling.special_value_tools import special_value_decision_fin
 
 
 VERSION = "marvis.fold_selection_plan.v1"
-_SCREEN_KEYS = frozenset({"leakage_ks", "max_missing_rate", "top_k", "batch_size", "drop_nan_labels"})
-_SELECT_KEYS = frozenset({"iv_min", "corr_max", "vif_max", "top_k", "seed", "drop_nan_labels",
+_SCREEN_KEYS = frozenset({"woe_weight_mode", "leakage_ks", "max_missing_rate", "top_k", "batch_size", "drop_nan_labels"})
+_SELECT_KEYS = frozenset({"woe_weight_mode", "iv_min", "corr_max", "vif_max", "top_k", "seed", "drop_nan_labels",
     "space", "scorecard_max_bins", "enforce_monotonic", "monotonic_direction_request",
     "sign_check", "batch_size", "multivariate_sample_rows"})
 
@@ -72,6 +72,11 @@ def build_fold_selection_plan(registry, task_id, inputs):
         raise ModelingError("fold candidates or source differ from their native selection receipts")
     screen_parameters = {key: value for key, value in screen["parameters"].items() if key in _SCREEN_KEYS}
     selection_parameters = {key: value for key, value in refinement["parameters"].items() if key in _SELECT_KEYS}
+    mode = inputs.get("woe_weight_mode", "frequency")
+    if (selection_parameters.get("woe_weight_mode", "frequency") != mode
+            or (screen["tool"] == "modeling.screen_features"
+                and screen_parameters.get("woe_weight_mode", "frequency") != mode)):
+        raise ModelingError("fold WOE weight mode differs from the native selection policy")
     if screen_parameters.get("top_k") is None:
         screen_parameters["top_k"] = 200
     # Label confirmation is one explicit runtime policy, not a stale setting

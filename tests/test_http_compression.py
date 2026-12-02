@@ -9,6 +9,7 @@ from starlette.datastructures import Headers
 
 from marvis.app import create_app
 from marvis.http_compression import ScopedGZipMiddleware
+from marvis.ui_locale import UiLocaleMiddleware
 
 
 @pytest.fixture(scope="module")
@@ -118,7 +119,7 @@ def _run_messages(messages, *, path="/api/example", accept_encoding="gzip", extr
     async def receive():
         return {"type": "http.request", "body": b"", "more_body": False}
 
-    asyncio.run(ScopedGZipMiddleware(app, minimum_size=100)(
+    asyncio.run(ScopedGZipMiddleware(UiLocaleMiddleware(app), minimum_size=100)(
         {"type": "http", "method": "GET", "path": path, "headers": [(b"accept-encoding", accept_encoding.encode()), *extra_headers]},
         receive,
         send,
@@ -133,7 +134,7 @@ def test_application_streams_keep_original_chunks(content_type):
         {"type": "http.response.body", "body": b"first chunk\n" * 100, "more_body": True},
         {"type": "http.response.body", "body": b"last chunk\n", "more_body": False},
     ]
-    assert _run_messages(messages) == messages
+    assert _run_messages(messages, extra_headers=[(b"x-marvis-ui-locale", b"en")]) == messages
 
 
 @pytest.mark.parametrize("encoding,compressed", [("gzip", True), ("br, gzip;q=0.5", True), ("*;q=1", True), ("gzip;q=0", False), ("gzip;q=0, *;q=1", False), ("identity", False), ("", False)])

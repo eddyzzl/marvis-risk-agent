@@ -1,7 +1,8 @@
 """Task- and enrollment-scoped observation, monitoring and next-round dataset publication."""
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
+from marvis.errors import conflict, domain_error, not_found
 from marvis.decision_twin.trial_accounting import (
     ImportTrialFeedback,
     TrialFeedbackSnapshot,
@@ -20,11 +21,11 @@ def _run(task_id, trial_id, request, operation, payload):
         svc = TrialFeedback(request.app.state.settings, task_id)
         return getattr(svc, operation)(trial_id, payload, actor)
     except (DecisionError, SourceError) as exc:
-        raise HTTPException(exc.status, {"code": exc.code}) from exc
+        raise domain_error(exc.status, {"code": exc.code}) from exc
     except KeyError as exc:
-        raise HTTPException(404, {"code": "trial_accounting_source_missing"}) from exc
+        raise not_found({"code": "trial_accounting_source_missing"}) from exc
     except (ValueError, RuntimeError) as exc:
-        raise HTTPException(409, {"code": "trial_accounting_material_invalid"}) from exc
+        raise conflict({"code": "trial_accounting_material_invalid"}) from exc
 
 
 @router.post("/{trial_id}/accounting/import", status_code=201)

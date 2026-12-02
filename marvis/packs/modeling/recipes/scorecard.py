@@ -11,10 +11,9 @@ import pandas as pd
 from sklearn.linear_model import LogisticRegression
 
 from marvis.data.labels import resolve_modeling_splits
-from marvis.feature.binning import chimerge_edges, monotonic_direction, monotonic_edges
 from marvis.feature.encode import woe_encode
-from marvis.feature.iv import compute_woe_iv, woe_result_from_binning
-from marvis.feature.weights import woe_weighting_metadata
+from marvis.feature.iv import scorecard_binning, woe_result_from_binning
+from marvis.feature.weights import woe_fit_weights, woe_weighting_metadata
 from marvis.packs.modeling.artifact import (
     persist_model_meta,
     points_direction_for_algorithm,
@@ -53,9 +52,10 @@ def train_scorecard(
     max_bins = int(config.params.get("scorecard_max_bins", 6))
     enforce_monotonic = bool(config.params.get("enforce_monotonic", True))
     requested_monotonic_direction = str(config.params.get("monotonic_direction") or "auto")
-    woe_maps, binnings, monotonic_directions = _fit_woe_maps(
-        train,
-        config,
+    mode = config.params.get("woe_weight_mode", "frequency")
+    fit_weights = woe_fit_weights(sample_weight_values(train, config), (len(train),), mode)
+    woe_maps, binnings, monotonic_directions = _scorecard_maps(
+        train, config, fit_weights, mode,
         max_bins=max_bins,
         enforce_monotonic=enforce_monotonic,
         direction=requested_monotonic_direction,
@@ -66,7 +66,7 @@ def train_scorecard(
     model.fit(
         train_woe,
         train[config.target_col].to_numpy(dtype=int),
-        sample_weight=sample_weight_values(train, config),
+        sample_weight=fit_weights,
     )
 
     metrics = compute_model_metrics(
@@ -110,7 +110,8 @@ def train_scorecard(
             "enforce_monotonic": enforce_monotonic,
             "monotonic_direction": requested_monotonic_direction,
             "monotonic_directions": monotonic_directions,
-            **({"woe_weighting": woe_weighting_metadata(sample_weight_col(config))}
+            **({"woe_weight_mode": mode} if mode == "sampling" else {}),
+            **({"woe_weighting": woe_weighting_metadata(sample_weight_col(config), mode=mode)}
                if sample_weight_col(config) else {}),
         }, config),
     )
@@ -131,21 +132,25 @@ def _fit_woe_maps(
     enforce_monotonic: bool,
     direction: str,
 ) -> tuple[dict, dict, dict[str, str]]:
+    mode = config.params.get("woe_weight_mode", "frequency")
+    weights = woe_fit_weights(sample_weight_values(train, config), (len(train),), mode)
+    return _scorecard_maps(train, config, weights, mode, max_bins=max_bins,
+                           enforce_monotonic=enforce_monotonic, direction=direction)
+
+
+def _scorecard_maps(train, config, weights, mode, *, max_bins, enforce_monotonic, direction):
     target = train[config.target_col].to_numpy(dtype=int)
-    weights = sample_weight_values(train, config)
     maps = {}
     binnings = {}
     directions = {}
     for feature in config.features:
         values = train[feature].to_numpy(dtype=float)
-        # PREP-9: minimum bin share (5%) keeps WOE estimates stable across time
-        # periods instead of leaving a chimerge-surviving 1-2% bin to drift on OOT.
-        edges = chimerge_edges(values, target, max_bins=max_bins, min_bin_pct=0.05, sample_weight=weights)
+        binning, resolved = scorecard_binning(
+            values, target, feature=feature, max_bins=max_bins, enforce_monotonic=enforce_monotonic,
+            direction=direction, fit_weights=weights, weight_mode=mode,
+        )
         if enforce_monotonic:
-            resolved_direction = monotonic_direction(values, target, edges, direction=direction, sample_weight=weights)
-            edges = monotonic_edges(values, target, edges, direction=resolved_direction, sample_weight=weights)
-            directions[feature] = resolved_direction
-        binning = compute_woe_iv(values, target, edges, feature=feature, sample_weight=weights)
+            directions[feature] = resolved
         maps[feature] = woe_result_from_binning(binning)
         binnings[feature] = binning
     return maps, binnings, directions

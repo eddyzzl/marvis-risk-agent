@@ -10,7 +10,7 @@ from marvis.feature.contracts import FeatureMetrics
 from marvis.feature.correlation import safe_correlation
 from marvis.feature.errors import FeatureError
 from marvis.feature.iv import compute_woe_iv
-from marvis.feature.weights import validated_sample_weight
+from marvis.feature.weights import woe_fit_weights
 
 
 # FS-9: the equal-frequency IV binning convention used by feature_metrics() by default.
@@ -319,18 +319,19 @@ def feature_metrics(
     bins: int = DEFAULT_IV_BINS,
     compare_values: np.ndarray | None = None,
     sample_weight: np.ndarray | None = None,
+    woe_weight_mode: str = "frequency",
 ) -> FeatureMetrics:
     """Feature profile; sample_weight applies to IV binning and WOE counts.
 
     Other fields retain their existing row-based diagnostic definitions.
     """
     values_arr = np.asarray(values, dtype=float)
-    weights = validated_sample_weight(sample_weight, values_arr.shape)
+    weights = woe_fit_weights(sample_weight, values_arr.shape, woe_weight_mode)
     finite_values = values_arr[np.isfinite(values_arr)]
     valid_count = int(finite_values.size)
     unique_values, value_counts = np.unique(finite_values, return_counts=True)
     unique_count = int(unique_values.size)
-    edges = equal_frequency_edges(values_arr, bins, sample_weight=weights)
+    edges = equal_frequency_edges(values_arr, bins, sample_weight=weights, sampling_quantiles=woe_weight_mode == "sampling")
     try:
         iv = compute_woe_iv(values_arr, target, edges, feature=feature, sample_weight=weights).total_iv
     except FeatureError:
@@ -370,6 +371,7 @@ def selected_feature_metrics(
     bins: int = DEFAULT_IV_BINS,
     compare_values: np.ndarray | None = None,
     sample_weight: np.ndarray | None = None,
+    woe_weight_mode: str = "frequency",
 ) -> dict:
     """Compute only explicitly selected per-feature metrics.
 
@@ -388,7 +390,7 @@ def selected_feature_metrics(
     requested = {str(item).strip().lower() for item in selected}
     row: dict = {"feature": str(feature)}
     values_arr = np.asarray(values, dtype=float)
-    weights = validated_sample_weight(sample_weight, values_arr.shape)
+    weights = woe_fit_weights(sample_weight, values_arr.shape, woe_weight_mode)
 
     if "coverage" in requested:
         finite_values = values_arr[np.isfinite(values_arr)]
@@ -432,7 +434,7 @@ def selected_feature_metrics(
 
     target_arr = None if target is None else np.asarray(target, dtype=float)
     if "iv" in requested:
-        edges = equal_frequency_edges(values_arr, bins, sample_weight=weights)
+        edges = equal_frequency_edges(values_arr, bins, sample_weight=weights, sampling_quantiles=woe_weight_mode == "sampling")
         try:
             row["iv"] = compute_woe_iv(
                 values_arr,

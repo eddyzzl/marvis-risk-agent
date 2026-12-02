@@ -127,15 +127,20 @@ def test_collections_request_in_a_strategy_task_points_to_its_workspace_without_
         assert "催收参考工作台" in reply["content"]
         assert client.app.state.plan_repo.list_plans_for_task(task_id) == []
         assert recording.calls == []
-        english = client.get(
-            f"/api/tasks/{task_id}/agent/messages", headers={"x-marvis-ui-locale": "en"}
-        )
-        assert english.status_code == 200, english.text
-        payload = english.json()
-        messages = payload["messages"] if isinstance(payload, dict) else payload
-        last = [m for m in messages if m["role"] == "assistant"][-1]
-        assert last["metadata"]["title"] == "Collections request"
-        assert last["metadata"]["inspector_actions"][0]["label"] == "Open Collections reference workspace"
+        for encoding in ("gzip", "identity"):
+            english = client.get(
+                f"/api/tasks/{task_id}/agent/messages",
+                headers={"x-marvis-ui-locale": "en", "accept-encoding": encoding},
+            )
+            assert english.status_code == 200, english.text
+            assert english.headers.get("content-encoding", "identity") == encoding
+            payload = english.json()
+            messages = payload["messages"] if isinstance(payload, dict) else payload
+            last = [m for m in messages if m["role"] == "assistant"][-1]
+            assert last["metadata"]["title"] == "Collections request"
+            assert last["metadata"]["inspector_actions"] == [
+                {"label": "Open Collections reference workspace", "item": "collectionWorkspacePanel"}
+            ]
 
 
 def test_collections_request_in_another_task_says_it_lives_under_strategy(

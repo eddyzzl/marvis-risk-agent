@@ -122,8 +122,8 @@ class FoldSelectionSession:
         self.screen_parameters = json.loads(json.dumps(screen_parameters or {}, allow_nan=False))
         self.selection_parameters = json.loads(json.dumps(selection_parameters or {}, allow_nan=False))
         self.policies = json.loads(json.dumps(special_value_policy or {}, allow_nan=False))
-        allowed_screen = {"leakage_ks", "max_missing_rate", "top_k", "batch_size", "drop_nan_labels"}
-        allowed_selection = {"iv_min", "corr_max", "vif_max", "top_k", "seed", "drop_nan_labels",
+        allowed_screen = {"woe_weight_mode", "leakage_ks", "max_missing_rate", "top_k", "batch_size", "drop_nan_labels"}
+        allowed_selection = {"woe_weight_mode", "iv_min", "corr_max", "vif_max", "top_k", "seed", "drop_nan_labels",
                              "space", "scorecard_max_bins", "enforce_monotonic",
                              "monotonic_direction_request", "sign_check", "batch_size",
                              "multivariate_sample_rows"}
@@ -244,6 +244,7 @@ class FoldSelectionSession:
         else:
             screen = screen_features_non_binary
             parameters.pop("leakage_ks", None)
+            parameters.pop("woe_weight_mode", None)
             parameters["target_type"] = self.target_type
         screen_arguments = {"features": candidates, "target_col": self.target_col,
                             "sample_weight_col": self.weight_col, **parameters,

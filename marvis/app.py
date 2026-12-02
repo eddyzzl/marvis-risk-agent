@@ -501,6 +501,8 @@ def create_app(
         )
 
     app = FastAPI(title="MARVIS-Agent")
+    # Localize unencoded endpoint JSON before compression on the response path.
+    app.add_middleware(UiLocaleMiddleware)
     # Keep compression inside the HTTP access/cache wrappers so ordinary JSON
     # remains distinguishable from application streams and guard semantics stay
     # unchanged. Static files use Starlette's bounded streaming gzip writer.
@@ -731,9 +733,6 @@ def create_app(
                 response.headers["Cache-Control"] = "no-cache"
         return response
 
-    # D-10: outermost, so the request-scoped UI locale and reply language reach
-    # every endpoint, threadpool and BackgroundTasks job (marvis/ui_locale.py).
-    app.add_middleware(UiLocaleMiddleware)
 
     @app.exception_handler(HoldoutError)
     async def holdout_error_handler(request, exc):
