@@ -16,10 +16,6 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "marvis" / "static"
 
 
-def _read(name: str) -> str:
-    return (STATIC / name).read_text(encoding="utf-8")
-
-
 def test_scan_copy_of_the_contract_never_replaces_the_endpoint_record():
     script = """
 import assert from 'node:assert/strict';
@@ -79,11 +75,39 @@ def test_unchanged_markup_is_not_written_again():
 
 
 def test_forced_renders_keep_identical_task_titles_and_summaries():
-    app_js = _read("app.js")
-    assert 'setHtmlIfChanged($("currentTaskGlyph")' in app_js
-    view = _read("js/task-workspace-view.js")
-    assert "setHtmlIfChanged(snapshot, [" in view
-    assert 'setTextIfChanged(title, taskDisplayName?.(selectedTask) || "")' in view
+    script = """
+import assert from 'node:assert/strict';
+import {createCurrentTaskRenderer} from './marvis/static/js/current-task-context.js';
+const task={id:'a',name:'Task A',source_dir:'/tmp/a'};
+const writes={title:0,glyph:0,snapshot:0};
+function carrier(key) {
+  let html='',text='';
+  return {
+    ownerDocument:{createElement:()=>({innerHTML:''})},
+    get innerHTML(){return html;}, set innerHTML(value){html=value;writes[key]++;},
+    get textContent(){return text;}, set textContent(value){text=value;writes[key]++;},
+    setAttribute(){},
+  };
+}
+const elements={currentTaskTitle:carrier('title'),currentTaskGlyph:carrier('glyph'),taskSnapshot:carrier('snapshot')};
+const {renderCurrentTask}=createCurrentTaskRenderer({
+  $:id=>elements[id],taskSession:{task,taskId:task.id},workbenchTask:()=>task,renderSignatures:{},
+  taskStopped:()=>false,taskStatusLabel:()=>'',taskStatusTone:()=>'',
+  refreshBlindOot(){},refreshNotebookTrust:async()=>{},getStatusOverride:()=>null,
+  taskDisplayName:t=>t.name,taskKindIconHtml:t=>'<i>'+t.id+'</i>',
+});
+renderCurrentTask({force:true});
+assert.deepEqual(writes,{title:1,glyph:1,snapshot:1});
+renderCurrentTask({force:true});
+assert.deepEqual(writes,{title:1,glyph:1,snapshot:1});
+Object.assign(task,{id:'b',name:'Task B',source_dir:'/tmp/b'});
+renderCurrentTask({force:true});
+assert.deepEqual(writes,{title:2,glyph:2,snapshot:2});
+assert.equal(elements.currentTaskTitle.textContent,'Task B');
+assert.equal(elements.currentTaskGlyph.innerHTML,'<i>b</i>');
+assert.ok(elements.taskSnapshot.innerHTML.includes('/tmp/b'));
+"""
+    subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, check=True)
 
 
 def test_identical_scan_preserves_the_material_rows_and_refreshes_field_status():

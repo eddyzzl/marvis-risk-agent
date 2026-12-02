@@ -13,7 +13,6 @@ STATIC_DIR = ROOT / "marvis" / "static"
 SPECIAL_VALUE_MODULE = STATIC_DIR / "js" / "v2" / "special_value_gate.js"
 MANUAL_ANALYSIS_MODULE = STATIC_DIR / "js" / "v2" / "driver_manual_analysis.js"
 GATE_CONFIRM_MODULE = STATIC_DIR / "js" / "v2" / "driver_gate_confirm.js"
-APP_JS = STATIC_DIR / "app.js"
 
 
 def _run_node(script: str) -> None:
@@ -79,7 +78,6 @@ def test_special_value_gate_renders_evidence_actions_and_one_atomic_button():
 
 
 def test_special_value_gate_read_only_render_and_agent_conversation_wiring():
-    app_js = APP_JS.read_text(encoding="utf-8")
     _run_node(
         f"""
         import assert from "node:assert/strict";
@@ -111,15 +109,22 @@ def test_special_value_gate_read_only_render_and_agent_conversation_wiring():
         assert.doesNotMatch(conversationHtml, /<button\\b/i);
         assert.match(conversationHtml, /balance/);
         assert.match(conversationHtml, /-999/);
+        const {{createAgentEvidenceTimeline}} = await import({_module_url(STATIC_DIR / "js" / "agent-evidence-timeline.js")});
+        const messages=[{{...message,id:"gate",role:"assistant",stage:"scan"}}];
+        const elements={{
+          agentConversationPanel:{{classList:{{add(){{}},remove(){{}}}},setAttribute(){{}}}},
+          agentMessages:{{innerHTML:""}},resultScrollContent:{{appendChild(){{}}}},
+        }};
+        globalThis.document={{getElementById:id=>elements[id] || null}};
+        const timeline=createAgentEvidenceTimeline({{
+          $:document.getElementById,taskSession:{{messages}},workbenchTaskId:()=>"a",
+          agentStageLabel:stage=>stage,agentMessageHtml:(item,_stage,options)=>renderBody(item,true,options),
+        }});
+        timeline.renderAgentTimeline(messages);
+        assert.match(elements.agentMessages.innerHTML,/balance/);
+        assert.doesNotMatch(elements.agentMessages.innerHTML,/<button\\b/i);
         """
     )
-
-    # The Agent timeline always requests conversation-only rendering. The shared
-    # gate body remains visible as evidence, but is forced read-only and then has
-    # every workflow-advancing button removed. Manual mode injects the same
-    # special-value renderer without that conversation-only override.
-    assert "{ ...options, conversationOnly: true }" in app_js
-
 
 def test_special_value_submit_posts_atomic_decisions_without_evidence_values():
     _run_node(

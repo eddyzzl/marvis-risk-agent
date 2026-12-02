@@ -105,7 +105,7 @@ def test_streaming_fast_path_never_flattens_structured_cards() -> None:
     run_node(
         """
         import assert from "node:assert/strict";
-        import { updateAgentMessageContentsInPlace } from "./marvis/static/js/agent-conversation-mount.js";
+        import { createConversationMessageLayout } from "./marvis/static/js/conversation-message-layout.js";
 
         const nodes = {};
         const article = (id) => {
@@ -117,26 +117,19 @@ def test_streaming_fast_path_never_flattens_structured_cards() -> None:
         const scrollContent = {
           querySelector: (selector) => articles[selector.match(/"([^"]+)"/)[1]] || null,
         };
-        const ok = updateAgentMessageContentsInPlace(
+        globalThis.document = {getElementById: id => id === "resultScrollContent" ? scrollContent : null};
+        const layout = createConversationMessageLayout({agentVisibleContent: message => message.content});
+        const ok = layout.updateContents(
           [
             { id: "card", role: "assistant", content: "**遇到问题，已处理好**", metadata: { repair_report: {} } },
             { id: "text", role: "assistant", content: "新的文字", metadata: {} },
           ],
-          {
-            scrollContent,
-            formatMessageContent: (text) => `<p>${text}</p>`,
-            hasStructuredContent: (message) => Boolean(message.metadata?.repair_report),
-          },
         );
         assert.equal(ok, true);
         assert.ok(nodes.card.innerHTML.includes("workflow-repair-card"));
-        assert.equal(nodes.text.innerHTML, "<p>新的文字</p>");
+        assert.ok(nodes.text.innerHTML.includes("<p>新的文字</p>"));
         """
     )
-    source = (ROOT / "marvis/static/app.js").read_text(encoding="utf-8")
-    assert "hasStructuredContent: agentMessageHasStructuredContent" in source
-    # Structured card content changes are covered by receipt revisions and the
-    # rendered F2 regression; the streaming patcher above must leave cards intact.
 
 
 def test_recovery_quick_reply_carries_the_consequence_as_a_tooltip() -> None:
