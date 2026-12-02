@@ -363,6 +363,8 @@ def _surface_harness() -> str:
     return "\n".join(
         [
             'import { normalizeValidationBatchPayload, renderValidationBatchSwitcher, usesAgentValidationWorkbench } from "./marvis/static/js/validation-batch.js";',
+            'import { createWorkbenchTaskView } from "./marvis/static/js/workbench-task-projection.js";',
+            'const {workbenchTask}=createWorkbenchTaskView(taskSession,usesAgentValidationWorkbench);',
             'import { createWorkbenchChrome } from "./marvis/static/js/workbench-chrome.js";',
             'import { actionStatusPresentation, planWorkflowStatus, resolveTaskStatus, workflowStatusSnapshot } from "./marvis/static/js/task-status.js";',
             'import { taskUsesPlanRail } from "./marvis/static/js/v2/plan_rail_controller.js";',
@@ -387,11 +389,7 @@ def _surface_harness() -> str:
             "function taskDisplayName(task) { return task?.name || ''; }",
             "function taskTypeDefinition() { return { validatorLabel: '负责人' }; }",
             "function formatDate() { return ''; }",
-            *(slice_function(app_js, f"function {name}(") for name in (
-                "latestOpenGateMessage",
-                "workbenchTask",
-                "syncRailStatus",
-            )),
+            slice_function(app_js, "function latestOpenGateMessage("),
             workbench_status_fixture(
                 "taskStopped, taskActionStatusSnapshot, taskPlanWorkflowStatusSnapshot, taskResolvedStatus, "
                 "taskStatusContext, taskStatusLabel, taskStatusTone, taskStatusDot, usesPmmlScoringWorkflow, "
@@ -404,6 +402,11 @@ def _surface_harness() -> str:
             "const feedback=await createActionFeedbackFixture(taskSession,{statusOptions:{workbenchTask,planStatusSnapshot:id=>planRailController.statusSnapshot(id),batchPayloadForTask:id=>validationBatchPanelController.batchPayload(id),latestOpenGateMessage}});",
             "const {createTaskListFixture} = await import('./tests/js/task-list-fixture.mjs');",
             "const sidebar = await createTaskListFixture(taskSession, {status:{taskStatusContext, taskStatusLabel, taskStatusTone, taskStatusDot}});",
+            "const {createValidationStepRail}=await import('./marvis/static/js/validation-step-rail.js');",
+            # The plan is already rendered. Exercise its public step-rail render and the collapsed capsule.
+            "document.querySelector ??= () => null;",
+            "const renderWorkflowStepper=createValidationStepRail({$,taskSession,workbenchTask,taskResolvedStatus,",
+            "  renderSignatures:{},renderTaskArtifacts:()=>{},planRailController:{render:()=>true}});",
             # The title follows renderCurrentTaskWorkspace: failure path, else the snapshot.
             "function titlePill(task) {",
             "  if (!feedback.controller.setTaskFailureActionStatus(task)) {",
@@ -421,7 +424,7 @@ def _surface_harness() -> str:
             "  return { label: taskStatusLabel(task), tone: taskStatusTone(task), dot, aria: row.getAttribute('aria-label') };",
             "}",
             "function railCapsule() {",
-            "  syncRailStatus();",
+            "  renderWorkflowStepper();",
             "  chrome.syncRailCapsule();",
             "  return { label: capsuleLabel.textContent.split(' · ')[0], text: capsuleLabel.textContent, tone: capsule.dataset.railState };",
             "}",

@@ -78,7 +78,8 @@ const taskSession=createTaskSession(); taskSession.selectTask({id:"t",task_type:
 const receive=()=>taskSession.replaceMessages(taskSession.requests.capture(),[gate]);receive();
 const renderReportDraftWorkspace = noop, syncRiskMaterialUploadControl = noop;
 const renderEmptyConversationAction=noop,syncConversationResultFolds=noop,syncAgentEvidenceCards=noop;
-const taskFrozenSectionSnapshots=new Map();
+const {createAgentEvidenceTimeline}=await import('./marvis/static/js/agent-evidence-timeline.js');
+const agentEvidenceTimeline=createAgentEvidenceTimeline({});
 const workbenchTaskId=()=>taskSession.modelId||taskSession.taskId;
 const {createAgentMessageDisplay}=await import('./marvis/static/js/agent-message-display.js');
 const agentMessageDisplay=createAgentMessageDisplay();
@@ -102,7 +103,7 @@ const driverGateMessageInteractionState = () => ({ actionable, localBusy: !actio
 const completedReportReadyForDownloads = () => false;
 const agentStructuralSignature = () => `layout:${actionable}`;
 let lastAgentTimelineMessages=[];const agentTyping={signature:()=>[]};
-const appendAgentTimelineDom=()=>false,agentTimelineDependencies=()=>({});
+const appendAgentTimeline=()=>false;
 const changedAgentMessageContents=messages=>messages;
 const updateAgentMessageContentsInPlace = () => { patches += 1; return true; };
 const requestAgentConversationScrollToLatest = noop, freezeAgentSectionSnapshotsForReruns = noop;

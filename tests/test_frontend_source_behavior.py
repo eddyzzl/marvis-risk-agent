@@ -240,9 +240,15 @@ assert.ok(calls.indexOf('evidence')<calls.indexOf('messages'));assert.ok(calls.i
 def test_selection_restore_uses_saved_identity_and_same_task_keeps_live_state():
     run_node(r'''
 const taskRequests=taskSession.requests;const taskCache=[{id:'a',task_type:'modeling'},{id:'saved',task_type:'modeling'}];
-let saved='saved';const storedSelectedTaskId=()=>saved,rememberSelectedTaskId=id=>{saved=id;};
+let saved='saved';
+globalThis.localStorage={getItem:()=>saved,setItem:(_key,id)=>{saved=id;},removeItem:()=>{saved=null;}};
+const {createTaskSelectionCache}=await import('./marvis/static/js/task-selection-cache.js');
 const setSelectedTask=task=>taskSession.selectTask(task);const applyAgentTaskComposerPreferences=id=>calls.push(['preferences',id]);
 const prepareResultScrollRestoreForTask=id=>calls.push(['restore',id]);
+const {rememberSelectedTaskId,syncSelectedTaskFromCache}=createTaskSelectionCache({
+  taskSession,getTasks:()=>taskCache,selectedTaskStorageKey:'selected',getDeepLink:()=>({taskId:'',itemId:''}),
+  initialTaskDeepLink:{taskId:'',itemId:''},taskHistory:{sync(){}},applyAgentTaskComposerPreferences,prepareResultScrollRestoreForTask,
+});
 syncSelectedTaskFromCache();assert.equal(taskSession.taskId,'saved');assert.deepEqual(calls,[['preferences','saved'],['restore','saved']]);
 const visit=taskRequests.capture();taskSession.panels.metrics.values={ks:0.4};
 const rememberResultScrollPosition=()=>{},renderCurrentTask=()=>{},renderTaskList=()=>{};
@@ -256,7 +262,7 @@ selectTask({...taskCache[1],status:'executed'});assert.deepEqual(calls.slice(-2)
 assert.equal(taskRequests.current(visit),true);assert.equal(taskSession.task.status,'executed');assert.deepEqual(taskSession.panels.metrics.values,{ks:0.4});
 taskSession.selectTask(null);saved='missing';syncSelectedTaskFromCache();assert.equal(taskSession.taskId,null);assert.equal(saved,null);
 taskSession.selectTask(null);saved=null;syncSelectedTaskFromCache();assert.equal(taskSession.taskId,null,'never pick the first unrelated cached task');
-''','function syncSelectedTaskFromCache(')
+''')
 
 
 def test_result_dataset_download_requires_exact_task_and_complete_provenance():
@@ -361,8 +367,9 @@ def test_manual_history_omits_overview_and_recovery_controls_follow_messages():
 const {driverManualAnalysisHtml}=await import('./marvis/static/js/v2/driver_manual_analysis.js');
 const html=driverManualAnalysisHtml([{id:'o',role:'assistant',content:'OVER',metadata:{kind:'overview'}},{id:'p',role:'assistant',content:'PLAN',metadata:{kind:'plan_overview'}},{id:'ok',role:'assistant',content:'RESULT',metadata:{}}],{renderAgentMarkdown:value=>`<p>${value}</p>`});
 assert.ok(!html.includes('OVER'));assert.ok(!html.includes('PLAN'));assert.ok(html.includes('RESULT'));
+const {agentPersistentTimelineElementIds}=await import('./marvis/static/js/agent-evidence-timeline.js');
 const order=agentPersistentTimelineElementIds();assert.ok(order.indexOf('agentConversationPanel')<order.indexOf('planRetryPanel'));assert.ok(order.indexOf('planRetryPanel')<order.indexOf('planDriverActions'));
-''','function agentPersistentTimelineElementIds(')
+''')
 
 
 def test_agent_dispatch_requires_task_identity_before_request_or_busy_claim():

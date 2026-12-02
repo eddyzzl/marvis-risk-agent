@@ -557,43 +557,21 @@ assert.equal(timers.size, 0);
 
 
 def test_validation_batch_uses_only_its_dedicated_progress_poll():
-    app = _read_static("app.js")
-    function_start = app.index("function ensureActiveTaskProgressPolling")
-    function_end = app.index("\nfunction runModeLabel", function_start)
-    function_body = app[function_start:function_end]
-    script = "\n".join(
-        [
-            "let selectedTaskId = 'parent-1';",
-            "let selectedTask = null;",
-            "const progressPolls = new Map();",
-            "const terminalTaskStatuses = new Set();",
-            "let genericPolls = 0;",
-            "function taskServerBusyAction(task) { return task.active_job_kind || null; }",
-            "function isValidationBatchTask(task) { return task.task_type === 'validation_batch'; }",
-            "function usesAgentValidationWorkbench(task) {",
-            "  return task?.task_type === 'validation_batch' && task?.run_mode === 'agent';",
-            "}",
-            "let projectedValidationChildTaskId = null;",
-            "let projectedValidationChildTask = null;",
-            "async function pollValidationProgress() { genericPolls += 1; }",
-            function_body,
-            "const batchTask = {",
-            "  id: 'parent-1', task_type: 'validation_batch', active_job_kind: 'validation_batch',",
-            "};",
-            "ensureActiveTaskProgressPolling(batchTask);",
-            "assert.equal(genericPolls, 0);",
-            "const reportTask = { id: 'single-1', task_type: 'validation', active_job_kind: 'report' };",
-            "ensureActiveTaskProgressPolling(reportTask);",
-            "assert.equal(genericPolls, 1);",
-        ]
-    )
-    script = session_projection_fixture(script)
-    subprocess.run(
-        ["node", "--input-type=module", "-e", 'import assert from "node:assert/strict";\n' + script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
+    _run_batch_module(r"""
+const {createValidationProgress}=await import('./marvis/static/js/validation-progress.js');
+const {createTaskSession}=await import('./marvis/static/js/task-session.js');
+const taskSession=createTaskSession(), progressPolls=new Map();
+const {ensureActiveTaskProgressPolling}=createValidationProgress({
+  taskSession,progressPolls,terminalTaskStatuses:new Set(),isWorkbenchTaskId:()=>true,
+  taskServerBusyAction:t=>t?.active_job_kind,pulseDelayForTask:()=>1,pollScheduler:{wait:()=>new Promise(()=>{})},
+});
+taskSession.selectTask({id:'parent-1',task_type:'validation_batch',active_job_kind:'validation_batch'});
+ensureActiveTaskProgressPolling();
+assert.equal(progressPolls.size,0);
+taskSession.selectTask({id:'single-1',task_type:'validation',active_job_kind:'report'});
+ensureActiveTaskProgressPolling();
+assert.ok(progressPolls.get('single-1').background);
+""")
 
 
 def test_validation_batch_server_busy_state_has_independent_copy_and_blocks_delete():

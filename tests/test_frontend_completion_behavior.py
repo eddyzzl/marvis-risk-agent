@@ -105,7 +105,9 @@ taskSession.selectTask(task);taskSession.replaceMessages(taskSession.requests.ca
 const workbenchTask=()=>task,taskBusyAction=()=>'';
 import {createConversationArtifacts} from './marvis/static/js/conversation-artifacts.js';
 const conversationArtifacts=createConversationArtifacts({taskSession,completedReportReadyForDownloads});
-const workbenchTaskId=()=>task.id,taskFrozenSectionSnapshots=new Map();
+const workbenchTaskId=()=>task.id;
+const {createAgentEvidenceTimeline}=await import('./marvis/static/js/agent-evidence-timeline.js');
+const agentEvidenceTimeline=createAgentEvidenceTimeline({});
 const agentMessageDisplay=createAgentMessageDisplay(),agentMessageHasStructuredContent=()=>false;
 // This fixture owns the report-message carrier; the empty state, separate
 // evidence sections and result-fold DOM are exercised by their browser suites.
@@ -118,7 +120,7 @@ const renderAgentEffortPreference=noop,renderAgentQuickReplies=noop,syncAgentCom
 const filterStates=[];const workbenchChrome={setThreadFilterAvailable:(...args)=>filterStates.push(args)};const requestAnimationFrame=noop;
 let lastDriverManualAnalysisSignature=null,lastAgentRenderSignature=null,lastAgentStructuralSignature=null;
 let lastAgentTimelineMessages=[];const agentTyping={signature:()=>[]};
-const appendAgentTimelineDom=()=>false,agentTimelineDependencies=()=>({});
+const appendAgentTimeline=()=>false;
 const changedAgentMessageContents=messages=>messages;
 const agentTimelineVisibleStages=()=>['report'],agentReportMessagesForDisplay=value=>value,hideSupersededTuningThinking=value=>value;
 const agentStructuralSignature=messages=>messages.map(message=>message.id).join('|');let fastPatches=0;
@@ -241,11 +243,12 @@ const taskServerBusyAction=task=>task.active_job_kind;
 const strategyCandidateLabController={refresh:async(id,options)=>calls.push([id,options])};
 const pollScheduler={wait:async()=>{}},pulseDelayForTask=()=>1000;
 const refreshTaskPulse=async()=>{await refreshTasks();return findTaskInCache();};
+const {createValidationProgress}=await import('./marvis/static/js/validation-progress.js');
+const {pollValidationProgress}=createValidationProgress({taskSession,progressPolls,terminalTaskStatuses,taskServerBusyAction,isWorkbenchTaskId,pollScheduler,pulseDelayForTask,refreshTaskPulse,strategyCandidateLabController});
 const final=await settle('strategy');assert.equal(final.status,'created');
 assert.equal(polls,2,'app wiring must settle when the server is idle even before terminal status');
 assert.deepEqual(calls,[['strategy',{silent:true}]]);assert.equal(progressPolls.size,0);
-''', 'async function pollValidationProgress(', 'async function refreshStrategyCandidateLabAfterSettled(',
-         declarations=f"const settle={callback};\n")
+''', declarations=f"const settle={callback};\n")
 
 
 def test_agent_batch_creation_enters_selected_workbench_then_dispatches_continuation():
@@ -272,6 +275,8 @@ taskSession.selectTask({id:'parent',task_type:'validation_batch',status:'created
 taskSession.selectModel('child');taskSession.projectModel(taskSession.requests.capture(),
  {id:'child',task_type:'validation',status:'succeeded',validation_workflow_version:2});
 const usesAgentValidationWorkbench=task=>task?.task_type==='validation_batch';
+const {createWorkbenchTaskView}=await import('./marvis/static/js/workbench-task-projection.js');
+const {workbenchTask,workbenchTaskId}=createWorkbenchTaskView(taskSession,usesAgentValidationWorkbench);
 const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
 const {usesPmmlScoringWorkflow}=await createWorkbenchStatusFixture(taskSession);
 const element=()=>({dataset:{},childNodes:[],scrollTop:0,innerHTML:'',classList:{remove(){}},querySelectorAll:()=>[],
@@ -306,8 +311,7 @@ const getUiLocale=()=> 'zh';const setActionStatus=()=>{};let opened=false;
 nodes.get('wordPreviewDialog').showModal=()=>{opened=true;};previewWordReport();
 assert.equal(opened,true);assert.match(nodes.get('wordPreviewFrame').src,/api\/tasks\/child\/report\/preview/);
 assert.match(nodes.get('wordPreviewTitle').textContent,/子模型/);
-''', 'function workbenchTask(', 'function workbenchTaskId(',
-         'function workflowStepForTask(', 'function openWordPreviewDialog(')
+''', 'function workflowStepForTask(', 'function openWordPreviewDialog(')
 
 
 def test_primary_creation_classifies_own_uploads_and_returns_parent_identity_or_single_task():

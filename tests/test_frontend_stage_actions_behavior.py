@@ -145,13 +145,15 @@ const setActionStatus=(_message,tone)=>calls.push(tone);
 const setTaskFailureActionStatus=()=>calls.push('failed');
 const pollScheduler={wait:async()=>{}},pulseDelayForTask=()=>1000;
 const refreshTaskPulse=async()=>{await refreshTasks();return current;};
+const {createValidationProgress}=await import('./marvis/static/js/validation-progress.js');
+const {pollValidationProgress}=createValidationProgress({taskSession,progressPolls,terminalTaskStatuses,taskServerBusyAction,isWorkbenchTaskId,pollScheduler,pulseDelayForTask,refreshTaskPulse,setActionStatus,setTaskFailureActionStatus});
 const result=await pollValidationProgress(terminalTaskStatuses,'a',{stopping:stop,background});
 assert.equal(reads,3,'a terminal status alone does not settle a live job');
 assert.equal(result.active_job_kind,null);assert.equal(progressPolls.size,0);
 
 assert.equal(calls.filter(c=>['success','stopped'].includes(c)).length,background?0:1);
 if(!background)assert.equal(calls.at(-1),stop?'stopped':'success');
-''', 'async function pollValidationProgress(', 'async function refreshStrategyCandidateLabAfterSettled(')
+''')
 
 
 @pytest.mark.parametrize("completed", [False, True])
@@ -225,12 +227,15 @@ assert.deepEqual(calls,[['visibility'],['steps',[{id:'s'}],[]],['notebook',{pass
 
 def test_active_task_polling_starts_once_and_does_not_start_for_idle_tasks():
     run_node(r'''
+const {createValidationProgress}=await import('./marvis/static/js/validation-progress.js');
 const progressPolls=new Map(),terminalTaskStatuses=new Set(['succeeded']);
-const usesAgentValidationWorkbench=()=>false,isValidationBatchTask=()=>false;
-const taskServerBusyAction=task=>task?.active_job_kind;
-const pollValidationProgress=async (states,id,options)=>{assert.equal(states,terminalTaskStatuses);calls.push([id,options]);progressPolls.set(id,{});};
+const {ensureActiveTaskProgressPolling}=createValidationProgress({
+  taskSession,progressPolls,terminalTaskStatuses,taskServerBusyAction:task=>task?.active_job_kind,
+  isWorkbenchTaskId:id=>taskSession.taskId===id,pulseDelayForTask:()=>250,
+  pollScheduler:{wait:ms=>{calls.push(ms);return new Promise(()=>{});}},
+});
 taskSession.selectTask({id:'a',active_job_kind:'notebook'});
 ensureActiveTaskProgressPolling();ensureActiveTaskProgressPolling();
-assert.deepEqual(calls,[['a',{background:true}]]);
+assert.deepEqual(calls,[250]);assert.ok(progressPolls.get('a').background);
 taskSession.selectTask({id:'b'});ensureActiveTaskProgressPolling();assert.equal(calls.length,1);
-''', 'function ensureActiveTaskProgressPolling(')
+''')

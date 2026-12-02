@@ -73,11 +73,14 @@ def _with_workbench_context(script: str, app_js: str) -> str:
             prefix.append(f"function {name}() {{}}")
     if not re.search(r"\bfunction\s+invalidateAgentBatchAutoRun\b", script):
         prefix.append("function invalidateAgentBatchAutoRun() {}")
+    projection_url = (STATIC_DIR / "js/workbench-task-projection.js").as_uri()
+    prefix.insert(0, f"import {{createWorkbenchTaskView}} from {json.dumps(projection_url)};")
+    # Some fixtures declare their own session after this prefix.
+    for name in ("workbenchTask", "workbenchTaskId", "isWorkbenchTaskId"):
+        if not re.search(rf"\b(?:function|const|let|var)\s+{name}\b", script):
+            prefix.append(f"const {name}=(...args)=>createWorkbenchTaskView(taskSession,usesAgentValidationWorkbench).{name}(...args);")
     for source, names in (
-        (
-            app_js,
-            ("setSelectedTask", "workbenchTask", "workbenchTaskId", "isWorkbenchTaskId"),
-        ),
+        (app_js, ("setSelectedTask",)),
         (batch_js, ("textValue", "isValidationBatchTask", "usesAgentValidationWorkbench")),
     ):
         for name in names:
@@ -2641,14 +2644,22 @@ process.stdout.write(JSON.stringify({
 
 
 def test_agent_wait_settles_when_failed_job_leaves_task_in_created_state():
-    app_js = _read_static("app.js")
-    poll_body = _slice_function(app_js, "async function pollValidationProgress")
-
-    script = f"const progressPolls = new Map();\nlet selectedTaskId = 'task-1';\nlet selectedTask = {{ id: 'task-1', status: 'created', active_job_kind: null }};\nlet projectedValidationChildTaskId = '';\nlet projectedValidationChildTask = null;\nfunction isWorkbenchTaskId() {{ return true; }}\nfunction usesAgentValidationWorkbench() {{ return false; }}\nconst taskCache = [selectedTask];\nconst statuses = [];\nlet refreshCount = 0;\nlet nowCall = 0;\nDate.now = () => nowCall++ === 0 ? 0 : 3600001;\nfunction claimProgressPoll(registry, taskId) {{\n  const pollState = {{ cancelled: false, promise: null }};\n  registry.set(taskId, pollState);\n  return {{ claimed: true, pollState }};\n}}\nfunction releaseProgressPoll(registry, taskId, pollState) {{\n  if (registry.get(taskId) === pollState) registry.delete(taskId);\n}}\nasync function sleep() {{}}\nasync function refreshTasks() {{ refreshCount += 1; }}\nfunction findTaskInCache(taskId) {{ return taskCache.find((task) => task.id === taskId) || null; }}\nasync function loadTaskEvidence() {{}}\nfunction metricOverviewComplete() {{ return false; }}\nfunction currentMetricPreviewHasValues() {{ return false; }}\nasync function loadReportFields() {{}}\nfunction selectedTaskIsAgentMode() {{ return true; }}\nasync function loadAgentMessages() {{}}\nfunction renderChangedValidationViews() {{}}\nfunction renderTaskList() {{}}\nfunction taskServerBusyAction(task) {{ return task.active_job_kind || null; }}\nfunction setActionStatus(message, kind) {{ statuses.push({{ message, kind }}); }}\nfunction setTaskFailureActionStatus() {{}}\n{poll_body}\nconst result = await pollValidationProgress(new Set(['scanned', 'failed']), 'task-1', {{ settleWhenServerIdle: true }});\nprocess.stdout.write(JSON.stringify({{ result, refreshCount, statuses }}));"
-    script = _slice_function(app_js, "async function refreshStrategyCandidateLabAfterSettled(") + "\n" + script
-    script = "const pollScheduler={wait:async()=>{}},pulseDelayForTask=()=>1000;\nasync function refreshTaskPulse(){await refreshTasks();return findTaskInCache('task-1');}\n" + script
-    script = _with_workbench_context(script, app_js)
-    script = session_projection_fixture(script)
+    script = """
+import {createValidationProgress} from './marvis/static/js/validation-progress.js';
+import {createTaskSession} from './marvis/static/js/task-session.js';
+const taskSession=createTaskSession(), statuses=[];
+taskSession.selectTask({id:'task-1',status:'created',active_job_kind:null});
+let refreshCount=0, ticks=0;
+Date.now=()=>ticks++===0?0:3600001;
+const {pollValidationProgress}=createValidationProgress({
+  taskSession,progressPolls:new Map(),isWorkbenchTaskId:()=>true,taskServerBusyAction:t=>t.active_job_kind,
+  pollScheduler:{wait:async()=>{}},pulseDelayForTask:()=>1000,
+  refreshTaskPulse:async()=>{refreshCount++;return taskSession.task;},
+  setActionStatus:(message,kind)=>statuses.push({message,kind}),
+});
+const result=await pollValidationProgress(new Set(['scanned','failed']),'task-1',{settleWhenServerIdle:true});
+process.stdout.write(JSON.stringify({result,refreshCount,statuses}));
+"""
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script],
         check=True,

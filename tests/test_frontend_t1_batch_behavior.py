@@ -69,7 +69,7 @@ def test_projected_model_switch_resets_scroll_once_and_finishes_only_loaded_chil
     _node(r'''
 const taskRequests=taskSession.requests;
 const usesAgentValidationWorkbench=task=>task?.task_type==='validation_batch';
-const calls=[],scroll={scrollTop:90};let projectedChildContentLoadVersion=0;
+const calls=[],scroll={scrollTop:90};
 const $=id=>id==='resultScrollContent'?scroll:null;
 const resetAgentTypingState=()=>calls.push('typing-reset');
 const beginTaskContentLoad=id=>calls.push(['begin',id]),finishTaskContentLoad=id=>calls.push(['finish',id]);
@@ -80,6 +80,13 @@ const loadAgentMessages=async id=>calls.push(['messages',id]);
 const loadReportFields=async id=>calls.push(['report',id]);
 const renderAll=()=>calls.push('render'),nextAnimationFrame=async()=>calls.push('frame');
 const setReportDraftExpanded=value=>calls.push(['report-expanded',value]);
+const {createWorkbenchTaskView,createProjectedValidationChildLoader}=await import('./marvis/static/js/workbench-task-projection.js');
+const {workbenchTask,workbenchTaskId,isWorkbenchTaskId}=createWorkbenchTaskView(taskSession,usesAgentValidationWorkbench);
+const applyProjectedValidationChild=createProjectedValidationChildLoader({
+  $,api,taskSession,usesAgentValidationWorkbench,isWorkbenchTaskId,resetAgentTypingState,
+  beginTaskContentLoad,finishTaskContentLoad,rememberSelectedTaskId,loadTaskEvidence,loadAgentMessages,
+  loadReportFields,renderAll,nextAnimationFrame,setReportDraftExpanded,
+});
 taskSession.selectTask({id:'parent',task_type:'validation_batch',run_mode:'agent'});
 assert.equal(await applyProjectedValidationChild('child'),true);
 assert.equal(workbenchTaskId(),'child');assert.equal(workbenchTask().id,'child');
@@ -91,8 +98,7 @@ assert.deepEqual(calls,[]);assert.equal(scroll.scrollTop,48);
 await applyProjectedValidationChild('child',{force:true});
 assert.ok(calls.some(value=>Array.isArray(value)&&value[0]==='evidence'));
 assert.ok(!calls.includes('typing-reset'));assert.equal(scroll.scrollTop,48);
-''', 'async function applyProjectedValidationChild(', 'function isCurrentProjectedChildLoad(',
-          'function workbenchTask(', 'function workbenchTaskId(', 'function isWorkbenchTaskId(')
+''')
 
 
 def test_batch_name_and_count_invalidate_rows_and_child_completion_reveals_evidence():

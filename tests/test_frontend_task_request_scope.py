@@ -22,6 +22,8 @@ const taskSession = createTaskSession();
 const taskInitialRerunIds = new Map();
 const taskRequests = taskSession.requests;
 const usesAgentValidationWorkbench = task => task?.task_type === "validation_batch";
+const {createWorkbenchTaskView,createProjectedValidationChildLoader}=await import('./marvis/static/js/workbench-task-projection.js');
+const {workbenchTask,workbenchTaskId,isWorkbenchTaskId}=createWorkbenchTaskView(taskSession,usesAgentValidationWorkbench);
 const pending = [];
 const painted = [];
 function api(path, options = {}) {
@@ -36,9 +38,7 @@ function api(path, options = {}) {
 
 
 IDENTITY = (
-    "function setSelectedTask(", "function workbenchTask(",
-    "function workbenchTaskId(", "function isWorkbenchTaskId(",
-    "function blindCustodyOnlyTask(",
+    "function setSelectedTask(", "function blindCustodyOnlyTask(",
 )
 
 
@@ -130,7 +130,6 @@ if ("LOADER" === "loadReportFields") assert.equal(taskSession.panels.metrics.sec
 
 def test_model_projection_never_assigns_late_child_or_finishes_another_visit():
     run_node('''
-let projectedChildContentLoadVersion = 0;
 // Batch 6a: a model switch closes the report layer.
 const setReportDraftExpanded = () => {};
 const resetAgentTypingState = () => {};
@@ -143,6 +142,11 @@ const loadReportFields = async () => {};
 const renderAll = () => {};
 const nextAnimationFrame = async () => {};
 const $ = () => null;
+const applyProjectedValidationChild=createProjectedValidationChildLoader({
+  $,api,taskSession,usesAgentValidationWorkbench,isWorkbenchTaskId,resetAgentTypingState,
+  beginTaskContentLoad,finishTaskContentLoad,rememberSelectedTaskId,loadTaskEvidence,loadAgentMessages,
+  loadReportFields,renderAll,nextAnimationFrame,setReportDraftExpanded,
+});
 setSelectedTask({ id: "batch", task_type: "validation_batch" });
 const first = applyProjectedValidationChild("m1");
 const second = applyProjectedValidationChild("m2");
@@ -163,13 +167,15 @@ pending[3].resolve({ id: "m1", marker: "new-visit" });
 assert.equal(await current, true);
 assert.equal(taskSession.model.marker, "new-visit");
 assert.deepEqual(painted, ["m2", "m1"]);
-''', *IDENTITY, "function isCurrentProjectedChildLoad(", "async function applyProjectedValidationChild(")
+''', *IDENTITY)
 
 
 def test_placeholder_restoration_invalidates_previous_visit():
     run_node('''
 let stored = "a";
-const storedSelectedTaskId = () => stored;
+globalThis.localStorage={getItem:()=>stored};
+const {createTaskSelectionCache}=await import('./marvis/static/js/task-selection-cache.js');
+const {restoreSelectedTaskPlaceholder}=createTaskSelectionCache({taskSession,selectedTaskStorageKey:'selected'});
 restoreSelectedTaskPlaceholder();
 assert.equal(taskSession.taskId, "a");
 assert.equal(taskSession.task, null);
@@ -180,7 +186,7 @@ assert.equal(taskRequests.accepts(old), false);
 stored = "b";
 restoreSelectedTaskPlaceholder();
 assert.equal(taskSession.taskId, "a");
-''', *IDENTITY, "function restoreSelectedTaskPlaceholder(")
+''', *IDENTITY)
 
 
 def test_contract_read_cannot_reopen_a_previous_model_visit():
@@ -250,3 +256,64 @@ assert.deepEqual(taskCache,[{id:"latest"}]);
 assert.deepEqual(reconciled,[["latest",{serverBusy:false}]]);
 assert.deepEqual(painted,["latest"]);
 ''', *IDENTITY, "async function refreshTasks(")
+
+
+@pytest.mark.parametrize("wait_at", ["evidence", "messages", "fields", "frame"])
+def test_projected_child_load_stops_between_stages_after_switch(wait_at):
+    run_node(f"const waitAt={wait_at!r};" + r'''
+taskSession.selectTask({id:'parent',task_type:'validation_batch'});
+const calls=[];
+let started, resume;
+const atBoundary=new Promise(resolve=>{started=resolve;});
+const waiting=new Promise(resolve=>{resume=resolve;});
+const visit=async stage=>{
+  calls.push(stage);
+  if (stage===waitAt) {started(); await waiting;}
+};
+const applyProjectedValidationChild=createProjectedValidationChildLoader({
+  $:()=>null,api:async()=>({id:'first'}),taskSession,usesAgentValidationWorkbench,isWorkbenchTaskId,
+  resetAgentTypingState(){},beginTaskContentLoad(){},finishTaskContentLoad:id=>calls.push('finish '+id),
+  rememberSelectedTaskId(){},loadTaskEvidence:()=>visit('evidence'),loadAgentMessages:()=>visit('messages'),
+  loadReportFields:()=>visit('fields'),renderAll:()=>calls.push('render'),nextAnimationFrame:()=>visit('frame'),
+  setReportDraftExpanded:()=>calls.push('collapse'),
+});
+const request=applyProjectedValidationChild('first');
+await atBoundary;
+taskSession.selectTask({id:'other'});
+resume();
+assert.equal(await request,false);
+assert.equal(taskSession.taskId,'other');
+assert.equal(calls.includes('collapse'),false);
+assert.equal(calls.includes('finish first'),false);
+if(waitAt!=='frame')assert.deepEqual(calls,['evidence','messages','fields'].slice(0,['evidence','messages','fields'].indexOf(waitAt)+1));
+else assert.equal(calls.filter(x=>x==='render').length,1);
+''')
+
+
+def test_selected_task_url_prefers_requested_model_then_session_then_current_and_initial_link():
+    run_node(r'''
+const {createTaskSelectionCache}=await import('./marvis/static/js/task-selection-cache.js');
+const writes=[],links=[];
+let current={taskId:'parent',itemId:'url'};
+globalThis.localStorage={getItem:()=>null,setItem:(key,id)=>writes.push([key,id]),removeItem:key=>writes.push([key,null])};
+const {rememberSelectedTaskId}=createTaskSelectionCache({
+  taskSession, getTasks:()=>[], selectedTaskStorageKey:'selected', getDeepLink:()=>current,
+  initialTaskDeepLink:{taskId:'parent',itemId:'initial'}, taskHistory:{sync:(link,options)=>links.push([link,options.mode])},
+});
+taskSession.selectTask({id:'parent'});
+rememberSelectedTaskId('parent');
+taskSession.selectModel('session');
+rememberSelectedTaskId('parent');
+rememberSelectedTaskId('parent',{historyMode:'push',itemId:''});
+taskSession.selectTask({id:'other'});
+current={taskId:'other',itemId:'unrelated'};
+rememberSelectedTaskId('parent');
+rememberSelectedTaskId('unknown');
+rememberSelectedTaskId(null);
+assert.deepEqual(links,[
+  [{taskId:'parent',itemId:'url'},'replace'],[{taskId:'parent',itemId:'session'},'replace'],
+  [{taskId:'parent',itemId:''},'push'],[{taskId:'parent',itemId:'initial'},'replace'],
+  [{taskId:'unknown',itemId:''},'replace'],[{taskId:'',itemId:''},'replace'],
+]);
+assert.deepEqual(writes.map(entry=>entry[1]),['parent','parent','parent','parent','unknown',null]);
+''')

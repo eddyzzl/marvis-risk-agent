@@ -1,3 +1,4 @@
+import { createValidationProgress } from "./js/validation-progress.js";
 import { createValidationStepRail } from "./js/validation-step-rail.js";
 import { createValidationStepModel } from "./js/validation-step-model.js";
 import { createAgentMessageRenderer } from "./js/agent-message-renderer.js";
@@ -27,7 +28,8 @@ import { createExecutionEnvironmentController } from "./js/execution-environment
 import { mountComposerControls } from "./js/composer-controls.js";
 import { renderAgentMemoryReferences as agentMemoryReferencesHtml, memoryCitationContent } from "./js/agent-memory-references.js";
 import { createAgentMessageDisplay } from "./js/agent-message-display.js";
-import { createFrozenEvidenceCard as createAgentFrozenSnapshotElement, syncAgentEvidenceCards } from "./js/agent-evidence-presentation.js";
+import { agentPersistentTimelineElementIds, createAgentEvidenceTimeline } from "./js/agent-evidence-timeline.js";
+import { syncAgentEvidenceCards } from "./js/agent-evidence-presentation.js";
 import { createAgentValidationConversation } from "./js/agent-validation-conversation.js";
 import { createBlindOotController } from "./js/blind-oot-controller.js";
 import { createCollectionWorkspaceController } from "./js/collection-workspace-controller.js";
@@ -55,17 +57,10 @@ import {
 } from "./js/agent-memory-panel.js";
 import { createDraftToolsPanelController } from "./js/draft-tools-panel.js";
 import {
-  agentFrozenSnapshotsByTriggerId,
   agentReportMessagesForDisplay,
-  agentRerunMessageFingerprint,
-  agentTimelineStageDefinitions,
 } from "./js/agent-conversation-view.js";
 import {
-  appendAgentTimeline as appendAgentTimelineDom,
   lastGateMessageId,
-  removeAgentTimelineBuckets as removeAgentTimelineBucketsDom,
-  renderAgentTimeline as renderAgentTimelineDom,
-  restoreResultScrollDefaultOrder as restoreResultScrollDefaultOrderDom,
   updateAgentMessageContentsInPlace as updateAgentMessageContentsInPlaceDom,
 } from "./js/agent-conversation-mount.js";
 import { applyBranding, normalizeBranding } from "./js/branding.js";
@@ -93,7 +88,7 @@ import { agentMessageIsStreaming, agentMessageIsThinking, createAgentTyping } fr
 import { createPlatformConfirmController } from "./js/platform-confirm.js";
 import { createAgentMessageReader } from "./js/agent-message-reader.js";
 import { createWorkbenchTaskPulse } from "./js/workbench-task-pulse.js";
-import { claimProgressPoll, createProgressPollRegistry, releaseProgressPoll, createVisiblePollScheduler } from "./js/polling.js";
+import { createProgressPollRegistry, createVisiblePollScheduler } from "./js/polling.js";
 import { renderAgentMarkdown } from "./js/render-agent.js";
 import {
   latestPendingReportDraftMessageId,
@@ -104,10 +99,8 @@ import { bindTaskRowPreview } from "./js/task-row-preview.js";
 import { attachCalibrationInteractions } from "./js/metric-tables.js";
 import { createValidationScoringEvidence } from "./js/validation-scoring-evidence.js";
 import { stepCheckerHtml } from "./js/step-checker.js";
-import {
-  rememberSelectedTaskId as rememberStoredSelectedTaskId,
-  storedSelectedTaskId as readStoredSelectedTaskId,
-} from "./js/task-workspace-state.js";
+import { createTaskSelectionCache } from "./js/task-selection-cache.js";
+import { createWorkbenchTaskView, createProjectedValidationChildLoader } from "./js/workbench-task-projection.js";
 import {
   bindTaskSnapshotActions,
   renderCurrentTaskWorkspace,
@@ -206,6 +199,7 @@ import {
 mountComposerControls(document);
 
 const taskSession = createTaskSession();
+const { workbenchTask, workbenchTaskId, isWorkbenchTaskId } = createWorkbenchTaskView(taskSession, usesAgentValidationWorkbench);
 const workbenchStatus = createWorkbenchStatus({
   taskSession, workbenchTask, latestOpenGateMessage,
   planStatusSnapshot: (taskId) => planRailController.statusSnapshot(taskId),
@@ -283,8 +277,14 @@ const taskHistory = createTaskHistoryController({
     return requestTaskSelection(task, { historyMode: "replace", itemId, isCurrent });
   },
 });
+const {
+  rememberSelectedTaskId, storedSelectedTaskId, restoreSelectedTaskPlaceholder, syncSelectedTaskFromCache, findTaskInCache,
+} = createTaskSelectionCache({
+  taskSession, getTasks: () => taskCache, selectedTaskStorageKey, initialTaskDeepLink, taskHistory,
+  getDeepLink: () => parseTaskDeepLink(window.location.search),
+  applyAgentTaskComposerPreferences: (id) => applyAgentTaskComposerPreferences(id), prepareResultScrollRestoreForTask,
+});
 const taskActivities = taskSession.activities;
-const progressPolls = createProgressPollRegistry();
 const themeController = createThemeController({
   onChange: () => renderSettingsState(),
 });
@@ -354,20 +354,19 @@ const agentTyping = createAgentTyping({
   },
 });
 const { resetAgentTypingState, agentVisibleContent } = agentTyping;
-// taskId -> [{triggerMessageId, stage, sectionId, headingHtml, label,
-//             contentClassName, contentHtml}, ...]
-// One entry per rerun event: the previous live section's preview is frozen
-// at the moment the rerun is requested and rendered inline above the rerun
-// user message so chart history persists alongside the chat history.
-const taskFrozenSectionSnapshots = new Map();
 const taskInitialRerunIds = new Map();
 const { loadAgentMessages } = createAgentMessageReader({
   api, taskSession, taskInitialRerunIds, workbenchTaskId, isWorkbenchTaskId, findTaskInCache,
   selectedTaskIsAgentMode, taskUsesPlanRail, renderAgentConversation,
 });
+const applyProjectedValidationChild = createProjectedValidationChildLoader({
+  $, api, taskSession, usesAgentValidationWorkbench, isWorkbenchTaskId, resetAgentTypingState,
+  beginTaskContentLoad, finishTaskContentLoad, rememberSelectedTaskId, loadTaskEvidence, loadAgentMessages,
+  loadReportFields: (id) => loadReportFields(id), renderAll, nextAnimationFrame,
+  setReportDraftExpanded: (expanded) => setReportDraftExpanded(expanded),
+});
 const pollScheduler = createVisiblePollScheduler();
 const agentMessageDisplay = createAgentMessageDisplay();
-let projectedChildContentLoadVersion = 0;
 let scanAbortController = null;
 const petCompanion = createPetCompanion({
   $, taskSession, taskStopped, selectedTaskIsBusy, latestOpenGateMessage, driverGateRedFlags,
@@ -667,7 +666,7 @@ const {
   generateMetrics, loadReportFields, generateReport, downloadWordReport, downloadExcelAnalysis, previewWordReport,
 } = createManualValidationActions({
   $, api, taskSession, workbenchTaskId, isWorkbenchTaskId, blindCustodyOnlyTask, usesAgentValidationWorkbench,
-  terminalTaskStatuses, pollValidationProgress, resetReproducibilityRenderSignatures, renderValidationResult,
+  terminalTaskStatuses, pollValidationProgress: (states, id, options) => pollValidationProgress(states, id, options), resetReproducibilityRenderSignatures, renderValidationResult,
   appendPendingSystemSteps: () => appendPendingSystemSteps(), renderMetricPreview, loadTaskEvidence,
   setTaskFailureActionStatus, setActionStatus, openWordPreviewDialog,
   scrollToManualWorkflowSection: (stage) => workflowStepNavigation.scrollToManualWorkflowSection(stage),
@@ -806,6 +805,11 @@ const strategyCandidateLabController = createStrategyCandidateLabController({
   refreshAgentMessages: loadAgentMessages,
   resetPlanFetchThrottle: (taskId) => planRailController.resetFetchThrottle(taskId),
   renderWorkflowStepper: (options) => renderWorkflowStepper(options),
+});
+const { ensureActiveTaskProgressPolling, pollValidationProgress } = createValidationProgress({
+  taskSession, progressPolls: createProgressPollRegistry(), terminalTaskStatuses, taskServerBusyAction,
+  isWorkbenchTaskId, pollScheduler, pulseDelayForTask, refreshTaskPulse, setActionStatus,
+  setTaskFailureActionStatus, strategyCandidateLabController,
 });
 let strategyHistoryMappingView = null;
 const strategyHistoryMappingPanel = {
@@ -1177,84 +1181,6 @@ function requireTaskId(taskId, actionName = "当前操作") {
 }
 
 
-function rememberSelectedTaskId(taskId, { historyMode = "replace", itemId: requestedItemId } = {}) {
-  rememberStoredSelectedTaskId(selectedTaskStorageKey, taskId);
-  if (!taskId) {
-    taskHistory.sync({ taskId: "", itemId: "" }, { mode: historyMode });
-    return;
-  }
-  const currentLink = parseTaskDeepLink(window.location.search);
-  const itemId = requestedItemId !== undefined ? requestedItemId : (
-    (taskId === taskSession.taskId && taskSession.modelId)
-    || (currentLink.taskId === taskId ? currentLink.itemId : "")
-    || (taskId === initialTaskDeepLink.taskId ? initialTaskDeepLink.itemId : "")
-    || ""
-  );
-  taskHistory.sync({ taskId, itemId }, { mode: historyMode });
-}
-
-function storedSelectedTaskId() {
-  return readStoredSelectedTaskId(selectedTaskStorageKey);
-}
-
-function restoreSelectedTaskPlaceholder() {
-  if (taskSession.taskId) return;
-  const storedTaskId = storedSelectedTaskId();
-  if (!storedTaskId) return;
-  setSelectedTask(null, storedTaskId);
-}
-
-function syncSelectedTaskFromCache() {
-  if (!taskSession.taskId) {
-    const storedTaskId = storedSelectedTaskId();
-    if (storedTaskId) {
-      const restored = taskCache.find((task) => task.id === storedTaskId);
-      if (restored) {
-        setSelectedTask(restored);
-        applyAgentTaskComposerPreferences(restored.id);
-        prepareResultScrollRestoreForTask(restored.id);
-        return;
-      }
-      rememberSelectedTaskId(null);
-    }
-    taskSession.selectTask(null);
-    return;
-  }
-  const current = taskCache.find((task) => task.id === taskSession.taskId);
-  if (current) {
-    const wasPlaceholder = !taskSession.task;
-    taskSession.refreshTask(current);
-    rememberSelectedTaskId(current.id);
-    if (wasPlaceholder) {
-      applyAgentTaskComposerPreferences(current.id);
-      prepareResultScrollRestoreForTask(current.id);
-    }
-    return;
-  }
-  setSelectedTask(null);
-  rememberSelectedTaskId(null);
-}
-
-function findTaskInCache(taskId) {
-  return taskCache.find((task) => task.id === taskId) || null;
-}
-
-function ensureActiveTaskProgressPolling(task = taskSession.task) {
-  if (usesAgentValidationWorkbench(task)) {
-    const childId = taskSession.modelId;
-    const child = taskSession.model;
-    if (!childId || !taskServerBusyAction(child)) return;
-    if (progressPolls.has(childId)) return;
-    pollValidationProgress(terminalTaskStatuses, childId, { background: true }).catch(() => null);
-    return;
-  }
-  if (isValidationBatchTask(task)) return;
-  const taskId = task?.id || taskSession.taskId;
-  if (!taskId || !taskServerBusyAction(task)) return;
-  if (progressPolls.has(taskId)) return;
-  pollValidationProgress(terminalTaskStatuses, taskId, { background: true }).catch(() => null);
-}
-
 function runModeLabel(mode) {
   return mode === "agent" ? "Agent 模式" : "手动模式";
 }
@@ -1273,95 +1199,6 @@ function selectedTaskIsValidationBatch(task = taskSession.task) {
 
 function setSelectedTask(task, taskId = task?.id || null) {
   taskSession.selectTask(task, taskId);
-}
-
-function workbenchTask() {
-  if (usesAgentValidationWorkbench(taskSession.task) && taskSession.model) {
-    return taskSession.model;
-  }
-  return taskSession.task;
-}
-
-function workbenchTaskId() {
-  if (usesAgentValidationWorkbench(taskSession.task) && taskSession.modelId) {
-    return taskSession.modelId;
-  }
-  return taskSession.taskId;
-}
-
-function isWorkbenchTaskId(taskId) {
-  const id = String(taskId || "");
-  return Boolean(id) && (id === taskSession.taskId || id === taskSession.modelId);
-}
-
-function isCurrentProjectedChildLoad(loadVersion, childChanged) {
-  return !childChanged || loadVersion === projectedChildContentLoadVersion;
-}
-
-async function applyProjectedValidationChild(childTaskId, { force = false } = {}) {
-  const normalizedChildId = String(childTaskId || "").trim();
-  if (!normalizedChildId || !usesAgentValidationWorkbench(taskSession.task)) return false;
-  if (
-    !force
-    && taskSession.modelId === normalizedChildId
-    && taskSession.model
-  ) {
-    return true;
-  }
-  const childChanged = taskSession.modelId !== normalizedChildId;
-  const loadVersion = childChanged
-    ? ++projectedChildContentLoadVersion
-    : projectedChildContentLoadVersion;
-  if (childChanged) {
-    resetAgentTypingState();
-    beginTaskContentLoad(normalizedChildId);
-    taskSession.panels.scroll.suppressAutoScrollTaskId = taskSession.taskId;
-    const scrollContent = $("resultScrollContent");
-    if (scrollContent) scrollContent.scrollTop = 0;
-  }
-  taskSession.selectModel(normalizedChildId);
-  const request = taskRequests.begin("projected-child");
-  try {
-    let childTask;
-    try {
-      childTask = await api(`api/tasks/${encodeURIComponent(normalizedChildId)}`, { signal: request.signal });
-    } catch (_error) {
-      if (!taskRequests.accepts(request)) return false;
-      childTask = {
-        id: normalizedChildId,
-        task_type: "validation",
-        run_mode: "agent",
-        validation_workflow_version: 2,
-      };
-    }
-    if (!taskRequests.accepts(request) || !isWorkbenchTaskId(normalizedChildId)) return false;
-    taskSession.projectModel(request, childTask);
-    rememberSelectedTaskId(taskSession.taskId);
-    await loadTaskEvidence(normalizedChildId);
-    if (!taskRequests.accepts(request) || !isCurrentProjectedChildLoad(loadVersion, childChanged)) return false;
-    await loadAgentMessages(normalizedChildId);
-    if (!taskRequests.accepts(request) || !isCurrentProjectedChildLoad(loadVersion, childChanged)) return false;
-    await loadReportFields(normalizedChildId);
-    if (!taskRequests.accepts(request) || !isCurrentProjectedChildLoad(loadVersion, childChanged)) return false;
-    renderAll();
-    if (childChanged) {
-      await nextAnimationFrame();
-      await nextAnimationFrame();
-      if (!taskRequests.accepts(request)) return false;
-      // The report layer belongs to the model that was open; the new one starts in the conversation.
-      setReportDraftExpanded(false);
-    }
-    return true;
-  } finally {
-    const ownsCompletion = taskRequests.accepts(request);
-    taskRequests.finish(request);
-    if (ownsCompletion && loadVersion === projectedChildContentLoadVersion) {
-      if (taskSession.panels.scroll.suppressAutoScrollTaskId === taskSession.taskId) {
-        taskSession.panels.scroll.suppressAutoScrollTaskId = null;
-      }
-      finishTaskContentLoad(normalizedChildId);
-    }
-  }
 }
 
 function selectedTaskIsRiskAnalysisAgent(task = taskSession.task) {
@@ -1982,7 +1819,7 @@ function renderAgentConversation() {
   freezeAgentSectionSnapshotsForReruns();
   syncAgentEvidenceCards({
     isAgent,
-    snapshots: taskFrozenSectionSnapshots.get(workbenchTaskId()) || [],
+    snapshots: agentEvidenceTimeline.snapshotsForTask(workbenchTaskId()),
     messages: taskSession.messages,
   });
   const visibleStages = agentTimelineVisibleStages();
@@ -2023,9 +1860,7 @@ function renderAgentConversation() {
   const prefix = displayedMessages.slice(0, lastAgentTimelineMessages.length);
   const unchangedPrefix = lastAgentStructuralSignature !== null
     && `${agentStructuralSignature(prefix, visibleStages, displayedMessages)}|${contextSignature}` === lastAgentStructuralSignature;
-  const appended = unchangedPrefix && appendAgentTimelineDom(
-    displayedMessages, lastAgentTimelineMessages, agentTimelineDependencies(),
-  );
+  const appended = unchangedPrefix && appendAgentTimeline(displayedMessages, lastAgentTimelineMessages);
   lastAgentRenderSignature = signature;
   lastAgentStructuralSignature = structuralSignature;
   if (appended) {
@@ -2133,158 +1968,13 @@ function agentMessageHasStructuredContent(message) {
     || Boolean(metadata.repair_undo);
 }
 
-function agentFrozenStageConfig(stage) {
-  if (stage === "scan") {
-    return {
-      sectionId: "scanSection",
-      contentId: "scanSummary",
-      headingHtml: "<h3>材料识别</h3>",
-      label: "材料识别（历史）",
-    };
-  }
-  if (stage === "reproducibility") {
-    const pmmlScoring = usesPmmlScoringWorkflow();
-    return {
-      sectionId: "notebookSection",
-      contentId: "reproducibilitySummary",
-      headingHtml: pmmlScoring ? "<h3>PMML打分测试</h3>" : "<h3>分数一致性</h3>",
-      label: pmmlScoring ? "PMML打分测试（历史）" : "分数一致性（历史）",
-    };
-  }
-  if (stage === "metrics") {
-    return {
-      sectionId: "metricSection",
-      contentId: "metricPreview",
-      headingHtml: "<h3>指标概览</h3>",
-      label: "指标概览（历史）",
-    };
-  }
-  return null;
-}
-
-function freezeAgentSectionSnapshotsForReruns() {
-  const taskId = workbenchTaskId();
-  if (!taskId || !selectedTaskIsAgentMode()) return;
-  const stored = taskFrozenSectionSnapshots.get(taskId) || [];
-  // Resolve an optimistic replacement before deciding which triggers are new.
-  agentFrozenSnapshotsByTriggerId({
-    selectedTaskId: taskId, taskFrozenSectionSnapshots, agentMessages: taskSession.messages,
-  });
-  const frozenIds = new Set(stored.map(entry => entry.triggerMessageId));
-  const initialIds = taskInitialRerunIds.get(taskId) || new Set();
-  for (const [index, message] of taskSession.messages.entries()) {
-    const fingerprint = agentRerunMessageFingerprint(message);
-    if (!fingerprint) continue;
-    const stage = message?.metadata?.target_stage;
-    const config = agentFrozenStageConfig(stage);
-    const messageId = String(message?.id || "");
-    if (!config || !messageId || frozenIds.has(messageId) || initialIds.has(messageId)) continue;
-    const contentNode = $(config.contentId);
-    if (!contentNode || contentNode.classList.contains("empty") || !contentNode.innerHTML.trim()) continue;
-    const section = $(config.sectionId);
-    const count = stage === "scan" ? section?.dataset.materialCount : undefined;
-    stored.push({
-      triggerMessageId: messageId,
-      triggerFingerprint: fingerprint,
-      triggerOptimistic: Boolean(message.metadata?.optimistic),
-      previousMessageId: String(taskSession.messages[index - 1]?.id || ""),
-      stage,
-      sectionId: config.sectionId,
-      contentId: config.contentId,
-      label: count !== undefined ? `材料识别（历史） · ${count} 个文件` : config.label,
-      contentClassName: contentNode.className || "",
-      contentHtml: contentNode.innerHTML,
-      expanded: false,
-    });
-    frozenIds.add(messageId);
-  }
-  if (stored.length) taskFrozenSectionSnapshots.set(taskId, stored);
-}
-
-function agentPersistentTimelineElementIds() {
-  return [
-    "batchOverviewPanel",
-    "scanSection",
-    "notebookSection",
-    "metricSection",
-    "reportSection",
-    "agentConversationPanel",
-    "planRetryPanel",
-    "planDriverActions",
-  ];
-}
-
-function restoreResultScrollDefaultOrder() {
-  // Clearing the timeline destroys the message buckets; the report card that
-  // may sit in one of them is parked first (batch 6a).
-  parkReportDraftCard();
-  restoreResultScrollDefaultOrderDom({
-    getElementById: $,
-    persistentElementIds: agentPersistentTimelineElementIds(),
-  });
-}
-
-function clearAgentStageMessages() {
-  const stageMessageIds = [
-    "agentScanLeadMessages",
-    "agentScanBeforeMessages",
-    "agentScanMessages",
-    "agentReproducibilityLeadMessages",
-    "agentReproducibilityMessages",
-    "agentMetricLeadMessages",
-    "agentMetricMessages",
-    "agentReportLeadMessages",
-    "agentReportMessages",
-  ];
-  for (const targetId of stageMessageIds) {
-    const target = $(targetId);
-    if (!target) continue;
-    target.innerHTML = "";
-    target.classList.add("hidden");
-  }
-  updateAgentReportSectionVisibility();
-}
-
-function removeAgentTimelineBuckets() {
-  parkReportDraftCard();
-  removeAgentTimelineBucketsDom(document);
-}
-
-function agentTimelineVisibleStages() {
-  return agentTimelineStageDefinitions()
-    .filter(({ sectionId }) => {
-      const section = $(sectionId);
-      return section && !section.classList.contains("hidden")
-        && !section.classList.contains("agent-evidence-awaiting-only")
-        && section.getAttribute("aria-hidden") !== "true";
-    })
-    .map(({ stage }) => stage);
-}
-
-function agentTimelineDependencies() {
-  return {
-    getElementById: $,
-    visibleStages: agentTimelineVisibleStages(),
-    selectedTaskId: workbenchTaskId(),
-    taskFrozenSectionSnapshots,
-    agentMessages: taskSession.messages,
-    createFrozenSnapshotElement: createAgentFrozenSnapshotElement,
-    persistentElementIds: agentPersistentTimelineElementIds(),
-    agentStageLabel,
-    // Agent mode keeps natural-language chat, while agentMessageHtml promotes
-    // only the latest typed gate to an interactive control. Historical gates
-    // remain conversation-only evidence so stale actions cannot be replayed.
-    agentMessageHtml: (message, labelStage, options = {}) => agentMessageHtml(
-      message,
-      labelStage,
-      { ...options, conversationOnly: true },
-    ),
-  };
-}
-
-function renderAgentTimeline(messages = []) {
-  renderAgentTimelineDom(messages, agentTimelineDependencies());
-}
+const agentEvidenceTimeline = createAgentEvidenceTimeline({
+  $, taskSession, workbenchTaskId, selectedTaskIsAgentMode, usesPmmlScoringWorkflow, taskInitialRerunIds,
+  parkReportDraftCard, updateAgentReportSectionVisibility, agentStageLabel: stage => agentStageLabel(stage),
+  agentMessageHtml: (message, stage, options) => agentMessageHtml(message, stage, options),
+});
+const { freezeAgentSectionSnapshotsForReruns, restoreResultScrollDefaultOrder, clearAgentStageMessages,
+  removeAgentTimelineBuckets, agentTimelineVisibleStages, renderAgentTimeline, appendAgentTimeline } = agentEvidenceTimeline;
 
 function driverManualMessageStepStatus(message) {
   const metadata = message?.metadata || {};
@@ -2663,92 +2353,6 @@ async function dispatchDriverStart(taskId = taskSession.taskId) {
   } finally {
     releaseBusy(busy);
   }
-}
-
-async function refreshStrategyCandidateLabAfterSettled(taskId, task) {
-  if (
-    taskSession.taskId !== taskId
-    || task?.task_type !== "strategy"
-  ) {
-    return;
-  }
-  try {
-    await strategyCandidateLabController.refresh(taskId, { silent: true });
-  } catch (_error) {
-    // Candidate evidence is secondary to the main job lifecycle. A projection
-    // refresh failure must not keep a completed Agent task inside the poller.
-  }
-}
-
-async function pollValidationProgress(
-  doneStatuses = terminalTaskStatuses,
-  taskId = taskSession.taskId,
-  { stopping = false, background = false, settleWhenServerIdle = false } = {},
-) {
-  if (!taskId) return null;
-  const claim = claimProgressPoll(progressPolls, taskId, { background });
-  if (!claim.claimed) return claim.existing.promise;
-  const pollState = claim.pollState;
-  const promise = (async () => {
-    const startedAt = Date.now();
-    const timeoutMs = 1000 * 60 * 60;
-    while (true) {
-      if (pollState.cancelled || !isWorkbenchTaskId(taskId)) return null;
-      await pollScheduler.wait(pulseDelayForTask(taskId));
-      if (pollState.cancelled || !isWorkbenchTaskId(taskId)) return null;
-      const selection = taskRequests.capture({ operation: "agent" });
-      let polledTask;
-      try {
-        polledTask = await refreshTaskPulse(taskId);
-      } catch (_) {
-        if (Date.now() - startedAt <= timeoutMs) continue;
-        return null;
-      }
-      if (!polledTask) return null;
-
-      const status = polledTask.status || "";
-      const serverBusyAction = taskServerBusyAction(polledTask);
-      const stopped = stopping && !serverBusyAction;
-      const settledOnServerIdle = settleWhenServerIdle && !serverBusyAction;
-      const reachedTerminalStatus = doneStatuses.has(status) && !serverBusyAction;
-      if (stopping && !serverBusyAction) {
-        if (taskRequests.current(selection) && isWorkbenchTaskId(taskId) && !background) {
-          setActionStatus("Agent 已停止，可根据当前阶段结果重新发起或继续下一步。", "stopped");
-        }
-      }
-      // Agent-stage exceptions may occur before a deterministic stage updates
-      // the task status (for example while constructing the scan contract).
-      // The job lease is the authoritative liveness signal in that gap: once
-      // it is gone, return control to the composer instead of polling the stale
-      // pre-stage status for an hour.
-      if (!stopped && !settledOnServerIdle && reachedTerminalStatus) {
-        if (taskRequests.current(selection) && isWorkbenchTaskId(taskId) && !background) {
-          if (status === "failed" || status === "review_required") {
-            setTaskFailureActionStatus(polledTask);
-          } else {
-            setActionStatus("验证完成。", "success");
-          }
-        }
-      }
-      if (stopped || settledOnServerIdle || reachedTerminalStatus) {
-        await refreshStrategyCandidateLabAfterSettled(taskId, polledTask);
-        return polledTask;
-      }
-
-      // Status copy for in-flight polling is owned by taskActionStatusSnapshot()
-      // via renderCurrentTask(); writing here too would alternate the pill text
-      // between two sources every second.
-
-      if (Date.now() - startedAt > timeoutMs) {
-        if (taskRequests.current(selection) && isWorkbenchTaskId(taskId) && !background) {
-          setActionStatus("验证仍在后台运行，请稍后刷新查看结果。", "error");
-        }
-        return polledTask;
-      }
-    }
-  })().finally(() => releaseProgressPoll(progressPolls, taskId, pollState));
-  pollState.promise = promise;
-  return promise;
 }
 
 async function runAction(action, options = {}) {

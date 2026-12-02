@@ -115,7 +115,8 @@ const syncConversationResultFolds=()=>conversationResultFolds.sync({
   root:$("resultScrollContent"),taskId:taskSession.taskId,messages:taskSession.messages,
 });
 import {latestSuggestedReply} from './marvis/static/js/composer-suggestion.js';
-const taskFrozenSectionSnapshots=new Map();
+const {createAgentEvidenceTimeline}=await import('./marvis/static/js/agent-evidence-timeline.js');
+const agentEvidenceTimeline=createAgentEvidenceTimeline({});
 const taskBusyAction=()=>'';
 const workbenchTaskId=()=>taskSession.modelId||taskSession.taskId;
 // This fixture owns only composer/timeline carriers; evidence DOM is absent.
@@ -140,7 +141,7 @@ const requestAnimationFrame=()=>{},syncAgentComposerClearance=()=>{};
 const renderDriverManualAnalysis=()=>{},renderWorkflowStepper=()=>{rails++;};
 let rails=0,lastDriverManualAnalysisSignature=null,lastAgentRenderSignature=null,lastAgentStructuralSignature=null;
 let lastAgentTimelineMessages=[];const agentTyping={signature:()=>[]};
-const appendAgentTimelineDom=()=>false,agentTimelineDependencies=()=>({});
+const appendAgentTimeline=()=>false;
 const changedAgentMessageContents=messages=>messages;
 let stepStatus='failed';const rendered=[];
 const planRailController={resetFetchThrottle(){},planId:()=> 'plan-1'};
@@ -227,14 +228,15 @@ const agentValidationStopped=()=>false,agentValidationPaused=()=>false;
 const pollScheduler={wait:async()=>{}},pulseDelayForTask=()=>1000;
 const refreshTaskPulse=async()=>{await refreshTasks();return taskSession.task;};
 const {createAgentValidationConversation}=await import('./marvis/static/js/agent-validation-conversation.js');
+const {createValidationProgress}=await import('./marvis/static/js/validation-progress.js');
+const {pollValidationProgress}=createValidationProgress({taskSession,progressPolls,terminalTaskStatuses:new Set(['succeeded','failed']),taskServerBusyAction,isWorkbenchTaskId,pollScheduler,pulseDelayForTask,refreshTaskPulse,setActionStatus,setTaskFailureActionStatus});
 const {waitForAgentValidation}=createAgentValidationConversation({taskSession,taskRequests,claimBusy,releaseBusy,
  workbenchTask,isWorkbenchTaskId,setActionStatus,pollValidationProgress,pollAgentMessagesUntilSettled,loadAgentMessages,
  loadReportFields,setTaskFailureActionStatus});
 const result=await waitForAgentValidation('task-1');
 assert.equal(result.status,'created');assert.equal(refreshed,1);assert.equal(released,1);
 assert.equal(progressPolls.size,0);assert.equal(statuses.at(-1)[1],'success');
-''', 'async function pollValidationProgress(',
-          'async function refreshStrategyCandidateLabAfterSettled(')
+''')
 
 
 def test_memory_reference_changes_refresh_signature_and_render_audit_fields():
