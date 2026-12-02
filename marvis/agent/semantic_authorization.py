@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
-from marvis.llm_json import DuplicateDecisionField, decode_decision_json
 
 from marvis.agent.semantic_diagnostics import (
     decision_fields,
@@ -12,6 +12,7 @@ from marvis.agent.semantic_diagnostics import (
     response_shape,
 )
 from marvis.llm_client import LLMClientError
+from marvis.llm_json import DuplicateDecisionField, decode_decision_json
 from marvis.llm_prompts import (
     GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS as _REVIEW_PROMPT,
 )
@@ -32,6 +33,40 @@ _RESPONSE_FIELDS = (
 # thinking is disabled.  Keep enough bounded headroom for the final strict JSON;
 # an empty/length-finished response still fails closed below.
 _MAX_COMPLETION_TOKENS = 1024
+
+# Source evidence may veto a model-approved confirmation. It never grants one.
+_ZH_GATE_ACTION = r"(?:开始|继续|执行|运行|启动|推进|恢复|放行|往下做|进入下一步)"
+_EN_GATE_ACTION = r"\b(?:start|proceed|continue|execute|run|resume|go ahead|move forward)\b"
+_ZH_CONDITION = r"(?:如果|假如|要是|若(?!干)|一旦|除非|(?<!\w)等到)"
+_EN_CONDITION = r"\b(?:if|unless|once|when|provided(?: that)?|only after|upon|contingent on)\b"
+_PREFIX_CONDITION = re.compile(rf"^(?:{_ZH_CONDITION}|(?:only\s+)?{_EN_CONDITION}\s+)", re.I)
+_CLAUSE = r'[^，,。.!！？?；;\n“”‘’「」『』"`]*'
+_GATE_PRECONDITION = re.compile(
+    # Match the conditional consequence even if the reviewer instead cites
+    # an earlier "yes" elsewhere in the same message.
+    rf"(?:{_ZH_CONDITION}{_CLAUSE}(?:就|再|才|便|方可|即可|[，,\n])"
+    rf"|(?:只有|只要|(?<!\w)[等待]){_CLAUSE}[，,]?\s*(?:就|再|才|方可|便))\s*"
+    rf"(?:请|再|才|就|可以|立即|马上|直接|按原计划|按当前计划)*{_ZH_GATE_ACTION}"
+    rf"|(?:通过|批准|获批|齐全|达标|核实|就绪|完成)(?:之后|以后|的话|后|时|就|才|再|方可|便)+(?:请|立即)?{_ZH_GATE_ACTION}"
+    rf"|{_ZH_GATE_ACTION}{_CLAUSE}[，,]?\s*(?:但|不过)?(?:前提是|条件是|只有在|取决于|须先|需先)"
+    rf"|{_EN_CONDITION}\s+{_CLAUSE}(?:,\s*|\n\s*|\s+then\s+)(?:then\s+|please\s+)?{_EN_GATE_ACTION}"
+    rf"|{_EN_GATE_ACTION}{_CLAUSE}?[,，]?\s+"
+    rf"{_EN_CONDITION}\s+(?!and\b|then\b|more\b|again\b|per\b)\w",
+    re.IGNORECASE,
+)
+
+
+def _has_confirmation_precondition(instruction: str, evidence_quote: str) -> bool:
+    if _GATE_PRECONDITION.search(instruction):
+        return True
+    # The confirmed operation can be a domain action, e.g. exporting a report.
+    # Its supporting words cannot be lifted out of a condition-led sentence.
+    quote = evidence_quote.strip(" \t\r\n。.!！？?；;")
+    return any(
+        quote in sentence and _PREFIX_CONDITION.match(sentence.strip())
+        for sentence in re.split(r"[。.!！？?；;\n]", instruction)
+    )
+
 
 _REVIEW_SCHEMA = {
     "name": "gate_semantic_authorization_review",
@@ -198,6 +233,11 @@ def _parse_review(raw, *, instruction: str) -> SemanticAuthorizationReview:
         and evidence_quote in instruction
         and not any(flags)
     )
+    failure_code = None if authorized else "unauthorized"
+    if authorized and _has_confirmation_precondition(instruction, evidence_quote):
+        authorized = False
+        reason = "原话为执行设置了前置条件，请在条件满足后重新确认。"
+        failure_code = "conditional_instruction"
     return SemanticAuthorizationReview(
         authorized=authorized,
         verdict=verdict,
@@ -205,12 +245,12 @@ def _parse_review(raw, *, instruction: str) -> SemanticAuthorizationReview:
         reason=reason,
         confidence=confidence,
         is_question=flags[0],
-        is_conditional=flags[1],
+        is_conditional=flags[1] or failure_code == "conditional_instruction",
         requests_change=flags[2],
         withholds_authorization=flags[3],
         diagnostics=diagnostic(
             "authorization",
-            failure_code=None if authorized else "unauthorized",
+            failure_code=failure_code,
             accepted=authorized,
             passes=[
                 {

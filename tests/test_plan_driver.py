@@ -1668,6 +1668,48 @@ def test_typed_candidate_selection_requires_and_uses_explicit_experiment_id(tmp_
     assert runner.calls[-1][1]["selected_experiment_id"] == selected_id
 
 
+@pytest.mark.parametrize(("text", "quote", "starts"), [
+    ("如果材料齐全就开始", "开始", False),
+    ("只有风控复核通过，才继续当前计划。", "继续当前计划", False),
+    ("等到明天的批复以后再执行。", "等到明天的批复以后再执行。", False),
+    ("请开始，但前提是已收到合规批准。", "请开始", False),
+    ("材料齐全的话请开始。", "请开始", False),
+    ("等审批之后再往下做。", "往下做", False),
+    ("按计划开始，但只有在审批完成之后。", "开始", False),
+    ("审批通过后执行当前计划。", "执行当前计划", False),
+    ("若审查通过，请按已确认的方案导出报告。", "导出报告", False),
+    ("Only if the documents are complete, go ahead.", "go ahead", False),
+    ("Proceed once the outstanding checks pass.", "Proceed", False),
+    ("Continue with the next step if approval comes in.", "Continue with the next step", False),
+    ("材料已核实齐全，现在开始。", "现在开始", True),
+    ("继续当前步骤；如果缺少字段就记录原因。", "继续当前步骤", True),
+    ("不必等待，立即开始。", "立即开始", True),
+    ("字段名是“如果”，现在开始。", "现在开始", True),
+    ("待办清单已核实，立即开始。", "立即开始", True),
+    ("只有一张表，现在继续。", "现在继续", True),
+    ("Use the if_missing column and proceed now.", "proceed now", True),
+    ("Run the current plan once, then continue.", "Run the current plan once", True),
+    ("The checks have passed. Go ahead now.", "Go ahead now", True),
+])
+def test_free_text_confirmation_checks_source_preconditions_even_if_both_reviews_approve(
+    tmp_path, text, quote, starts,
+):
+    driver, repo = _driver(tmp_path)
+    driver._require_semantic_text_authorization = True
+    driver._llm = FakeRouterLLM(
+        '{"action":"confirm","params":{},"constraint":"","reason":"start",'
+        '"confidence":"high","explicit_authorization":true}',
+        semantic_review_payload=_valid_semantic_review_payload(text, evidence_quote=quote),
+    )
+
+    driver.resume(plan_id="plan-1", user_text=text, confirmation_source="human")
+
+    assert len(driver._llm.calls) == 2
+    expected_status = PlanStatus.AWAITING_CONFIRM if starts else PlanStatus.VALIDATED
+    assert repo.load_plan("plan-1").status == expected_status
+    assert bool(driver._executor._runner.calls) is starts
+
+
 def test_llm_semantic_intent_starts_plan_overview(tmp_path):
     driver, repo = _driver(tmp_path)
     text = "方案已经看完了，就照你规划的次序推进。"
