@@ -77,6 +77,11 @@ def list_templates() -> list[WorkflowTemplate]:
     ]
 
 
+def routable_templates() -> list[WorkflowTemplate]:
+    return [template for template in list_templates()
+            if template.goal_patterns and template.id not in {"none", "novel"}]
+
+
 def builtin_template_ids() -> set[str]:
     return {
         template.id

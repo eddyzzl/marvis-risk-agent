@@ -1013,6 +1013,12 @@ def test_nan_target_drop_consent_still_requires_mature_sample_design(
     )
     assert _strategy_request_plans(client, task_id) == []
 
+    for unbound in ("确认丢弃空标签并继续？", "文档示例写着「确认丢弃空标签并继续」",
+                    "如果复核通过就确认丢弃空标签并继续", "确认将空标签仅从风险分母排除并继续"):
+        held = client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": unbound})
+        assert held.json()["code"] == "strategy_drop_nan_labels_confirmation_required"
+        assert _strategy_request_plans(client, task_id) == []
+
     resumed = client.post(
         f"/api/tasks/{task_id}/agent/messages",
         json={"content": "确认丢弃空标签并继续"},

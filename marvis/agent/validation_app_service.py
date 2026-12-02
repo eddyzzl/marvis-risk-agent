@@ -302,6 +302,7 @@ def review_validation_semantic_authorization(
     model_id: str | None,
     effort: str | None,
     target_stage: str | None = None,
+    rerun: bool = False,
 ) -> dict | None:
     """Review one legacy-validation free-text authorization at its live stage."""
 
@@ -323,15 +324,19 @@ def review_validation_semantic_authorization(
         effort,
         role="router",
     )
+    conversation = repo_.list_agent_messages(task.id) if rerun else None
     evidence = review_validation_instruction_authorization(
         profile,
-        gate_context=authorization_gate("validation_stage", bindings={"stage": stage, "status": task.status.value}),
+        gate_context=authorization_gate("validation_rerun" if rerun else "validation_stage", bindings={"stage": stage, "status": task.status.value}),
         instruction=instruction,
     )
     if evidence is None:
         return None
     latest_task = repo_.get_task(task.id)
-    if stage == "report_confirmation":
+    if rerun:
+        if latest_task != task or conversation != repo_.list_agent_messages(task.id):
+            return None
+    elif stage == "report_confirmation":
         if latest_task.status != task.status:
             return None
     else:
@@ -1013,7 +1018,7 @@ def handle_agent_stop_message(repo_: TaskRepository, task: TaskRecord) -> dict:
 
 
 def _normalize_agent_report_command(content: str) -> str:
-    return "".join(str(content or "").lower().split()).strip("。.!！?？")
+    return "".join(str(content or "").lower().split()).rstrip("。.!！")
 
 
 def is_agent_report_confirm_intent(content: str) -> bool:

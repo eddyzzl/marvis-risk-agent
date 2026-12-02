@@ -4,6 +4,26 @@ Exposure is declared here; validators, preparation and Tool execution remain
 in their respective layers.
 """
 
+STRATEGY_OPERATIONS = (
+    "develop",
+    "analyze",
+    "backtest",
+    "apply",
+    "compare",
+    "adopt",
+    "report",
+    "monitor",
+    "mine_rules",
+)
+
+STRATEGY_TYPES = (
+    "approval",
+    "reject",
+    "limit",
+    "pricing",
+    "segmentation",
+)
+
 FRESH_STANDARD_STRATEGY_WORKFLOWS = (
     "bind_business_context",
     "diagnose_time_leakage",
@@ -53,3 +73,8 @@ FRESH_STANDARD_STRATEGY_WORKFLOWS = (
     "strategy_dsl_delivery",
     "strategy_report_bundle_v2",
 )
+
+
+def strategy_operation_candidates():
+    lifecycle = tuple(f"{operation}/{kind}" for operation in STRATEGY_OPERATIONS for kind in STRATEGY_TYPES)
+    return (*FRESH_STANDARD_STRATEGY_WORKFLOWS, *lifecycle, "develop", "none")

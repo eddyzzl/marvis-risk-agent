@@ -1040,6 +1040,16 @@ def _require_strategy_pool_impact_workspace(
     return snapshot
 
 
+def _nan_label_command(state: dict) -> str:
+    draft = state.get("draft")
+    workflow = draft.get("workflow") if isinstance(draft, Mapping) else None
+    if workflow in strategy_contracts_lane._STRATEGY_POOL_MEASUREMENT_WORKFLOWS or workflow in {
+        "strategy_sample_design", "strategy_sample_design_v2"
+    }:
+        return "确认将空标签仅从风险分母排除并继续"
+    return "确认丢弃空标签并继续"
+
+
 def _append_strategy_nan_label_clarification(
     repo: TaskRepository,
     task: TaskRecord,
@@ -1070,7 +1080,6 @@ def _append_strategy_nan_label_clarification(
             "如果确实允许，点「确认将空标签仅从风险分母排除并继续」；"
             "只说「确认」不会执行。"
         )
-        explicit_command = "确认将空标签仅从风险分母排除并继续"
     else:
         message = (
             f"目标列 `{target_col}` 有 {n_nan}/{n_total} 行空或非有限标签。"
@@ -1078,7 +1087,6 @@ def _append_strategy_nan_label_clarification(
             "如果确实允许，点「确认丢弃空标签并继续」；"
             "只说「确认」不会执行。"
         )
-        explicit_command = "确认丢弃空标签并继续"
     repo.add_agent_message(
         task.id,
         role="assistant",
@@ -1092,7 +1100,7 @@ def _append_strategy_nan_label_clarification(
                 "fields": ["drop_nan_labels"],
                 strategy_contracts_lane._STRATEGY_NAN_LABEL_META_KEY: state,
             },
-            quick_reply(explicit_command),
+            quick_reply(_nan_label_command(state)),
         ),
     )
     return {

@@ -98,10 +98,35 @@ CRITIC_SYS = PromptSpec(
 # --- marvis.orchestrator.intent --------------------------------------------------
 CLASSIFY_SYS = PromptSpec(
     name="CLASSIFY_SYS",
+    version=2,
+    text=(
+        "Classify the user's whole goal. Choose an installed workflow intent only for a direct, "
+        "current request to create a plan. Choose novel only when a new workflow is explicitly "
+        "requested and no installed candidate fits. Choose none for questions, examples, quoted "
+        "commands, withheld, ambiguous or conditional requests. Quote the user's actual words "
+        "as evidence and report all safety flags. Do not invent workflow steps."
+    ),
+)
+
+WORKFLOW_INTENT_REVIEW_SYS = PromptSpec(
+    name="WORKFLOW_INTENT_REVIEW_SYS",
     version=1,
     text=(
-        "You are MARVIS intent router. Choose exactly one candidate workflow id "
-        "or novel. Do not invent workflow steps."
+        "Independently review the original goal for explicit authorization to plan now. Select "
+        "the single applicable workflow, novel for a clearly requested new workflow, or none. "
+        "Decline ambiguous, quoted, hypothetical, conditional, deferred or explanation-only "
+        "requests. Provide verbatim evidence and mark each safety flag."
+    ),
+)
+
+STRATEGY_OPERATION_REVIEW_SYS = PromptSpec(
+    name="STRATEGY_OPERATION_REVIEW_SYS",
+    version=2,
+    text=(
+        "独立核对原话要求现在执行的策略操作。从平台目录选择唯一 intent。标准工作流用其标识，"
+        "策略生命周期用 operation/type。明确要求开发但未指定类型时，只能选择 develop 收集口径。其余缺失选择 none。分析、回测、应用、采纳、"
+        "开发、生成报告不得互换。解释、引用、假设、问题、暂缓或修改已有草案均选择 none。"
+        "evidence_quote 须逐字引自原话。必须填写置信度、理由和每个安全标记。"
     ),
 )
 
@@ -1046,6 +1071,8 @@ ALL_PROMPTS: tuple[PromptSpec, ...] = (
     EXPLORE_SYS,
     CRITIC_SYS,
     CLASSIFY_SYS,
+    WORKFLOW_INTENT_REVIEW_SYS,
+    STRATEGY_OPERATION_REVIEW_SYS,
     GATE_SYSTEM_TEMPLATE,
     GATE_INSTRUCTION_ROUTER_SYS,
     GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS,
@@ -1093,6 +1120,8 @@ __all__ = [
     "EXPLORE_SYS",
     "CRITIC_SYS",
     "CLASSIFY_SYS",
+    "WORKFLOW_INTENT_REVIEW_SYS",
+    "STRATEGY_OPERATION_REVIEW_SYS",
     "GATE_SYSTEM_TEMPLATE",
     "GATE_INSTRUCTION_ROUTER_SYS",
     "GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS",

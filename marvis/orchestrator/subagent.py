@@ -119,13 +119,16 @@ class SubAgentDispatcher:
                     intent.slots,
                     sub.parent_task_id,
                 )
-            else:
+            elif intent.kind == "novel":
                 mini_plan = planner.generate(
                     sub.scope,
                     sub.parent_task_id,
                     memory_context={},
                     task_context=goal_inputs,
                 )
+
+            else:
+                raise ValueError("子任务范围不足以确定工作流，未创建计划。")
 
             problems = PlanValidator(restricted).validate(mini_plan)
             if problems:

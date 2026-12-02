@@ -79,44 +79,10 @@ from marvis.orchestrator.contracts import (
 from marvis.orchestrator.templates import get_template
 from marvis.repositories.datasets import DatasetRepository
 from marvis.repositories.task_artifacts import TaskArtifactRepository
+from marvis.intent_commands import is_confirm as is_confirm
 from marvis.state_machine import ConflictError
 from marvis.strategy_adoption import AdoptionReasonError, normalize_adoption_reason
 
-# A reply counts as confirmation of the current gate only when, after stripping
-# whitespace/punctuation, the *entire* remaining text is made up of short affirmative
-# values (see _CONFIRM_COMPACT_VALUES below). This exact-value boundary — rather
-# than a substring `.search` or arbitrary affirmative-token concatenation — is
-# what stops questions (“这样可以吗？”), conditionals (“确认没问题就继续”) and
-# embedded affirmatives from being misread as confirmation (AGT-1 / H4).
-_CONFIRM_COMPACT_VALUES = frozenset({
-    "好的",
-    "好",
-    "可以",
-    "确认",
-    "确定",
-    "没问题",
-    "同意",
-    "就这样",
-    "继续",
-    "开始",
-    "对的",
-    "对",
-    "行",
-    "ok",
-    "okay",
-    "yes",
-    "y",
-    "go",
-    "proceed",
-    "ok继续",
-    "okay继续",
-    "好的继续",
-    "好继续",
-    "可以继续",
-    "确认继续",
-    "同意继续",
-    "没问题继续",
-})
 _MODELING_RECIPE_DISPLAY_NAMES = {
     "lgb": "LightGBM",
     "xgb": "XGBoost",
@@ -134,18 +100,6 @@ _MODELING_RECIPE_DISPLAY_NAMES = {
     "mlp_multiclass": "MLP（多分类）",
     "ensemble": "集成模型",
 }
-# Interrogative guard: any hard question mark/particle disqualifies a reply from
-# being read as confirmation even if it also contains an affirmative token (e.g.
-# “这样可以吗？”, “KS高吗，可以到0.3吗”, “行不行”).
-_QUESTION = re.compile(
-    r"[?？]|吗|行不行|可不可以|能不能|好不好|对不对|是不是|呢$",
-    re.IGNORECASE,
-)
-_NEGATED_CONFIRM = re.compile(
-    r"(先别|别执行|别继续|别开始|不要|不用|不需要|不执行|不继续|先不|暂不|暂停|停止|取消|"
-    r"不开始|不确认|不可以|hold on|do\s*not|don't|dont|not\s+(start|continue|proceed|go)|stop|cancel|wait)",
-    re.IGNORECASE,
-)
 _EXPLICITLY_WITHHELD_CONFIRM = re.compile(
     r"(?:先别|先不要|暂不|不要|别)(?:再)?(?:执行|继续|开始|确认|应用|提交|运行|操作|往下(?:做|走))"
     r"|(?:不|并不)(?:执行|继续|开始|确认|同意|授权|应用|提交|运行)"
@@ -174,25 +128,6 @@ _CONFIRMATION_SOURCES = frozenset({
     CONFIRMATION_SOURCE_HUMAN,
     CONFIRMATION_SOURCE_AUTO,
 })
-
-
-def is_confirm(text: str) -> bool:
-    raw = text or ""
-    compact = _STRIP_PUNCT.sub("", raw)
-    if _QUESTION.search(raw):
-        return False
-    if _NEGATED_CONFIRM.search(raw):
-        return False
-    if not compact:
-        return False
-    if _NEGATED_CONFIRM.search(compact):
-        return False
-    # Any longer sentence, including one beginning with “确认”, belongs to the
-    # two-pass semantic route.  Keeping the deterministic path to exact values
-    # prevents a context-free task command from confirming the wrong live gate.
-    # Typed UI controls are canonicalized to an exact confirmation by the turn
-    # handler after their plan/step optimistic-lock target has been validated.
-    return compact.lower() in _CONFIRM_COMPACT_VALUES
 
 
 def confirmation_is_explicitly_withheld(text: str) -> bool:

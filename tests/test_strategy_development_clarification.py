@@ -255,6 +255,9 @@ def test_agent_mode_answer_is_not_sent_back_to_top_level_routing(
         def complete(self, **kwargs):
             caller = str(kwargs.get("caller") or "")
             self.callers.append(caller)
+            if caller == "strategy_operation_reviewer":
+                from tests.test_orch_intent import workflow_reply
+                return workflow_reply(json.loads(kwargs["user_prompt"])["instruction"], "develop")
             if caller.startswith("semantic_intent"):
                 request = json.loads(kwargs["user_prompt"])
                 return json.dumps(

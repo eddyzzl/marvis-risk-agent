@@ -60,7 +60,7 @@ def semantic_intent_context(value):
 
 
 def semantic_intent_prompt(*, task_type, instruction, context, allowed_intents):
-    from marvis.agent.semantic_intent import ALL_SEMANTIC_INTENTS, _INTENT_DEFINITIONS
+    from marvis.intent_contracts import ALL_SEMANTIC_INTENTS, _INTENT_DEFINITIONS
     from marvis.domain import VALID_TASK_TYPES
 
     allowed = list(allowed_intents)
@@ -75,8 +75,8 @@ def semantic_intent_prompt(*, task_type, instruction, context, allowed_intents):
 
 
 def semantic_intent_repair_prompt(prompt, *, fields, failure_code, had_unexpected_fields):
-    from marvis.agent.semantic_diagnostics import _FAILURES
-    from marvis.agent.semantic_intent import _FIELDS
+    from marvis.intent_diagnostics import _FAILURES
+    from marvis.intent_contracts import _FIELDS
 
     if not isinstance(prompt, StructuralPrompt):
         raise OutboundContextError("语义修复需要已批准的原始请求，未发送请求。")
@@ -102,12 +102,19 @@ def semantic_intent_repair_prompt(prompt, *, fields, failure_code, had_unexpecte
 
 
 def workflow_intent_prompt(goal, task_context, candidates):
-    from marvis.orchestrator.templates import list_templates
+    from marvis.orchestrator.templates import routable_templates
 
-    installed = {template.id for template in list_templates()} | {"novel"}
+    installed = {template.id for template in routable_templates()} | {"none", "novel"}
     if not candidates or len(candidates) > 10000 or any(item not in installed for item in candidates):
         raise OutboundContextError("工作流候选目录无效或超限，未发送请求。")
     return _mint_prompt({
         "goal": str(user_instruction(goal)), "task_context": structural_summary(task_context),
-        "candidates": list(candidates), "instruction": 'Return JSON like {"choice":"candidate_id"}.',
+        "candidates": list(candidates),
     })
+
+
+def strategy_operation_prompt(instruction):
+    from marvis.strategy_workflow_ids import strategy_operation_candidates
+
+    return _mint_prompt({"instruction": str(user_instruction(instruction)),
+                         "candidates": list(strategy_operation_candidates())})

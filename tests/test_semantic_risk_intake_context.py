@@ -52,9 +52,12 @@ def test_risk_intake_context_projects_only_known_business_choices():
 @pytest.mark.parametrize("phase", ["request_materials", "await_materials"])
 @pytest.mark.parametrize(("instruction", "intent", "withholds_action", "requests_change", "expected_kind"), [
     ("算了不看账龄了，改成算利润", "risk_profitability", False, False, "profitability"),
+    ("算了不看账龄了，改成算利润", "risk_profitability", True, True, "profitability"),
+    ("换一下，直接做终值不良吧", "risk_vtg_terminal", False, True, "vtg_terminal"),
     ("先别改成利润", "risk_profitability", True, False, "standard_vintage"),
     ("暂时不要算利润", "risk_profitability", True, False, "standard_vintage"),
     ("改成算利润，另外阈值改成 30", "risk_profitability", False, True, "standard_vintage"),
+    ("改成算利润，另外阈值改成 30", "risk_profitability", False, False, "standard_vintage"),
     ("请检查材料“切换到收益测算.xlsx”", "current_workflow", False, False, "standard_vintage"),
 ])
 def test_agent_risk_analysis_switch_respects_new_request_authorization(
@@ -72,7 +75,9 @@ def test_agent_risk_analysis_switch_respects_new_request_authorization(
             if request["instruction"] == instruction:
                 assert request["current_context"]["risk_setup_phase"] == phase
                 assert request["current_context"]["analysis_kind"] == "standard_vintage"
-                return _intent_reply(instruction, intent=intent,
+                quote = ("改成算利润" if expected_kind == "profitability" and kwargs["caller"] == "semantic_intent_reviewer"
+                         else instruction)
+                return _intent_reply(instruction, intent=intent, evidence_quote=quote,
                                      requests_change=requests_change, withholds_action=withholds_action)
             pending_intent = ("risk_standard_vintage"
                               if request["current_context"]["risk_setup_phase"] == "ask_goal"
@@ -100,9 +105,9 @@ def test_agent_risk_analysis_switch_respects_new_request_authorization(
         switched = client.post(url + "/messages", json={"content": instruction})
         assert switched.status_code == 202, switched.text
         last = [message for message in switched.json()["messages"] if message["role"] == "assistant"][-1]
-        if withholds_action:
+        if withholds_action and expected_kind == "standard_vintage":
             assert last["metadata"]["semantic_diagnostics"]["failure_code"] == "semantic_intent_unsafe_decision"
-        if requests_change:
+        if requests_change and expected_kind == "standard_vintage":
             assert last["metadata"]["kind"] == "clarification"
             assert "单独" in last["content"]
             assert "risk_analysis_intake" not in last["metadata"]

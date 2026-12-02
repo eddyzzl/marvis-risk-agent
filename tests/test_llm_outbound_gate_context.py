@@ -9,7 +9,7 @@ from marvis.llm_outbound_gate_context import ApprovedGateContext, authorization_
 from tests.test_llm_outbound import Wire
 
 
-@pytest.mark.parametrize("purpose", ["portfolio_order", "labeling_proposal", "execute_plan", "current_step", "role_assignment", "validation_stage"])
+@pytest.mark.parametrize("purpose", ["portfolio_order", "labeling_proposal", "execute_plan", "current_step", "role_assignment", "validation_stage", "validation_rerun"])
 def test_installed_confirmation_purpose_reaches_actual_protocol_without_local_prose(monkeypatch, purpose):
     wire = Wire(monkeypatch)
     instruction = "立即按当前已展示的口径执行，并保留已有风险说明。"

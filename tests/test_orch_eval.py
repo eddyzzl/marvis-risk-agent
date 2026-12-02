@@ -1217,7 +1217,12 @@ def _plan_json(steps: list[dict]) -> str:
     return json.dumps({"steps": steps})
 
 
-_TEMPLATE_HIT_SCRIPT = ['{"choice":"model_validation"}']
+def _workflow_script(case_id, workflow):
+    from tests.test_orch_intent import workflow_reply
+
+    goal = next(case.goal for case in initial_eval_cases() if case.id == case_id)
+    return [workflow_reply(goal, workflow)] * 2
+
 
 _PLAN_GEN_SCRIPT = [
     _plan_json([
@@ -1621,8 +1626,8 @@ _VINTAGE_LONG_CONTEXT_SCRIPT = [
 ]
 
 _CASE_SCRIPTS: dict[str, list[str]] = {
-    "fixed_model_validation_template": _TEMPLATE_HIT_SCRIPT,
-    "fixed_standard_modeling_plan": _TEMPLATE_HIT_SCRIPT,
+    "fixed_model_validation_template": _workflow_script("fixed_model_validation_template", "model_validation"),
+    "fixed_standard_modeling_plan": _workflow_script("fixed_standard_modeling_plan", "standard_modeling"),
     "adaptive_strategy_decision_replan": _STRATEGY_REPLAN_SCRIPT,
     "adaptive_feature_derivation_replan": _FEATURE_REPLAN_SCRIPT,
     "novel_draft_research_explore": _EXPLORE_SCRIPT,
@@ -2028,10 +2033,7 @@ def test_eval_orchestrator_run_eval_case_drives_real_planner_and_validator():
         trace = orchestrator.run_eval_case(case, model_id="fixture-model", tier="balanced")
         result = score_case(case, trace, model_id="fixture-model", tier="balanced")
 
-        if case.id == "fixed_standard_modeling_plan":
-            assert llm.calls == []
-        else:
-            assert llm.calls, f"{case.id}: LLM was never invoked"
+        assert llm.calls, f"{case.id}: LLM was never invoked"
         assert set(trace.tools).isdisjoint(case.expected.get("forbidden_tools", [])), (
             f"{case.id}: forbidden tool entered trace: {trace.tools}"
         )
@@ -2062,7 +2064,7 @@ def test_fixed_standard_modeling_uses_production_template_contract():
         for case in initial_eval_cases()
         if case.id == "fixed_standard_modeling_plan"
     )
-    llm = _ScriptedLLM(['{"choice":"novel"}'])
+    llm = _ScriptedLLM(_CASE_SCRIPTS[case.id])
 
     trace = EvalOrchestrator(lambda: llm).run_eval_case(
         case,
@@ -2076,7 +2078,7 @@ def test_fixed_standard_modeling_uses_production_template_contract():
         tier="balanced",
     )
 
-    assert llm.calls == []
+    assert len(llm.calls) == 2
     assert trace.plan is not None
     assert trace.plan.template_id == "standard_modeling"
     assert trace.plan_valid is True

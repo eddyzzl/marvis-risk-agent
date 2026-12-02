@@ -8,12 +8,13 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
-from marvis.llm_json import load_json_object
+from marvis.llm_json import AmbiguousDecisionObject, decode_single_decision_object
 from marvis.agent.strategy_control_labels import (
     ECONOMICS_LABELS as _ECONOMICS_LABELS,
     STRATEGY_TYPE_LABELS as _TYPE_LABELS,
     join_control_labels as _join_control_labels,
 )
+from marvis.strategy_workflow_ids import STRATEGY_OPERATIONS, STRATEGY_TYPES
 from marvis.agent.strategy_workflows import (
     FRESH_STANDARD_STRATEGY_WORKFLOWS,
     REPLAYABLE_STANDARD_STRATEGY_WORKFLOWS,
@@ -47,26 +48,6 @@ from .diagnostics import DIAGNOSTIC_PROMPT_CONTRACT
 _SYSTEM = STRATEGY_REQUEST_COMPILER_SYS.text
 
 logger = logging.getLogger("marvis.agent.strategy_request_compiler")
-
-STRATEGY_OPERATIONS = (
-    "develop",
-    "analyze",
-    "backtest",
-    "apply",
-    "compare",
-    "adopt",
-    "report",
-    "monitor",
-    "mine_rules",
-)
-
-STRATEGY_TYPES = (
-    "approval",
-    "reject",
-    "limit",
-    "pricing",
-    "segmentation",
-)
 
 STRATEGY_REQUEST_KINDS = (
     "strategy_lifecycle",
@@ -539,6 +520,8 @@ def compile_strategy_request(
                 caller=caller,
             )
         return grounded
+    if outcome.result.clarification_code == "strategy_operation_ambiguous":
+        return outcome.result
     if _sample_design.utterance_targets_strategy_sample_design(normalized_utterance):
         return _correct_sample_design_v2_request(
             llm,
@@ -573,6 +556,19 @@ def compile_strategy_request(
         caller=caller,
         attempt_kind="generic_repair",
     )
+    if repaired_outcome.accepted and repaired_outcome.result.draft is not None:
+        try:
+            original = decode_single_decision_object(raw)
+        except (TypeError, ValueError):
+            original = {}
+        corrected = repaired_outcome.result.draft
+        for field, choices in (("request_kind", STRATEGY_REQUEST_KINDS),
+                               ("operation", STRATEGY_OPERATIONS), ("strategy_type", STRATEGY_TYPES),
+                               ("workflow", STANDARD_STRATEGY_WORKFLOWS)):
+            value = original.get(field)
+            if isinstance(value, str) and value in choices and getattr(corrected, field, None) != value:
+                return _contracts._clarification("格式修复改变了原策略操作，请明确要执行的操作。",
+                                                 code="strategy_operation_ambiguous", fields=(field,))
     if repaired_outcome.accepted:
         return _refinement_report._ground_refinement_request(
             grounding_utterance,
@@ -1005,15 +1001,19 @@ def _validate_reply(
             code="strategy_request_too_complex",
             fields=("reply",),
         )
-    payload, error = load_json_object(raw)
-    if payload is None:
+    try:
+        payload = decode_single_decision_object(raw)
+    except AmbiguousDecisionObject:
+        return _contracts._invalid("策略响应含有互相冲突或无效的操作字段，请明确单一请求。",
+                                   code="strategy_operation_ambiguous", fields=("operation",))
+    except (TypeError, ValueError):
         _log_json_parse_failure(
             raw,
             caller=caller,
             attempt_kind=attempt_kind,
         )
         message = "模型返回的策略草案不是有效 JSON 对象，请重新说明策略请求。"
-        return _contracts._ValidationOutcome(_contracts._clarification(message), False, error or message)
+        return _contracts._ValidationOutcome(_contracts._clarification(message), False, message)
     return _validate_payload(
         payload,
         whitelist,

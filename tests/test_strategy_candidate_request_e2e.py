@@ -33,7 +33,7 @@ def _install_llm(monkeypatch, llm: _FakeLLM) -> None:
     )
 
 
-def _task(client: TestClient, tmp_path: Path) -> str:
+def _task(client: TestClient, tmp_path: Path, *, run_mode="manual") -> str:
     source = tmp_path / "candidate-source"
     source.mkdir(parents=True, exist_ok=True)
     pd.DataFrame(
@@ -52,7 +52,7 @@ def _task(client: TestClient, tmp_path: Path) -> str:
             "validator": "qa",
             "source_dir": str(source),
             "task_type": "strategy",
-            "run_mode": "manual",
+            "run_mode": run_mode,
             "target_col": "bad",
             "score_col": "score",
         },
@@ -259,3 +259,40 @@ def test_collection_development_fails_closed_before_llm_or_plan(
     assert guidance["metadata"]["entry"] == "collectionWorkspacePanel"
     assert llm.calls == []
     assert client.get(f"/api/tasks/{task_id}/plans").json()["plans"] == []
+
+@pytest.mark.slow
+@pytest.mark.e2e
+def test_agent_candidate_operation_review_preserves_real_parameter_and_adoption_gates(tmp_path, monkeypatch):
+    from tests.test_orch_intent import workflow_reply
+
+    client = TestClient(create_app(tmp_path))
+    task_id = _task(client, tmp_path, run_mode="agent")
+    materialize_mature_strategy_sample_design(client, task_id, monkeypatch)
+    goal = "按 income 开发三档风险分群候选策略"
+    compiled = {"operation":"develop", "strategy_type":"segmentation",
+                "candidate_design":{"method":"single_variable_segmentation", "feature_col":"income", "n_bands":3}}
+    calls = []
+
+    class Client:
+        def complete(self, **kwargs):
+            caller = kwargs.get("caller")
+            calls.append(caller)
+            if caller == "strategy_request_compiler":
+                return json.dumps(compiled)
+            if caller == "strategy_operation_reviewer":
+                return workflow_reply(goal, "develop/segmentation")
+            if caller in {"semantic_intent_router", "semantic_intent_reviewer"}:
+                return workflow_reply(goal, "strategy_workflow")
+            raise AssertionError(f"unexpected caller {caller}")
+
+    fake = Client()
+    _install_llm(monkeypatch, fake)
+    monkeypatch.setattr("marvis.routers.validation_agent.resolve_driver_agent_client", lambda *args, **kwargs: fake)
+    response = client.post(f"/api/tasks/{task_id}/agent/messages", json={"content":goal})
+    assert response.status_code == 202, response.text
+    assert calls[:4] == ["semantic_intent_router", "semantic_intent_reviewer", "strategy_request_compiler",
+                         "strategy_operation_reviewer"], calls
+    plans = client.get(f"/api/tasks/{task_id}/plans").json()["plans"]
+    assert [p["template_id"] for p in plans] == ["strategy_sample_design", "deterministic_strategy_candidate_development"]
+    assert plans[-1]["status"] == "awaiting_confirm"
+    assert any(s["status"] == "done" for s in plans[-1]["steps"])

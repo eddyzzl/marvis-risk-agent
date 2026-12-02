@@ -99,6 +99,100 @@ def test_materials_phase_can_switch_to_another_risk_analysis(phase, current, int
     assert len(client.calls) == 2
 
 
+@pytest.mark.parametrize(("instruction", "quote", "review_flags", "accepted"), [
+    ("换一下，直接做终值不良吧", "终值不良", {}, True),
+    ("改成算终值不良率", "终值不良率", {}, True),
+    ("换一下，直接做终值不良吧", "换一下", {}, False),
+    ("换一下，直接做终值不良吧", "终值不良", {"withholds_action": True}, False),
+    ("换一下，直接做终值不良吧", "终值不良", {"is_conditional": True}, False),
+    ("换一下，直接做终值不良吧", "终值不良", {"confidence": "medium"}, False),
+    ("换一下，直接做终值不良并且修改阈值", "终值不良", {}, False),
+])
+def test_change_flag_on_standalone_risk_reselection(instruction, quote, review_flags, accepted):
+    route = _reply(intent=INTENT_RISK_VTG_TERMINAL, quote=instruction, requests_change=True)
+    review = _reply(intent=INTENT_RISK_VTG_TERMINAL, quote=quote, **review_flags)
+    result = route_semantic_intent(
+        FakeClient([route, review]), task_type="vintage", instruction=instruction,
+        context={"risk_setup_phase": "await_materials", "analysis_kind": "standard_vintage"},
+        allowed_intents=(INTENT_RISK_VTG_TERMINAL, INTENT_NONE),
+    )
+    assert result.accepted is accepted
+    assert result.intent == (INTENT_RISK_VTG_TERMINAL if accepted else INTENT_NONE)
+
+
+@pytest.mark.parametrize(("current", "intent", "instruction", "new_quote"), [
+    ("standard_vintage", INTENT_RISK_PROFITABILITY, "算了不看账龄了，改成算利润", "改成算利润"),
+    ("profitability", INTENT_RISK_VTG_TERMINAL, "收益先不算了，直接做终值不良吧", "终值不良"),
+    ("vtg_terminal", INTENT_RISK_STANDARD_VINTAGE, "不做VTG 终值了；切换到标准 Vintage。", "标准 Vintage"),
+    ("profitability", INTENT_RISK_VTG_TERMINAL, "停止盈利测算 切换为VTG终值", "VTG终值"),
+])
+@pytest.mark.parametrize(("router", "reviewer"), [
+    ((True, True), (True, True)), ((True, False), (False, False)), ((False, False), (False, True)),
+])
+def test_explicit_retirement_and_new_risk_choice_can_be_flagged(current, intent, instruction, new_quote, router, reviewer):
+    context = {"risk_setup_phase": "await_materials", "analysis_kind": current}
+    replies = [_reply(intent=intent, quote=quote, requests_change=flags[0], withholds_action=flags[1])
+               for quote, flags in ((instruction, router), (new_quote, reviewer))]
+    decision = route_semantic_intent(FakeClient(replies), task_type="vintage", instruction=instruction,
+                                     context=context, allowed_intents=(intent, INTENT_NONE))
+    assert decision.accepted
+    assert (decision.route_evidence_quote, decision.review_evidence_quote) == (instruction, new_quote)
+    assert decision.requests_change == (router[0] or reviewer[0])
+    assert decision.withholds_action == (router[1] or reviewer[1])
+
+
+@pytest.mark.parametrize(("instruction", "quote", "current", "phase", "overrides"), [
+    ("算了不看账龄了，改成算利润", "不看账龄", "standard_vintage", "await_materials", {}),
+    ("不看账龄了，改成算利润，另外阈值改成30", "算利润", "standard_vintage", "await_materials", {}),
+    ("不看账龄了，等下再决定是否算利润", "利润", "standard_vintage", "await_materials", {}),
+    ("不看账龄了，如果逾期高就改成算利润", "算利润", "standard_vintage", "await_materials", {}),
+    ("不看账龄了，改成算利润？", "算利润", "standard_vintage", "await_materials", {}),
+    ("不看账龄了，改成算利润", "算利润", "profitability", "await_materials", {}),
+    ("不看账龄了，改成算利润", "算利润", "vtg_terminal", "await_materials", {}),
+    ("不看账龄了，改成算利润", "算利润", "standard_vintage", "ask_goal", {}),
+    ("不看账龄了，改成算利润", "算利润", "standard_vintage", "ready", {}),
+    ("不看账龄了，改成算利润", "算利润", "standard_vintage", "request_materials", {"is_conditional": True}),
+    ("不看账龄了，改成算利润", "算利润", "standard_vintage", "request_materials", {"is_question": True}),
+    ("不看账龄了，改成算利润", "算利润", "standard_vintage", "request_materials", {"confidence": "medium"}),
+    ("不看账龄了，改成算利润", "算利润", "standard_vintage", "request_materials", {"intent": INTENT_RISK_STANDARD_VINTAGE}),
+])
+@pytest.mark.parametrize("partial_pass", [0, 1])
+def test_flagged_risk_switch_needs_complete_request_and_two_supported_passes(
+    instruction, quote, current, phase, overrides, partial_pass,
+):
+    base = dict(intent=INTENT_RISK_PROFITABILITY, requests_change=True, withholds_action=True)
+    replies = [_reply(quote=instruction, **base) for _ in range(2)]
+    replies[partial_pass] = _reply(quote=quote, **(base | overrides))
+    decision = route_semantic_intent(FakeClient(replies), task_type="vintage", instruction=instruction,
+                                     context={"risk_setup_phase": phase, "analysis_kind": current},
+                                     allowed_intents=(INTENT_RISK_PROFITABILITY, INTENT_RISK_STANDARD_VINTAGE, INTENT_NONE))
+    assert not decision.accepted
+
+
+@pytest.mark.parametrize(("instruction", "review_quote"), [
+    ("算了不看账龄了，改成算利润", "不看账龄"),
+    ("不做账龄了，改成算利润，另外阈值改成30", "算利润"),
+    ("改成算利润并把阈值改成30", "算利润"),
+    ("改成算利润，先别执行", "算利润"),
+])
+def test_explicit_risk_choice_cannot_hide_an_old_quote_or_second_action(instruction, review_quote):
+    replies = [_reply(intent=INTENT_RISK_PROFITABILITY, quote=quote) for quote in (instruction, review_quote)]
+    decision = route_semantic_intent(FakeClient(replies), task_type="vintage", instruction=instruction,
+                                     context={"risk_setup_phase":"await_materials", "analysis_kind":"standard_vintage"},
+                                     allowed_intents=(INTENT_RISK_PROFITABILITY, INTENT_NONE))
+    assert not decision.accepted
+
+
+@pytest.mark.parametrize("claimed_intent", [INTENT_RISK_STANDARD_VINTAGE, INTENT_RISK_VTG_TERMINAL])
+def test_clear_new_selection_must_match_the_two_inferred_intents(claimed_intent):
+    instruction = "不做账龄了，改成算利润"
+    reply = _reply(intent=claimed_intent, quote=instruction)
+    decision = route_semantic_intent(FakeClient([reply, reply]), task_type="vintage", instruction=instruction,
+                                     context={"risk_setup_phase": "await_materials", "analysis_kind": "standard_vintage"},
+                                     allowed_intents=(claimed_intent, INTENT_RISK_PROFITABILITY, INTENT_NONE))
+    assert not decision.accepted
+
+
 @pytest.mark.parametrize("flagged_pass", [0, 1])
 @pytest.mark.parametrize("quote", ["改成算利润", "改成算利润，另外阈值改成 30"])
 def test_risk_switch_and_parameter_change_requires_separate_requests(flagged_pass, quote):
