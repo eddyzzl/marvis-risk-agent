@@ -65,9 +65,18 @@ def _with_workbench_context(script: str, app_js: str) -> str:
     prefix.insert(0, f"import {{ createTaskActivityOwner }} from {json.dumps(activity_url)};")
     if not re.search(r"\b(?:let|const|var)\s+taskActivities\b", script):
         prefix.append("const taskActivities = createTaskActivityOwner();")
-    for name in ("renderBusyActivity", "claimBusy", "releaseBusy"):
-        if not re.search(rf"\bfunction\s+{name}\b", script):
-            prefix.append(_slice_function(app_js, f"function {name}("))
+    if re.search(r"\b(claimBusy|releaseBusy|renderBusyActivity)\b", script):
+        actions_url = (STATIC_DIR / "js/workbench-actions.js").as_uri()
+        prefix.insert(0, f"import {{ createWorkbenchActivity }} from {json.dumps(actions_url)};")
+        prefix.append("""
+const {claimBusy, releaseBusy, renderBusyActivity} = createWorkbenchActivity({
+  taskSession, taskActivities,
+  isWorkbenchTaskId: (id) => isWorkbenchTaskId(id),
+  setActionStatus: (...args) => setActionStatus(...args),
+  refreshBusyViews() { renderWorkflowStepper(); renderPetState(); updateAgentSendDisabled(); },
+  renderAgentConversation: () => renderAgentConversation(),
+});
+""")
     for name in ("renderWorkflowStepper", "renderPetState", "updateAgentSendDisabled"):
         if not re.search(rf"\bfunction\s+{name}\b", script):
             prefix.append(f"function {name}() {{}}")
@@ -1556,49 +1565,24 @@ console.log(JSON.stringify({failed, running}));
 
 
 def test_global_settings_actions_do_not_mark_selected_task_busy():
-    app_js = _read_static("app.js")
-    set_busy_start = app_js.index("function renderBusyActivity")
-    set_busy_end = app_js.index("function requireTaskId", set_busy_start)
-    script = "\n".join(
-        [
-            "const taskBusyActions = new Map();",
-            "let globalBusyAction = null;",
-            "let selectedTaskId = 'task-done';",
-            "const events = [];",
-            "function setActionStatus(...args) { events.push(['status', ...args]); }",
-            "function renderWorkflowStepper() { events.push(['stepper']); }",
-            "function renderAgentConversation() { events.push(['conversation']); }",
-            "function renderPetState() { events.push(['pet']); }",
-            "function updateAgentSendDisabled() { events.push(['send']); }",
-            "function renderAll() { events.push(['render']); }",
-            "const agentMemoryPanel = { setStatus: (...args) => events.push(['memory', ...args]) };",
-            "const draftToolsPanel = { setStatus: (...args) => events.push(['draft', ...args]) };",
-            "function renderActionError(...args) { events.push(['action-error', ...args]); }",
-            "function setCreateStatus(...args) { events.push(['create', ...args]); }",
-            "function actionCancelledStatusTitle(actionId) { return `${actionId} cancelled`; }",
-            "function actionFailureStatusTitle(actionId) { return `${actionId} failed`; }",
-            "async function refreshTasks() { events.push(['refresh']); }",
-            app_js[set_busy_start:set_busy_end],
-            _slice_function(app_js, "async function runAction("),
-            "await runAction(async () => { events.push(['global-action', taskActivities.action('task-done')]); }, {",
-            "  actionId: 'executionEnvironment',",
-            "  taskScoped: false,",
-            "});",
-            "let taskScopedSizeDuringAction = null;",
-            "await runAction(async () => {",
-            "  taskScopedSizeDuringAction = taskActivities.action('task-done');",
-            "}, { actionId: 'scan' });",
-            "process.stdout.write(JSON.stringify({",
-            "  globalActionDidNotMarkTask: events.some((event) => event[0] === 'global-action' && event[1] === null),",
-            "  taskScopedSizeDuringAction,",
-            "  finalTaskBusySize: taskActivities.action('task-done'),",
-            "  statusEvents: events.filter((event) => event[0] === 'status').length,",
-            "}));",
-        ]
-    )
-
-    script = _with_workbench_context(script, app_js)
-    script = session_projection_fixture(script)
+    script = """
+import {createTaskSession} from './marvis/static/js/task-session.js';
+import {createWorkbenchActivity,createWorkbenchActionRunner} from './marvis/static/js/workbench-actions.js';
+const taskSession=createTaskSession();taskSession.selectTask({id:'task-done'});
+const taskActivities=taskSession.activities, taskRequests=taskSession.requests;
+let statusEvents=0;
+const setActionStatus=()=>statusEvents++;
+const {claimBusy,releaseBusy}=createWorkbenchActivity({
+  taskSession,taskActivities,isWorkbenchTaskId:()=>true,setActionStatus,refreshBusyViews(){},renderAgentConversation(){},
+});
+const runAction=createWorkbenchActionRunner({taskSession,taskRequests,claimBusy,releaseBusy,renderAll(){},setActionStatus});
+let globalActionDidNotMarkTask=false,taskScopedSizeDuringAction=null;
+await runAction(()=>{globalActionDidNotMarkTask=taskActivities.action('task-done')===null;},
+  {actionId:'executionEnvironment',taskScoped:false});
+await runAction(()=>{taskScopedSizeDuringAction=taskActivities.action('task-done');},{actionId:'scan'});
+process.stdout.write(JSON.stringify({globalActionDidNotMarkTask,taskScopedSizeDuringAction,
+  finalTaskBusySize:taskActivities.action('task-done'),statusEvents}));
+"""
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script],
         check=True,
@@ -3495,11 +3479,15 @@ def test_validation_evidence_sections_reveal_only_after_their_stage_completes():
         "let selectedTaskId = 'task';",
         "let selectedTask = null;",
         workbench_status_fixture("notebookReproducibilityComplete, metricOverviewComplete"),
-        _slice_function(app_js, "function shouldShowReproducibilitySection("),
-        _slice_function(app_js, "function shouldShowMetricSection("),
+        "const {createValidationEvidencePresenter}=await import('./marvis/static/js/validation-evidence.js');",
+        "const shown={},$=id=>({classList:{toggle:(_name,hide)=>{shown[id]=!hide;}}});",
+        "const {renderReproducibilitySectionVisibility,renderMetricSectionVisibility}=createValidationEvidencePresenter({",
+        "  $,taskSession,workbenchTask:()=>selectedTask,workbenchTaskId:()=>selectedTaskId,taskUsesPlanRail:()=>false,",
+        "  syncScoringSectionCopy:()=>{},notebookReproducibilityComplete,metricOverviewComplete});",
         "function visible(task) {",
         "  selectedTask = task; selectedTaskId = task.id;",
-        "  return { reproducibility: shouldShowReproducibilitySection(), metrics: shouldShowMetricSection() };",
+        "  renderReproducibilitySectionVisibility();renderMetricSectionVisibility();",
+        "  return {reproducibility:shown.notebookSection,metrics:shown.metricSection};",
         "}",
         "process.stdout.write(JSON.stringify({",
         "  failedNotebook: visible({ id: 'n', status: 'failed', failure_stage: 'notebook' }),",

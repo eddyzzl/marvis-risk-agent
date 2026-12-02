@@ -1,3 +1,6 @@
+import { createConversationMessageLayout } from "./js/conversation-message-layout.js";
+import { createWorkbenchConversation } from "./js/workbench-conversation.js";
+import { createValidationEvidencePresenter, createTaskEvidenceReader } from "./js/validation-evidence.js";
 import { createValidationProgress } from "./js/validation-progress.js";
 import { createValidationStepRail } from "./js/validation-step-rail.js";
 import { createValidationStepModel } from "./js/validation-step-model.js";
@@ -5,7 +8,7 @@ import { createAgentMessageRenderer } from "./js/agent-message-renderer.js";
 import { createManualValidationActions } from "./js/manual-validation-actions.js";
 import { createReportDraftConfirmation } from "./js/report-draft-confirmation.js";
 import { createAgentGateBodyRenderer, driverGateRedFlags } from "./js/agent-gate-content.js";
-import { createAgentMessageLabels, agentMessageIsResult, agentThinkingHtml, formatAgentMessageContent } from "./js/agent-message-labels.js";
+import { createAgentMessageLabels } from "./js/agent-message-labels.js";
 import { createValidationScanEvidence } from "./js/validation-scan-evidence.js";
 import { createReportDraftWorkspace } from "./js/report-draft-workspace.js";
 import { createWorkflowInspectors } from "./js/workflow-inspectors.js";
@@ -15,7 +18,7 @@ import { createResultScrollController } from "./js/result-scroll.js";
 import { createLLMSettingsController } from "./js/llm-settings.js";
 import { createComposerPreferences } from "./js/composer-preferences.js";
 import { createComposerPreferencesController, agentModelConfigurationErrorMessage } from "./js/composer-preferences-controller.js";
-import { createActionFeedback, humanizeActionError, validationBatchErrorTitle } from "./js/action-feedback.js";
+import { createActionFeedback, validationBatchErrorTitle } from "./js/action-feedback.js";
 import { createTaskDeletionController } from "./js/task-deletion.js";
 import { createTaskListController } from "./js/task-list-controller.js";
 import { createTaskListModel } from "./js/task-list-model.js";
@@ -26,10 +29,8 @@ import { createWorkbenchSidebar } from "./js/workbench-sidebar.js";
 import { createDriverResultTables } from "./js/driver-result-tables.js";
 import { createExecutionEnvironmentController } from "./js/execution-environment.js";
 import { mountComposerControls } from "./js/composer-controls.js";
-import { renderAgentMemoryReferences as agentMemoryReferencesHtml, memoryCitationContent } from "./js/agent-memory-references.js";
 import { createAgentMessageDisplay } from "./js/agent-message-display.js";
 import { agentPersistentTimelineElementIds, createAgentEvidenceTimeline } from "./js/agent-evidence-timeline.js";
-import { syncAgentEvidenceCards } from "./js/agent-evidence-presentation.js";
 import { createAgentValidationConversation } from "./js/agent-validation-conversation.js";
 import { createBlindOotController } from "./js/blind-oot-controller.js";
 import { createCollectionWorkspaceController } from "./js/collection-workspace-controller.js";
@@ -41,14 +42,13 @@ import { createWorkerIsolationPanel } from "./js/worker_isolation_panel.js";
 import { createNotebookTrustController } from "./js/notebook-trust.js";
 import { createRiskContextPanel } from "./js/risk-context-panel.js";
 import { createInstitutionAdapterPanel } from "./js/institution-adapter-panel.js";
-import { api, describeError } from "./js/api.js";
+import { createWorkbenchActivity, createWorkbenchActionRunner, requireTaskId } from "./js/workbench-actions.js";
+import { api } from "./js/api.js";
 import { installUiFeedback, reportUiError } from "./js/ui-feedback.js";
 import {
   getUiLocale,
   installUiLanguage,
-  localizeHtml,
   onUiLocaleChange,
-  t,
   UI_LOCALE_LOAD_ERROR_EVENT,
 } from "./js/i18n.js";
 import { createTaskSession } from "./js/task-session.js";
@@ -56,13 +56,6 @@ import {
   createAgentMemoryPanelController,
 } from "./js/agent-memory-panel.js";
 import { createDraftToolsPanelController } from "./js/draft-tools-panel.js";
-import {
-  agentReportMessagesForDisplay,
-} from "./js/agent-conversation-view.js";
-import {
-  lastGateMessageId,
-  updateAgentMessageContentsInPlace as updateAgentMessageContentsInPlaceDom,
-} from "./js/agent-conversation-mount.js";
 import { applyBranding, normalizeBranding } from "./js/branding.js";
 import { createCreateTaskDialogController } from "./js/create-task-dialog.js";
 import {
@@ -75,7 +68,7 @@ import { createLayoutResizeController } from "./js/layout-resize.js";
 import { createMaterialBindingDialogController } from "./js/material-binding-dialog.js";
 import { createWorkbenchChrome } from "./js/workbench-chrome.js";
 import { createWorkbenchViewport } from "./js/workbench-viewport.js";
-import { bindSuggestionAccept, latestSuggestedReply, suggestionFromPlaceholder } from "./js/composer-suggestion.js";
+import { bindSuggestionAccept, suggestionFromPlaceholder } from "./js/composer-suggestion.js";
 import { createWorkflowStepNavigation } from "./js/workflow-step-navigation.js";
 import { createTaskSelection, createTaskStarter } from "./js/task-creation.js";
 import { createTaskNavigation } from "./js/task-navigation.js";
@@ -84,16 +77,12 @@ import { createHomeTaskLaunch } from "./js/home-task-launch.js";
 import { createHomeComposer } from "./js/home-composer.js";
 import { createValidationMetricPreview } from "./js/validation-metric-preview.js";
 import { createTaskComposer, agentComposerStopIntent } from "./js/task-composer.js";
-import { agentMessageIsStreaming, agentMessageIsThinking, createAgentTyping } from "./js/agent-typing.js";
+import { createAgentTyping } from "./js/agent-typing.js";
 import { createPlatformConfirmController } from "./js/platform-confirm.js";
 import { createAgentMessageReader } from "./js/agent-message-reader.js";
 import { createWorkbenchTaskPulse } from "./js/workbench-task-pulse.js";
 import { createProgressPollRegistry, createVisiblePollScheduler } from "./js/polling.js";
 import { renderAgentMarkdown } from "./js/render-agent.js";
-import {
-  latestPendingReportDraftMessageId,
-  latestReportDraftMessageId,
-} from "./js/report-draft-table.js";
 import { createConversationArtifacts, RAIL_ARTIFACT_ICONS } from "./js/conversation-artifacts.js";
 import { bindTaskRowPreview } from "./js/task-row-preview.js";
 import { attachCalibrationInteractions } from "./js/metric-tables.js";
@@ -134,21 +123,15 @@ import {
 } from "./js/v2/portfolio_setup_panel.js";
 import { uploadDataset } from "./js/v2/api_v2.js";
 import { renderAdoptionGate as agentMessageAdoptionGateHtml } from "./js/v2/adoption_gate_controller.js";
-import {
-  driverManualAnalysisHtml as driverManualAnalysisHtmlController,
-  filterRecoveredWorkflowFailures,
-  lastAssistantMessageId as lastAssistantMessageIdController,
-} from "./js/v2/driver_manual_analysis.js";
+import { driverManualAnalysisHtml as driverManualAnalysisHtmlController } from "./js/v2/driver_manual_analysis.js";
 import {
   emptyConversationAction,
   emptyConversationActionHtml,
-  settledConversationActionIds,
 } from "./js/conversation-action-cards.js";
 import { createValidationContractActions } from "./js/validation-contract-actions.js";
 import { createValidationContractPanel } from "./js/validation-contract-panel.js";
 import { createConversationResultFolds } from "./js/conversation-result-folds.js";
 import { createLazyRefreshPanel } from "./js/lazy-panel.js";
-import { hasWorkflowErrorDiagnostic } from "./js/v2/workflow_error_card.js";
 import {
   confirmationSnapshotsEqual,
   createDriverGateApi,
@@ -164,7 +147,6 @@ import {
 } from "./js/v2/join_gate_controller.js";
 import { renderModelingSetupPanel as agentMessageModelingSetupHtml } from "./js/v2/modeling_setup_panel.js";
 import { renderModelDeliveryPanel as agentMessageModelDeliveryHtml } from "./js/v2/model_delivery_panel.js";
-import { hideSupersededTuningThinking } from "./js/v2/model_tuning_progress.js";
 import { renderFeatureBinningGate as agentMessageFeatureBinningHtml } from "./js/v2/feature_binning_gate.js";
 import { renderSpecialValueGate as agentMessageSpecialValuesHtml } from "./js/v2/special_value_gate.js";
 import {
@@ -172,10 +154,7 @@ import {
   taskUsesPlanRail,
 } from "./js/v2/plan_rail_controller.js";
 import { renderScreenGateTable as agentMessageScreenTableHtml } from "./js/v2/screen_gate_controller.js";
-import {
-  isStrategyClarificationMessage as isStrategyClarificationMessageController,
-  renderStrategyClarification as agentMessageStrategyClarificationHtml,
-} from "./js/v2/strategy_clarification_controller.js";
+import { renderStrategyClarification as agentMessageStrategyClarificationHtml } from "./js/v2/strategy_clarification_controller.js";
 import { createStrategyCandidateLabController } from "./js/v2/strategy_candidate_lab_controller.js";
 import { getSelectedTier, onSelectedTierChange } from "./js/v2/state_v2.js";
 import {
@@ -190,9 +169,7 @@ import {
   $,
   clamp,
   escapeHtml,
-  fileName,
   setHtmlIfChanged,
-  setTextIfChanged,
   signatureFromParts,
 } from "./js/ui-utils.js";
 
@@ -285,6 +262,29 @@ const {
   applyAgentTaskComposerPreferences: (id) => applyAgentTaskComposerPreferences(id), prepareResultScrollRestoreForTask,
 });
 const taskActivities = taskSession.activities;
+const { claimBusy, releaseBusy, renderBusyActivity } = createWorkbenchActivity({
+  taskActivities, taskSession, isWorkbenchTaskId, setActionStatus,
+  renderAgentConversation: () => renderAgentConversation(),
+  refreshBusyViews() {
+    renderWorkflowStepper();
+    historicalReplayController.render();
+    riskContextPanel.render();
+    institutionAdapterPanel.render();
+    operationsExtensionsPanel.render();
+    collectionWorkspaceController.render();
+    renderPetState();
+    updateAgentSendDisabled();
+  },
+});
+const runAction = createWorkbenchActionRunner({
+  taskSession, taskRequests, claimBusy, releaseBusy, setActionStatus, actionCancelledStatusTitle, actionFailureStatusTitle,
+  refreshTasks: () => refreshTasks(), setMemoryError: (message) => agentMemoryPanel.setStatus(message, "error"),
+  setDraftError: (message) => draftToolsPanel.setStatus(message, "error"),
+  renderActionError: (id, message) => renderActionError(id, message),
+  showComingSoonToast: (message, options) => showComingSoonToast(message, options), setCreateStatus, renderAll,
+});
+
+
 const themeController = createThemeController({
   onChange: () => renderSettingsState(),
 });
@@ -319,9 +319,6 @@ const { renderLLMSettingsSummary, loadLLMSettings } = llmSettingsController;
 const composerPreferences = createComposerPreferences({ taskSession, findTaskInCache });
 const { applyAgentTaskComposerPreferences, resetAgentComposerToGlobalDefaults } = composerPreferences;
 
-let lastAgentRenderSignature = null;
-let lastAgentTimelineMessages = [];
-let lastAgentStructuralSignature = null;
 // Manual-mode driver tasks now host every interactive control (gate confirm,
 // retry entry, download, analysis cards) in the middle #agentMessages region.
 // The per-second poll re-enters renderAgentConversation → renderDriverManualAnalysis
@@ -336,7 +333,7 @@ let lastDriverManualAnalysisSignature = null;
 // when task selection, validation run, or filter/sort/search state changes.
 const renderSignatures = createRenderSignatures();
 const { rememberScoreEvidence, renderMetricPreview, renderMetricPreviewEmpty } = createValidationMetricPreview({
-  taskSession, renderSignatures, workbenchTask, workbenchTaskId, renderMetricSectionVisibility,
+  taskSession, renderSignatures, workbenchTask, workbenchTaskId, renderMetricSectionVisibility: () => renderMetricSectionVisibility(),
   taskFailureStage, usesPmmlScoringWorkflow,
 });
 const {
@@ -349,7 +346,7 @@ const {
 const agentTyping = createAgentTyping({
   taskSession,
   onTick: () => {
-    lastAgentRenderSignature = null;
+    conversationView.invalidate();
     renderAgentConversation();
   },
 });
@@ -361,7 +358,7 @@ const { loadAgentMessages } = createAgentMessageReader({
 });
 const applyProjectedValidationChild = createProjectedValidationChildLoader({
   $, api, taskSession, usesAgentValidationWorkbench, isWorkbenchTaskId, resetAgentTypingState,
-  beginTaskContentLoad, finishTaskContentLoad, rememberSelectedTaskId, loadTaskEvidence, loadAgentMessages,
+  beginTaskContentLoad, finishTaskContentLoad, rememberSelectedTaskId, loadTaskEvidence: (...args) => loadTaskEvidence(...args), loadAgentMessages,
   loadReportFields: (id) => loadReportFields(id), renderAll, nextAnimationFrame,
   setReportDraftExpanded: (expanded) => setReportDraftExpanded(expanded),
 });
@@ -666,8 +663,8 @@ const {
   generateMetrics, loadReportFields, generateReport, downloadWordReport, downloadExcelAnalysis, previewWordReport,
 } = createManualValidationActions({
   $, api, taskSession, workbenchTaskId, isWorkbenchTaskId, blindCustodyOnlyTask, usesAgentValidationWorkbench,
-  terminalTaskStatuses, pollValidationProgress: (states, id, options) => pollValidationProgress(states, id, options), resetReproducibilityRenderSignatures, renderValidationResult,
-  appendPendingSystemSteps: () => appendPendingSystemSteps(), renderMetricPreview, loadTaskEvidence,
+  terminalTaskStatuses, pollValidationProgress: (states, id, options) => pollValidationProgress(states, id, options), resetReproducibilityRenderSignatures, renderValidationResult: result => renderValidationResult(result),
+  appendPendingSystemSteps: () => appendPendingSystemSteps(), renderMetricPreview, loadTaskEvidence: (...args) => loadTaskEvidence(...args),
   setTaskFailureActionStatus, setActionStatus, openWordPreviewDialog,
   scrollToManualWorkflowSection: (stage) => workflowStepNavigation.scrollToManualWorkflowSection(stage),
 });
@@ -682,7 +679,7 @@ const { scrollToManualWorkflowSection } = workflowStepNavigation;
 const workbenchTaskPulse = createWorkbenchTaskPulse({
   api, taskSession, pollScheduler, workbenchTaskId, workbenchTask, isWorkbenchTaskId,
   refreshTasks, renderTaskList, findTaskInCache, validationBatchPanelController, planRailController,
-  loadAgentMessages, loadTaskEvidence, loadReportFields, loadValidationInputContract: (...args) => loadValidationInputContract(...args),
+  loadAgentMessages, loadTaskEvidence: (...args) => loadTaskEvidence(...args), loadReportFields, loadValidationInputContract: (...args) => loadValidationInputContract(...args),
   selectedTaskIsAgentMode, taskUsesPlanRail, renderChangedValidationViews, reloadDataWorkspace,
 });
 const { refreshTaskPulse, pulseDelayForTask, pollAgentMessagesUntilSettled } = workbenchTaskPulse;
@@ -1109,78 +1106,6 @@ function setCreateStatus(message, kind = "info") {
   createTaskDialog.setCreateStatus(message, kind);
 }
 
-function shouldShowReproducibilitySection() {
-  return Boolean(workbenchTaskId() && notebookReproducibilityComplete(workbenchTask()));
-}
-
-function renderReproducibilitySectionVisibility() {
-  // Driver tasks (data_join / feature / modeling) have no validation notebook
-  // section — they run through the conversation + plan rail.
-  if (taskUsesPlanRail(taskSession.task)) {
-    $("notebookSection")?.classList.add("hidden");
-    return;
-  }
-  syncScoringSectionCopy(workbenchTask());
-  $("notebookSection")?.classList.toggle("hidden", !shouldShowReproducibilitySection());
-}
-
-function shouldShowMetricSection() {
-  return Boolean(workbenchTaskId() && metricOverviewComplete(workbenchTask()));
-}
-
-function renderMetricSectionVisibility() {
-  // Driver tasks render metrics inline in the conversation, not in the validation
-  // metric section.
-  if (taskUsesPlanRail(taskSession.task)) {
-    $("metricSection")?.classList.add("hidden");
-    return;
-  }
-  $("metricSection")?.classList.toggle("hidden", !shouldShowMetricSection());
-}
-
-function renderBusyActivity(lease, active) {
-  if (active && (!lease.taskId || isWorkbenchTaskId(lease.taskId))) {
-    setActionStatus("正在执行下一步…", "busy");
-  }
-  renderWorkflowStepper();
-  historicalReplayController.render();
-  riskContextPanel.render();
-  institutionAdapterPanel.render();
-  operationsExtensionsPanel.render();
-  collectionWorkspaceController.render();
-  renderPetState();
-  updateAgentSendDisabled();
-  // A gate widget is drawn read-only while a driver turn holds the task; the
-  // widget controllers render the reply before releasing it, so the release
-  // itself must redraw the conversation (eval S6: the re-diagnosed join key
-  // picker stayed read-only until a page reload). The render is signature-
-  // guarded and only rebuilds when a gate's actionable state flips.
-  if (!active) renderAgentConversation();
-}
-
-function claimBusy(actionId, message = "", taskId = taskSession.taskId, operation = actionId) {
-  const lease = taskActivities.claim(taskId, actionId, operation);
-  if (!lease) return null;
-  if (!taskId || isWorkbenchTaskId(taskId)) {
-    setActionStatus(message || "正在处理...", "busy");
-  }
-  renderBusyActivity(lease, false);
-  return lease;
-}
-
-function releaseBusy(lease) {
-  if (taskActivities.release(lease)) renderBusyActivity(lease, false);
-}
-
-function requireTaskId(taskId, actionName = "当前操作") {
-  const normalizedTaskId = String(taskId || "").trim();
-  if (!normalizedTaskId) {
-    throw new Error(`${actionName}缺少任务 ID，请刷新任务列表后重试。`);
-  }
-  return normalizedTaskId;
-}
-
-
 function runModeLabel(mode) {
   return mode === "agent" ? "Agent 模式" : "手动模式";
 }
@@ -1442,7 +1367,8 @@ const workbenchSelection = createWorkbenchTaskSelection({
   strategyCandidateLabController, strategyHistoryMappingPanel, dataHistoryMappingPanel, dataWorkspacePanel,
   resetAgentTypingState, invalidateAgentBatchAutoRun, setSelectedTask, applyAgentTaskComposerPreferences,
   beginTaskContentLoad, prepareResultScrollRestoreForTask, ensureActiveTaskProgressPolling, renderMetricPreview,
-  renderStoredStateSummaries, renderTaskList, usesAgentValidationWorkbench, loadTaskEvidence, loadReportFields,
+  renderStoredStateSummaries: () => renderStoredStateSummaries(), renderTaskList, usesAgentValidationWorkbench,
+  loadTaskEvidence: (...args) => loadTaskEvidence(...args), loadReportFields,
   loadAgentMessages, renderAll, restoreResultScrollPositionAfterRender, finishTaskContentLoad, maybeResumeAgentValidationBatch,
   runAction, clearTaskContentLoad, resetAgentComposerToGlobalDefaults, setActionStatus,
   renderCurrentSelection() {
@@ -1468,125 +1394,31 @@ const validationContractActions = createValidationContractActions({
 });
 const { renderScanResult, renderNotebookSteps } = createValidationScanEvidence({
   taskSession, workbenchTaskId, renderValidationInputContract, scanCheckMessage, syncScanContractCheck,
-  updateAgentScanSectionVisibility, mergePendingSystemSteps, renderReproducibilitySectionVisibility,
-  renderMetricSectionVisibility, renderWorkflowStepper,
+  updateAgentScanSectionVisibility: () => updateAgentScanSectionVisibility(), mergePendingSystemSteps,
+  renderReproducibilitySectionVisibility: () => renderReproducibilitySectionVisibility(),
+  renderMetricSectionVisibility: () => renderMetricSectionVisibility(), renderWorkflowStepper,
 });
 const { loadValidationInputContract } = validationContractActions;
 if (typeof document !== "undefined") validationContractActions.bind(document);
 
-function renderValidationResult(result) {
-  if (!result?.status) return;
-  setActionStatus(
-    usesPmmlScoringWorkflow() ? "PMML 打分测试已提交执行。" : "Notebook 已提交执行。",
-    "busy",
-  );
-}
-
-function resetEvidenceSummaries() {
-  taskSession.panels.notebook.steps = [];
-  renderScoringEvidenceEmpty();
-  renderMetricPreviewEmpty();
-  resetReproducibilityRenderSignatures();
-  renderWorkflowStepper();
-}
-
-function renderEvidence(evidence = {}) {
-  renderReproducibilitySectionVisibility();
-  if (evidence.scan && Object.keys(evidence.scan).length > 0) {
-    renderScanResult(evidence.scan, evidence.notebook_cells || []);
-  } else {
-    renderNotebookSteps(evidence.notebook_steps || [], evidence.notebook_cells || []);
-  }
-  if (usesPmmlScoringWorkflow()) {
-    renderPmmlScoringEvidence(evidence.pmml_scoring || {});
-  } else {
-    renderReproducibilityEvidence(evidence.reproducibility || {});
-  }
-  if (selectedTaskIsAgentMode()) {
-    lastAgentRenderSignature = null;
+const {
+  renderValidationResult, resetEvidenceSummaries, renderEvidence, renderStoredStateSummaries, renderActionError,
+  renderReproducibilitySectionVisibility, renderMetricSectionVisibility, updateAgentScanSectionVisibility,
+  updateAgentReportSectionVisibility,
+} = createValidationEvidencePresenter({
+  $, taskSession, workbenchTaskId, workbenchTask, taskUsesPlanRail, selectedTaskIsAgentMode,
+  usesPmmlScoringWorkflow, notebookReproducibilityComplete, metricOverviewComplete, syncScoringSectionCopy,
+  setActionStatus, renderScoringEvidenceEmpty, renderMetricPreviewEmpty, resetReproducibilityRenderSignatures,
+  renderWorkflowStepper, renderScanResult, renderNotebookSteps, renderPmmlScoringEvidence, renderReproducibilityEvidence,
+  renderValidationInputContract, renderTaskSnapshot, onEvidenceChanged: () => {
+    conversationView.invalidate();
     renderAgentConversation();
-  }
-}
-
-async function loadTaskEvidence(taskId = workbenchTaskId(), { loadContract = true, throwOnError = false } = {}) {
-  if (taskId && !isWorkbenchTaskId(taskId)) return;
-  if (!taskId || blindCustodyOnlyTask(taskSession.task) || (usesAgentValidationWorkbench(taskSession.task) && taskId === taskSession.taskId)) {
-    resetEvidenceSummaries();
-    return;
-  }
-  const request = taskRequests.begin("evidence");
-  try {
-    const evidence = await api(`/api/tasks/${taskId}/evidence`, { signal: request.signal });
-    if (!taskRequests.accepts(request) || !isWorkbenchTaskId(taskId)) return;
-    renderEvidence(evidence || {});
-    if (loadContract) await loadValidationInputContract(taskId);
-  } catch (error) {
-    if (taskRequests.accepts(request) && !notebookReproducibilityComplete(workbenchTask())) {
-      resetEvidenceSummaries();
-    }
-    if (throwOnError && taskRequests.accepts(request)) throw error;
-  } finally {
-    taskRequests.finish(request);
-  }
-}
-
-function renderActionError(actionId, message) {
-  const summaryId = {
-    scan: "scanSummary",
-    notebook: "reproducibilitySummary",
-  }[actionId];
-  if (!summaryId) return;
-  $(summaryId).className = "result-summary error";
-  $(summaryId).innerHTML = `<strong>操作失败。</strong><span>${escapeHtml(message)}</span>`;
-  if (actionId === "scan") updateAgentScanSectionVisibility();
-}
-
-function scanSummaryHasResult() {
-  const scanSummary = $("scanSummary");
-  return Boolean(scanSummary && !scanSummary.classList.contains("empty") && scanSummary.textContent.trim());
-}
-
-function updateAgentScanSectionVisibility() {
-  const scanSection = $("scanSection");
-  if (!scanSection) return;
-  // Driver tasks (data_join / feature / modeling) never use the validation
-  // scan→notebook→metrics flow — they drive everything through the conversation +
-  // plan rail. Hide the scan section entirely so a manual driver task doesn't show
-  // a dead "点击扫描材料开始" prompt with no scan button to click.
-  if (taskUsesPlanRail(taskSession.task)) {
-    scanSection.classList.add("hidden");
-    return;
-  }
-  if (!selectedTaskIsAgentMode(workbenchTask())) {
-    scanSection.classList.remove("hidden");
-    return;
-  }
-  const hasScanResult = scanSummaryHasResult() || $("notebookTrustPanel")?.hidden === false;
-  scanSection.classList.toggle("hidden", !hasScanResult);
-}
-
-function updateAgentReportSectionVisibility() {
-  const reportSection = $("reportSection");
-  if (!reportSection) return;
-  const hasReportMessages = ["agentReportLeadMessages", "agentReportMessages"]
-    .some((targetId) => Boolean($(targetId)?.children.length));
-  reportSection.setAttribute("aria-hidden", hasReportMessages ? "false" : "true");
-}
-
-function renderStoredStateSummaries() {
-  renderReproducibilitySectionVisibility();
-  renderMetricSectionVisibility();
-  const scanEmptyText = taskSession.taskId ? "点击\"扫描材料\"开始" : "选择任务后点击\"扫描材料\"开始";
-  $("scanSummary").className = "result-summary empty";
-  $("scanSummary").textContent = selectedTaskIsAgentMode() ? "" : scanEmptyText;
-  taskSession.panels.contract.loadVersion += 1;
-  renderValidationInputContract(null);
-  renderValidationInputContract(null, { panelId: "batchValidationContractPanel" });
-  updateAgentScanSectionVisibility();
-  resetEvidenceSummaries();
-  updateAgentReportSectionVisibility();
-  renderTaskSnapshot();
-}
+  },
+});
+const loadTaskEvidence = createTaskEvidenceReader({
+  api, taskSession, workbenchTaskId, workbenchTask, isWorkbenchTaskId, blindCustodyOnlyTask,
+  usesAgentValidationWorkbench, notebookReproducibilityComplete, renderEvidence, resetEvidenceSummaries, loadValidationInputContract,
+});
 
 function renderAll() {
   renderCurrentTask({ force: true });
@@ -1741,231 +1573,9 @@ function syncConversationResultFolds() {
   });
 }
 
+// Earlier controllers call this entry after the conversation view is composed.
 function renderAgentConversation() {
-  renderEmptyConversationAction();
-  renderReportDraftWorkspace();
-  const panel = $("agentConversationPanel");
-  const composer = $("agentComposer");
-  const workspace = $("resultWorkspace");
-  if (!panel) return;
-  strategyCandidateLabController.renderAvailability();
-  const isAgent = selectedTaskIsAgentMode();
-  const showManualRiskIntake = selectedTaskNeedsManualRiskIntake();
-  if (!isAgent) syncAgentEvidenceCards({ isAgent: false });
-  // Driver tasks (data_join / feature / modeling) show the same conversation +
-  // controls in BOTH modes. Manual = the user operates the controls (no free-text
-  // composer, no LLM); agent = an LLM operates them + free-text composer.
-  const showConversation = isAgent || taskUsesPlanRail(taskSession.task);
-  panel.classList.toggle("hidden", !showConversation);
-  panel.setAttribute("aria-hidden", showConversation ? "false" : "true");
-  composer?.classList.toggle("hidden", !(isAgent || showManualRiskIntake));
-  composer?.classList.toggle("manual-risk-intake", showManualRiskIntake);
-  composer?.setAttribute("aria-hidden", isAgent || showManualRiskIntake ? "false" : "true");
-  workspace?.classList.toggle("agent-composer-active", isAgent || showManualRiskIntake);
-  const composerInput = $("agentComposerInput");
-  if (composerInput) {
-    // V3 UI-6: the Agent's suggested reply for this turn shows as the
-    // placeholder and → takes it; otherwise the plain prompt (not takeable).
-    const suggestion = isAgent && !showManualRiskIntake
-      ? latestSuggestedReply(taskSession.messages)
-      : "";
-    if (composerInput.dataset) composerInput.dataset.suggestion = suggestion;
-    composerInput.placeholder = suggestion || (showManualRiskIntake
-      ? "输入分析类型或材料口径"
-      : "输入执行步骤或问题");
-  }
-  syncRiskMaterialUploadControl();
-  renderAgentAcceptanceModePreference();
-  renderAgentModelOptions();
-  renderAgentEffortPreference();
-  renderAgentQuickReplies();
-  workbenchChrome.setThreadFilterAvailable(showConversation && isAgent, taskSession.taskId);
-  requestAnimationFrame(syncAgentComposerClearance);
-  panel.classList.remove("driver-analysis-mode");
-  panel.setAttribute("aria-label", "Agent 对话");
-  // Manual mode for a driver task is a TOOL, not a conversation: render the step
-  // outputs as analysis panels (no speaker labels / chat bubbles) and put the gate
-  // confirm controls in the step rail — exactly like 模型验证 manual mode. Only agent
-  // mode is a genuine LLM conversation; keeping manual mode conversation-free is what
-  // proves the agent-mode dialogue isn't pre-written.
-  if (showConversation && !isAgent && taskUsesPlanRail(taskSession.task)) {
-    lastAgentTimelineMessages = [];
-    lastAgentRenderSignature = null;
-    lastAgentStructuralSignature = null;
-    renderDriverManualAnalysis(taskSession.messages);
-    planRailController.resetFetchThrottle(taskSession.taskId, { invalidate: false });
-    renderWorkflowStepper({ force: true });
-    return;
-  }
-  // Any render that is NOT the driver-manual path leaves #agentMessages in a
-  // different state (agent timeline buckets, or emptied). Drop the manual-analysis
-  // cache so a later switch back into a manual driver task rebuilds it even if the
-  // messages are byte-identical to the last manual render.
-  lastDriverManualAnalysisSignature = null;
-  if (!showConversation) {
-    taskSession.replaceMessages(taskRequests.capture(), []);
-    lastAgentRenderSignature = null;
-    lastAgentStructuralSignature = null;
-    lastAgentTimelineMessages = [];
-    resetAgentTypingState();
-    clearAgentStageMessages();
-    restoreResultScrollDefaultOrder();
-    syncConversationResultFolds();
-    return;
-  }
-  // Resource refreshes and typing ticks share this renderer. Keep receipt
-  // revisions separate from display state so unchanged history and edits
-  // retain their DOM carrier.
-  freezeAgentSectionSnapshotsForReruns();
-  syncAgentEvidenceCards({
-    isAgent,
-    snapshots: agentEvidenceTimeline.snapshotsForTask(workbenchTaskId()),
-    messages: taskSession.messages,
-  });
-  const visibleStages = agentTimelineVisibleStages();
-  const reportMessages = agentReportMessagesForDisplay(taskSession.messages);
-  const displayedMessages = agentMessageDisplay.project(hideSupersededTuningThinking(
-    taskUsesPlanRail(taskSession.task)
-      ? filterRecoveredWorkflowFailures(reportMessages, driverManualMessageStepStatus)
-      : reportMessages,
-  ), { isExcluded: message => agentMessageHasStructuredContent(message) || agentMessageIsResult(message) });
-  const reportArtifactsReady = completedReportReadyForDownloads({ action: "report" });
-  const currentPlanId = taskUsesPlanRail(taskSession.task)
-    ? planRailController.planId(taskSession.taskId) : "";
-  const contextSignature = JSON.stringify([
-    taskSession.taskId, taskSession.modelId, currentPlanId, reportArtifactsReady,
-  ]);
-  const structuralSignature = `${agentStructuralSignature(displayedMessages, visibleStages)}|${contextSignature}`;
-  const typingSignature = agentTyping.signature();
-  const signature = JSON.stringify([taskSession.messagesRevision, structuralSignature, typingSignature]);
-  if (signature === lastAgentRenderSignature) { syncConversationResultFolds(); return; }
-  if (
-    lastAgentStructuralSignature !== null
-    && structuralSignature === lastAgentStructuralSignature
-    && updateAgentMessageContentsInPlace(changedAgentMessageContents(displayedMessages))
-  ) {
-    // Fast path: structural layout unchanged (typewriter tick / streaming
-    // delta). We only patched the content of the affected messages, so the
-    // metric-section bars and other animated descendants are not moved or
-    // re-rendered, which avoids the flicker observed during agent streaming.
-    lastAgentRenderSignature = signature;
-    lastAgentTimelineMessages = displayedMessages;
-    syncConversationResultFolds();
-    requestAgentConversationScrollToLatest();
-    return;
-  }
-  // A tail append may change contextual widgets on an older message (latest
-  // gate/draft, settled form, repair report). Compare the old prefix using the
-  // NEW context before allowing a DOM-preserving append.
-  const prefix = displayedMessages.slice(0, lastAgentTimelineMessages.length);
-  const unchangedPrefix = lastAgentStructuralSignature !== null
-    && `${agentStructuralSignature(prefix, visibleStages, displayedMessages)}|${contextSignature}` === lastAgentStructuralSignature;
-  const appended = unchangedPrefix && appendAgentTimeline(displayedMessages, lastAgentTimelineMessages);
-  lastAgentRenderSignature = signature;
-  lastAgentStructuralSignature = structuralSignature;
-  if (appended) {
-    lastAgentTimelineMessages = displayedMessages;
-    actionFeedback.syncFaces();
-    attachCalibrationInteractions($("agentMessages"));
-    syncConversationResultFolds();
-    requestAgentConversationScrollToLatest();
-    if (taskUsesPlanRail(taskSession.task)) {
-      planRailController.resetFetchThrottle(taskSession.taskId, { invalidate: false });
-      renderWorkflowStepper({ force: true });
-    }
-    return;
-  }
-  clearAgentStageMessages();
-  parkReportDraftCard();
-  renderAgentTimeline(displayedMessages);
-  lastAgentTimelineMessages = displayedMessages;
-  placeReportDraftCard();
-  actionFeedback.syncFaces();
-  attachCalibrationInteractions($("agentMessages"));
-  syncConversationResultFolds();
-  requestAgentConversationScrollToLatest();
-  // The conversation just changed (a driver turn likely created/advanced the
-  // plan). Plan-rail tasks have no validation poll tick to refresh the right
-  // rail, so force a fresh plan fetch + re-render here (only on real changes,
-  // since this is the post-signature full-rebuild path).
-  if (taskUsesPlanRail(taskSession.task)) {
-    planRailController.resetFetchThrottle(taskSession.taskId, { invalidate: false });
-    renderWorkflowStepper({ force: true });
-  }
-}
-
-function agentStructuralSignature(messages = [], visibleStages = [], contextMessages = messages) {
-  const latestGateId = lastGateMessageId(contextMessages);
-  const latestPendingDraftId = latestPendingReportDraftMessageId(contextMessages);
-  const latestDraftId = latestReportDraftMessageId(contextMessages);
-  const settledActions = settledConversationActionIds(taskSession.messages);
-  const lastAssistantId = lastAssistantMessageIdController(contextMessages);
-  let previousAssistantLabel = "";
-  const skeleton = messages.map((message) => {
-    const role = message?.role === "user" ? "user" : "assistant";
-    const label = role === "user" ? "" : agentStageLabel(message?.stage);
-    const hideMeta = Boolean(label && label === previousAssistantLabel);
-    previousAssistantLabel = label || "";
-    const metadata = message?.metadata || {};
-    const revision = taskSession.messageRevision(message);
-    const gate = (metadata.kind === "gate" || metadata.join_c1)
-      ? driverGateMessageInteractionState(message) : null;
-    return {
-      id: message?.id || "", role, stage: message?.stage || "", label, hideMeta,
-      repeatCount: agentMessageDisplay.repeatCount(message),
-      // All metadata (including memory citations, snapshots and widget data)
-      // participates, but its complete value is compared only on receipt.
-      presentation: revision?.presentation,
-      structuredContent: agentMessageHasStructuredContent(message) ? revision?.content : "",
-      thinking: agentMessageIsThinking(message),
-      flags: {
-        is_latest_gate: Boolean(latestGateId) && String(message?.id || "") === latestGateId,
-        gate_actionable: Boolean(gate?.actionable),
-        gate_status: gate?.stepStatus || "",
-        gate_claim: gate?.pendingClaim || "",
-        step_status: taskUsesPlanRail(taskSession.task) ? driverManualMessageStepStatus(message) : "",
-        conversation_action: metadata.conversation_action
-          ? settledActions.has(String(message?.id || "")) : "",
-        report_draft: message?.stage === "word_conclusion_draft"
-          ? [String(message?.id || "") === latestDraftId, String(message?.id || "") === latestPendingDraftId] : "",
-        // These cards depend on later timeline events as well as their own
-        // metadata, so a new event keeps the existing full-render behavior.
-        repair_report: metadata.repair_report ? contextMessages.at(-1)?.id || "" : "",
-        clarification: isStrategyClarificationMessageController(message)
-          ? String(message?.id || "") === lastAssistantId : "",
-      },
-    };
-  });
-  return JSON.stringify({ skeleton, visibleStages });
-}
-
-function changedAgentMessageContents(messages) {
-  const previous = new Map(lastAgentTimelineMessages.map(message => [message.id, message]));
-  return messages.filter(message => previous.get(message.id) !== message || agentTyping.isTyping(message.id));
-}
-
-function updateAgentMessageContentsInPlace(messages = []) {
-  return updateAgentMessageContentsInPlaceDom(messages, {
-    getElementById: $,
-    isStreaming: agentMessageIsStreaming,
-    isThinking: agentMessageIsThinking,
-    thinkingHtml: agentThinkingHtml,
-    visibleContent: message => message?.role === "assistant"
-      ? memoryCitationContent(agentVisibleContent(message), message?.metadata || {})
-      : agentVisibleContent(message),
-    formatMessageContent: formatAgentMessageContent,
-    memoryReferencesHtml: agentMemoryReferencesHtml,
-    hasStructuredContent: agentMessageHasStructuredContent,
-  });
-}
-
-function agentMessageHasStructuredContent(message) {
-  if (message?.role === "user") return false;
-  const metadata = message?.metadata || {};
-  return hasWorkflowErrorDiagnostic(metadata)
-    || (Array.isArray(metadata.ingest_notices) && metadata.ingest_notices.length > 0)
-    || Boolean(metadata.repair_report)
-    || Boolean(metadata.repair_undo);
+  conversationView.render();
 }
 
 const agentEvidenceTimeline = createAgentEvidenceTimeline({
@@ -1973,8 +1583,7 @@ const agentEvidenceTimeline = createAgentEvidenceTimeline({
   parkReportDraftCard, updateAgentReportSectionVisibility, agentStageLabel: stage => agentStageLabel(stage),
   agentMessageHtml: (message, stage, options) => agentMessageHtml(message, stage, options),
 });
-const { freezeAgentSectionSnapshotsForReruns, restoreResultScrollDefaultOrder, clearAgentStageMessages,
-  removeAgentTimelineBuckets, agentTimelineVisibleStages, renderAgentTimeline, appendAgentTimeline } = agentEvidenceTimeline;
+const { removeAgentTimelineBuckets } = agentEvidenceTimeline;
 
 function driverManualMessageStepStatus(message) {
   const metadata = message?.metadata || {};
@@ -2193,6 +1802,25 @@ const agentMessageLabels = createAgentMessageLabels({
   taskSession, planRailController, getValidatorAliases: () => agentValidatorAliases,
 });
 const { agentStageLabel } = agentMessageLabels;
+const conversationMessageLayout = createConversationMessageLayout({
+  taskSession, agentMessageDisplay, agentVisibleContent, agentStageLabel, driverGateMessageInteractionState, driverManualMessageStepStatus,
+});
+const conversationView = createWorkbenchConversation({
+  taskSession, agentTyping, agentMessageDisplay, timeline: agentEvidenceTimeline, messageLayout: conversationMessageLayout,
+  planRailController, workbenchTaskId, selectedTaskIsAgentMode, selectedTaskNeedsManualRiskIntake,
+  completedReportReadyForDownloads, driverManualMessageStepStatus, renderEmptyConversationAction, renderReportDraftWorkspace,
+  renderCandidateAvailability: () => strategyCandidateLabController.renderAvailability(), syncRiskMaterialUploadControl,
+  renderComposerControls: () => {
+    renderAgentAcceptanceModePreference();
+    renderAgentModelOptions();
+    renderAgentEffortPreference();
+    renderAgentQuickReplies();
+  },
+  setThreadFilterAvailable: (available, id) => workbenchChrome.setThreadFilterAvailable(available, id),
+  syncAgentComposerClearance, resetManualAnalysis: () => { lastDriverManualAnalysisSignature = null; },
+  renderDriverManualAnalysis, renderWorkflowStepper, syncConversationResultFolds, parkReportDraftCard, placeReportDraftCard,
+  syncFaces: () => actionFeedback.syncFaces(), requestAgentConversationScrollToLatest,
+});
 
 const agentMessageHtml = createAgentMessageRenderer({
   taskSession, agentMessageDisplay, agentVisibleContent, agentMessageTablesHtml,
@@ -2216,7 +1844,7 @@ const {
   agentModelUnavailableMessage, agentModelConfigurationErrorMessage, showAgentModelGuidance, claimBusy, releaseBusy, taskBusyAction,
   agentSendIsStopMode, autoGrowComposerInput, updateAgentSendDisabled, runAction, setActionStatus,
   onOptimisticMessagesChanged: () => {
-    lastAgentRenderSignature = null;
+    conversationView.invalidate();
     renderAgentConversation();
   },
   setAgentComposerNotice, agentEffort, agentAcceptanceModeValue, pollAgentMessagesUntilSettled,
@@ -2352,52 +1980,6 @@ async function dispatchDriverStart(taskId = taskSession.taskId) {
     await reloadDataWorkspace(normalizedTaskId, { silent: true });
   } finally {
     releaseBusy(busy);
-  }
-}
-
-async function runAction(action, options = {}) {
-  const actionId = options.actionId || null;
-  const taskScoped = options.taskScoped !== false;
-  const taskId = Object.prototype.hasOwnProperty.call(options, "taskId")
-    ? options.taskId
-    : taskSession.taskId;
-  const selection = taskRequests.capture();
-  let shouldRenderAfter = options.renderAfter !== false;
-  const busy = actionId && taskScoped
-    ? claimBusy(actionId, options.busyText || "正在处理...", taskId, options.operation || actionId)
-    : null;
-  if (actionId && taskScoped && !busy) return;
-  try {
-    await action();
-  } catch (error) {
-    if (taskScoped && !taskRequests.current(selection)) return;
-    shouldRenderAfter = true;
-    if (error?.name === "AbortError") {
-      if (actionId && taskScoped) setActionStatus(actionCancelledStatusTitle(actionId), "stopped");
-      return;
-    }
-    if (taskSession.taskId && taskScoped) {
-      try {
-        await refreshTasks();
-      } catch (_) {
-        // Keep the original action error visible when status refresh also fails.
-      }
-    }
-    if (taskScoped && !taskRequests.current(selection)) return;
-    const message = describeError(error, { localize: false });
-    if (actionId === "agentMemory") agentMemoryPanel.setStatus(message, "error");
-    if (actionId === "draftTools") draftToolsPanel.setStatus(message, "error");
-    if (actionId && taskScoped) renderActionError(actionId, message);
-    if (actionId && taskScoped) setActionStatus(actionFailureStatusTitle(actionId), "error", message);
-    // The status pill only carries a label and is re-rendered right after;
-    // a failed step button says why where the user is looking (eval S10).
-    if (actionId && taskScoped && ["scan", "notebook", "metrics", "report"].includes(actionId)) {
-      showComingSoonToast(`${actionFailureStatusTitle(actionId)}${humanizeActionError(error)}`, { durationMs: 5200 });
-    }
-    else if (!actionId) setCreateStatus(message, "error");
-  } finally {
-    releaseBusy(busy);
-    if (shouldRenderAfter && (!taskScoped || taskRequests.current(selection))) renderAll();
   }
 }
 
@@ -2580,8 +2162,7 @@ onUiLocaleChange(async (_locale, { initial = false } = {}) => {
     taskListController.invalidate();
     // The streaming fast path updates prose only. Fixed tables and widgets
     // need a structural render when their API-provided labels change.
-    lastAgentRenderSignature = null;
-    lastAgentStructuralSignature = null;
+    conversationView.invalidate({ layout: true });
     lastDriverManualAnalysisSignature = null;
     renderAll();
   };

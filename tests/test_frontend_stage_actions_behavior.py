@@ -168,10 +168,14 @@ const resetEvidenceSummaries=()=>calls.push('reset');
 let fail=true;const api=async()=>{if(fail)throw Error('offline');return {scan:{status:'recorded'}};};
 const renderEvidence=value=>calls.push(value);
 const loadValidationInputContract=async id=>calls.push(['contract',id]);
+const {createTaskEvidenceReader}=await import('./marvis/static/js/validation-evidence.js');
+const loadTaskEvidence=createTaskEvidenceReader({api,taskSession,workbenchTaskId,workbenchTask,isWorkbenchTaskId,
+  blindCustodyOnlyTask,usesAgentValidationWorkbench,notebookReproducibilityComplete,resetEvidenceSummaries,
+  renderEvidence,loadValidationInputContract});
 await loadTaskEvidence('a');assert.deepEqual(calls,completed?[]:['reset']);
 calls.length=0;fail=false;await loadTaskEvidence('a');
 assert.deepEqual(calls,[{scan:{status:'recorded'}},['contract','a']]);
-''', 'async function loadTaskEvidence(')
+''')
 
 
 def test_action_buttons_follow_completed_stages_busy_ownership_and_cancel_semantics():
@@ -212,17 +216,23 @@ def test_evidence_renderer_dispatches_retained_scan_or_notebook_and_pmml_by_work
     run_node(r'''
 let pmml=true,agent=true,lastAgentRenderSignature='old';
 const record=(name,...values)=>calls.push([name,...values]);
-const renderReproducibilitySectionVisibility=()=>record('visibility');
+const $=()=>({classList:{toggle:()=>record('visibility')}});
 const renderScanResult=(...args)=>record('scan',...args),renderNotebookSteps=(...args)=>record('steps',...args);
 const usesPmmlScoringWorkflow=()=>pmml,selectedTaskIsAgentMode=()=>agent;
 const renderPmmlScoringEvidence=value=>record('pmml',value),renderReproducibilityEvidence=value=>record('notebook',value);
 const renderAgentConversation=()=>record('conversation');
+const {createValidationEvidencePresenter}=await import('./marvis/static/js/validation-evidence.js');
+const {renderEvidence}=createValidationEvidencePresenter({$,taskSession,taskUsesPlanRail:()=>false,
+  workbenchTaskId:()=>'a',workbenchTask:()=>taskSession.task,notebookReproducibilityComplete:()=>false,
+  syncScoringSectionCopy:()=>{},renderScanResult,renderNotebookSteps,usesPmmlScoringWorkflow,
+  selectedTaskIsAgentMode,renderPmmlScoringEvidence,renderReproducibilityEvidence,
+  onEvidenceChanged:()=>{lastAgentRenderSignature=null;renderAgentConversation();}});
 renderEvidence({scan:{files:['user.csv']},notebook_cells:[{id:1}],pmml_scoring:{rows:3}});
 assert.deepEqual(calls,[['visibility'],['scan',{files:['user.csv']},[{id:1}]],['pmml',{rows:3}],['conversation']]);
 assert.equal(lastAgentRenderSignature,null);calls.length=0;pmml=false;agent=false;
 renderEvidence({notebook_steps:[{id:'s'}],reproducibility:{pass:true}});
 assert.deepEqual(calls,[['visibility'],['steps',[{id:'s'}],[]],['notebook',{pass:true}]]);
-''', 'function renderEvidence(')
+''')
 
 
 def test_active_task_polling_starts_once_and_does_not_start_for_idle_tasks():

@@ -105,57 +105,19 @@ assert.equal(material.mode(),'upload');
 
 
 CONVERSATION_BOUNDARIES = r'''
-import {createAgentMessageDisplay} from './marvis/static/js/agent-message-display.js';
-import {syncAgentEvidenceCards as syncEvidenceCards} from './marvis/static/js/agent-evidence-presentation.js';
-import {createConversationResultFolds} from './marvis/static/js/conversation-result-folds.js';
-const agentMessageDisplay=createAgentMessageDisplay();
-const conversationResultFolds=createConversationResultFolds({storage:null});
-// The fold controller has no result-scroll carrier in this timeline fixture.
-const syncConversationResultFolds=()=>conversationResultFolds.sync({
-  root:$("resultScrollContent"),taskId:taskSession.taskId,messages:taskSession.messages,
+import {conversationViewFixture} from './tests/js/workbench-conversation-fixture.mjs';
+const node=()=>{const attrs={},classes=new Set();return {attrs,classes,dataset:{},setAttribute:(key,value)=>{attrs[key]=value;},
+  classList:{toggle:(key,on)=>on?classes.add(key):classes.delete(key),remove:key=>classes.delete(key)}};};
+const elements=Object.fromEntries(['agentConversationPanel','agentComposer','resultWorkspace','agentComposerInput'].map(id=>[id,node()]));
+const taskRequests=taskSession.requests,taskBusyAction=()=>'',workbenchTask=()=>taskSession.task;
+let rails=0,stepStatus='failed';const rendered=[];
+const {render:renderAgentConversation}=conversationViewFixture(taskSession,{
+  elementById:id=>elements[id],selectedTaskIsAgentMode:()=>taskSession.task?.run_mode==='agent',
+  selectedTaskNeedsManualRiskIntake:()=>selectedTaskNeedsManualRiskIntake(),
+  completedReportReadyForDownloads:step=>completedReportReadyForDownloads(step),
+  renderWorkflowStepper:()=>{rails++;},driverManualMessageStepStatus:()=>stepStatus,
+  timeline:{renderAgentTimeline:messages=>rendered.push(messages.map(message=>message.id))},
 });
-import {latestSuggestedReply} from './marvis/static/js/composer-suggestion.js';
-const {createAgentEvidenceTimeline}=await import('./marvis/static/js/agent-evidence-timeline.js');
-const agentEvidenceTimeline=createAgentEvidenceTimeline({});
-const taskBusyAction=()=>'';
-const workbenchTaskId=()=>taskSession.modelId||taskSession.taskId;
-// This fixture owns only composer/timeline carriers; evidence DOM is absent.
-const syncAgentEvidenceCards=options=>syncEvidenceCards({...options,document:{getElementById:$}});
-const agentMessageHasStructuredContent=()=>false,agentMessageIsResult=()=>false;
-const node = () => ({attrs:{},dataset:{},classes:new Set(),
-  classList:{toggle(name,on){on?this.owner.classes.add(name):this.owner.classes.delete(name);},
-    remove(name){this.owner.classes.delete(name);}},
-  setAttribute(key,value){this.attrs[key]=value;}});
-const elements=Object.fromEntries(['agentConversationPanel','agentComposer','resultWorkspace','agentComposerInput']
-  .map(id=>{const value=node();value.classList.owner=value;return [id,value];}));
-const $=id=>elements[id]||null;
-const taskRequests=taskSession.requests;
-const workbenchTask=()=>taskSession.task;
-const selectedTaskIsAgentMode=()=>taskSession.task?.run_mode==='agent';
-const taskUsesPlanRail=()=>true;
-const renderReportDraftWorkspace=()=>{},renderEmptyConversationAction=()=>{},strategyCandidateLabController={renderAvailability(){}};
-const syncRiskMaterialUploadControl=()=>{},renderAgentAcceptanceModePreference=()=>{};
-const renderAgentModelOptions=()=>{},renderAgentEffortPreference=()=>{},renderAgentQuickReplies=()=>{};
-const workbenchChrome={setThreadFilterAvailable(){}};
-const requestAnimationFrame=()=>{},syncAgentComposerClearance=()=>{};
-const renderDriverManualAnalysis=()=>{},renderWorkflowStepper=()=>{rails++;};
-let rails=0,lastDriverManualAnalysisSignature=null,lastAgentRenderSignature=null,lastAgentStructuralSignature=null;
-let lastAgentTimelineMessages=[];const agentTyping={signature:()=>[]};
-const appendAgentTimeline=()=>false;
-const changedAgentMessageContents=messages=>messages;
-let stepStatus='failed';const rendered=[];
-const planRailController={resetFetchThrottle(){},planId:()=> 'plan-1'};
-const agentTimelineVisibleStages=()=>[],agentReportMessagesForDisplay=messages=>messages;
-const hideSupersededTuningThinking=messages=>messages;
-const driverManualMessageStepStatus=()=>stepStatus;
-const driverGateMessageInteractionState=()=>({actionable:false});
-const agentStructuralSignature=messages=>JSON.stringify(messages.map(m=>m.id));
-const updateAgentMessageContentsInPlace=()=>false;
-const freezeAgentSectionSnapshotsForReruns=()=>{},clearAgentStageMessages=()=>{};
-const parkReportDraftCard=()=>{},placeReportDraftCard=()=>{};
-const renderAgentTimeline=messages=>rendered.push(messages.map(m=>m.id));
-const actionFeedback={syncFaces:()=>{}},attachCalibrationInteractions=()=>{};
-const requestAgentConversationScrollToLatest=()=>{};
 '''
 
 
@@ -171,13 +133,12 @@ for(const phase of ['ask_goal','request_materials','ready']) {
   assert.equal(elements.agentComposer.attrs['aria-hidden'],needed?'false':'true');
   assert.equal(elements.resultWorkspace.classes.has('agent-composer-active'),needed);
 }
-''', 'function renderAgentConversation(', 'function latestRiskAnalysisIntakePhase(',
+''', 'function latestRiskAnalysisIntakePhase(',
           'function selectedTaskNeedsManualRiskIntake(')
 
 
 def test_recovered_step_status_rebuilds_timeline_without_stale_failure():
     _node(CONVERSATION_BOUNDARIES + r'''
-import {filterRecoveredWorkflowFailures} from './marvis/static/js/v2/driver_manual_analysis.js';
 const selectedTaskNeedsManualRiskIntake=()=>false;
 taskSession.selectTask({id:'model',task_type:'modeling',run_mode:'agent'});
 const failure={id:'failure',role:'assistant',metadata:{error:true,step_id:'step-1'}};
@@ -188,7 +149,7 @@ stepStatus='done';renderAgentConversation();
 assert.deepEqual(rendered,[['failure','done'],['done']]);assert.equal(rails,2);
 stepStatus='failed';renderAgentConversation();
 assert.deepEqual(rendered.at(-1),['failure','done']);assert.equal(rails,3);
-''', 'function renderAgentConversation(', 'function completedReportReadyForDownloads(')
+''', 'function completedReportReadyForDownloads(')
 
 
 def test_error_status_updates_accessibility_and_clears_prior_content():
@@ -247,14 +208,14 @@ const message={id:'memory-message',role:'assistant',content:'参考历史口径'
 }]}};
 taskSession.selectTask({id:'task-1',task_type:'modeling',run_mode:'agent'});
 taskSession.replaceMessages(taskRequests.capture(),[message]);
-const before=agentStructuralSignature(taskSession.messages);
+const before=conversationMessageLayout.structuralSignature(taskSession.messages);
 const html=agentMessageHtml(message);
 message.metadata.memory_references[0].confidence=0.91;
 taskSession.replaceMessages(taskRequests.capture(),[message]);
-const changed=agentStructuralSignature(taskSession.messages);
+const changed=conversationMessageLayout.structuralSignature(taskSession.messages);
 message.content='仅改变正文';
 taskSession.replaceMessages(taskRequests.capture(),[message]);
-const contentOnly=agentStructuralSignature(taskSession.messages);
+const contentOnly=conversationMessageLayout.structuralSignature(taskSession.messages);
 process.stdout.write(JSON.stringify({html,before,changed,contentOnly}));
 ''')
     assert result['before'] != result['changed']

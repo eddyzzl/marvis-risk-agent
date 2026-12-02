@@ -42,6 +42,7 @@ export function lastAssistantMessageId(messages = []) {
   return "";
 }
 
+/** @param {Record<string, any>[]} messages @param {(message: Record<string, any>) => string} stepStatus */
 export function filterRecoveredWorkflowFailures(messages = [], stepStatus = () => "") {
   return (messages || []).filter((message) => {
     if (message?.role !== "assistant") return true;

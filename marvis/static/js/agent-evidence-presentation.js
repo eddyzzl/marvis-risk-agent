@@ -45,6 +45,7 @@ export function createFrozenEvidenceCard(snapshot, document = globalThis.documen
   return card;
 }
 
+/** @param {{document?: Document, isAgent?: boolean, snapshots?: {stage: string, triggerMessageId: string, contentId: string, contentHtml: string}[], messages?: readonly Record<string, any>[]}} options */
 export function syncAgentEvidenceCards({ document = globalThis.document, isAgent, snapshots = [], messages = [] } = {}) {
   const pending = new Set();
   const latest = new Map();

@@ -376,10 +376,11 @@ def test_agent_dispatch_requires_task_identity_before_request_or_busy_claim():
     run_node(r'''
 const claimBusy=()=>{throw new Error('must not claim without a task');};
 const {createAgentValidationConversation}=await import('./marvis/static/js/agent-validation-conversation.js');
+const {requireTaskId}=await import('./marvis/static/js/workbench-actions.js');
 const {dispatchAgentValidation}=createAgentValidationConversation({taskSession,claimBusy,requireTaskId});
 await assert.rejects(dispatchAgentValidation('  '),/Agent 初始化缺少任务 ID/);
 assert.equal(requireTaskId(' task '),'task');
-''','function requireTaskId(')
+''')
 
 
 def test_agent_wait_keeps_busy_lease_until_job_and_message_stream_settle():
@@ -406,9 +407,12 @@ const classes=new Set(['empty']);const hidden=new Set();const attributes={};
 const elements={scanSummary:{textContent:'',classList:{contains:value=>classes.has(value)}},scanSection:{classList:{add:value=>hidden.add(value),remove:value=>hidden.delete(value),toggle:(value,on)=>on?hidden.add(value):hidden.delete(value)}},reportSection:{setAttribute:(name,value)=>attributes[name]=value},agentReportLeadMessages:{children:[]},agentReportMessages:{children:[]}};
 const $=id=>elements[id];const workbenchTask=()=>taskSession.task;
 const taskUsesPlanRail=task=>task.task_type==='modeling',selectedTaskIsAgentMode=task=>task.run_mode==='agent';
+const {createValidationEvidencePresenter}=await import('./marvis/static/js/validation-evidence.js');
+const {updateAgentScanSectionVisibility,updateAgentReportSectionVisibility}=
+  createValidationEvidencePresenter({$,taskSession,workbenchTask,taskUsesPlanRail,selectedTaskIsAgentMode});
 taskSession.selectTask({id:'a',task_type:'validation',run_mode:'agent'});updateAgentScanSectionVisibility();assert.ok(hidden.has('hidden'));
 elements.scanSummary.textContent='已识别用户材料';classes.clear();updateAgentScanSectionVisibility();assert.ok(!hidden.has('hidden'));
 taskSession.selectTask({id:'b',task_type:'modeling',run_mode:'manual'});updateAgentScanSectionVisibility();assert.ok(hidden.has('hidden'));
 taskSession.selectTask({id:'c',task_type:'validation',run_mode:'manual'});updateAgentScanSectionVisibility();assert.ok(!hidden.has('hidden'));
 updateAgentReportSectionVisibility();assert.equal(attributes['aria-hidden'],'true');elements.agentReportMessages.children.push({});updateAgentReportSectionVisibility();assert.equal(attributes['aria-hidden'],'false');
-''','function updateAgentScanSectionVisibility(','function scanSummaryHasResult(','function updateAgentReportSectionVisibility(')
+''')

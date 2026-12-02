@@ -46,17 +46,12 @@ assert.equal(calls.at(-1),'clear');
 
 def test_gate_signature_preserves_question_gate_and_revokes_acknowledged_gate():
     app_node('''
-import { lastGateMessageId } from './marvis/static/js/agent-conversation-mount.js';
-import { latestPendingReportDraftMessageId, latestReportDraftMessageId } from './marvis/static/js/report-draft-table.js';
-import { createAgentMessageDisplay } from './marvis/static/js/agent-message-display.js';
-const agentMessageDisplay=createAgentMessageDisplay();
-const taskSession={messages:[],messageRevision:()=>({})};
-const settledConversationActionIds=()=>new Set(), lastAssistantMessageIdController=()=>'';
-const driverGateMessageInteractionState=()=>({actionable:true});
-const agentMessageHasStructuredContent=()=>false,taskUsesPlanRail=()=>false;
-const isStrategyClarificationMessageController=()=>false;
-const agentStageLabel=()=>'', agentMessageIsStreaming=()=>false, agentMessageIsThinking=()=>false;
-const hasWorkflowErrorDiagnostic=()=>false, driverGateMessageIsActionable=()=>true;
+import {createConversationMessageLayout} from './marvis/static/js/conversation-message-layout.js';
+import {createAgentMessageDisplay} from './marvis/static/js/agent-message-display.js';
+const {structuralSignature:agentStructuralSignature}=createConversationMessageLayout({
+  taskSession:{messages:[],messageRevision:()=>({})},agentMessageDisplay:createAgentMessageDisplay(),
+  agentStageLabel:()=>'',driverGateMessageInteractionState:()=>({actionable:true}),driverManualMessageStepStatus:()=>'',
+});
 ''', '''
 const gate={id:'g',role:'assistant',metadata:{kind:'gate',plan_id:'p',step_id:'s'}};
 const question={id:'q',role:'user',content:'为什么？'};
@@ -65,7 +60,7 @@ const read=messages=>JSON.parse(agentStructuralSignature(messages,[])).skeleton.
 assert.equal(read([gate]),true);
 assert.equal(read([gate,question,answer]),true);
 assert.equal(read([gate,question,{id:'ack',role:'assistant',metadata:{intent:'ui_action_ack',ui_action:{type:'confirm'},expected_plan_id:'p'}}]),false);
-''', 'function agentStructuralSignature(')
+''')
 
 
 def test_vintage_creation_sends_home_choice_before_start_and_releases_lock():
@@ -157,8 +152,7 @@ assert.match(stepActionButtonHtml({action:'notebook'},'pending'),/请先完成�
 
 def test_failed_manual_action_toasts_reason_and_always_releases_busy():
     app_node('''
-import {humanizeActionError} from './marvis/static/js/action-feedback.js';
-import { describeError, errorCode } from './marvis/static/js/api.js';
+import {createWorkbenchActionRunner} from './marvis/static/js/workbench-actions.js';
 const calls=[];const taskSession={taskId:'t'};
 let current=true;
 const taskRequests={capture:()=>1,current:()=>current};
@@ -168,6 +162,7 @@ const renderActionError=()=>{},setActionStatus=()=>{},renderAll=()=>calls.push([
 const showComingSoonToast=(message,options)=>calls.push(['toast',message,options.durationMs]);
 const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
 const {actionFailureStatusTitle}=await createWorkbenchStatusFixture(taskSession, {workbenchTask:()=>({validation_workflow_version:2})});
+const runAction=createWorkbenchActionRunner({taskSession,taskRequests,claimBusy,releaseBusy,setActionStatus,renderAll,actionFailureStatusTitle,refreshTasks,renderActionError,showComingSoonToast});
 ''', '''
 for (const actionId of ['scan','notebook','metrics','report']) {
  calls.length=0;
@@ -178,7 +173,7 @@ for (const actionId of ['scan','notebook','metrics','report']) {
 current=false;calls.length=0;
 await runAction(async()=>{throw Error('stale task');},{actionId:'notebook'});
 assert.deepEqual(calls,[['released',1]]);
-''', 'async function runAction(')
+''')
 
 
 def test_scan_contract_text_updates_only_ready_owner_and_preserves_errors():

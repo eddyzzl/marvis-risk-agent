@@ -60,57 +60,23 @@ def test_gate_widgets_rebuild_when_the_gate_becomes_actionable():
     # finishing; when the job ended only its actionable state changed and the
     # content-only fast path kept it read-only until a reload. Runs the real
     # renderAgentConversation over stubs (review M6).
-    from tests.javascript_source import slice_function
-
-    app_js = (ROOT / "marvis" / "static" / "app.js").read_text(encoding="utf-8")
-    render = slice_function(app_js, "function renderAgentConversation(")
     script = """
 import assert from "node:assert/strict";
 import { createTaskSession } from "./marvis/static/js/task-session.js";
-import { latestSuggestedReply } from "./marvis/static/js/composer-suggestion.js";
 const noop = () => {};
 const element = { dataset: {}, classList: { toggle: noop, remove: noop }, setAttribute: noop, placeholder: "" };
-const $ = () => element;
 let actionable = false;
 let rebuilds = 0, patches = 0, faceSyncs = 0;
 const gate = { id: "gate", role: "assistant", content: "诊断完成", metadata: { kind: "gate", plan_id: "p", step_id: "s" } };
 const taskSession=createTaskSession(); taskSession.selectTask({id:"t",task_type:"data_join"});
 const receive=()=>taskSession.replaceMessages(taskSession.requests.capture(),[gate]);receive();
-const renderReportDraftWorkspace = noop, syncRiskMaterialUploadControl = noop;
-const renderEmptyConversationAction=noop,syncConversationResultFolds=noop,syncAgentEvidenceCards=noop;
-const {createAgentEvidenceTimeline}=await import('./marvis/static/js/agent-evidence-timeline.js');
-const agentEvidenceTimeline=createAgentEvidenceTimeline({});
-const workbenchTaskId=()=>taskSession.modelId||taskSession.taskId;
-const {createAgentMessageDisplay}=await import('./marvis/static/js/agent-message-display.js');
-const agentMessageDisplay=createAgentMessageDisplay();
-const agentMessageHasStructuredContent=()=>false,agentMessageIsResult=()=>false;
-const renderAgentAcceptanceModePreference = noop, renderAgentModelOptions = noop;
-const renderAgentEffortPreference = noop, renderAgentQuickReplies = noop;
-const strategyCandidateLabController = { renderAvailability: noop };
-const workbenchChrome = { setThreadFilterAvailable: noop };
-const requestAnimationFrame = noop, syncAgentComposerClearance = noop;
-const selectedTaskIsAgentMode = () => true, selectedTaskNeedsManualRiskIntake = () => false;
-const taskUsesPlanRail = () => true;
-const planRailController = { planId: () => "p", resetFetchThrottle: noop };
-const renderWorkflowStepper = noop, renderDriverManualAnalysis = noop;
-let lastDriverManualAnalysisSignature = null, lastAgentRenderSignature = null, lastAgentStructuralSignature = null;
-const agentTimelineVisibleStages = () => ["chat"];
-const agentReportMessagesForDisplay = (messages) => messages;
-const hideSupersededTuningThinking = (messages) => messages;
-const filterRecoveredWorkflowFailures = (messages) => messages;
-const driverManualMessageStepStatus = () => "awaiting_confirm";
-const driverGateMessageInteractionState = () => ({ actionable, localBusy: !actionable, serverBusy: false, pendingClaim: "", stepStatus: "awaiting_confirm" });
-const completedReportReadyForDownloads = () => false;
-const agentStructuralSignature = () => `layout:${actionable}`;
-let lastAgentTimelineMessages=[];const agentTyping={signature:()=>[]};
-const appendAgentTimeline=()=>false;
-const changedAgentMessageContents=messages=>messages;
-const updateAgentMessageContentsInPlace = () => { patches += 1; return true; };
-const requestAgentConversationScrollToLatest = noop, freezeAgentSectionSnapshotsForReruns = noop;
-const clearAgentStageMessages = noop, parkReportDraftCard = noop, placeReportDraftCard = noop;
-const renderAgentTimeline = () => { rebuilds += 1; };
-const actionFeedback = {syncFaces: () => { faceSyncs += 1; }}, attachCalibrationInteractions = noop;
-""" + render + """
+const {conversationViewFixture} = await import('./tests/js/workbench-conversation-fixture.mjs');
+const {render:renderAgentConversation}=conversationViewFixture(taskSession,{
+  elementById: id => ['agentConversationPanel','agentComposer','agentComposerInput','resultWorkspace'].includes(id) ? element : null,
+  timeline: {renderAgentTimeline:()=>{rebuilds++;}},
+  layout: {structuralSignature:()=>`layout:${actionable}`,updateContents:()=>{patches++;return true;}},
+  syncFaces:()=>{faceSyncs++;},
+});
 renderAgentConversation();
 assert.equal(rebuilds, 1);assert.equal(faceSyncs,1);
 renderAgentConversation();

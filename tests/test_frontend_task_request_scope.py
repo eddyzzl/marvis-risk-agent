@@ -80,8 +80,14 @@ const {loadReportFields}=createManualValidationActions({
   api, taskSession, workbenchTaskId, isWorkbenchTaskId, blindCustodyOnlyTask, usesAgentValidationWorkbench, renderMetricPreview,
 });
 """
-    elif loader != "loadAgentMessages":
-        app_functions.append(f"async function {loader}(")
+    elif loader == "loadTaskEvidence":
+        setup = """
+const {createTaskEvidenceReader}=await import('./marvis/static/js/validation-evidence.js');
+const loadTaskEvidence=createTaskEvidenceReader({
+  api,taskSession,workbenchTask,workbenchTaskId,isWorkbenchTaskId,blindCustodyOnlyTask,usesAgentValidationWorkbench,
+  notebookReproducibilityComplete,renderEvidence,resetEvidenceSummaries,loadValidationInputContract,
+});
+"""
     run_node(('''
 const renderEvidence = value => painted.push(value.value);
 const renderMetricPreview = value => painted.push(value.value);
@@ -227,6 +233,8 @@ const setCreateStatus = () => painted.push("create-error");
 const renderActionError = () => painted.push("action-error");
 const refreshTasks = async () => {};
 setSelectedTask({ id: "a" });
+const {createWorkbenchActionRunner}=await import('./marvis/static/js/workbench-actions.js');
+const runAction=createWorkbenchActionRunner({taskSession,taskRequests,claimBusy,releaseBusy,renderAll,setActionStatus,setCreateStatus,renderActionError,refreshTasks});
 const running = runAction(() => new Promise((_resolve, reject) => release = reject), { actionId: "metrics" });
 setSelectedTask({ id: "b" });
 setSelectedTask({ id: "a" });
@@ -236,7 +244,7 @@ assert.deepEqual(painted, []);
 assert.deepEqual(busy, [["metrics", "a"], [null, "a"]]);
 await runAction(async () => {});
 assert.deepEqual(painted, ["render"]);
-''', *IDENTITY, "async function runAction(")
+''', *IDENTITY)
 
 
 def test_task_list_is_global_but_only_latest_response_updates_cache():

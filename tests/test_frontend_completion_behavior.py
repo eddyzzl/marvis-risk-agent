@@ -95,42 +95,25 @@ assert.equal(calls.length,3);
 def test_report_readiness_change_rebuilds_the_same_message_with_real_artifact_markup():
     _run(r'''
 import {createAgentMessageDisplay} from './marvis/static/js/agent-message-display.js';
-import {memoryCitationContent} from './marvis/static/js/agent-memory-references.js';
-import {normalizeModelTuningProgress} from './marvis/static/js/v2/model_tuning_progress.js';
-import {latestSuggestedReply} from './marvis/static/js/composer-suggestion.js';
-const empty=()=>'',noop=()=>{};
+import {createConversationArtifacts} from './marvis/static/js/conversation-artifacts.js';
+import {createMessageRendererFixture} from './tests/js/agent-message-renderer-fixture.mjs';
+import {conversationViewFixture} from './tests/js/workbench-conversation-fixture.mjs';
 const task={id:'single',task_type:'validation',run_mode:'agent',status:'succeeded',report_available:false};
 taskSession.selectTask(task);taskSession.replaceMessages(taskSession.requests.capture(),[
  {id:'ready-message',role:'assistant',stage:'word_report_ready',metadata:{report_ready:true},content:'完成'}]);
 const workbenchTask=()=>task,taskBusyAction=()=>'';
-import {createConversationArtifacts} from './marvis/static/js/conversation-artifacts.js';
 const conversationArtifacts=createConversationArtifacts({taskSession,completedReportReadyForDownloads});
-const workbenchTaskId=()=>task.id;
-const {createAgentEvidenceTimeline}=await import('./marvis/static/js/agent-evidence-timeline.js');
-const agentEvidenceTimeline=createAgentEvidenceTimeline({});
-const agentMessageDisplay=createAgentMessageDisplay(),agentMessageHasStructuredContent=()=>false;
-// This fixture owns the report-message carrier; the empty state, separate
-// evidence sections and result-fold DOM are exercised by their browser suites.
-const renderEmptyConversationAction=noop,syncAgentEvidenceCards=noop,syncConversationResultFolds=noop;
-const node={dataset:{},classList:{toggle(){},remove(){}},setAttribute(){}};const $=()=>node;
-const renderReportDraftWorkspace=noop,strategyCandidateLabController={renderAvailability:noop};
-const selectedTaskIsAgentMode=()=>true,selectedTaskNeedsManualRiskIntake=()=>false,taskUsesPlanRail=()=>false;
-const syncRiskMaterialUploadControl=noop,renderAgentAcceptanceModePreference=noop,renderAgentModelOptions=noop;
-const renderAgentEffortPreference=noop,renderAgentQuickReplies=noop,syncAgentComposerClearance=noop;
-const filterStates=[];const workbenchChrome={setThreadFilterAvailable:(...args)=>filterStates.push(args)};const requestAnimationFrame=noop;
-let lastDriverManualAnalysisSignature=null,lastAgentRenderSignature=null,lastAgentStructuralSignature=null;
-let lastAgentTimelineMessages=[];const agentTyping={signature:()=>[]};
-const appendAgentTimeline=()=>false;
-const changedAgentMessageContents=messages=>messages;
-const agentTimelineVisibleStages=()=>['report'],agentReportMessagesForDisplay=value=>value,hideSupersededTuningThinking=value=>value;
-const agentStructuralSignature=messages=>messages.map(message=>message.id).join('|');let fastPatches=0;
-const updateAgentMessageContentsInPlace=()=>{fastPatches++;return true;};
-const layout=[];const freezeAgentSectionSnapshotsForReruns=noop,clearAgentStageMessages=noop;
-const parkReportDraftCard=()=>layout.push('park'),placeReportDraftCard=()=>layout.push('place');
-const actionFeedback={syncFaces:noop},attachCalibrationInteractions=noop,requestAgentConversationScrollToLatest=noop;
-const {createMessageRendererFixture}=await import('./tests/js/agent-message-renderer-fixture.mjs');
+const agentMessageDisplay=createAgentMessageDisplay();
 const agentMessageHtml=createMessageRendererFixture(taskSession,{agentMessageDisplay,conversationArtifacts});
-const rendered=[];const renderAgentTimeline=messages=>{layout.push('timeline');rendered.push(messages.map(message=>agentMessageHtml(message)).join(''));};
+const node={dataset:{},classList:{toggle(){},remove(){}},setAttribute(){}};
+const layout=[],rendered=[],filterStates=[];let fastPatches=0;
+const {render:renderAgentConversation}=conversationViewFixture(taskSession,{
+  elementById:id=>['agentConversationPanel','agentComposer','agentComposerInput','resultWorkspace'].includes(id)?node:null,
+  completedReportReadyForDownloads, setThreadFilterAvailable:(...args)=>filterStates.push(args),
+  parkReportDraftCard:()=>layout.push('park'),placeReportDraftCard:()=>layout.push('place'),
+  timeline:{renderAgentTimeline:messages=>{layout.push('timeline');rendered.push(messages.map(message=>agentMessageHtml(message)).join(''));}},
+  layout:{updateContents:()=>{fastPatches++;return true;}},
+});
 renderAgentConversation();assert.equal(rendered.length,1);assert.doesNotMatch(rendered[0],/data-artifact-action/);
 renderAgentConversation();assert.equal(rendered.length,1,'identical readiness should preserve the existing DOM');
 task.report_available=true;renderAgentConversation();
@@ -142,7 +125,7 @@ const draft={id:'draft',role:'assistant',stage:'word_conclusion_draft',metadata:
 assert.match(agentMessageHtml(draft,undefined,{isLatestReportDraft:false}),/这一版报告草稿已被后面的新版本取代/);
 assert.doesNotMatch(agentMessageHtml(draft,undefined,{isLatestReportDraft:false}),/data-report-draft-slot/);
 assert.match(agentMessageHtml(draft,undefined,{isLatestReportDraft:true}),/data-report-draft-slot/);
-''', 'function completedReportReadyForDownloads(', 'function renderAgentConversation(')
+''', 'function completedReportReadyForDownloads(')
 
 
 def test_app_table_consumers_use_presented_cells_and_field_lists_without_relabeling_raw_names():

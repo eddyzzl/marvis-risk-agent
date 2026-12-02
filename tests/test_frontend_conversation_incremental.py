@@ -105,14 +105,14 @@ def test_app_keys_read_cached_metadata_and_rebuild_structured_content():
 taskSession.selectTask({id:'a',task_type:'validation',run_mode:'agent'});
 const message={id:'card',role:'assistant',content:'修复结果甲',metadata:{repair_report:{summary:'修复'}}};
 const receive=()=>taskSession.replaceMessages(taskRequests.capture(),[message]);receive();
-const first=agentStructuralSignature(taskSession.messages);
-message.content='修复结果乙';receive();const second=agentStructuralSignature(taskSession.messages);
+const first=conversationMessageLayout.structuralSignature(taskSession.messages);
+message.content='修复结果乙';receive();const second=conversationMessageLayout.structuralSignature(taskSession.messages);
 const stringify=JSON.stringify;JSON.stringify=(value,...args)=>{
  if(Array.isArray(value)&&value.some(item=>item?.metadata))throw Error('full history serialized');
  if(value?.messages||value?.metadata||value?.skeleton?.some(row=>row.metadata))throw Error('raw messages serialized');
  return stringify(value,...args);
 };
-for(let i=0;i<200;i++)agentStructuralSignature(taskSession.messages);
+for(let i=0;i<200;i++)conversationMessageLayout.structuralSignature(taskSession.messages);
 JSON.stringify=stringify;
 process.stdout.write(JSON.stringify({changed:first!==second}));
 ''')
@@ -124,9 +124,12 @@ def test_cached_key_tracks_gate_actionability_without_a_new_message():
 taskSession.selectTask({id:'a',task_type:'modeling',run_mode:'agent'});
 taskSession.replaceMessages(taskRequests.capture(),[{id:'gate',role:'assistant',content:'确认',metadata:{kind:'gate'}}]);
 let actionable=false;
-driverGateMessageInteractionState=()=>({actionable,stepStatus:'awaiting_confirm',pendingClaim:''});
-const before=agentStructuralSignature(taskSession.messages);
-actionable=true;const after=agentStructuralSignature(taskSession.messages);
+const gateLayout=createConversationMessageLayout({
+  taskSession, agentMessageDisplay, agentVisibleContent, agentStageLabel,
+  driverGateMessageInteractionState:()=>({actionable,stepStatus:'awaiting_confirm',pendingClaim:''}), driverManualMessageStepStatus,
+});
+const before=gateLayout.structuralSignature(taskSession.messages);
+actionable=true;const after=gateLayout.structuralSignature(taskSession.messages);
 process.stdout.write(JSON.stringify({changed:before!==after}));
 ''')
     assert result == {"changed": True}

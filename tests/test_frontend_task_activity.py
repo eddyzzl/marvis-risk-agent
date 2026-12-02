@@ -44,7 +44,13 @@ const renderAll = () => {};
     assert result.returncode == 0, result.stderr
 
 
-BUSY = ("function renderBusyActivity(", "function claimBusy(", "function releaseBusy(")
+ACTIVITY = """
+const {createWorkbenchActivity,createWorkbenchActionRunner}=await import('./marvis/static/js/workbench-actions.js');
+const {claimBusy,releaseBusy,renderBusyActivity}=createWorkbenchActivity({
+  taskActivities,taskSession,isWorkbenchTaskId,setActionStatus,refreshBusyViews(){},
+  renderAgentConversation:()=>renderAgentConversation(),
+});
+"""
 
 
 def test_only_operation_owner_can_release_and_stop_has_separate_identity():
@@ -73,8 +79,9 @@ assert.equal(taskActivities.action("a"), null);
 
 
 def test_run_action_deduplicates_start_but_stop_and_old_finally_are_independent():
-    run_node('''
+    run_node(ACTIVITY + '''
 const renderAgentConversation = () => {};
+const runAction=createWorkbenchActionRunner({taskSession,taskRequests,claimBusy,releaseBusy,setActionStatus,renderAll});
 let startCount=0, stopCount=0, endStart, endStop;
 const start = () => { startCount++; return new Promise(r => endStart=r); };
 const stop = () => { stopCount++; return new Promise(r => endStop=r); };
@@ -92,7 +99,7 @@ endStop(); await stopping;
 assert.equal(taskActivities.action("a"),null);
 assert.equal(taskActivities.action("b"),"metrics");
 taskActivities.release(newer);
-''', *BUSY, "async function runAction(")
+''')
 
 
 def test_stop_invalidates_start_reply_and_reads_without_losing_current_visit():
@@ -112,7 +119,7 @@ assert.equal(taskRequests.current(stop),false);
 
 
 def test_real_start_and_stop_adapters_do_not_accept_late_start_messages():
-    run_node('''
+    run_node(ACTIVITY + '''
 const renderAgentConversation=()=>{};
 const composer={value:"original instruction"};
 const $=id => id==="agentComposerInput" ? composer : {value:"model"};
@@ -135,7 +142,7 @@ requests[0].resolve({messages:[{id:"late-start"}],status:"done"}); await start;
 assert.deepEqual(taskSession.messages,[{id:"stop"}]);
 assert.equal(taskActivities.action("a"),null);
 assert.equal(composer.value,"should not submit twice");
-''', *BUSY)
+''')
 
 
 def test_deterministic_manual_intake_exposes_stop_while_its_request_is_pending():
@@ -159,7 +166,7 @@ def test_releasing_a_driver_turn_redraws_the_conversation():
     # Eval S6: widget controllers render the reply before releasing the task,
     # so the release itself redraws the conversation; otherwise the new gate
     # stayed read-only until a page reload.
-    run_node('''
+    run_node(ACTIVITY + '''
 let conversationRenders = 0;
 const renderAgentConversation = () => { conversationRenders += 1; };
 const busy = taskActivities.channel("driver_execute", renderBusyActivity);
@@ -167,4 +174,4 @@ busy(true, "a");
 assert.equal(conversationRenders, 0);
 busy(false, "a");
 assert.equal(conversationRenders, 1);
-''', *BUSY)
+''')
