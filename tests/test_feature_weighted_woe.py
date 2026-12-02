@@ -302,3 +302,77 @@ def test_fold_screen_and_refinement_both_keep_the_declared_weight_column(tmp_pat
         result = _fold(session)
     assert result.evidence["screen_parameters"]["sample_weight_col"] == "weight"
     assert result.evidence["selection_parameters"]["sample_weight_col"] == "weight"
+
+
+@pytest.mark.parametrize("scale", [0.001, 13.7, 1e120])
+def test_sampling_scorecard_is_invariant_to_weight_units(tmp_path, scale):
+    import joblib
+
+    from marvis.packs.modeling.recipes.scorecard import _encode_with_woe, train_scorecard
+
+    values, target = _sample()
+    values[-1] = np.nan
+    train = pd.DataFrame({"x": values, "y": target, "weight": np.tile([1, 7, 2, 3], 8), "split": "train"})
+    config = replace(_config("weight"), params={"sample_weight_col": "weight", "woe_weight_mode": "sampling"})
+    artifacts, predictions = [], []
+    for i, multiplier in enumerate([1, scale]):
+        path = tmp_path / f"input{i}.parquet"
+        fit = train.assign(weight=train.weight * multiplier)
+        # A holdout with unrelated masses must never set the scale of fit.
+        pd.concat([fit, train.assign(split="test", weight=train.weight[::-1].to_numpy())]).to_parquet(path)
+        output = tmp_path / f"output{i}"
+        result = train_scorecard(DataBackend(tmp_path), path, config, out_dir=output)
+        artifact = result.artifact
+        artifacts.append(artifact)
+        model = joblib.load(output / artifact.model_path)
+        encoded = _encode_with_woe(train, config, model["woe_maps"])
+        predictions.append(model["model"].predict_proba(encoded))
+    a, b = artifacts
+    assert a.scorecard_table == b.scorecard_table
+    assert a.woe_maps == b.woe_maps
+    rows = [r for r in a.scorecard_table if r["feature"] == "x"]
+    assert len(rows) >= 3 and any(r["bin_label"] == "missing" for r in rows)
+    assert sum(r["count"] for r in rows) == pytest.approx(len(train))
+    assert sum(r["bad_count"] for r in rows) == pytest.approx(
+        len(train) * train.loc[train.y == 1, "weight"].sum() / train.weight.sum()
+    )
+    np.testing.assert_allclose(predictions[0], predictions[1], rtol=1e-13)
+    assert a.params["woe_weighting"]["count_unit"] == "normalized_sample_weight_sum"
+    assert a.params["woe_weighting"]["version"] == "marvis.woe.sampling_weighted.v1"
+
+
+@pytest.mark.parametrize("mode, weights", [("sampling", None), ("unknown", [1, 2]), ("sampling", [0, 0]),
+                                           ("sampling", [np.inf, 1]), ("sampling", [-1, 1])])
+def test_sampling_weight_contract_rejects_invalid_requests(mode, weights):
+    from marvis.feature.weights import woe_fit_weights
+
+    with pytest.raises(FeatureError):
+        woe_fit_weights(weights, (2,), mode)
+
+
+def test_sampling_mass_is_defined_for_large_finite_weights_and_ignores_zero_rows():
+    from marvis.feature.weights import woe_fit_weights
+
+    np.testing.assert_allclose(woe_fit_weights([1e308, 0, 1e308, 5e307], (4,), "sampling"),
+                               [1.2, 0, 1.2, .6])
+
+
+@pytest.mark.parametrize("space", ["raw", "woe"])
+def test_sampling_feature_selection_respects_weight_units(tmp_path, space):
+    from marvis.feature.screen import screen_features
+    from marvis.packs.modeling.select import select_features
+
+    values, target = _sample()
+    frame = pd.DataFrame({"x": values, "y": target, "weight": np.tile([1, 7, 2, 3], 8)})
+    scores = []
+    for scale in (1, .03):
+        path = tmp_path / "rows.parquet"
+        frame.assign(weight=frame.weight * scale).to_parquet(path)
+        common = dict(features=["x"], target_col="y", sample_weight_col="weight",
+                      allow_full_fit=True, woe_weight_mode="sampling")
+        selected = select_features(DataBackend(tmp_path), path, **common, space=space, iv_min=0)
+        screened = screen_features(DataBackend(tmp_path), path, **common, leakage_ks=1)
+        scores.append((selected.scores["x"], screened.scores["x"]))
+    for first, scaled in zip(*scores, strict=True):
+        assert first["iv_weighting_version"] == "marvis.woe.sampling_weighted.v1"
+        assert first["iv"] == pytest.approx(scaled["iv"])

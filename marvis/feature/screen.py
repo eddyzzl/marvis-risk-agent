@@ -36,7 +36,7 @@ from marvis.feature.metrics import (
 )
 from marvis.feature.transform import detect_sentinel_values
 from marvis.feature.selection_scope import SelectionScope
-from marvis.feature.weights import WOE_WEIGHTING_VERSION, validated_sample_weight
+from marvis.feature.weights import woe_weighting_version, woe_fit_weights
 
 # Columns whose names strongly suggest a model output / score that would leak the
 # target (an earlier model's prediction). These are *soft* flags surfaced for
@@ -438,6 +438,7 @@ def screen_features(
     target_col: str,
     split_col: str | None = None,
     sample_weight_col: str | None = None,
+    woe_weight_mode: str = "frequency",
     holdout_values: tuple[str, ...] = ("oot",),
     leakage_ks: float = 0.40,
     max_missing_rate: float = 0.95,
@@ -495,7 +496,7 @@ def screen_features(
     iv_weights = None
     if sample_weight_col:
         iv_weights = pd.to_numeric(base[sample_weight_col], errors="coerce").to_numpy(dtype=float)[dev]
-        validated_sample_weight(iv_weights, target[dev].shape)
+    woe_fit_weights(iv_weights, target[dev].shape, woe_weight_mode)
     # D13: stop-vs-proceed gate BEFORE any fit-label statistic. Ranking, hard leakage
     # gates and IV run on train-fit rows only, so a fully-unlabeled test/OOT never trips
     # it, while NaN labels among rows that decide ranking/leakage/top_k do. The core
@@ -682,7 +683,7 @@ def screen_features(
                     continue
                 values = pd.to_numeric(frame[col], errors="coerce").to_numpy(dtype=float)[dev]
                 try:
-                    iv = float(feature_metrics(values, target_dev, feature=col, bins=DEFAULT_IV_BINS, sample_weight=iv_weights).iv)
+                    iv = float(feature_metrics(values, target_dev, feature=col, bins=DEFAULT_IV_BINS, sample_weight=iv_weights, woe_weight_mode=woe_weight_mode).iv)
                 except Exception:
                     iv = 0.0
                 col_scores = scores.setdefault(col, {})
@@ -691,7 +692,7 @@ def screen_features(
                 # this path always uses equal-frequency DEFAULT_IV_BINS bins.
                 col_scores["iv_binning"] = f"equal_frequency_{DEFAULT_IV_BINS}"
                 if iv_weights is not None:
-                    col_scores["iv_weighting_version"] = WOE_WEIGHTING_VERSION
+                    col_scores["iv_weighting_version"] = woe_weighting_version(woe_weight_mode)
 
     return ScreenResult(
         ranked=ranked,

@@ -14,6 +14,7 @@ def equal_frequency_edges(
     *,
     min_bin_pct: float = 0.0,
     sample_weight: np.ndarray | None = None,
+    sampling_quantiles: bool = False,
 ) -> np.ndarray:
     _validate_bin_count(bin_count)
     weights = validated_sample_weight(sample_weight, np.asarray(values).shape)
@@ -30,10 +31,14 @@ def equal_frequency_edges(
         midpoint = float((unique_values[0] + unique_values[1]) / 2)
         return np.array([-np.inf, midpoint, np.inf], dtype=float)
     quantiles = np.linspace(0, 1, int(bin_count) + 1)
-    edges = np.unique(
-        np.quantile(arr, quantiles) if weights is None
-        else _frequency_weighted_quantile(arr, weights, quantiles)
-    )
+    if sampling_quantiles:
+        mass = np.ones_like(arr) if weights is None else weights
+        cuts = _weighted_cdf_quantile(arr, mass, quantiles)
+    elif weights is None:
+        cuts = np.quantile(arr, quantiles)
+    else:
+        cuts = _frequency_weighted_quantile(arr, weights, quantiles)
+    edges = np.unique(cuts)
     if edges.size <= 1:
         return np.array([-np.inf, np.inf], dtype=float)
     edges = edges.astype(float)
@@ -42,6 +47,13 @@ def equal_frequency_edges(
     if min_bin_pct > 0:
         edges = _merge_small_count_bins(arr, edges, min_bin_pct, sample_weight=weights)
     return edges
+
+
+def _weighted_cdf_quantile(values, weights, quantiles):
+    distinct, inverse = np.unique(values, return_inverse=True)
+    mass = np.bincount(inverse, weights=weights)
+    positions = (np.cumsum(mass) - .5 * mass) / mass.sum()
+    return np.interp(quantiles, positions, distinct)
 
 
 def _frequency_weighted_quantile(
@@ -56,10 +68,7 @@ def _frequency_weighted_quantile(
     original np.quantile path above to preserve its exact bits.
     """
     if not np.all(weights == np.floor(weights)):
-        distinct, inverse = np.unique(values, return_inverse=True)
-        mass = np.bincount(inverse, weights=weights)
-        positions = (np.cumsum(mass) - .5 * mass) / mass.sum()
-        return np.interp(quantiles, positions, distinct)
+        return _weighted_cdf_quantile(values, weights, quantiles)
     order = np.argsort(values, kind="mergesort")
     ordered = values[order]
     cumulative = np.cumsum(weights[order])
@@ -144,15 +153,19 @@ def chimerge_edges(
     init_bins: int = 100,
     min_bin_pct: float = 0.0,
     sample_weight: np.ndarray | None = None,
+    sampling_quantiles: bool = False,
 ) -> np.ndarray:
     _validate_bin_count(max_bins)
     arr, tgt, weights = _finite_weighted_pairs(values, target, sample_weight)
     if arr.size == 0 or np.unique(arr).size <= 1:
         return np.array([-np.inf, np.inf], dtype=float)
-    population = arr.size if weights is None else max(1, int(np.ceil(weights.sum())))
-    if weights is not None and not np.all(weights == np.floor(weights)):
-        population = max(arr.size, population)
-    edges = equal_frequency_edges(arr, min(init_bins, max_bins * 20, population), sample_weight=weights)
+    population = arr.size
+    if weights is not None and not sampling_quantiles:
+        population = max(1, int(np.ceil(weights.sum())))
+        if not np.all(weights == np.floor(weights)):
+            population = max(arr.size, population)
+    edges = equal_frequency_edges(arr, min(init_bins, max_bins * 20, population),
+                                  sample_weight=weights, sampling_quantiles=sampling_quantiles)
     stats = _bin_stats(arr, tgt, edges, sample_weight=weights)
     edges = _edges_without_empty_bins(edges, stats)
     stats = [stat for stat in stats if stat["count"] > 0]

@@ -156,6 +156,7 @@ def validate_fold_experiment(registry, task_id, experiment, artifact):
     # and row/label controls must still match the authenticated frozen search.
     from marvis.packs.modeling.recipes.common import model_params, sample_weight_col
     if (model_params(config.params) != model_params(payload["best_params"])
+            or config.params.get("woe_weight_mode", "frequency") != payload["best_params"].get("woe_weight_mode", "frequency")
             or config.params.get("valid_group_cols") != payload["best_params"].get("valid_group_cols")
             or sample_weight_col(config) != str(payload["evidence"]["plan"]["sample_weight_col"])
             or list(artifact.feature_list) != payload["features"]

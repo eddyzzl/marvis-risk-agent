@@ -9,15 +9,14 @@ import numpy as np
 import pandas as pd
 
 from marvis.data.labels import non_binary_target_values, require_labels_confirmed
-from marvis.feature.binning import chimerge_edges, monotonic_direction, monotonic_edges
 from marvis.feature.correlation import correlation_matrix, find_collinear_pairs, vif
 from marvis.feature.encode import woe_encode
 from marvis.feature.errors import FeatureError
 from marvis.feature.fit_scope import fit_membership
 from marvis.feature.selection_scope import SelectionScope
-from marvis.feature.iv import compute_woe_iv, woe_result_from_binning
+from marvis.feature.iv import scorecard_binning, woe_result_from_binning
 from marvis.feature.metrics import DEFAULT_IV_BINS, feature_ks, feature_metrics
-from marvis.feature.weights import WOE_WEIGHTING_VERSION, validated_sample_weight
+from marvis.feature.weights import woe_fit_weights, woe_weighting_version
 from marvis.packs.modeling.prepare import SPLIT_COLUMN
 
 
@@ -54,6 +53,7 @@ def select_features(
     space: str = "raw",
     split_col: str | None = None,
     sample_weight_col: str | None = None,
+    woe_weight_mode: str = "frequency",
     split_value: Any = None,
     holdout_values: tuple[str, ...] = ("test", "oot"),
     allow_full_fit: bool = False,
@@ -112,7 +112,7 @@ def select_features(
     weights = None
     if sample_weight_col:
         weights = pd.to_numeric(frame[sample_weight_col], errors="coerce").to_numpy(dtype=float)
-        validated_sample_weight(weights, target.shape)
+    fit_weights = woe_fit_weights(weights, target.shape, woe_weight_mode)
     normalized_space = str(space or "raw").strip().lower()
     if normalized_space == "woe":
         return replace(_select_features_woe(
@@ -132,7 +132,8 @@ def select_features(
             fit_rows=fit_rows,
             fit_split=fit_split,
             multivariate_sample_rows=multivariate_sample_rows,
-            sample_weight=weights,
+            sample_weight=fit_weights,
+            woe_weight_mode=woe_weight_mode,
         ), selection_scope=scope)
     if normalized_space != "raw":
         raise FeatureError("select_features space must be 'raw' or 'woe'")
@@ -149,6 +150,7 @@ def select_features(
         fit_split=fit_split,
         multivariate_sample_rows=multivariate_sample_rows,
         sample_weight=weights,
+        woe_weight_mode=woe_weight_mode,
     ), selection_scope=scope)
 
 
@@ -244,6 +246,7 @@ def _select_features_raw(
     fit_split: str = "train",
     multivariate_sample_rows: int = DEFAULT_MULTIVARIATE_SAMPLE_ROWS,
     sample_weight: np.ndarray | None = None,
+    woe_weight_mode: str = "frequency",
 ) -> SelectionResult:
     kept: list[str] = []
     dropped: list[tuple[str, str]] = []
@@ -255,6 +258,7 @@ def _select_features_raw(
             feature=feature,
             bins=DEFAULT_IV_BINS,
             sample_weight=sample_weight,
+            woe_weight_mode=woe_weight_mode,
         )
         # FS-9: record the binning convention (equal-frequency, DEFAULT_IV_BINS bins) so
         # this IV is comparable against the WOE-space chimerge convention (see below).
@@ -263,7 +267,7 @@ def _select_features_raw(
             "ks": float(metrics.ks),
             "space": "raw",
             "iv_binning": f"equal_frequency_{DEFAULT_IV_BINS}",
-            **({"iv_weighting_version": WOE_WEIGHTING_VERSION} if sample_weight is not None else {}),
+            **({"iv_weighting_version": woe_weighting_version(woe_weight_mode)} if sample_weight is not None else {}),
         }
         if metrics.iv < iv_min:
             dropped.append((feature, f"low IV {metrics.iv:.3f}"))
@@ -314,6 +318,7 @@ def _select_features_woe(
     fit_split: str = "train",
     multivariate_sample_rows: int = DEFAULT_MULTIVARIATE_SAMPLE_ROWS,
     sample_weight: np.ndarray | None = None,
+    woe_weight_mode: str = "frequency",
 ) -> SelectionResult:
     target_arr = frame[target_col].to_numpy(dtype=float)
     encoded = pd.DataFrame(index=frame.index)
@@ -323,20 +328,10 @@ def _select_features_woe(
     directions: dict[str, str] = {}
     for feature in features:
         values = frame[feature].to_numpy(dtype=float)
-        # PREP-9: minimum bin share (5%) keeps WOE/IV estimates stable, consistent
-        # with the scorecard training path (recipes/scorecard.py::_fit_woe_maps).
-        edges = chimerge_edges(values, target_arr, max_bins=max_bins, min_bin_pct=0.05, sample_weight=sample_weight)
-        resolved_direction = "not_enforced"
-        if enforce_monotonic:
-            resolved_direction = monotonic_direction(
-                values,
-                target_arr,
-                edges,
-                direction=monotonic_direction_request,
-                sample_weight=sample_weight,
-            )
-            edges = monotonic_edges(values, target_arr, edges, direction=resolved_direction, sample_weight=sample_weight)
-        binning = compute_woe_iv(values, target_arr, edges, feature=feature, sample_weight=sample_weight)
+        binning, resolved_direction = scorecard_binning(
+            values, target_arr, feature=feature, max_bins=max_bins, enforce_monotonic=enforce_monotonic,
+            direction=monotonic_direction_request, fit_weights=sample_weight, weight_mode=woe_weight_mode,
+        )
         woe = woe_result_from_binning(binning)
         encoded[feature] = woe_encode(frame, feature, woe).to_numpy(dtype=float)
         directions[feature] = resolved_direction
@@ -351,7 +346,7 @@ def _select_features_woe(
             "monotonic_direction": resolved_direction,
             "bin_count": len(binning.bins),
             "iv_binning": f"chimerge_{max_bins}",
-            **({"iv_weighting_version": WOE_WEIGHTING_VERSION} if sample_weight is not None else {}),
+            **({"iv_weighting_version": woe_weighting_version(woe_weight_mode)} if sample_weight is not None else {}),
         }
         if binning.total_iv < iv_min:
             dropped.append((feature, f"low WOE IV {binning.total_iv:.3f}"))

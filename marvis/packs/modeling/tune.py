@@ -1010,29 +1010,26 @@ def _run_scorecard_trial(
     target_col: str,
     enforce_monotonic: bool,
     monotonic_direction_hint: str,
+    woe_weight_mode: str = "frequency",
     wte: np.ndarray | None = None,
     woot: np.ndarray | None = None,
 ) -> dict:
     from sklearn.linear_model import LogisticRegression
 
-    from marvis.feature.binning import chimerge_edges, monotonic_direction, monotonic_edges
     from marvis.feature.encode import woe_encode
-    from marvis.feature.iv import compute_woe_iv, woe_result_from_binning
-    from marvis.feature.weights import woe_weighting_metadata
+    from marvis.feature.iv import scorecard_binning, woe_result_from_binning
+    from marvis.feature.weights import woe_fit_weights, woe_weighting_metadata
 
     max_bins = int(params.pop("scorecard_max_bins"))
     target = ytr.astype(int)
+    fit_weights = woe_fit_weights(wtr, target.shape, woe_weight_mode)
     woe_maps: dict = {}
     for feature in feats:
         values = train[feature].to_numpy(dtype=float)
-        # PREP-9: minimum bin share (5%), consistent with the scorecard training
-        # path (recipes/scorecard.py::_fit_woe_maps), so tuned trials are evaluated
-        # on the same WOE convention the final model will actually use.
-        edges = chimerge_edges(values, target, max_bins=max_bins, min_bin_pct=0.05, sample_weight=wtr)
-        if enforce_monotonic:
-            resolved_direction = monotonic_direction(values, target, edges, direction=monotonic_direction_hint, sample_weight=wtr)
-            edges = monotonic_edges(values, target, edges, direction=resolved_direction, sample_weight=wtr)
-        binning = compute_woe_iv(values, target, edges, feature=feature, sample_weight=wtr)
+        binning, _ = scorecard_binning(
+            values, target, feature=feature, max_bins=max_bins, enforce_monotonic=enforce_monotonic,
+            direction=monotonic_direction_hint, fit_weights=fit_weights, weight_mode=woe_weight_mode,
+        )
         woe_maps[feature] = woe_result_from_binning(binning)
 
     def _encode(frame: pd.DataFrame) -> pd.DataFrame:
@@ -1050,11 +1047,12 @@ def _run_scorecard_trial(
     }
     model = LogisticRegression(**trial_params)
     train_woe = _encode(train)
-    model.fit(train_woe, target, sample_weight=wtr)
+    model.fit(train_woe, target, sample_weight=fit_weights)
     score_fn = lambda data: model.predict_proba(_encode(data))[:, 1]  # noqa: E731
     record = _score_trial(
         params={**trial_params, "scorecard_max_bins": max_bins,
-                **({"woe_weighting": woe_weighting_metadata()} if wtr is not None else {})},
+                **({"woe_weight_mode": woe_weight_mode} if woe_weight_mode == "sampling" else {}),
+                **({"woe_weighting": woe_weighting_metadata(mode=woe_weight_mode)} if wtr is not None else {})},
         train_preds=score_fn(train), ytr=ytr,
         test_preds=score_fn(test), yte=yte,
         oot=oot, oot_has_labels=oot_has_labels, target_col=target_col,
@@ -2253,6 +2251,7 @@ def _recipe_search_hooks(
                 oot_has_labels=oot_has_labels, target_col=target_col,
                 enforce_monotonic=enforce_monotonic,
                 monotonic_direction_hint=monotonic_direction_hint,
+                woe_weight_mode=(base_params or {}).get("woe_weight_mode", "frequency"),
                 wte=wte, woot=woot,
             )
 

@@ -2,10 +2,22 @@ from __future__ import annotations
 
 import numpy as np
 
-from marvis.feature.binning import assign_bins
+from marvis.feature.binning import assign_bins, chimerge_edges, monotonic_direction, monotonic_edges
 from marvis.feature.contracts import Bin, BinningResult, WOEResult
 from marvis.feature.errors import FeatureError
 from marvis.feature.weights import validated_sample_weight
+
+
+def scorecard_binning(values, target, *, feature, max_bins, enforce_monotonic, direction,
+                      fit_weights, weight_mode) -> tuple[BinningResult, str]:
+    """Fit one scorecard feature using the masses of this training partition."""
+    edges = chimerge_edges(values, target, max_bins=max_bins, min_bin_pct=0.05,
+                           sample_weight=fit_weights, sampling_quantiles=weight_mode == "sampling")
+    resolved = "not_enforced"
+    if enforce_monotonic:
+        resolved = monotonic_direction(values, target, edges, direction=direction, sample_weight=fit_weights)
+        edges = monotonic_edges(values, target, edges, direction=resolved, sample_weight=fit_weights)
+    return compute_woe_iv(values, target, edges, feature=feature, sample_weight=fit_weights), resolved
 
 
 def _smoothed_woe_iv(
