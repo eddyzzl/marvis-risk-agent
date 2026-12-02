@@ -135,7 +135,8 @@ def pulse_page(request):
     artifacts.mkdir(parents=True, exist_ok=True)
     source_files = {
         f"/static/{name}": Path(__file__).resolve().parents[1] / "marvis/static" / name
-        for name in ("app.js", "js/polling.js", "js/operations-controller.js",
+        for name in ("app.js", "js/polling.js", "js/agent-message-reader.js", "js/workbench-task-pulse.js",
+                     "js/operations-controller.js",
                      "js/validation-batch.js", "js/v2/plan_rail_controller.js")
     }
     state["source_files"] = source_files

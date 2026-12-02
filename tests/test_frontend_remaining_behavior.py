@@ -68,49 +68,71 @@ assert.equal(read([gate,question,{id:'ack',role:'assistant',metadata:{intent:'ui
 
 def test_vintage_creation_sends_home_choice_before_start_and_releases_lock():
     app_node('''
-let createTaskInFlight=false;
+import { createTaskStarter } from './marvis/static/js/task-creation.js';
 const calls=[]; const taskSession={taskId:'t'};
 const task={id:'t',task_type:'vintage',run_mode:'agent'};
-const setCreateTaskSubmitting=value=>calls.push(['submitting',value]);
-const createTask=async ({onCreated})=>{onCreated?.(task);return task;};
-const ensureValidationMaterialSelection=async task=>task;
-const createTaskDialog={activeTaskType:()=> 'vintage'};
-const usesAgentValidationWorkbench=()=>false, taskTypeDefinition=()=>({});
-const loadAgentMessages=async id=>calls.push(['messages',id]);
-const renderAll=()=>{}, setActionStatus=()=>{};
-const sendFirstAgentMessage=async (_task,text)=>{calls.push(['send',text]);return Boolean(text);};
-const dispatchDriverStart=async id=>calls.push(['start',id]);
+const button={dataset:{}};
+const createTaskAndScan=createTaskStarter({
+  $:()=>button, taskSession, createTask:async()=>task, ensureValidationMaterialSelection:async task=>task,
+  createTaskDialog:{activeTaskType:()=> 'vintage'}, usesAgentValidationWorkbench:()=>false,
+  taskTypeDefinition:()=>({}), loadAgentMessages:async id=>calls.push(['messages',id]), renderAll(){}, setActionStatus(){},
+  sendFirstAgentMessage:async (_task,text)=>{calls.push(['send',text]);return Boolean(text);},
+  dispatchDriverStart:async id=>calls.push(['start',id]),
+});
 ''', '''
 await createTaskAndScan({firstMessage:'标准 Vintage'});
-assert.deepEqual(calls,[['submitting',true],['messages','t'],['send','标准 Vintage'],['submitting',false]]);
-assert.equal(createTaskInFlight,false);
+assert.deepEqual(calls,[['messages','t'],['send','标准 Vintage']]);
+assert.equal(button.disabled,false);
 calls.length=0;
 await createTaskAndScan();
-assert.deepEqual(calls,[['submitting',true],['messages','t'],['send',''],['start','t'],['submitting',false]]);
-''', 'async function createTaskAndScan(')
+assert.deepEqual(calls,[['messages','t'],['send',''],['start','t']]);
+''')
 
 
 def test_home_creation_resolves_on_task_creation_and_reports_later_failure():
     app_node('''
+import {createHomeTaskLaunch} from './marvis/static/js/home-task-launch.js';
 const calls=[];let callbacks, fail;
-const createTaskDialog={prefillTaskDialog:(...args)=>calls.push(['prefill',...args])};
-const homeDraftFirstMessage=draft=>draft.text;
-const createTaskAndScan=options=>{callbacks=options;return new Promise((_resolve,reject)=>{fail=reject;});};
-const setActionStatus=(...args)=>calls.push(['status',...args]),renderAll=()=>calls.push(['render']);
-const $=()=>({textContent:'材料不足'});
+const launch=createHomeTaskLaunch({
+  createTaskDialog:{prefillTaskDialog:(...args)=>calls.push(['prefill',...args])},
+  createTaskAndScan(options){callbacks=options;return new Promise((_resolve,reject)=>{fail=reject;});},
+  reportStartError:error=>calls.push(['error',error.message]),
+  $:()=>({textContent:'材料不足'}),
+});
 ''', '''
-const draft={taskType:'vintage',text:'标准 Vintage',files:[]};
-const promise=createTaskFromHome(draft);
+const draft={taskType:'vintage',text:'我的目标',analysis:'标准 Vintage',files:[]};
+const promise=launch.createTaskFromHome(draft);
 assert.deepEqual(calls,[['prefill',draft]]);
 assert.equal(callbacks.firstMessage,'标准 Vintage');
 callbacks.onCreated({id:'t'});
 assert.equal(await promise,true);
 fail(new Error('后续失败'));
 await new Promise(resolve=>setImmediate(resolve));
-assert.deepEqual(calls.slice(1),[['status','任务已创建，但后续步骤失败。','error','后续失败'],['render']]);
-const rejected=createTaskFromHome(draft);fail(new Error('创建失败'));
+assert.deepEqual(calls.slice(1),[['error','后续失败']]);
+const rejected=launch.createTaskFromHome(draft);fail(new Error('创建失败'));
 await assert.rejects(rejected,/创建失败/);
-''', 'function createTaskFromHome(')
+''')
+
+
+def test_dialog_carries_the_home_goal_only_while_the_same_workflow_is_open():
+    app_node('''
+import {createHomeTaskLaunch} from './marvis/static/js/home-task-launch.js';
+const starts=[], fields={taskType:{value:'modeling'}, taskDialog:new EventTarget()};
+const launch=createHomeTaskLaunch({
+  $:id=>fields[id], createTaskDialog:{prefillTaskDialog(){},activeTaskType:()=> 'modeling'},
+  createTaskAndScan:async options=>starts.push(options),
+});
+launch.bind();
+''', '''
+launch.openHomeAdvancedSettings({taskType:'modeling',text:'保留用户原始目标'});
+await launch.createTaskFromDialog();
+fields.taskType.value='portfolio';
+await launch.createTaskFromDialog();
+fields.taskType.value='modeling';
+fields.taskDialog.dispatchEvent(new Event('close'));
+await launch.createTaskFromDialog();
+assert.deepEqual(starts,[{firstMessage:'保留用户原始目标'},{},{}]);
+''')
 
 
 def test_manual_step_button_blocks_unconfirmed_contract_and_labels_finished_step():

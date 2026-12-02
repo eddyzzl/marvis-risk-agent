@@ -16,7 +16,7 @@ pytestmark = [pytest.mark.e2e, pytest.mark.skipif(
 BRIDGE = """
 window.__evidence = {
   render: renderAgentConversation,
-  pulse() {return applyTaskPulseChanges(taskPulseContext(workbenchTaskId()),new Set(["messages","evidence"]));},
+  pulse() {return refreshTaskPulse(workbenchTaskId());},
   messages: () => taskSession.messages,
   replace(messages) { taskSession.replaceMessages(taskRequests.capture(), messages); renderAgentConversation(); },
   prepare(scan, scoring, sections) {
@@ -75,7 +75,11 @@ def evidence_page(request):
                 method = route.request.method
                 if method not in {"GET", "HEAD"}:
                     state["writes"].append({"path": path, "method": method, "body": route.request.post_data_json})
-                if path.endswith("/agent/messages"):
+                if path.endswith("/pulse"):
+                    route.fulfill(json={"task_id": task["id"], "resource_task_id": task["id"],
+                                        "versions": {"messages": str(len(state["messages"])),
+                                                     "evidence": state.get("evidence_revision", "initial")}})
+                elif path.endswith("/agent/messages"):
                     route.fulfill(json={"messages": state["messages"], "incremental": False})
                 elif path.endswith("/evidence"):
                     route.fulfill(json=state["evidence"])
@@ -276,6 +280,7 @@ def test_one_pulse_keeps_old_evidence_in_history_and_new_evidence_live(evidence_
         message("pulse-result", "本轮识别五份材料。", "scan"),
     ])
     state["evidence"] = {"scan": scan_payload(5)}
+    state["evidence_revision"] = "rerun"
     page.evaluate("window.__evidence.pulse()")
     history = page.locator('[data-agent-frozen-snapshot]')
     assert history.count() == 1

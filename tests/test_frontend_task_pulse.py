@@ -15,6 +15,7 @@ def _run(body, *functions):
     script = '\n'.join([
         "import assert from 'node:assert/strict';",
         "import {createVisiblePollScheduler,createTaskPulseController} from './marvis/static/js/polling.js';",
+        "import {createWorkbenchTaskPulse} from './marvis/static/js/workbench-task-pulse.js';",
         "import {createTaskSession} from './marvis/static/js/task-session.js';",
         *(slice_function(source, name) for name in functions), body,
     ])
@@ -91,7 +92,11 @@ const isWorkbenchTaskId=id=>id==='parent'||id==='child';
 const workbenchTaskId=()=>taskSession.modelId,workbenchTask=()=>taskSession.model;
 const pollScheduler={hidden:()=>false};
 const refreshTasks=async()=>calls.push('tasks'),renderTaskList=()=>calls.push('list');
-const api=async url=>{assert.equal(url,'/api/tasks/child');calls.push('child');return {id:'child'};};
+const resource=RESOURCE;
+const api=async url=>{
+ if(url==='/api/tasks/parent/pulse?child_task_id=child')return {task_id:'parent',resource_task_id:'child',versions:{[resource]:'1'}};
+ assert.equal(url,'/api/tasks/child');calls.push('child');return {id:'child'};
+};
 const isValidationBatchTask=()=>true;
 const validationBatchPanelController={selectTask:async(task,options)=>{
  assert.equal(task.id,'parent');assert.equal(options.refreshProjectedChild,false);calls.push('batch');return {};}};
@@ -103,23 +108,29 @@ const selectedTaskIsAgentMode=()=>true,usesAgentValidationWorkbench=()=>true,tas
 const planRailController={resetFetchThrottle:(id)=>{assert.equal(id,'parent');calls.push('plan-invalidate');},
  maybeFetchPlan:async(id,options)=>{assert.equal(id,'parent');assert.equal(options.throwOnError,true);calls.push('plans');}};
 const renderChangedValidationViews=()=>calls.push('render');
-const context=taskPulseContext('child');
-await applyTaskPulseChanges(context,new Set());assert.deepEqual(calls,[]);
-''' + f"await applyTaskPulseChanges(context,new Set([{json.dumps(resource)}]));\nassert.deepEqual(calls,{json.dumps(expected)});",
-         'function taskPulseContext(', 'async function applyTaskPulseChanges(')
+const pulse=createWorkbenchTaskPulse({
+  api,taskSession,pollScheduler,isWorkbenchTaskId,workbenchTaskId,workbenchTask,refreshTasks,renderTaskList,
+  validationBatchPanelController,loadTaskEvidence,loadValidationInputContract,loadReportFields,loadAgentMessages,
+  selectedTaskIsAgentMode,taskUsesPlanRail,planRailController,renderChangedValidationViews
+});
+await pulse.refreshTaskPulse('child');const first=[...calls];
+await pulse.refreshTaskPulse('child');assert.deepEqual(calls,first);
+'''.replace("RESOURCE", json.dumps(resource)) + f"assert.deepEqual(calls,{json.dumps(expected)});")
 
 
 def test_navigation_during_resource_fetch_cannot_project_or_fetch_next_resource():
     _run(r'''
 const taskSession=createTaskSession(),taskRequests=taskSession.requests,calls=[];
 taskSession.selectTask({id:'parent'});taskSession.selectModel('child');
-const context={selected:true,taskId:'parent',resourceId:'child',view:taskRequests.capture({operation:'agent'})};
-const workbenchTaskId=()=>taskSession.modelId,pollScheduler={hidden:()=>false};
-const refreshTasks=async()=>{};
-const api=async()=>{taskSession.selectTask({id:'other'});return {id:'child'};};
-const result=await applyTaskPulseChanges(context,new Set(['model_task','messages','report_fields']));
-assert.equal(result,false);assert.equal(taskSession.taskId,'other');assert.equal(taskSession.modelId,'');
-''', 'async function applyTaskPulseChanges(')
+const pulse=createWorkbenchTaskPulse({taskSession,workbenchTaskId:()=>taskSession.modelId,
+ isWorkbenchTaskId:id=>id===taskSession.modelId,pollScheduler:{hidden:()=>false},
+ api:async url=>{
+   if(url.includes('/pulse'))return {task_id:'parent',resource_task_id:'child',versions:{model_task:'v',messages:'v',report_fields:'v'}};
+   taskSession.selectTask({id:'other'});return {id:'child'};
+ }});
+assert.equal(await pulse.refreshTaskPulse('child'),null);
+assert.equal(taskSession.taskId,'other');assert.equal(taskSession.modelId,'');
+''')
 
 
 def test_registered_operations_inbox_pauses_and_resumes_with_page_visibility():
@@ -172,12 +183,12 @@ assert.equal(reads,2);assert.equal(timers.size,0,'stop only after final resource
 def test_revoked_or_removed_task_refreshes_the_authorized_list(status):
     _run(r'''
 let refreshed=0;
-const taskRequests={current:()=>true},taskSession={modelId:''};
-const taskPulseContext=()=>({selected:true,view:{}}),pollScheduler={hidden:()=>false};
-const refreshTasks=async()=>{refreshed++;};
-const taskPulseController={refresh:async()=>{throw Object.assign(Error('unavailable'),{status:STATUS});}};
+const taskSession=createTaskSession();taskSession.selectTask({id:'a'});
+const {refreshTaskPulse}=createWorkbenchTaskPulse({taskSession,workbenchTaskId:()=>'a',isWorkbenchTaskId:()=>true,
+ pollScheduler:{hidden:()=>false},refreshTasks:async()=>{refreshed++;},
+ api:async()=>{throw Object.assign(Error('unavailable'),{status:STATUS});}});
 ''' .replace('STATUS', str(status)) + (
         "assert.equal(await refreshTaskPulse('a'),null);assert.equal(refreshed,1);"
         if status in (403, 404) else
         "await assert.rejects(refreshTaskPulse('a'),{status:503});assert.equal(refreshed,0);"
-    ), 'async function refreshTaskPulse(')
+    ))

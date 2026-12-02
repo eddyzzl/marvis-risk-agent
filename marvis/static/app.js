@@ -1,3 +1,6 @@
+import { createReportDraftConfirmation } from "./js/report-draft-confirmation.js";
+import { createAgentGateBodyRenderer, driverGateRedFlags, agentGateUsesConversationOnly, normalizeAgentConversationGateContent, stripGateButtonsHtml } from "./js/agent-gate-content.js";
+import { createAgentMessageLabels, agentMessageIsResult, agentThinkingHtml, agentMessageMetaHtml, formatAgentMessageContent } from "./js/agent-message-labels.js";
 import { createValidationScanEvidence } from "./js/validation-scan-evidence.js";
 import { createReportDraftWorkspace } from "./js/report-draft-workspace.js";
 import { createWorkflowInspectors } from "./js/workflow-inspectors.js";
@@ -79,6 +82,8 @@ import { createWorkbenchChrome } from "./js/workbench-chrome.js";
 import { createWorkbenchViewport } from "./js/workbench-viewport.js";
 import { bindSuggestionAccept, latestSuggestedReply, suggestionFromPlaceholder } from "./js/composer-suggestion.js";
 import { createWorkflowStepNavigation, planStepMessageAttrs } from "./js/workflow-step-navigation.js";
+import { createTaskSelection, createTaskStarter } from "./js/task-creation.js";
+import { createHomeTaskLaunch } from "./js/home-task-launch.js";
 import { createHomeComposer } from "./js/home-composer.js";
 import { createValidationMetricPreview } from "./js/validation-metric-preview.js";
 import {
@@ -89,7 +94,9 @@ import {
 import { agentMessageIsStreaming, agentMessageIsThinking, createAgentTyping } from "./js/agent-typing.js";
 import { agentFaceHtml } from "./js/agent-face.js";
 import { createPlatformConfirmController } from "./js/platform-confirm.js";
-import { claimProgressPoll, createProgressPollRegistry, releaseProgressPoll, createVisiblePollScheduler, createTaskPulseController } from "./js/polling.js";
+import { createAgentMessageReader } from "./js/agent-message-reader.js";
+import { createWorkbenchTaskPulse } from "./js/workbench-task-pulse.js";
+import { claimProgressPoll, createProgressPollRegistry, releaseProgressPoll, createVisiblePollScheduler } from "./js/polling.js";
 import { renderAgentMarkdown } from "./js/render-agent.js";
 import {
   hasReportDraftValues,
@@ -121,7 +128,6 @@ import { createValidationBatchAutoRun } from "./js/validation-batch-auto-run.js"
 import {
   createValidationBatchPanelController,
   isValidationBatchTask,
-  normalizeValidationBatchPayload,
   parseTaskDeepLink,
   preferredStartupTaskId,
   usesAgentValidationWorkbench,
@@ -141,7 +147,6 @@ import {
 import { uploadDataset } from "./js/v2/api_v2.js";
 import { renderAdoptionGate as agentMessageAdoptionGateHtml } from "./js/v2/adoption_gate_controller.js";
 import {
-  driverGateBodyHtml as driverGateBodyHtmlController,
   driverGateHasWidget as driverGateHasWidgetController,
   driverManualAnalysisHtml as driverManualAnalysisHtmlController,
   filterRecoveredWorkflowFailures,
@@ -298,7 +303,6 @@ const taskHistory = createTaskHistoryController({
   },
 });
 const taskActivities = taskSession.activities;
-let createTaskInFlight = false;
 const progressPolls = createProgressPollRegistry();
 const themeController = createThemeController({
   onChange: () => renderSettingsState(),
@@ -376,6 +380,11 @@ const { resetAgentTypingState, agentVisibleContent } = agentTyping;
 // user message so chart history persists alongside the chat history.
 const taskFrozenSectionSnapshots = new Map();
 const taskInitialRerunIds = new Map();
+const { loadAgentMessages } = createAgentMessageReader({
+  api, taskSession, taskInitialRerunIds, workbenchTaskId, isWorkbenchTaskId, findTaskInCache,
+  selectedTaskIsAgentMode, taskUsesPlanRail, renderAgentConversation,
+});
+const pollScheduler = createVisiblePollScheduler();
 const agentMessageDisplay = createAgentMessageDisplay();
 let projectedChildContentLoadVersion = 0;
 let scanAbortController = null;
@@ -464,7 +473,6 @@ const notebookTrustController = createNotebookTrustController({
 });
 // Batch 5 (2026-10-14 redesign, D7 + 5B): the home page creates tasks from one
 // sentence through the same create dialog (contract unchanged).
-const LAST_VALIDATOR_KEY = "marvis_last_validator";
 const homeComposer = createHomeComposer({
   $,
   taskTypeDefinitions,
@@ -481,13 +489,10 @@ const homeComposer = createHomeComposer({
     const task = taskCache.find((item) => String(item.id) === String(taskId));
     if (task) void requestTaskSelection(task);
   },
-  onCreate: (draft) => createTaskFromHome(draft),
-  onAdvanced: (draft) => openHomeAdvancedSettings(draft),
+  onCreate: (draft) => homeTaskLaunch.createTaskFromHome(draft),
+  onAdvanced: (draft) => homeTaskLaunch.openHomeAdvancedSettings(draft),
   onError: (error) => setActionStatus("任务已创建，但后续步骤失败。", "error", error?.message || "操作失败"),
 });
-// The sentence behind an open 高级设置 dialog, so creating from the dialog
-// still hands it to the new task's Agent (cleared when the dialog closes).
-let homeAdvancedDraft = null;
 
 const validationBatchPanelController = createValidationBatchPanelController({
   api,
@@ -542,7 +547,7 @@ const validationBatchPanelController = createValidationBatchPanelController({
     renderCurrentTask();
     renderWorkflowStepper();
   },
-  confirmAllReportDrafts: confirmAllValidationBatchReportDrafts,
+  confirmAllReportDrafts: (options) => reportConfirmation.confirmAllValidationBatchReportDrafts(options),
   onError: (message) => {
     setActionStatus(validationBatchErrorTitle, "error", message);
   },
@@ -676,6 +681,13 @@ const workflowStepNavigation = createWorkflowStepNavigation({
   },
 });
 const { scrollToManualWorkflowSection } = workflowStepNavigation;
+const workbenchTaskPulse = createWorkbenchTaskPulse({
+  api, taskSession, pollScheduler, workbenchTaskId, workbenchTask, isWorkbenchTaskId,
+  refreshTasks, renderTaskList, findTaskInCache, validationBatchPanelController, planRailController,
+  loadAgentMessages, loadTaskEvidence, loadReportFields, loadValidationInputContract: (...args) => loadValidationInputContract(...args),
+  selectedTaskIsAgentMode, taskUsesPlanRail, renderChangedValidationViews, reloadDataWorkspace,
+});
+const { refreshTaskPulse, pulseDelayForTask, pollAgentMessagesUntilSettled } = workbenchTaskPulse;
 const businessAcceptanceController = createBusinessAcceptanceController({
   getElement: () => $("businessAcceptancePanel"),
   getTask: () => taskSession.task,
@@ -2389,6 +2401,10 @@ function renderChangedValidationViews() {
 
 const reportEditor = createReportDraftWorkspace({ $, api, taskSession, workbenchTask, workbenchTaskId, selectedTaskIsAgentMode });
 const { reportDraftState, renderReportDraftWorkspace, parkReportDraftCard, placeReportDraftCard, setReportDraftExpanded } = reportEditor;
+const reportConfirmation = createReportDraftConfirmation({
+  taskSession, reportDraftState, workbenchTaskId, api, claimBusy, releaseBusy, setActionStatus,
+  renderAgentConversation, pollAgentMessagesUntilSettled, refreshTasks, loadAgentMessages,
+});
 
 function currentEmptyConversationAction() {
   return emptyConversationAction({ task: workbenchTask(), parent: taskSession.task,
@@ -3088,7 +3104,7 @@ const gateContexts = createConversationGateContexts({
 bindConversationInteractions(document, {
   contexts: gateContexts, api, taskSession, handleEmptyConversationAction, loadAgentMessages,
   renderAgentConversation, businessAcceptanceController, historicalReplayController,
-  collectionWorkspaceController, handleReportDraftConfirmClick,
+  collectionWorkspaceController, handleReportDraftConfirmClick: reportConfirmation.handleReportDraftConfirmClick,
 });
 
 function agentMessageGateButtonHtml(message) {
@@ -3101,94 +3117,7 @@ function agentMessageGateButtonHtml(message) {
   });
 }
 
-function handleReportDraftConfirmClick(event) {
-  const button = event.target?.closest?.("[data-report-draft-confirm]");
-  if (!button || button.disabled) return;
-  event.preventDefault();
-  void submitVisibleReportDraft(button);
-}
-
 reportEditor.bind();
-
-async function submitVisibleReportDraft(button) {
-  const table = button.closest("[data-report-draft-table]");
-  const taskId = table?.dataset.reportDraftTaskId;
-  if (!table || !taskId || taskId !== workbenchTaskId() || taskSession.panels.scroll.pendingContentLoadTaskId
-    || reportDraftState.isConfirming(taskId)) return;
-  const originalLabel = button.textContent;
-  button.disabled = true;
-  button.textContent = "正在生成报告…";
-  reportDraftState.setConfirming([taskId], true);
-  const busy = claimBusy("report_confirm", "正在生成报告…", taskId);
-  const selection = taskRequests.capture();
-  try {
-    await reportDraftState.save(taskId);
-    const draftPayload = reportDraftState.payload(taskId);
-    if (!draftPayload) throw new Error("当前草稿尚未就绪");
-    const result = await api(`api/tasks/${encodeURIComponent(taskId)}/agent/report-draft/confirm`, {
-      method: "POST",
-      body: JSON.stringify(draftPayload),
-    });
-    reportDraftState.discard(taskId);
-    if (!taskRequests.current(selection)) return;
-    taskSession.replaceMessages(selection, result?.messages);
-    renderAgentConversation();
-    await pollAgentMessagesUntilSettled(taskId, Promise.resolve());
-    await refreshTasks();
-    if (taskRequests.current(selection)) setActionStatus("报告结论已确认，正在生成 Word 和 Excel…", "busy");
-  } catch (error) {
-    if (!taskRequests.current(selection)) return;
-    button.disabled = false;
-    button.textContent = originalLabel || "确认并生成报告";
-    setActionStatus("确认报告失败", "error", error?.message || "");
-  } finally {
-    reportDraftState.setConfirming([taskId], false);
-    releaseBusy(busy);
-  }
-}
-
-async function confirmAllValidationBatchReportDrafts({ parentTaskId } = {}) {
-  const parentId = String(parentTaskId || taskSession.taskId || "").trim();
-  if (!parentId) return;
-  const overrides = {};
-  let confirmationTaskIds = [];
-  const busy = claimBusy("report_confirm_all", "正在生成全部报告…", parentId);
-  if (!busy) return;
-  const selection = taskRequests.capture({ includeModel: false });
-  try {
-    const detail = normalizeValidationBatchPayload(await api(`api/validation-batches/${encodeURIComponent(parentId)}`));
-    const pendingIds = detail.items.filter((item) => item.pendingReportDraft && !["failed", "cancelled"].includes(item.status)).map((item) => item.childTaskId);
-    if (pendingIds.some((id) => reportDraftState.isConfirming(id))) {
-      throw new Error("有模型正在确认报告，请等待本次确认完成。");
-    }
-    confirmationTaskIds = pendingIds;
-    reportDraftState.setConfirming(confirmationTaskIds, true);
-    await reportDraftState.flush(pendingIds);
-    for (const id of pendingIds) {
-      const saved = reportDraftState.payload(id);
-      if (saved) overrides[id] = saved;
-    }
-    await api(`api/validation-batches/${encodeURIComponent(parentId)}/report-drafts/confirm-all`, {
-      method: "POST",
-      body: JSON.stringify({ overrides }),
-    });
-    pendingIds.forEach((id) => reportDraftState.discard(id));
-    if (!taskRequests.current(selection)) return;
-    setActionStatus("已确认全部报告草稿，正在生成 Word、Excel 和汇总文档…", "busy");
-    const currentChildId = workbenchTaskId();
-    if (currentChildId) {
-      await loadAgentMessages(currentChildId);
-      await pollAgentMessagesUntilSettled(currentChildId, Promise.resolve());
-    }
-    await refreshTasks();
-  } catch (error) {
-    if (taskRequests.current(selection)) setActionStatus("全部确认失败", "error", error?.message || "");
-    throw error;
-  } finally {
-    reportDraftState.setConfirming(confirmationTaskIds, false);
-    releaseBusy(busy);
-  }
-}
 
 function handleDriverReportDownloadClick(event) {
   const button = event.target?.closest?.("[data-driver-report-download]");
@@ -3305,129 +3234,10 @@ if (typeof document !== "undefined") {
   document.addEventListener("click", handleWorkflowRecoveryCommandClick);
 }
 
-// Red flags are read from the backend's already-emitted "⚠️" markers for the
-// compact task status.  Agent prose itself remains unboxed; structured widgets
-// own their individual visual surfaces.
-function driverGateRedFlags(message) {
-  const flags = [];
-  const content = String(message?.content || "");
-  for (const line of content.split("\n")) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith("⚠️")) {
-      flags.push(trimmed.replace(/^⚠️\s*/, "").replace(/\*\*/g, ""));
-    }
-  }
-  const tables = Array.isArray(message?.metadata?.tables) ? message.metadata.tables : [];
-  for (const table of tables) {
-    const columns = Array.isArray(table?.columns) ? table.columns : [];
-    const rows = Array.isArray(table?.rows) ? table.rows : [];
-    rows.forEach((row) => {
-      const cells = Array.isArray(row) ? row : [row];
-      cells.forEach((cell, columnIndex) => {
-        if (typeof cell !== "string" || !cell.includes("⚠️")) return;
-        const label = columns[columnIndex] ?? "";
-        const rowLabel = cells[0] ?? "";
-        flags.push(`${escapeHtml(String(rowLabel))} · ${escapeHtml(String(label))}：${escapeHtml(cell.replace(/⚠️/g, "").trim())}`.replace(/^ · /, ""));
-      });
-    });
-  }
-  return flags;
-}
-
-// UX-2: agent-mode gate widgets reuse the exact renderers + widget/table
-// placement manual mode uses (driverGateBodyHtmlController), instead of a
-// separate agent-only render branch, so a screening table / dedup picker /
-// modeling setup panel / join-C1 form always looks and behaves identically
-// in both modes — the controllers underneath (screen_gate_controller.js etc.)
-// are already mode-agnostic and post through the same structured
-// /agent/messages fields (selection / dedup_strategies / adjust_params /
-// expected_step_id). Free text in the composer remains a second channel that
-// can advance the same gate (agent mode's LLM-routing value is kept, not
-// replaced).
-function agentGateUsesConversationOnly(options = {}) {
-  return options.conversationOnly === true;
-}
-
-function stripGateButtonsHtml(html) {
-  // Historical gate widgets remain valuable evidence, but stale continuation
-  // buttons must not survive after a newer gate appears. Passive component
-  // controls (collapse, local inspection) do not advance the workflow and stay
-  // useful. The latest typed gate bypasses this filter and remains actionable.
-  return String(html || "").replace(
-    /<button\b(?![^>]*\bdata-gate-passive-control\b)[^>]*>[\s\S]*?<\/button>/gi,
-    "",
-  );
-}
-
-function normalizeAgentConversationGateContent(content) {
-  return String(content || "")
-    .replace(
-      /确认请回复「确认」继续；可直接操作下方控件，或用文字说明要调整的参数。/g,
-      "如认可当前结果，可直接用自然语言表达同意并继续；也可直接操作下方控件，或说明具体调整。",
-    )
-    .replace(
-      /确认无误回复「确认」；要改就用下方控件选好角色\/目标列后点「确认角色」。/g,
-      "若角色与目标列无误，可直接用自然语言表达同意并继续；如需修改，请直接说明或使用下方控件。",
-    )
-    .replace(
-      /Agent 模式请回复「继续」或「确认」；如需调整，直接用自然语言说明。/g,
-      "Agent 模式可直接用自然语言表达同意并继续；如需调整，请说明具体要求。",
-    )
-    .replace(
-      /上一步已完成。请回复「继续」或说明需要调整的内容。/g,
-      "上一步已完成。可直接用自然语言表达同意并继续；如需调整，请说明具体要求。",
-    )
-    .replace(
-      /手动模式请点击「开始执行」；Agent 模式请回复「开始」或「继续」。/g,
-      "手动模式可点击「开始执行」；Agent 模式可直接用自然语言表达同意并开始执行。",
-    )
-    .replace(
-      /收到。确认当前结果请回复「确认」继续。/g,
-      "收到。如认可当前结果，可直接用自然语言表达同意并继续。",
-    )
-    .replace(
-      /无误就回复「确认」，或用下方控件调整后点「确认角色」。/g,
-      "若无误，可直接用自然语言表达同意并继续；如需调整，也可使用下方控件。",
-    )
-    .replace(
-      /请查看当前节点并回复「确认」或给出调整指令以继续。/g,
-      "请查看当前节点；认可后可直接用自然语言表达同意并继续，或说明具体调整。",
-    )
-    // D-10: the same hand-offs as the English UI receives them
-    // (marvis/ui_locale_messages_en.py).
-    .split("To confirm, reply `确认` to continue; you can also use the controls below, or describe the parameters to change.")
-    .join("If the current result looks right, just say so in your own words to continue; you can also use the controls below or describe what to change.")
-    .split("If correct, reply `确认`; to change, pick the roles/target column below and click “Confirm roles”.")
-    .join("If the roles and target column are right, just say so in your own words to continue; to change them, say what to change or use the controls below.")
-    .split("In Agent mode reply `继续` or `确认`; to adjust, just describe it in your own words.")
-    .join("In Agent mode just say you agree to continue; to adjust, describe what you need.")
-    .split("The previous step is done. Reply `继续`, or describe what to adjust.")
-    .join("The previous step is done. Just say you agree to continue, or describe what to adjust.")
-    .split("In manual mode click “Start”; in Agent mode reply `开始` or `继续`.")
-    .join("In manual mode click “Start”; in Agent mode just say you agree to start.")
-    .split("Got it. To accept the current result, reply `确认` to continue.")
-    .join("Got it. If the current result looks right, just say so in your own words to continue.")
-    .split("If correct, reply `确认`, or adjust with the controls below and click “Confirm roles”.")
-    .join("If correct, just say so in your own words to continue; you can also adjust with the controls below.")
-    .split("Review the current node and reply `确认`, or give an adjustment, to continue.")
-    .join("Review the current node; if it looks right, just say so to continue, or describe what to change.");
-}
-
-function agentMessageGateBodyHtml(message, interactive, options = {}) {
-  const conversationOnly = agentGateUsesConversationOnly(options);
-  const html = driverGateBodyHtmlController(message, {
-    renderC1Form: agentMessageC1FormHtml,
-    renderDedupPicker: agentMessageDedupPickerHtml,
-    renderJoinKeyPicker: agentMessageJoinKeyPickerHtml,
-    renderModelingSetup: agentMessageModelingSetupHtml,
-    renderScreenTable: agentMessageScreenTableHtml,
-    renderTables: agentMessageTablesHtml,
-    renderAdoptionGate: agentMessageAdoptionGateHtml,
-    renderFeatureBinning: agentMessageFeatureBinningHtml,
-    renderSpecialValues: agentMessageSpecialValuesHtml,
-  }, { interactive: conversationOnly ? false : interactive });
-  return conversationOnly ? stripGateButtonsHtml(html) : html;
-}
+const agentMessageGateBodyHtml = createAgentGateBodyRenderer(agentMessageTablesHtml);
+const { agentStageLabel, agentMessageMetaLabel } = createAgentMessageLabels({
+  taskSession, planRailController, getValidatorAliases: () => agentValidatorAliases,
+});
 
 function agentMessageStrategyClarificationBodyHtml(message, interactive) {
   return agentMessageStrategyClarificationHtml(message, { interactive });
@@ -3573,257 +3383,7 @@ function agentMessageHtml(message, labelStage = message?.stage, options = {}) {
 
 // Batch 3a "只看结果": a message is a result when it carries platform output
 // (tables, downloads, model delivery, a report draft). Read from metadata only.
-function agentMessageIsResult(message) {
-  if (message?.role !== "assistant") return false;
-  const metadata = message?.metadata || {};
-  if (Array.isArray(metadata.tables) && metadata.tables.length) return true;
-  if (Array.isArray(metadata.report_downloads) && metadata.report_downloads.length) return true;
-  if (Array.isArray(metadata.reason_downloads) && metadata.reason_downloads.length) return true;
-  if (metadata.report_download?.download_url) return true;
-  if (metadata.result_dataset?.dataset_id) return true;
-  if (["sql_query_result", "monitoring_schedule_created"].includes(metadata.conversation_action?.kind)) return true;
-  if (metadata.model_delivery) return true;
-  if (metadata.risk_analysis_report) return true;
-  if (metadata.summary_download_url) return true;
-  return message?.stage === "word_conclusion_draft" && hasReportDraftValues(metadata.draft_values);
-}
-
-function agentThinkingHtml() {
-  return [
-    '<span class="agent-thinking" role="status" aria-live="polite">',
-    '<span class="agent-thinking-text">正在思考</span>',
-    '<span class="agent-thinking-dots" aria-hidden="true"><span></span><span></span><span></span></span>',
-    "</span>",
-  ].join("");
-}
-
-function agentValidatorAlias(validator) {
-  return agentValidatorAliases[String(validator || "").trim()] || "";
-}
-
-function agentStageLabel(_stage) {
-  return agentValidatorAlias(taskSession.task?.validator) || "Agent";
-}
-
-function agentMessageMetaLabel(message, labelStage = message?.stage) {
-  if (String(message?.metadata?.kind || "") === "tool_progress") {
-    const tuningProgress = normalizeModelTuningProgress(message);
-    if (tuningProgress) return tuningProgress.statusLabel;
-  }
-  const pieces = [agentStageLabel(labelStage)];
-  const metadata = message?.metadata || {};
-  const step = agentMessagePlanStep(metadata);
-  const phase = metadata.phase || step?.phase || "";
-  const stepTitle = metadata.step_title || step?.title || "";
-  const runSeq = Number(metadata.run_seq);
-  if (phase) pieces.push(String(phase));
-  if (stepTitle) pieces.push(String(stepTitle));
-  if (Number.isFinite(runSeq) && runSeq > 0) pieces.push(`第 ${runSeq} 轮`);
-  return pieces.filter(Boolean).join(" · ");
-}
-
-function agentMessagePlanStep(metadata = {}) {
-  return planRailController.planStep(metadata, taskSession.taskId);
-}
-
-// D6: the avatar replaces the default speaker word; a brand.json validator alias
-// and the phase / step / round context stay visible
-// ("Agent · 特征 · 筛选特征" -> "特征 · 筛选特征").
-function agentMessageMetaHtml(label, speaker) {
-  const text = String(label || "");
-  const visible = speaker === "Agent" && text.startsWith("Agent")
-    ? text.slice("Agent".length).replace(/^ · /, "")
-    : text;
-  const parts = visible.split(" · ").map((part, index) => (
-    `<span${index === 0 && part === speaker ? ' translate="no"' : ""}>${escapeHtml(part)}</span>`
-  ));
-  return visible ? `<div class="agent-message-meta">${parts.join(" · ")}</div>` : "";
-}
-
-function formatAgentMessageContent(content, { markdown = false } = {}) {
-  if (markdown) return renderAgentMarkdown(content);
-  return escapeHtml(content).replaceAll("\n", "<br>");
-}
-
-function shouldPreserveOptimisticAgentMessages(nextMessages = []) {
-  const optimisticCount = taskSession.messages.filter((message) => message?.metadata?.optimistic).length;
-  return optimisticCount > 0 && nextMessages.length < taskSession.messages.length;
-}
-
-function agentMessageCanPollIncrementally({ preserveOptimistic = false } = {}) {
-  if (preserveOptimistic || !taskSession.messages.length) return false;
-  if (latestPendingReportDraftMessageId(taskSession.messages)) return false;
-  return !taskSession.messages.some((message) => message?.metadata?.optimistic || message?.metadata?.streaming);
-}
-
-function mergeIncrementalAgentMessages(nextMessages = []) {
-  if (!nextMessages.length) return false;
-  const seen = new Set(taskSession.messages.map((message) => message.id).filter(Boolean));
-  const additions = nextMessages.filter((message) => !seen.has(message.id));
-  if (!additions.length) return false;
-  taskSession.appendMessages(taskRequests.capture(), additions);
-  return true;
-}
-
-async function loadAgentMessages(taskId = workbenchTaskId(), { preserveOptimistic = false } = {}) {
-  if (taskId && !isWorkbenchTaskId(taskId)) return;
-  const messageTask = (
-    (taskId === taskSession.modelId && taskSession.model)
-    || findTaskInCache(taskId)
-    || taskSession.task
-  );
-  // Driver tasks have a conversation in manual mode too (controls, no LLM).
-  const hasConversation = selectedTaskIsAgentMode(messageTask) || taskUsesPlanRail(messageTask);
-  if (!taskId || !hasConversation) {
-    taskSession.replaceMessages(taskRequests.capture(), []);
-    renderAgentConversation();
-    return;
-  }
-  const useIncremental = agentMessageCanPollIncrementally({ preserveOptimistic });
-  const lastMessageId = useIncremental ? taskSession.messages[taskSession.messages.length - 1]?.id : "";
-  const suffix = lastMessageId ? `?after_id=${encodeURIComponent(lastMessageId)}` : "";
-  const request = taskRequests.begin("messages", { operation: "agent" });
-  try {
-    const payload = await api(`api/tasks/${taskId}/agent/messages${suffix}`, { signal: request.signal });
-    if (!taskRequests.accepts(request) || !isWorkbenchTaskId(taskId)) return;
-    const nextMessages = payload.messages || [];
-    if (!taskSession.messages.length) {
-      // Loading history cannot reconstruct the evidence of past reruns. Only
-      // newly observed triggers may freeze the live result the user just saw.
-      const initialIds = taskInitialRerunIds.get(taskId) || new Set();
-      for (const message of nextMessages) {
-        if (agentRerunMessageFingerprint(message)) initialIds.add(String(message.id || ""));
-      }
-      taskInitialRerunIds.set(taskId, initialIds);
-    }
-    if (payload.incremental) {
-      if (mergeIncrementalAgentMessages(nextMessages)) renderAgentConversation();
-      return;
-    }
-    if (preserveOptimistic && shouldPreserveOptimisticAgentMessages(nextMessages)) {
-      // Keep local messages while refreshing matching server metadata (for
-      // example labels returned after the UI language changes).
-      const nextById = new Map(nextMessages.filter((message) => message.id).map((message) => [message.id, message]));
-      const existingIds = new Set(taskSession.messages.map((message) => message.id).filter(Boolean));
-      const merged = taskSession.messages.map((message) => nextById.get(message.id) || message);
-      merged.push(...nextMessages.filter((message) => !message.id || !existingIds.has(message.id)));
-      taskSession.replaceMessages(request, merged, taskId);
-      renderAgentConversation();
-      return;
-    }
-    taskSession.replaceMessages(request, nextMessages, taskId);
-    renderAgentConversation();
-  } catch (error) {
-    if (taskRequests.accepts(request)) throw error;
-  } finally {
-    taskRequests.finish(request);
-  }
-}
-
-const pollScheduler = createVisiblePollScheduler();
-const taskPulseController = createTaskPulseController({
-  read: (context) => {
-    const child = context.resourceId !== context.taskId
-      ? `?child_task_id=${encodeURIComponent(context.resourceId)}` : "";
-    return api(`/api/tasks/${encodeURIComponent(context.taskId)}/pulse${child}`);
-  },
-  apply: applyTaskPulseChanges,
-});
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) {
-    taskPulseController.invalidate();
-    const taskId = workbenchTaskId();
-    if (taskId) void refreshTaskPulse(taskId).catch(() => null);
-  }
-});
-
-function taskPulseContext(taskId) {
-  const selected = isWorkbenchTaskId(taskId);
-  const parentId = selected ? taskSession.taskId : taskId;
-  return {
-    taskId: parentId,
-    resourceId: selected ? workbenchTaskId() : taskId,
-    view: taskRequests.capture({ operation: "agent" }),
-    selected,
-  };
-}
-
-async function applyTaskPulseChanges(context, changed) {
-  const current = () => !context.selected || (
-    taskRequests.current(context.view) && workbenchTaskId() === context.resourceId
-  );
-  if (!current() || pollScheduler.hidden()) return false;
-  if (changed.has("task_list") || changed.has("task")) await refreshTasks();
-  if (!current() || pollScheduler.hidden()) return false;
-  if (!context.selected) { renderTaskList(); return true; }
-  const taskId = context.resourceId;
-  if (taskId !== context.taskId && changed.has("model_task")) {
-    const task = await api(`/api/tasks/${encodeURIComponent(taskId)}`);
-    if (!current() || pollScheduler.hidden()) return false;
-    taskSession.projectModel(context.view, task);
-  }
-  if (changed.has("batch") && isValidationBatchTask(taskSession.task)) {
-    const batch = await validationBatchPanelController.selectTask(taskSession.task, {
-      force: true, refreshProjectedChild: false,
-    });
-    if (!batch) return false;
-  }
-  if (!current() || pollScheduler.hidden()) return false;
-  // Observe rerun triggers while the previous evidence is still on screen.
-  // Otherwise the same pulse could freeze new metrics as a historical result.
-  if (changed.has("messages") && (selectedTaskIsAgentMode(workbenchTask()) || taskUsesPlanRail(workbenchTask()) || usesAgentValidationWorkbench(taskSession.task))) {
-    await loadAgentMessages(taskId, { preserveOptimistic: true });
-  }
-  if (!current() || pollScheduler.hidden()) return false;
-  if (changed.has("evidence")) await loadTaskEvidence(taskId, { loadContract: false, throwOnError: true });
-  if (!current() || pollScheduler.hidden()) return false;
-  if (changed.has("contract")) await loadValidationInputContract(taskId, { throwOnError: true });
-  if (!current() || pollScheduler.hidden()) return false;
-  if (changed.has("report_fields")) await loadReportFields(taskId);
-  if (!current() || pollScheduler.hidden()) return false;
-  if (changed.has("plans") && taskUsesPlanRail(taskSession.task)) {
-    planRailController.resetFetchThrottle(context.taskId, { invalidate: false });
-    await planRailController.maybeFetchPlan(context.taskId, { throwOnError: true });
-  }
-  if (!current()) return false;
-  if (changed.size) renderChangedValidationViews();
-  return true;
-}
-
-async function refreshTaskPulse(taskId) {
-  const context = taskPulseContext(taskId);
-  if (pollScheduler.hidden()) await pollScheduler.wait(0);
-  if (context.selected && !taskRequests.current(context.view)) return null;
-  try {
-    if (await taskPulseController.refresh(context) === null) return null;
-  } catch (error) {
-    if (![403, 404].includes(error?.status)) throw error;
-    // The selected task may have been removed or access revoked. The scoped
-    // list is still readable and clears a no-longer-visible selection.
-    if (!pollScheduler.hidden()) await refreshTasks();
-    return null;
-  }
-  return taskId === taskSession.modelId ? taskSession.model : findTaskInCache(taskId);
-}
-
-async function pollAgentMessagesUntilSettled(taskId, pendingPromise, { preserveOptimistic = false } = {}) {
-  const selection = taskRequests.capture({ operation: "agent" });
-  let settled = false;
-  const settlement = pendingPromise.then(
-    () => { settled = true; },
-    () => { settled = true; },
-  );
-  while (!settled && taskRequests.current(selection) && isWorkbenchTaskId(taskId)) {
-    const reason = await pollScheduler.wait(taskPulseController.delay(taskPulseContext(taskId)), settlement);
-    if (reason === "settled" || settled || !taskRequests.current(selection) || !isWorkbenchTaskId(taskId)) break;
-    try {
-      await refreshTaskPulse(taskId);
-    } catch (_) {
-      // The primary request path owns user-visible errors; retry the pulse.
-    }
-  }
-  if (taskRequests.current(selection) && !pollScheduler.hidden()) await reloadDataWorkspace(taskId, { silent: true });
-}
+workbenchTaskPulse.bindVisibility(document);
 
 async function handleAgentMaterialSelectionRequest(taskId) {
   const selection = taskRequests.capture();
@@ -4143,65 +3703,12 @@ function agentValidationPaused(task) {
   return ["scanned", "executed", "writing_artifacts", "review_required"].includes(status);
 }
 
-function prefillAgentTaskInstruction(task) {
-  if (task?.run_mode !== "agent") return;
-  if (usesAgentValidationWorkbench(task)) return;
-  const input = $("agentComposerInput");
-  if (!input || input.value.trim()) return;
-  const definition = taskTypeDefinition(task.task_type || createTaskDialog.activeTaskType());
-  input.value = definition.initialGoal;
-  autoGrowComposerInput();
-  updateAgentSendDisabled();
-}
-
 // UX-5: "发消息介入" on a plan-rail no_progress event — focuses the composer
 // without overwriting anything the user may already be drafting there.
 function focusAgentComposerForIntervene() {
   const input = $("agentComposerInput");
   if (!input) return;
   input.focus();
-}
-
-function setCreateTaskSubmitting(isSubmitting) {
-  const button = $("createTaskButton");
-  if (!button) return;
-  button.disabled = isSubmitting;
-  button.dataset.createBusy = isSubmitting ? "true" : "false";
-}
-
-function rememberLastValidator(task) {
-  const validator = String(task?.validator || $("validator")?.value || "").trim();
-  if (!validator) return;
-  try {
-    localStorage.setItem(LAST_VALIDATOR_KEY, validator);
-  } catch (_) {
-    // Optional per-viewer convenience.
-  }
-}
-
-// onCreated fires as soon as the task exists, before the loads below, so a
-// later failure is reported on the task rather than on the home card.
-async function createTask({ onCreated = null } = {}) {
-  const task = await createTaskDialog.createTask();
-  if (!task) return null;
-  rememberLastValidator(task);
-  // Created from the home card or its 高级设置 dialog: the home page starts fresh.
-  homeComposer.reset();
-  onCreated?.(task);
-  setSelectedTask(task);
-  rememberSelectedTaskId(task.id);
-  renderStoredStateSummaries();
-  const candidateLabLoadPromise = strategyCandidateLabController.selectTask(task);
-  void strategyHistoryMappingPanel.selectTask(task);
-  if (typeof dataHistoryMappingPanel !== "undefined") void dataHistoryMappingPanel.selectTask(task);
-  await refreshTasks();
-  await reloadDataWorkspace(task.id, { silent: true });
-  await loadReportFields();
-  await candidateLabLoadPromise;
-  setCreateStatus("任务已创建。");
-  closeTaskDialog();
-  prefillAgentTaskInstruction(task);
-  return task;
 }
 
 async function refreshTasks() {
@@ -4275,168 +3782,34 @@ async function scanCurrentTask() {
   }
 }
 
-// firstMessage (home page, batch 5): in agent mode the sentence the user typed
-// on the home page becomes the task's first Agent message. onCreated: see
-// createTask.
-async function createTaskAndScan({ firstMessage = "", onCreated = null } = {}) {
-  if (createTaskInFlight) {
-    setCreateStatus("任务正在创建，请稍候。");
-    return null;
-  }
-  createTaskInFlight = true;
-  setCreateTaskSubmitting(true);
-  try {
-    let task = await createTask({ onCreated });
-    if (!task) return null;
-    task = await ensureValidationMaterialSelection(task);
-    if (!task) return null;
-    const isValidationTask = (task.task_type || createTaskDialog.activeTaskType() || defaultTaskType) === "validation";
-    if (usesAgentValidationWorkbench(task)) {
-      await requestTaskSelection(task);
-      setActionStatus("正在按自动审查逐个执行模型验证…", "busy");
-      await continueAgentValidationBatch();
-      return;
-    }
-    if (task.run_mode === "agent") {
-      const taskId = task.id || taskSession.taskId;
-      const activeDialogTaskType = createTaskDialog.activeTaskType();
-      const definition = taskTypeDefinition(task.task_type || activeDialogTaskType);
-      await loadAgentMessages(taskId);
-      renderAll();
-      if (!isValidationTask && task.task_type === "vintage") {
-        // The home card already chose the analysis, and the intake takes a
-        // first message that names one as its answer: starting first only
-        // asked 「你想分析什么」 again (eval round 1, S7).
-        if (await sendFirstAgentMessage(task, firstMessage)) return;
-        await dispatchDriverStart(taskId);
-        renderAll();
-        setActionStatus("风险分析任务已创建，请先告诉 Agent 要分析什么。", "success");
-        return;
-      }
-      if (!isValidationTask && task.task_type === "portfolio") {
-        await dispatchDriverStart(taskId);
-        renderAll();
-        setActionStatus("组合分析任务已创建，请填写经业务确认的组合口径。", "success");
-        return;
-      }
-      if (await sendFirstAgentMessage(task, firstMessage)) return;
-      if (!isValidationTask && definition.initialGoal) {
-        // createTask() already seeded the conversation composer via
-        // prefillAgentTaskInstruction; just focus it (the V2 plan dialog is retired).
-        $("agentComposerInput")?.focus?.();
-        setActionStatus(`${definition.label}任务已创建，已填入建议目标，确认后发送即可。`, "success");
-        return;
-      }
-      setActionStatus("Agent 任务已创建，等待你的下一条指令。", "success");
-      return;
-    }
-    // Manual mode for a driver task (data_join / feature / modeling): start the
-    // deterministic, control-driven flow (no LLM). Validation manual still scans.
-    if (taskUsesPlanRail(task)) {
-      const taskId = task.id || taskSession.taskId;
-      await dispatchDriverStart(taskId);
-      renderAll();
-      // Manual risk intake parses the analysis command deterministically.
-      if (task.task_type === "vintage" && await sendFirstAgentMessage(task, firstMessage)) return;
-      setActionStatus(`${taskTypeDefinition(task.task_type).label}任务已创建，请在下方逐步确认。`, "success");
-      return;
-    }
-    const busy = claimBusy("scan", "任务已创建，正在自动扫描材料...", task.id);
-    setActionStatus("任务已创建，正在自动扫描材料...", "busy");
-    try {
-      await scanCurrentTask();
-      await loadTaskEvidence(task.id);
-    } finally {
-      releaseBusy(busy);
-    }
-    return task;
-  } finally {
-    createTaskInFlight = false;
-    setCreateTaskSubmitting(false);
-  }
-}
-
-// "创建并开始" is the user's explicit go-ahead, so the first Agent message leads
-// with the workflow's own start command (the governed router never creates a
-// plan from a bare goal) and carries the home sentence as the goal. Validation
-// sends the bare command: its start check rejects any question form and the
-// run takes no free-text goal. Vintage has no start command; its first
-// question is what to analyse, which the sentence answers.
-function homeFirstAgentMessage(task, sentence) {
-  const goal = String(sentence || "").trim();
-  if (!goal) return "";
-  const command = taskTypeDefinition(task?.task_type).initialGoal || "";
-  if (!command) return goal;
-  if (task?.task_type === "validation" || goal === command) return command;
-  return `${command}。我的目标：${goal}`;
-}
-
-// Sent through the normal Agent send path (same busy, model and error rules).
-// Not awaited: the turn can run for minutes and must not hold the create lock;
-// startAgentValidation reads the composer before its first await.
-async function sendFirstAgentMessage(task, firstMessage) {
-  const content = homeFirstAgentMessage(task, firstMessage);
-  const input = $("agentComposerInput");
-  const manualRiskIntake = task?.run_mode === "manual" && task?.task_type === "vintage";
-  if (!content || !input || taskSession.taskId !== task?.id) return false;
-  if (task.run_mode !== "agent" && !manualRiskIntake) return false;
-  input.value = content;
-  autoGrowComposerInput();
-  updateAgentSendDisabled();
-  void runAction(startAgentValidation, {
-    actionId: "agent",
-    busyText: "Agent 正在处理...",
-    taskId: workbenchTaskId(),
-  });
-  return true;
-}
-
-// The risk intake takes the chosen analysis command, not free text.
-function homeDraftFirstMessage(draft) {
-  return draft?.taskType === "vintage" ? draft.analysis || "" : draft?.text || "";
-}
-
-// Resolves as soon as the task exists; the rest of the start (material
-// selection, scan, first Agent message) carries on on the task itself, and
-// its failures are reported there.
-function createTaskFromHome(draft) {
-  createTaskDialog.prefillTaskDialog(draft);
-  return new Promise((resolve, reject) => {
-    let created = false;
-    createTaskAndScan({
-      firstMessage: homeDraftFirstMessage(draft),
-      onCreated: () => {
-        created = true;
-        resolve(true);
-      },
-    }).then(() => {
-      if (created) return;
-      // The dialog's own checks stay the contract; show their message on the card.
-      const message = $("statusMessage")?.textContent?.trim();
-      reject(new Error(message ? `${message}可以在「高级设置」里补充。` : "没有创建任务，请检查后重试。"));
-    }).catch((error) => {
-      if (!created) {
-        reject(error);
-        return;
-      }
-      setActionStatus("任务已创建，但后续步骤失败。", "error", error?.message || "操作失败");
-      renderAll();
+const createTask = createTaskSelection({
+  $, createTaskDialog, homeComposer, setSelectedTask, rememberSelectedTaskId, renderStoredStateSummaries,
+  strategyCandidateLabController, strategyHistoryMappingPanel, dataHistoryMappingPanel, refreshTasks,
+  reloadDataWorkspace, loadReportFields, setCreateStatus, closeTaskDialog, usesAgentValidationWorkbench,
+  taskTypeDefinition, autoGrowComposerInput, updateAgentSendDisabled,
+});
+const createTaskAndScan = createTaskStarter({
+  $, taskSession, createTask, ensureValidationMaterialSelection, createTaskDialog, setCreateStatus,
+  usesAgentValidationWorkbench, requestTaskSelection, setActionStatus, continueAgentValidationBatch,
+  taskTypeDefinition, loadAgentMessages, renderAll,
+  sendFirstAgentMessage: (task, text) => homeTaskLaunch.sendFirstAgentMessage(task, text),
+  dispatchDriverStart, taskUsesPlanRail, claimBusy, releaseBusy, scanCurrentTask, loadTaskEvidence,
+});
+const homeTaskLaunch = createHomeTaskLaunch({
+  $, taskSession, taskTypeDefinition, createTaskDialog, createTaskAndScan,
+  submitComposer() {
+    autoGrowComposerInput();
+    updateAgentSendDisabled();
+    void runAction(startAgentValidation, {
+      actionId: "agent", busyText: "Agent 正在处理...", taskId: workbenchTaskId(),
     });
-  });
-}
-
-function openHomeAdvancedSettings(draft) {
-  createTaskDialog.prefillTaskDialog(draft, { show: true });
-  homeAdvancedDraft = draft;
-}
-
-// Create from the dialog; when it was opened from the home card for the same
-// task type, the home sentence still becomes the first Agent message.
-function createTaskFromDialog() {
-  const draft = homeAdvancedDraft;
-  const sameType = draft && ($("taskType")?.value || createTaskDialog.activeTaskType()) === draft.taskType;
-  return createTaskAndScan(sameType ? { firstMessage: homeDraftFirstMessage(draft) } : {});
-}
+  },
+  reportStartError(error) {
+    setActionStatus("任务已创建，但后续步骤失败。", "error", error?.message || "操作失败");
+    renderAll();
+  },
+});
+const { createTaskFromDialog } = homeTaskLaunch;
 
 // Start a driver-based task's deterministic flow (manual mode, no LLM): POST the
 // agent-start endpoint, which routes to the plan-conversation driver.
@@ -4490,7 +3863,7 @@ async function pollValidationProgress(
     const timeoutMs = 1000 * 60 * 60;
     while (true) {
       if (pollState.cancelled || !isWorkbenchTaskId(taskId)) return null;
-      await pollScheduler.wait(taskPulseController.delay(taskPulseContext(taskId)));
+      await pollScheduler.wait(pulseDelayForTask(taskId));
       if (pollState.cancelled || !isWorkbenchTaskId(taskId)) return null;
       const selection = taskRequests.capture({ operation: "agent" });
       let polledTask;
@@ -4765,9 +4138,7 @@ $("createTaskOpenButton").onclick = () => openTaskTypeWelcome({ focusComposer: t
 $("collapsedCreateTaskButton").onclick = () => openTaskTypeWelcome({ focusComposer: true });
 $("welcomeTaskCards").onclick = pickWelcomeTaskType;
 homeComposer.bind();
-$("taskDialog").addEventListener("close", () => {
-  homeAdvancedDraft = null;
-});
+homeTaskLaunch.bind();
 $("closeTaskDialogButton").onclick = closeTaskDialog;
 governanceSettings.bind();
 $("closeWordPreviewButton").onclick = closeWordPreviewDialog;

@@ -84,6 +84,10 @@ const loadAgentMessages=async()=>calls.push('freeze-previous-evidence');
 const loadTaskEvidence=async()=>calls.push('replace-evidence');
 const loadReportFields=async()=>calls.push('replace-metrics');
 const renderChangedValidationViews=()=>calls.push('render');
-assert.equal(await applyTaskPulseChanges(context,new Set(['messages','evidence','report_fields'])),true);
+const pulse=createWorkbenchTaskPulse({taskSession,workbenchTaskId,workbenchTask,isWorkbenchTaskId:()=>true,
+ pollScheduler,selectedTaskIsAgentMode,taskUsesPlanRail,loadAgentMessages,loadTaskEvidence,loadReportFields,
+ renderChangedValidationViews,findTaskInCache:()=>taskSession.task, api:async()=>({
+   task_id:'task',resource_task_id:'task',versions:{messages:'v',evidence:'v',report_fields:'v'}})});
+await pulse.refreshTaskPulse('task');
 assert.deepEqual(calls,['freeze-previous-evidence','replace-evidence','replace-metrics','render']);
-""", 'async function applyTaskPulseChanges(')
+""")

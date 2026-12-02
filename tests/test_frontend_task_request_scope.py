@@ -81,9 +81,11 @@ const notebookReproducibilityComplete = () => true;
 const findTaskInCache = () => taskSession.task;
 const selectedTaskIsAgentMode = () => true;
 const taskUsesPlanRail = () => false;
-const agentMessageCanPollIncrementally = () => false;
-const shouldPreserveOptimisticAgentMessages = () => false;
-const mergeIncrementalAgentMessages = () => { throw Error("unexpected incremental"); };
+const {createAgentMessageReader}=await import('./marvis/static/js/agent-message-reader.js');
+const {loadAgentMessages}=createAgentMessageReader({
+  api,taskSession,taskInitialRerunIds,workbenchTaskId,isWorkbenchTaskId,findTaskInCache,
+  selectedTaskIsAgentMode,taskUsesPlanRail,renderAgentConversation
+});
 const payload = value => ({ value, metric_values: { value }, messages: [{ id: value, value }] });
 setSelectedTask({ id: "a" });
 const first = LOADER("a");
@@ -111,7 +113,7 @@ await staleFailure;
 assert.deepEqual(painted, ["new", "current-visit"]);
 // Batch 6a: loadReportFields records which model owns the metric sections.
 if ("LOADER" === "loadReportFields") assert.equal(taskSession.panels.metrics.sectionsOwnerId, "a");
-'''.replace("LOADER", loader), *IDENTITY, f"async function {loader}(")
+'''.replace("LOADER", loader), *IDENTITY, *([] if loader == "loadAgentMessages" else [f"async function {loader}("]))
 
 
 def test_model_projection_never_assigns_late_child_or_finishes_another_visit():

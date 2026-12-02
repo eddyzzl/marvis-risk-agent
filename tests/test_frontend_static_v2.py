@@ -2493,76 +2493,31 @@ def test_select_experiment_gate_does_not_resurrect_modeling_setup_controls():
 
 
 def test_task_creation_clicks_are_serialized_while_create_request_is_pending():
-    app_js = _read_static("app.js")
-
-    create_start = app_js.index("async function createTask")
-    create_end = app_js.index("async function refreshTasks", create_start)
-    create_submit_start = app_js.index("function setCreateTaskSubmitting")
-    create_submit_end = app_js.index("async function createTask", create_submit_start)
-    create_scan_start = app_js.index("async function createTaskAndScan")
-    create_scan_end = app_js.index("async function pollValidationProgress", create_scan_start)
-    script = "\n".join(
-        [
-            "let selectedTaskId = null;",
-            "let selectedTask = null;",
-            "let createTaskInFlight = false;",
-            "let createApiCalls = 0;",
-            "let renderAllCalls = 0;",
-            "const statuses = [];",
-            "const elements = {",
-            "  modelName: { value: '模型A' },",
-            "  validator: { value: '验证员' },",
-            "  sourceDir: { value: '/tmp/materials' },",
-            "  createTaskButton: { disabled: false, dataset: {} },",
-            "};",
-            "const checkedRunMode = { value: 'agent' };",
-            "function $(id) { return elements[id] || null; }",
-            "const document = { querySelector(selector) { return selector === 'input[name=\"runMode\"]:checked' ? checkedRunMode : null; } };",
-            "const materialSourceController = { mode() { return 'path'; }, selectedFiles() { return []; } };",
-            "const createTaskDialog = {",
-            "  activeTaskType() { return 'modeling'; },",
-            "  async createTask() {",
-            "    createApiCalls += 1;",
-            "    await new Promise((resolve) => setTimeout(resolve, 20));",
-            "    return { id: `task-${createApiCalls}`, run_mode: 'agent' };",
-            "  },",
-            "};",
-            "const strategyCandidateLabController = { selectTask() { return Promise.resolve(); } };",
-            "function taskTypeDefinition() { return { initialGoal: '', label: '建模' }; }",
-            "const defaultTaskType = 'modeling';",
-            "function prefillAgentTaskInstruction() {}",
-            # Batch 5: createTask resets the home card and remembers the owner.
-            "const homeComposer = { reset() {} };",
-            "const LAST_VALIDATOR_KEY = 'marvis_last_validator';",
-            "const localStorage = { setItem() {} };",
-            "function setCreateStatus(message, kind = '') { statuses.push({ message, kind }); }",
-            "function collectCreateTaskReportValues() { return {}; }",
-            "async function uploadMaterialFiles() { throw new Error('upload should not run'); }",
-            "function rememberSelectedTaskId() {}",
-            "function renderStoredStateSummaries() {}",
-            "async function refreshTasks() {}",
-            "async function loadReportFields() {}",
-            "async function reloadDataWorkspace() {}",
-            "function closeTaskDialog() {}",
-            "function setActionStatus() {}",
-            "function setBusy() {}",
-            "async function loadAgentMessages() {}",
-            "function renderAll() { renderAllCalls += 1; }",
-            "async function scanCurrentTask() { throw new Error('agent mode should not scan'); }",
-            "async function loadTaskEvidence() {}",
-            "async function ensureValidationMaterialSelection(task) { return task; }",
-            "async function api(endpoint) {",
-            "  throw new Error(`unexpected endpoint ${endpoint}`);",
-            "}",
-            app_js[create_submit_start:create_submit_end],
-            app_js[create_start:create_end],
-            app_js[create_scan_start:create_scan_end],
-            "await Promise.all([createTaskAndScan(), createTaskAndScan()]);",
-            "process.stdout.write(JSON.stringify({ createApiCalls, disabled: elements.createTaskButton.disabled, busy: elements.createTaskButton.dataset.createBusy || '', statuses, renderAllCalls }));",
-        ]
-    )
-    script = _with_workbench_context(script, app_js)
-    script = session_projection_fixture(script)
+    script = """
+import { createTaskStarter, createTaskSelection } from './marvis/static/js/task-creation.js';
+const button={dataset:{}}, statuses=[];
+let createApiCalls=0, renderAllCalls=0, finish;
+const pending=new Promise(resolve=>{finish=resolve;});
+const noop=()=>{}, panel={selectTask:noop};
+const common={
+  $:id=>id==='createTaskButton'?button:null, usesAgentValidationWorkbench:()=>false,
+  taskTypeDefinition:()=>({initialGoal:'',label:'建模'}),
+  setCreateStatus:message=>statuses.push({message}),
+  createTaskDialog:{activeTaskType:()=> 'modeling', async createTask(){
+    createApiCalls++; await pending; return {id:'one',run_mode:'agent'};
+  }},
+};
+const createTask=createTaskSelection({...common,homeComposer:{reset:noop},setSelectedTask:noop,
+  rememberSelectedTaskId:noop,renderStoredStateSummaries:noop,strategyCandidateLabController:panel,
+  strategyHistoryMappingPanel:panel,dataHistoryMappingPanel:panel,refreshTasks:noop,reloadDataWorkspace:noop,
+  loadReportFields:noop,closeTaskDialog:noop,autoGrowComposerInput:noop,updateAgentSendDisabled:noop});
+const start=createTaskStarter({...common,createTask,taskSession:{taskId:'one'},ensureValidationMaterialSelection:async t=>t,
+  loadAgentMessages:noop,renderAll:()=>renderAllCalls++,sendFirstAgentMessage:async()=>false,setActionStatus:noop});
+const first=start();
+if (!button.disabled || button.dataset.createBusy!=='true') throw Error('create button must disable immediately');
+await start(); finish(); await first;
+process.stdout.write(JSON.stringify({createApiCalls,renderAllCalls,statuses,disabled:button.disabled,busy:button.dataset.createBusy}));
+"""
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script],
         check=True,
@@ -2709,7 +2664,7 @@ def test_agent_wait_settles_when_failed_job_leaves_task_in_created_state():
 
     script = f"const progressPolls = new Map();\nlet selectedTaskId = 'task-1';\nlet selectedTask = {{ id: 'task-1', status: 'created', active_job_kind: null }};\nlet projectedValidationChildTaskId = '';\nlet projectedValidationChildTask = null;\nfunction isWorkbenchTaskId() {{ return true; }}\nfunction usesAgentValidationWorkbench() {{ return false; }}\nconst taskCache = [selectedTask];\nconst statuses = [];\nlet refreshCount = 0;\nlet nowCall = 0;\nDate.now = () => nowCall++ === 0 ? 0 : 3600001;\nfunction claimProgressPoll(registry, taskId) {{\n  const pollState = {{ cancelled: false, promise: null }};\n  registry.set(taskId, pollState);\n  return {{ claimed: true, pollState }};\n}}\nfunction releaseProgressPoll(registry, taskId, pollState) {{\n  if (registry.get(taskId) === pollState) registry.delete(taskId);\n}}\nasync function sleep() {{}}\nasync function refreshTasks() {{ refreshCount += 1; }}\nfunction findTaskInCache(taskId) {{ return taskCache.find((task) => task.id === taskId) || null; }}\nasync function loadTaskEvidence() {{}}\nfunction metricOverviewComplete() {{ return false; }}\nfunction currentMetricPreviewHasValues() {{ return false; }}\nasync function loadReportFields() {{}}\nfunction selectedTaskIsAgentMode() {{ return true; }}\nasync function loadAgentMessages() {{}}\nfunction renderChangedValidationViews() {{}}\nfunction renderTaskList() {{}}\nfunction taskServerBusyAction(task) {{ return task.active_job_kind || null; }}\nfunction setActionStatus(message, kind) {{ statuses.push({{ message, kind }}); }}\nfunction setTaskFailureActionStatus() {{}}\n{poll_body}\nconst result = await pollValidationProgress(new Set(['scanned', 'failed']), 'task-1', {{ settleWhenServerIdle: true }});\nprocess.stdout.write(JSON.stringify({{ result, refreshCount, statuses }}));"
     script = _slice_function(app_js, "async function refreshStrategyCandidateLabAfterSettled(") + "\n" + script
-    script = "const pollScheduler={wait:async()=>{}},taskPulseController={delay:()=>1000},taskPulseContext=()=>({});\nasync function refreshTaskPulse(){await refreshTasks();return findTaskInCache('task-1');}\n" + script
+    script = "const pollScheduler={wait:async()=>{}},pulseDelayForTask=()=>1000;\nasync function refreshTaskPulse(){await refreshTasks();return findTaskInCache('task-1');}\n" + script
     script = _with_workbench_context(script, app_js)
     script = session_projection_fixture(script)
     result = subprocess.run(
@@ -3164,16 +3119,16 @@ def test_agent_stage_messages_merge_consecutive_duplicate_titles():
 
 
 def test_agent_label_uses_validator_aliases_from_workspace_config():
-    app_js = _read_static("app.js")
-    alias_start = app_js.index("function agentValidatorAlias")
-    alias_end = app_js.index("function formatAgentMessageContent", alias_start)
     script = "\n".join(
         [
             # Aliases are sourced from the workspace brand.json (loadBranding sets
             # agentValidatorAliases), not hard-coded in the bundle.
             "let agentValidatorAliases = { '于添': '蛋黄', '张雯萱': '小九' };",
             "let selectedTask = { validator: '于添' };",
-            app_js[alias_start:alias_end],
+            "const { createAgentMessageLabels } = await import('./marvis/static/js/agent-message-labels.js');",
+            "const { agentStageLabel } = createAgentMessageLabels({",
+            "  taskSession:{get task(){return selectedTask;}},getValidatorAliases:()=>agentValidatorAliases,",
+            "});",
             "const labels = [];",
             "labels.push(agentStageLabel('chat'));",
             "selectedTask = { validator: '张雯萱' };",
@@ -3185,9 +3140,8 @@ def test_agent_label_uses_validator_aliases_from_workspace_config():
             "process.stdout.write(JSON.stringify(labels));",
         ]
     )
-    script = session_projection_fixture(script)
     result = subprocess.run(
-        ["node", "-e", script],
+        ["node", "--input-type=module", "-e", script], cwd=STATIC_DIR.parents[1],
         check=True,
         capture_output=True,
         text=True,
@@ -3343,8 +3297,9 @@ def test_agent_send_shows_thinking_message_before_network_wait():
 def test_agent_send_polls_streaming_messages_before_network_response_finishes():
     app_js = _read_static("app.js")
     module_url = (STATIC_DIR / "js" / "agent-conversation-view.js").as_uri()
-    helpers_start = app_js.index("async function pollAgentMessagesUntilSettled")
+    helpers_start = app_js.index("async function handleAgentMaterialSelectionRequest")
     helpers_end = app_js.index("async function startAgentValidation", helpers_start)
+    pulse_url = (STATIC_DIR / "js/workbench-task-pulse.js").as_uri()
     message_helpers_start = app_js.index("function appendOptimisticAgentUserMessage")
     message_helpers_end = app_js.index("function renderAgentTimeline", message_helpers_start)
     send_start = app_js.index("async function startAgentValidation")
@@ -3353,8 +3308,7 @@ def test_agent_send_polls_streaming_messages_before_network_response_finishes():
         [
             f"import {{ agentMessageIsAdvanceIntent }} from {json.dumps(module_url)};",
             "const pollScheduler={hidden:()=>false,wait:()=>new Promise(resolve=>setTimeout(resolve,0))};",
-            "const taskPulseController={delay:()=>1},taskPulseContext=()=>({});",
-            "async function refreshTaskPulse(id){await loadAgentMessages(id,{preserveOptimistic:true});}",
+            f"import {{createWorkbenchTaskPulse}} from {json.dumps(pulse_url)};",
             "let selectedTaskId = 'task-1';",
             "let selectedTask = { task_type: 'validation' };",
             "function taskUsesPlanRail(t) { const type = t && t.task_type; return Boolean(type) && type !== 'validation'; }",
@@ -3386,6 +3340,12 @@ def test_agent_send_polls_streaming_messages_before_network_response_finishes():
             app_js[message_helpers_start:message_helpers_end],
             app_js[helpers_start:helpers_end],
             app_js[send_start:send_end],
+            "taskSession.requests=taskRequests;",
+            "const {pollAgentMessagesUntilSettled}=createWorkbenchTaskPulse({taskSession,pollScheduler,",
+            "workbenchTaskId,isWorkbenchTaskId,workbenchTask,findTaskInCache:()=>taskSession.task,",
+            "selectedTaskIsAgentMode:()=>true,loadAgentMessages,renderChangedValidationViews:()=>{},reloadDataWorkspace,",
+            "api:async()=>({task_id:'task-1',resource_task_id:'task-1',versions:{messages:'1'}})});",
+
             "const sendPromise = startAgentValidation();",
             "await new Promise((resolve) => setTimeout(resolve, 10));",
             "const polledBeforeResponse = pollCount > 0;",
@@ -3659,6 +3619,12 @@ def _run_node_capture_json(script: str) -> dict:
 def _prepare_app_module_for_node(app_js: str) -> str:
     """Mirror the browser's classic-catalog-before-module startup contract."""
 
+    # These Node harnesses stop before late event binding. Keep the actual
+    # composer callbacks registered by the earlier task-creation controllers.
+    full_app = _read_static("app.js")
+    for signature in ("function autoGrowComposerInput(", "function updateAgentSendDisabled("):
+        if signature not in app_js:
+            app_js += "\n" + _slice_function(full_app, signature)
     rewritten = app_js.replace('from "./js/', 'from "./marvis/static/js/')
     return 'import "./marvis/static/js/pet_catalog.js";\n' + _MOUNTED_PANEL_DOM_FIXTURE + rewritten
 

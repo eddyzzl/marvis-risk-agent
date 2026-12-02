@@ -18,22 +18,6 @@ def _session(parent_id, child_id=""):
     ])
 
 
-def _function(source: str, signature: str) -> str:
-    start = source.index(signature)
-    # The poller has a destructured default argument (`{ preserveOptimistic }
-    # = {}`), so the first brace after the name is not the function body.
-    brace = source.index(") {", start) + 2
-    depth = 0
-    for index in range(brace, len(source)):
-        if source[index] == "{":
-            depth += 1
-        elif source[index] == "}":
-            depth -= 1
-            if depth == 0:
-                return source[start : index + 1]
-    raise AssertionError(f"unterminated function: {signature}")
-
-
 def _run(script: str) -> dict:
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script],
@@ -47,32 +31,25 @@ def _run(script: str) -> dict:
 
 @pytest.mark.parametrize("parent_id,child_id", [("task-A", ""), ("parent-A", "task-A")])
 def test_agent_message_polling_backs_off_and_resets_after_progress(parent_id, child_id):
-    source = APP_JS.read_text(encoding="utf-8")
-    functions = "\n".join([
-        _function(source, "function isWorkbenchTaskId"),
-        _function(source, "async function pollAgentMessagesUntilSettled"),
-    ])
+    module = (APP_JS.parent / "js/workbench-task-pulse.js").as_uri()
     payload = _run(_session(parent_id, child_id) + f"""
-import {{createTaskPulseController}} from {json.dumps((APP_JS.parent / 'js/polling.js').as_uri())};
+import {{ createWorkbenchTaskPulse }} from {json.dumps(module)};
 let now=0, reads=0, loads=0, revision=1, resetExpectedAt=-1, resolvePending;
+Date.now=()=>now;
 const pending=new Promise(resolve=>{{resolvePending=resolve;}}), delays=[];
-const context={{taskId:{json.dumps(parent_id)},resourceId:'task-A'}};
-const taskPulseContext=()=>context;
-const pollScheduler={{hidden:()=>false,wait:async(delay)=>{{delays.push(delay);now+=delay;return 'poll';}}}};
-const taskPulseController=createTaskPulseController({{
-  now:()=>now,
-  read:async()=>{{
+const pulse=createWorkbenchTaskPulse({{
+  taskSession,workbenchTaskId:()=>"task-A",workbenchTask:()=>taskSession.task,isWorkbenchTaskId:id=>id==="task-A",
+  pollScheduler:{{hidden:()=>false,wait:async(delay)=>{{delays.push(delay);now+=delay;return 'poll';}}}},
+  api:async url=>{{
     reads++;
     if(reads===15){{revision++;resetExpectedAt=delays.length;}}
     if(reads===43)resolvePending();
-    return {{task_id:context.taskId,resource_task_id:'task-A',versions:{{messages:String(revision)}}}};
+    return {{task_id:{json.dumps(parent_id)},resource_task_id:"task-A",versions:{{messages:String(revision)}}}};
   }},
-  apply:async(_context,changed)=>{{if(changed.has('messages'))loads++;}},
+  selectedTaskIsAgentMode:()=>true,loadAgentMessages:async()=>{{loads++;}},renderChangedValidationViews(){{}},
+  findTaskInCache:()=>taskSession.task,reloadDataWorkspace:async()=>{{}}
 }});
-const refreshTaskPulse=()=>taskPulseController.refresh(context);
-async function reloadDataWorkspace() {{}}
-{functions}
-await pollAgentMessagesUntilSettled('task-A',pending);
+await pulse.pollAgentMessagesUntilSettled("task-A",pending);
 process.stdout.write(JSON.stringify({{delays,reads,loads,resetExpectedAt}}));
 """)
     assert payload["reads"] == 43
@@ -87,12 +64,9 @@ process.stdout.write(JSON.stringify({{delays,reads,loads,resetExpectedAt}}));
 @pytest.mark.parametrize("parent_id,child_id", [("task-A", ""), ("parent-A", "task-A")])
 @pytest.mark.parametrize("hidden", [False, True])
 def test_agent_message_polling_stops_immediately_when_request_settles_during_wait(parent_id, child_id, hidden):
-    source = APP_JS.read_text(encoding="utf-8")
-    functions = "\n".join([
-        _function(source, "function isWorkbenchTaskId"),
-        _function(source, "async function pollAgentMessagesUntilSettled"),
-    ])
+    module = (APP_JS.parent / "js/workbench-task-pulse.js").as_uri()
     payload = _run(_session(parent_id, child_id) + f"""
+import {{createWorkbenchTaskPulse}} from {json.dumps(module)};
 import {{createVisiblePollScheduler}} from {json.dumps((APP_JS.parent / 'js/polling.js').as_uri())};
 let loads=0, resolvePending, activeTimers=0;
 const listeners=new Set();
@@ -100,12 +74,12 @@ const documentObj={{hidden:{json.dumps(hidden)},addEventListener:(_name,fn)=>lis
   removeEventListener:(_name,fn)=>listeners.delete(fn)}};
 const pollScheduler=createVisiblePollScheduler({{documentObj,
   schedule:()=>{{activeTimers++;return 1;}},cancel:()=>{{activeTimers--;}}}});
-const taskPulseController={{delay:()=>1500}},taskPulseContext=()=>({{}});
 const pending=new Promise(resolve=>{{resolvePending=resolve;}});
-async function refreshTaskPulse() {{loads++;}}
-async function reloadDataWorkspace() {{}}
-{functions}
-const polling=pollAgentMessagesUntilSettled('task-A',pending);
+const pulse=createWorkbenchTaskPulse({{
+  taskSession,pollScheduler,workbenchTaskId:()=>"task-A",isWorkbenchTaskId:id=>id==="task-A",
+  api:async()=>{{loads++;}},reloadDataWorkspace:async()=>{{}}
+}});
+const polling=pulse.pollAgentMessagesUntilSettled("task-A",pending);
 resolvePending();await polling;
 process.stdout.write(JSON.stringify({{loads,activeTimers,listeners:listeners.size}}));
 """)

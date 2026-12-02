@@ -12,8 +12,6 @@ import json
 import subprocess
 from pathlib import Path
 
-from tests.javascript_source import slice_function
-
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "marvis" / "static"
 
@@ -490,12 +488,22 @@ process.stdout.write(JSON.stringify({ before, html, picked, pickedHtml, advanced
 
 
 def _first_message_harness(cases: str) -> list:
-    app_js = (STATIC / "app.js").read_text(encoding="utf-8")
     return _run_module(
-        "import { taskTypeDefinitions } from './marvis/static/js/task-types.js';\n"
-        "function taskTypeDefinition(taskType) { return taskTypeDefinitions[taskType] || {}; }\n"
-        + slice_function(app_js, "function homeFirstAgentMessage(")
-        + "\n"
+        """
+import { createHomeTaskLaunch } from './marvis/static/js/home-task-launch.js';
+import { taskTypeDefinitions } from './marvis/static/js/task-types.js';
+const input = { value: '' };
+const taskSession = { taskId: 't' };
+const launch = createHomeTaskLaunch({
+  $: () => input, taskSession, taskTypeDefinition: type => taskTypeDefinitions[type] || {},
+  submitComposer() {},
+});
+async function homeFirstAgentMessage(task, goal) {
+  input.value = '';
+  await launch.sendFirstAgentMessage({ id: 't', run_mode: 'agent', ...task }, goal);
+  return input.value;
+}
+"""
         + cases
     )
 
@@ -505,12 +513,12 @@ def test_first_agent_message_leads_with_the_workflow_start_command():
         """
 const goal = "看看这批新特征的 IV 和 PSI，哪些值得用";
 process.stdout.write(JSON.stringify([
-  homeFirstAgentMessage({ task_type: "feature_analysis" }, goal),
-  homeFirstAgentMessage({ task_type: "modeling" }, "用这份样本做一个贷前 A 卡"),
-  homeFirstAgentMessage({ task_type: "data_join" }, "开始数据处理"),
-  homeFirstAgentMessage({ task_type: "validation" }, "这个模型能不能上线？"),
-  homeFirstAgentMessage({ task_type: "vintage" }, "标准 Vintage"),
-  homeFirstAgentMessage({ task_type: "strategy" }, "  "),
+  await homeFirstAgentMessage({ task_type: "feature_analysis" }, goal),
+  await homeFirstAgentMessage({ task_type: "modeling" }, "用这份样本做一个贷前 A 卡"),
+  await homeFirstAgentMessage({ task_type: "data_join" }, "开始数据处理"),
+  await homeFirstAgentMessage({ task_type: "validation" }, "这个模型能不能上线？"),
+  await homeFirstAgentMessage({ task_type: "vintage" }, "标准 Vintage"),
+  await homeFirstAgentMessage({ task_type: "strategy" }, "  "),
 ]));
 """
     )

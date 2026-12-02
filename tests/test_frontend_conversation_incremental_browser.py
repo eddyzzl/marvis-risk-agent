@@ -203,3 +203,26 @@ def test_gate_snapshot_metadata_alone_revokes_then_refreshes_controls(conversati
     assert confirm.is_enabled()
     assert not errors, errors
     page.screenshot(path=str(artifacts / "gate-refreshed.png"))
+
+
+def test_report_confirm_click_posts_the_draft_shown_in_the_conversation(conversation_page):
+    page, state, errors, _ = conversation_page
+    draft = state["messages"][-1]
+    submitted = []
+
+    def confirm(route):
+        submitted.append(route.request.post_data_json)
+        state["messages"] = state["messages"][:-1]
+        route.fulfill(json={"messages": state["messages"]})
+
+    endpoint = f"/api/tasks/{draft['task_id']}/agent/report-draft/confirm"
+    page.route("**" + endpoint, confirm)
+    with page.expect_response(lambda response: urlparse(response.url).path == endpoint):
+        page.locator("#reportDraftWorkspace [data-report-draft-confirm]:visible").click()
+    assert submitted == [{
+        "draft_message_id": draft["id"],
+        "revision": 0,
+        "draft_edit_revision": 0,
+        "text_values": draft["metadata"]["draft_values"],
+    }]
+    assert not errors

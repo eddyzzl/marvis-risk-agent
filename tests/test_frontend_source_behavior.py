@@ -7,41 +7,37 @@ from tests.test_frontend_task_session import run_node as run_session_node
 
 def test_agent_message_cursor_respects_optimistic_streaming_and_report_draft_state():
     run_node(r'''
-import {latestPendingReportDraftMessageId} from './marvis/static/js/report-draft-table.js';
-const taskRequests = taskSession.requests;
+import {createAgentMessageReader} from './marvis/static/js/agent-message-reader.js';
+const req=taskSession.requests,urls=[];
 taskSession.selectTask({id:'task-1',task_type:'modeling',run_mode:'agent'});
-const set = messages => taskSession.replaceMessages(taskRequests.capture(),messages);
-const stable = {id:'message / 1',role:'assistant',content:'已记录',metadata:{}};
-assert.equal(agentMessageCanPollIncrementally(),false);
-set([stable]);
-assert.equal(agentMessageCanPollIncrementally(),true);
-assert.equal(agentMessageCanPollIncrementally({preserveOptimistic:true}),false);
-for (const key of ['optimistic','streaming']) {
-  set([{...stable,metadata:{[key]:true}}]);
-  assert.equal(agentMessageCanPollIncrementally(),false);
+const set=messages=>taskSession.replaceMessages(req.capture(),messages);
+let response={incremental:false,messages:[]},renders=0;
+const {loadAgentMessages}=createAgentMessageReader({
+  taskSession,taskInitialRerunIds:new Map(),workbenchTaskId:()=>taskSession.taskId,
+  isWorkbenchTaskId:id=>id===taskSession.taskId,findTaskInCache:()=>taskSession.task,
+  selectedTaskIsAgentMode:()=>true,taskUsesPlanRail:()=>true,
+  renderAgentConversation:()=>{renders++;},api:async url=>{urls.push(url);return response;}
+});
+const stable={id:'message / 1',role:'assistant',metadata:{}};
+const full='api/tasks/task-1/agent/messages',incremental=full+'?after_id=message%20%2F%201';
+for(const [messages, options] of [
+  [[],{}],[[stable],{preserveOptimistic:true}],
+  ...['optimistic','streaming'].map(key=>[[{...stable,metadata:{[key]:true}}],{}]),
+  [[{...stable,stage:'word_conclusion_draft',metadata:{draft_values:{'TEXT:summary':'待确认'}}}],{}],
+]){
+  set(messages);await loadAgentMessages('task-1',options);assert.equal(urls.at(-1),full);
 }
-set([{...stable,stage:'word_conclusion_draft',metadata:{draft_values:{'TEXT:summary':'待确认'}}}]);
-assert.equal(agentMessageCanPollIncrementally(),false);
-set([stable]);
-const urls=[];let response={incremental:true,messages:[stable,{id:'second',role:'assistant',metadata:{}}]};
-const api=async url=>{urls.push(url);return response;};
-const isWorkbenchTaskId=id=>id===taskSession.taskId;
-const findTaskInCache=()=>taskSession.task;
-const selectedTaskIsAgentMode=()=>true;
-const taskUsesPlanRail=()=>true;
-let renders=0;const renderAgentConversation=()=>{renders++;};
+set([stable]);renders=0;
+response={incremental:true,messages:[stable,{id:'second',role:'assistant',metadata:{}}]};
 await loadAgentMessages('task-1');
-assert.equal(urls[0],'api/tasks/task-1/agent/messages?after_id=message%20%2F%201');
+assert.equal(urls.at(-1),incremental);assert.equal(renders,1);
 assert.deepEqual(taskSession.messages.map(m=>m.id),['message / 1','second']);
-assert.equal(renders,1);
-await loadAgentMessages('task-1');
-assert.equal(renders,1,'an unchanged incremental response never repaints');
+await loadAgentMessages('task-1');assert.equal(renders,1);
 set([{...stable,metadata:{streaming:true}}]);
 response={incremental:false,messages:[{id:'final',role:'assistant',metadata:{}}]};
-await loadAgentMessages('task-1');
-assert.equal(urls.at(-1),'api/tasks/task-1/agent/messages');
+await loadAgentMessages('task-1');assert.equal(urls.at(-1),full);
 assert.deepEqual(taskSession.messages.map(m=>m.id),['final']);
-''', 'function agentMessageCanPollIncrementally(', 'function mergeIncrementalAgentMessages(', 'async function loadAgentMessages(')
+''')
 
 
 def test_plan_read_failure_is_visible_and_retry_replaces_it_with_authoritative_empty_state():
@@ -100,10 +96,11 @@ for(const [type,label] of [['data_join','自动拼接'],['feature_analysis','自
   assert.equal(option.textContent,label);assert.equal(chip.dataset.acceptanceMode,'auto_accept');
 }
 const planRailController={planStep:(meta,id)=>{assert.equal(id,'validation');return {phase:'登记阶段',title:'原始步骤'};}};
-const agentStageLabel=()=> 'Agent';
+const {createAgentMessageLabels}=await import('./marvis/static/js/agent-message-labels.js');
+const {agentMessageMetaLabel}=createAgentMessageLabels({taskSession,planRailController,getValidatorAliases:()=>({})});
 assert.equal(agentMessageMetaLabel({metadata:{step_id:'s',run_seq:2}}),'Agent · 登记阶段 · 原始步骤 · 第 2 轮');
 assert.equal(agentMessageMetaLabel({metadata:{phase:'用户阶段',step_title:'用户步骤',run_seq:0}}),'Agent · 用户阶段 · 用户步骤');
-''', 'function agentMessageMetaLabel(', 'function agentMessagePlanStep(')
+''')
 
 
 def test_batch_count_refresh_preserves_duplicate_sequence_and_shared_task_name():
@@ -194,28 +191,31 @@ taskSession.selectTask({id:'task',status:'review_required'});setTaskFailureActio
 
 def test_create_flow_routes_manual_scan_agent_composer_and_preserves_typed_goal():
     run_node(r'''
-let createTaskInFlight=false;let task={id:'a',task_type:'validation',run_mode:'manual'};
-const createTask=async()=>{calls.push('create');taskSession.selectTask(task);return task;};
-const ensureValidationMaterialSelection=async value=>value, usesAgentValidationWorkbench=()=>false;
-const createTaskDialog={activeTaskType:()=>task.task_type};const defaultTaskType='validation';
-const setCreateTaskSubmitting=value=>calls.push(['submit',value]);const setCreateStatus=(...args)=>calls.push(args);
-const setActionStatus=(...args)=>calls.push(['status',...args]);
-const claimBusy=()=>({id:'busy'}),releaseBusy=()=>calls.push('released');
-const scanCurrentTask=async()=>calls.push('scan'),loadTaskEvidence=async id=>calls.push(['evidence',id]);
-const loadAgentMessages=async id=>calls.push(['messages',id]),renderAll=()=>calls.push('render');
-const taskUsesPlanRail=value=>value.task_type!=='validation';
-const taskTypeDefinition=()=>({initialGoal:'先分析模型',label:'建模'});
-const sendFirstAgentMessage=async()=>false,dispatchDriverStart=async id=>calls.push(['driver',id]);
-const input={value:'',focus:()=>calls.push('focus')};const $=()=>input;
-const autoGrowComposerInput=()=>calls.push('grow'),updateAgentSendDisabled=()=>{};
-await createTaskAndScan();assert.ok(calls.indexOf('create')<calls.indexOf('scan'));assert.ok(calls.indexOf('scan')<calls.findIndex(x=>Array.isArray(x)&&x[0]==='evidence'));assert.equal(createTaskInFlight,false);
+import { createTaskSelection, createTaskStarter } from './marvis/static/js/task-creation.js';
+let task={id:'a',task_type:'validation',run_mode:'manual'};
+const button={dataset:{}}, input={value:'', focus:()=>calls.push('focus')};
+const $=id=>id==='agentComposerInput' ? input : id==='createTaskButton' ? button : null;
+const createTaskDialog={activeTaskType:()=>task.task_type, async createTask(){calls.push('create'); return task;}};
+const panel={selectTask(){}}, noop=()=>{};
+const common={$,createTaskDialog,taskTypeDefinition:()=>({initialGoal:'先分析模型',label:'建模'}),usesAgentValidationWorkbench:()=>false,setCreateStatus:noop};
+const createTask=createTaskSelection({...common,homeComposer:{reset:noop},setSelectedTask:value=>taskSession.selectTask(value),
+  rememberSelectedTaskId:noop, renderStoredStateSummaries:noop, strategyCandidateLabController:panel,
+  strategyHistoryMappingPanel:panel,dataHistoryMappingPanel:panel,refreshTasks:noop,reloadDataWorkspace:noop,
+  loadReportFields:noop,closeTaskDialog:noop,autoGrowComposerInput:noop,updateAgentSendDisabled:noop});
+const start=createTaskStarter({...common,taskSession,createTask,ensureValidationMaterialSelection:async value=>value,
+  setActionStatus:(...args)=>calls.push(['status',...args]),claimBusy:()=>({id:'busy'}),releaseBusy:()=>calls.push('released'),
+  scanCurrentTask:async()=>calls.push('scan'),loadTaskEvidence:async id=>calls.push(['evidence',id]),
+  loadAgentMessages:async id=>calls.push(['messages',id]),renderAll:()=>calls.push('render'),
+  taskUsesPlanRail:value=>value.task_type!=='validation',sendFirstAgentMessage:async()=>false,
+  dispatchDriverStart:async id=>calls.push(['driver',id])});
+await start();assert.ok(calls.indexOf('create')<calls.indexOf('scan'));assert.ok(calls.indexOf('scan')<calls.findIndex(x=>Array.isArray(x)&&x[0]==='evidence'));assert.equal(button.disabled,false);
 calls.length=0;task={id:'b',task_type:'modeling',run_mode:'agent'};
-prefillAgentTaskInstruction(task);assert.equal(input.value,'先分析模型');
-input.value='用户目标';prefillAgentTaskInstruction(task);assert.equal(input.value,'用户目标');
-await createTaskAndScan();assert.ok(calls.includes('focus'));assert.ok(!calls.includes('scan'));assert.ok(!calls.some(x=>Array.isArray(x)&&x[0]==='driver'));
+await start();assert.equal(input.value,'先分析模型');
+input.value='用户目标';await start();assert.equal(input.value,'用户目标');
+assert.ok(calls.includes('focus'));assert.ok(!calls.includes('scan'));assert.ok(!calls.some(x=>Array.isArray(x)&&x[0]==='driver'));
 calls.length=0;task={id:'c',task_type:'modeling',run_mode:'manual'};
-await createTaskAndScan();assert.ok(calls.some(x=>Array.isArray(x)&&x[0]==='driver'&&x[1]==='c'));assert.ok(!calls.includes('scan'));
-''','async function createTaskAndScan(','function prefillAgentTaskInstruction(')
+await start();assert.ok(calls.some(x=>Array.isArray(x)&&x[0]==='driver'&&x[1]==='c'));assert.ok(!calls.includes('scan'));
+''')
 
 
 def test_initialization_reveals_before_hydration_and_awaits_each_context_panel_once():

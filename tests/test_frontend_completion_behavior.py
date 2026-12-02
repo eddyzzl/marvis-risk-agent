@@ -245,7 +245,7 @@ const metricOverviewComplete=()=>false;const selectedTaskIsAgentMode=()=>false;
 const usesAgentValidationWorkbench=()=>false;const renderChangedValidationViews=()=>{};
 const taskServerBusyAction=task=>task.active_job_kind;
 const strategyCandidateLabController={refresh:async(id,options)=>calls.push([id,options])};
-const pollScheduler={wait:async()=>{}},taskPulseController={delay:()=>1000},taskPulseContext=()=>({});
+const pollScheduler={wait:async()=>{}},pulseDelayForTask=()=>1000;
 const refreshTaskPulse=async()=>{await refreshTasks();return findTaskInCache();};
 const final=await settle('strategy');assert.equal(final.status,'created');
 assert.equal(polls,2,'app wiring must settle when the server is idle even before terminal status');
@@ -256,19 +256,20 @@ assert.deepEqual(calls,[['strategy',{silent:true}]]);assert.equal(progressPolls.
 
 def test_agent_batch_creation_enters_selected_workbench_then_dispatches_continuation():
     _run(r'''
-let createTaskInFlight=false;const setCreateTaskSubmitting=value=>calls.push(['submitting',value]);
-const setCreateStatus=()=>{};const setActionStatus=(...args)=>calls.push(['status',...args]);
-const task={id:'batch',task_type:'validation_batch',run_mode:'agent'};
-const createTask=async()=>task;const ensureValidationMaterialSelection=async value=>value;
-const createTaskDialog={activeTaskType:()=> 'validation'};const defaultTaskType='validation';
-const usesAgentValidationWorkbench=value=>value.task_type==='validation_batch'&&value.run_mode==='agent';
-const requestTaskSelection=async value=>calls.push(['selected',value.id]);
-const continueAgentValidationBatch=async()=>calls.push(['continue']);
-const loadAgentMessages=()=>{throw Error('parent messages must not be requested');};
-await createTaskAndScan();
+import { createTaskStarter } from './marvis/static/js/task-creation.js';
+const button={dataset:{}}, task={id:'batch',task_type:'validation_batch',run_mode:'agent'};
+const start=createTaskStarter({
+  $:()=>button, createTask:async()=>task, ensureValidationMaterialSelection:async value=>value,
+  createTaskDialog:{activeTaskType:()=> 'validation'}, setActionStatus:(...args)=>calls.push(['status',...args]),
+  usesAgentValidationWorkbench:value=>value.task_type==='validation_batch'&&value.run_mode==='agent',
+  requestTaskSelection:async value=>calls.push(['selected',value.id]),
+  continueAgentValidationBatch:async()=>calls.push(['continue']),
+  loadAgentMessages(){throw Error('parent messages must not be requested');},
+});
+await start();
 assert.deepEqual(calls.filter(call=>['selected','continue'].includes(call[0])),[['selected','batch'],['continue']]);
-assert.equal(createTaskInFlight,false);assert.deepEqual(calls.at(-1),['submitting',false]);
-''', 'async function createTaskAndScan(')
+assert.equal(button.disabled,false);assert.equal(button.dataset.createBusy,'false');
+''')
 
 
 def test_batch_stepper_and_report_urls_use_the_projected_child_identity():

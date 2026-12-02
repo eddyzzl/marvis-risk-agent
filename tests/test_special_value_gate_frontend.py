@@ -29,12 +29,6 @@ def _module_url(path: Path) -> str:
     return json.dumps(path.as_uri())
 
 
-def _slice_function(source: str, name: str, next_name: str) -> str:
-    start = source.index(f"function {name}")
-    end = source.index(f"\nfunction {next_name}", start)
-    return source[start:end]
-
-
 def test_special_value_gate_renders_evidence_actions_and_one_atomic_button():
     _run_node(
         f"""
@@ -86,17 +80,13 @@ def test_special_value_gate_renders_evidence_actions_and_one_atomic_button():
 
 def test_special_value_gate_read_only_render_and_agent_conversation_wiring():
     app_js = APP_JS.read_text(encoding="utf-8")
-    strip_buttons = _slice_function(
-        app_js,
-        "stripGateButtonsHtml",
-        "normalizeAgentConversationGateContent",
-    )
-
     _run_node(
         f"""
         import assert from "node:assert/strict";
         import {{ renderSpecialValueGate }} from {_module_url(SPECIAL_VALUE_MODULE)};
 
+        const {{createAgentGateBodyRenderer}} = await import({_module_url(STATIC_DIR / "js" / "agent-gate-content.js")});
+        const renderBody=createAgentGateBodyRenderer(()=> "");
         const message = {{
           metadata: {{
             step_id: "model-special-values",
@@ -116,8 +106,8 @@ def test_special_value_gate_read_only_render_and_agent_conversation_wiring():
         assert.equal(controls.length, 3);
         for (const control of controls) assert.match(control, /\\bdisabled\\b/);
 
-        {strip_buttons}
-        const conversationHtml = stripGateButtonsHtml(readOnlyHtml);
+        const conversationHtml = renderBody(message, true, {{conversationOnly: true}});
+        assert.match(renderBody(message,true), /data-special-value-submit/);
         assert.doesNotMatch(conversationHtml, /<button\\b/i);
         assert.match(conversationHtml, /balance/);
         assert.match(conversationHtml, /-999/);
@@ -129,8 +119,6 @@ def test_special_value_gate_read_only_render_and_agent_conversation_wiring():
     # every workflow-advancing button removed. Manual mode injects the same
     # special-value renderer without that conversation-only override.
     assert "{ ...options, conversationOnly: true }" in app_js
-    assert "{ interactive: conversationOnly ? false : interactive }" in app_js
-    assert "return conversationOnly ? stripGateButtonsHtml(html) : html;" in app_js
 
 
 def test_special_value_submit_posts_atomic_decisions_without_evidence_values():

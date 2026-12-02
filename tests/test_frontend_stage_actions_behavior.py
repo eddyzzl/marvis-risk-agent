@@ -87,7 +87,7 @@ const renderAll=()=>{throw Error('poll must not rebuild unrelated views');};
 const taskServerBusyAction=task=>task.active_job_kind;
 const setActionStatus=(_message,tone)=>calls.push(tone);
 const setTaskFailureActionStatus=()=>calls.push('failed');
-const pollScheduler={wait:async()=>{}},taskPulseController={delay:()=>1000},taskPulseContext=()=>({});
+const pollScheduler={wait:async()=>{}},pulseDelayForTask=()=>1000;
 const refreshTaskPulse=async()=>{await refreshTasks();return current;};
 const result=await pollValidationProgress(terminalTaskStatuses,'a',{stopping:stop,background});
 assert.equal(reads,3,'a terminal status alone does not settle a live job');

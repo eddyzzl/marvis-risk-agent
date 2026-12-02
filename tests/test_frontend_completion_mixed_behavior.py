@@ -5,6 +5,7 @@ from tests.test_frontend_completion_behavior import _run
 
 def test_quick_reply_click_uses_composer_send_and_structured_metadata_marks_results():
     _run(r'''
+import {agentMessageIsResult} from './marvis/static/js/agent-message-labels.js';
 taskSession.selectTask({id:'task'});let stop=false;const input={value:''};const $=()=>input;
 const agentSendIsStopMode=()=>stop,autoGrowComposerInput=()=>{},updateAgentSendDisabled=()=>{};
 const workbenchTaskId=()=> 'child';const startAgentValidation=()=>{};
@@ -18,7 +19,7 @@ assert.equal(agentMessageIsResult({role:'assistant',content:'报告已生成',me
 assert.equal(agentMessageIsResult({role:'assistant',metadata:{tables:[{}]}}),true);
 assert.equal(agentMessageIsResult({role:'user',metadata:{tables:[{}]}}),false);
 assert.equal(agentMessageIsResult({role:'assistant',stage:'word_conclusion_draft',metadata:{draft_values:{x:'y'}}}),true);
-''', 'function handleAgentQuickReplyClick(', 'function agentMessageIsResult(')
+''', 'function handleAgentQuickReplyClick(')
 
 
 def test_both_app_render_paths_refresh_labeling_portfolio_and_candidate_visibility():
@@ -69,7 +70,8 @@ for(const [hour,expected]of [[4,'晚上好'],[5,'早上好'],[8,'早上好'],[9,
 
 def test_report_draft_confirmation_posts_current_payload_and_ignores_wrong_task():
     _run(r'''
-taskSession.selectTask({id:'current'});const taskRequests=taskSession.requests,workbenchTaskId=()=> 'current';
+import { createReportDraftConfirmation } from './marvis/static/js/report-draft-confirmation.js';
+taskSession.selectTask({id:'current'});const workbenchTaskId=()=> 'current';
 const table={dataset:{reportDraftTaskId:'other'}};const button={closest:()=>table,disabled:false,textContent:'确认'};
 let confirming=false;const payload={message_id:'draft',revision:3,text_values:{'TEXT:final_validation_conclusion':'approved'}};
 const reportDraftState={isConfirming:()=>confirming,setConfirming:(_ids,value)=>{confirming=value;},
@@ -78,12 +80,13 @@ const claimBusy=()=>({}),releaseBusy=()=>calls.push(['released']);
 const api=async(url,options)=>{calls.push(['post',url,JSON.parse(options.body)]);return {messages:[]};};
 const renderAgentConversation=()=>{},pollAgentMessagesUntilSettled=async()=>{},refreshTasks=async()=>{};
 const setActionStatus=()=>{};
+const {submitVisibleReportDraft}=createReportDraftConfirmation({taskSession,reportDraftState,workbenchTaskId,api,claimBusy,releaseBusy,setActionStatus,renderAgentConversation,pollAgentMessagesUntilSettled,refreshTasks});
 await submitVisibleReportDraft(button);assert.equal(calls.length,0);
 table.dataset.reportDraftTaskId='current';await submitVisibleReportDraft(button);
 assert.deepEqual(calls[0],['save','current']);
 assert.deepEqual(calls[1],['post','api/tasks/current/agent/report-draft/confirm',payload]);
 assert.deepEqual(calls[2],['discard','current']);assert.equal(confirming,false);assert.deepEqual(calls.at(-1),['released']);
-''', 'async function submitVisibleReportDraft(')
+''')
 
 
 def test_report_workspace_renders_editable_native_draft_and_hides_when_absent():

@@ -73,21 +73,13 @@ assert.deepEqual(changed.context.taskSession.messages,[]);
 def test_report_draft_switch_poll_and_confirmation_boundaries():
     script = r'''
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
+import { createReportDraftConfirmation } from './marvis/static/js/report-draft-confirmation.js';
 import { createTaskActivityOwner } from './marvis/static/js/task-activity.js';
 import { createTaskSession } from './marvis/static/js/task-session.js';
 import { createReportDraftWorkspace } from './marvis/static/js/report-draft-workspace.js';
 import { latestPendingReportDraftMessageId, hasReportDraftValues, reportDraftCardHtml, reportDraftPreviewHtml } from './marvis/static/js/report-draft-table.js';
-const app = fs.readFileSync('./marvis/static/app.js', 'utf8');
 const values = (text) => ({ 'TEXT:final_validation_conclusion': text });
 const message = (task, revision=0) => ({ task_id:task, id:`draft-${task}`,role:'assistant',stage:'word_conclusion_draft',metadata:{report_revision:0,draft_edit_revision:revision,draft_values:values('server')}});
-function extract(context, name, nextName) {
-  const start = app.indexOf(`function ${name}(`);
-  const end = app.indexOf(`function ${nextName}(`, start);
-  assert.ok(start >= 0 && end > start);
-  const source = app.slice(app.slice(start - 6, start) === 'async ' ? start - 6 : start, end).replace(/async\s*$/, '');
-  return new Function('ctx', `with (ctx) { ${source}; return ${name}; }`)(context);
-}
 function setup(api) {
   const fields = [{dataset:{reportDraftKey:'TEXT:final_validation_conclusion'},value:'server',readOnly:false}];
   const status = {textContent:''};
@@ -162,7 +154,7 @@ let rejectConfirm;
 const single=setup(async(url)=>url.endsWith('/confirm')
   ? new Promise((_,reject)=>{rejectConfirm=reject;}) : {message:message('a',1)});
 single.state.receive('a',message('a'));single.state.edit('a',values('reviewed text'));
-const submit=extract(single.context,'submitVisibleReportDraft','confirmAllValidationBatchReportDrafts');
+const submit=createReportDraftConfirmation(single.context).submitVisibleReportDraft;
 const button={closest:()=>({dataset:{reportDraftTaskId:'a'}}),disabled:false,textContent:'确认'};
 const pending=submit(button);
 assert.equal(single.fields[0].readOnly,true);
@@ -184,9 +176,8 @@ const batch=setup(async(url,options)=>!options ? {items:[{childTaskId:'a',pendin
   {childTaskId:'b',pendingReportDraft:true,status:'review_required'}]}
   : url.endsWith('/confirm-all') ? new Promise((resolve)=>{acceptBatch=resolve;sent=JSON.parse(options.body);})
   : {message:message('a',1)});
-batch.context.normalizeValidationBatchPayload=(payload)=>payload;
 batch.state.receive('a',message('a'));batch.state.edit('a',values('batch A'));
-const confirmBatch=extract(batch.context,'confirmAllValidationBatchReportDrafts','handleDriverReportDownloadClick');
+const confirmBatch=createReportDraftConfirmation(batch.context).confirmAllValidationBatchReportDrafts;
 const pendingBatch=confirmBatch({parentTaskId:'parent'});
 while (!acceptBatch) await Promise.resolve();
 batch.state.receive('b',message('b'));
