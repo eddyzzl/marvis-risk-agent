@@ -48,7 +48,7 @@ _LOCKED_HASHES = {
     "CROSS_SYS": (1, "0d13fa241b855e51"),
     "REPORT_NARRATIVE_SYS": (1, "a6ff4690f78c4fe2"),
     "SLICE_SPEC_SYS": (1, "11e47cc62475346a"),
-    "STRATEGY_REQUEST_COMPILER_SYS": (55, "c726814ce1e8de1c"),
+    "STRATEGY_REQUEST_COMPILER_SYS": (56, "1721aa5b2b3e712d"),
     "SAMPLE_DESIGN_V2_CORRECTION_SYS": (1, "6ffd79f3c4790e46"),
 }
 
@@ -89,7 +89,7 @@ def test_prompt_version_snapshot_covers_all_prompts():
 
 
 def test_strategy_compiler_prompt_owns_pool_materialization_contract():
-    assert STRATEGY_REQUEST_COMPILER_SYS.version == 55
+    assert STRATEGY_REQUEST_COMPILER_SYS.version == 56
     assert "scorecard_model_score_evidence_build" in (
         STRATEGY_REQUEST_COMPILER_SYS.text
     )
