@@ -30,7 +30,7 @@ from marvis.packs.strategy._shared_serialization import (
     sha256_text as _sha256,
 )
 from marvis.feature.metrics import feature_auc, feature_ks
-from marvis.feature.weights import WOE_WEIGHTING_VERSION
+from marvis.feature.weights import WOE_WEIGHT_UNITS
 from marvis.packs.modeling.errors import ModelingError
 from marvis.packs.modeling.scoring import scorecard_points_from_raw_pd
 from marvis.packs.strategy.candidate_fragment import (
@@ -1210,15 +1210,13 @@ def _score_contract(value: object) -> dict[str, Any]:
 def _woe_weighting(value: object) -> dict[str, str]:
     obj = _object(value, "score_contract.woe_weighting")
     _exact_fields(obj, {"version", "count_unit"}, "score_contract.woe_weighting")
-    if (
-        obj["version"] != WOE_WEIGHTING_VERSION
-        or obj["count_unit"] != "sample_weight_sum"
-    ):
+    version = obj["version"]
+    if not isinstance(version, str) or version not in WOE_WEIGHT_UNITS or obj["count_unit"] != WOE_WEIGHT_UNITS[version]:
         raise ScorecardCandidateError(
             "score_contract.woe_weighting must identify the supported "
-            "frequency-weighted WOE convention"
+            "WOE version and its count unit"
         )
-    return {"version": WOE_WEIGHTING_VERSION, "count_unit": "sample_weight_sum"}
+    return {"version": version, "count_unit": WOE_WEIGHT_UNITS[version]}
 
 
 def _scorecard_scale(value: object) -> dict[str, float | int]:

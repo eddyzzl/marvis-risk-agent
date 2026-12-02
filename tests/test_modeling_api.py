@@ -1267,7 +1267,8 @@ def test_modeling_persists_explicit_target_type_and_defaults_recipe(client: Test
     assert train_step.inputs["recipes"] == f"$ref:{config_step.id}.output.recipes"
 
 
-def test_modeling_persists_sample_weight_col_and_passes_to_plan(client: TestClient, tmp_path: Path):
+@pytest.mark.parametrize("mode", [None, "sampling"])
+def test_modeling_persists_sample_weight_col_and_passes_to_plan(client: TestClient, tmp_path: Path, mode):
     src = _sample_dir(tmp_path, n=300)
     sample_path = src / "sample.parquet"
     frame = pd.read_parquet(sample_path)
@@ -1282,10 +1283,12 @@ def test_modeling_persists_sample_weight_col_and_passes_to_plan(client: TestClie
         "run_mode": "manual",
         "recipes": ["lgb"],
         "sample_weight_col": "sample_weight",
+        **({"woe_weight_mode": mode} if mode else {}),
     })
     assert resp.status_code == 200, resp.text
     task = resp.json()
     assert task["sample_weight_col"] == "sample_weight"
+    assert task["woe_weight_mode"] == (mode or "frequency")
 
     task_id = task["id"]
     resp = client.post(f"/api/tasks/{task_id}/agent/start", json={})
@@ -1305,6 +1308,12 @@ def test_modeling_persists_sample_weight_col_and_passes_to_plan(client: TestClie
     assert config_step.inputs["sample_weight_col"] == f"$ref:{spec_step.id}.output.sample_weight_col"
     assert tune_step.inputs["sample_weight_col"] == f"$ref:{config_step.id}.output.sample_weight_col"
     assert train_step.inputs["sample_weight_col"] == f"$ref:{config_step.id}.output.sample_weight_col"
+
+    assert spec_step.inputs["woe_weight_mode"] == (mode or "frequency")
+    for step in plans[0].steps:
+        weight_ref = step.inputs.get("sample_weight_col", "")
+        if weight_ref.startswith("$ref:"):
+            assert step.inputs["woe_weight_mode"] == weight_ref.replace(".output.sample_weight_col", ".output.woe_weight_mode")
 
 
 def test_modeling_persists_oot_ks_min_and_injects_success_criteria(client: TestClient, tmp_path: Path):
@@ -2113,7 +2122,7 @@ def test_modeling_agent_first_turn_binds_all_llm_decided_multiclass_controls(
                 }, ensure_ascii=False)
             assert schema_name == "gate_instruction_route"
             assert {row["name"] for row in payload["param_schema"]} == {
-                "target_type", "recipes", "split_config", "n_trials", "sample_weight_col",
+                "target_type", "recipes", "split_config", "n_trials", "sample_weight_col", "woe_weight_mode",
             }
             return json.dumps(
                 {

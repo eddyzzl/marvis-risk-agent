@@ -13,7 +13,7 @@ from marvis.data.inferred_labels import (
 )
 from marvis.feature.binning import equal_frequency_edges
 from marvis.feature.metrics import DEFAULT_IV_BINS, feature_metrics, feature_psi, missing_rate_comparison
-from marvis.feature.weights import WOE_WEIGHTING_NOTE, WOE_WEIGHTING_VERSION
+from marvis.feature.weights import SAMPLING_WOE_VERSION, WOE_WEIGHTING_VERSION, woe_weighting_metadata
 from marvis.llm_client import LLMClientError, OpenAICompatibleLLMClient
 from marvis.llm_prompts import REPORT_NARRATIVE_SYS as _REPORT_NARRATIVE_SYS_SPEC
 from marvis.llm_settings import LLMSettingsError, resolve_llm_model
@@ -604,13 +604,22 @@ def _scorecard_weighting_report_meta(artifact: ModelArtifact | None) -> dict:
     if artifact is None or artifact.algorithm != "scorecard":
         return {}
     weighting = artifact.params.get("woe_weighting")
-    if not isinstance(weighting, dict) or weighting.get("version") != WOE_WEIGHTING_VERSION:
+    if not isinstance(weighting, dict):
+        return {}
+    if weighting.get("version") == WOE_WEIGHTING_VERSION:
+        mode, count_label = "frequency", "样本权重之和"
+    elif weighting.get("version") == SAMPLING_WOE_VERSION:
+        mode, count_label = "sampling", "归一化抽样权重之和"
+    else:
+        return {}
+    expected = woe_weighting_metadata(mode=mode)
+    if weighting.get("count_unit", expected["count_unit"]) != expected["count_unit"]:
         return {}
     return {
-        "评分卡分箱口径": WOE_WEIGHTING_NOTE,
+        "评分卡分箱口径": expected["note"],
         "评分卡口径版本": weighting["version"],
         "样本权重列": weighting.get("sample_weight_col", ""),
-        "评分卡箱计数单位": "样本权重之和",
+        "评分卡箱计数单位": count_label,
     }
 
 

@@ -270,6 +270,7 @@ def _task_create_contract(
         target_type=normalized_target_type(payload.target_type),
         recipes=payload.recipes,
         sample_weight_col=str(payload.sample_weight_col or "").strip(),
+        woe_weight_mode=payload.woe_weight_mode,
         oot_ks_min=payload.oot_ks_min,
         strategy_input=_strategy_task_input(payload),
         business_objective=None if payload.business_objective is None else BusinessObjective.from_dict(payload.business_objective),

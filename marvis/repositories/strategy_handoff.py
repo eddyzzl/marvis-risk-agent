@@ -283,6 +283,7 @@ class StrategyHandoffRepository:
             target_type=source_task.target_type,
             recipes=list(source_task.recipes),
             sample_weight_col=source_task.sample_weight_col,
+            woe_weight_mode=source_task.woe_weight_mode,
             oot_ks_min=source_task.oot_ks_min,
             strategy_input=strategy_input,
             metrics=(

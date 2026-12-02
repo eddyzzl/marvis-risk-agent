@@ -79,7 +79,7 @@ _CONTROL_WORDS = frozenset("""
 逻辑回归 多分类 二分类 回归 集成 神经网络 评分卡 决策树 随机森林
 随机 留出 时间 外推 日期 日期列 列 同时 使用 用 每种 轮 轮数
 界面 显示 不可用 其 状态 记录 原因 后 等待 我 其他 不变
-样本 权重 样本权重 样本权重列 设置 为 给 加上 合适 删除 直接 训练
+样本 权重 样本权重 样本权重列 WOE 抽样 频数 频率 frequency sampling woe_weight_mode 设置 为 给 加上 合适 删除 直接 训练
 阈值 放宽 到 调到 改为 占 改成 增加 减少 重排 移除 跳过 工作流 候选
 组合 会 原样 已 展示 总览 把 与 阶段
 比较 对比 解释 为什么 怎样 什么 影响 分析 检查 验证 正常 异常
@@ -293,6 +293,7 @@ def gate_review_prompt(prompt, *, kind, first_pass=None):
             "算法组合、调参轮数、目标类型、样本权重和样本切分属于 adjust；仅新增、删除、重排步骤属于 replan。"
             "明确不可用、不要或不选择的算法不得放进 recipes。时间 OOT 用 split_config.oot_by_time；"
             "随机 OOT 用 split_config.random_oot=true；无 OOT 不设置两项。"
+            "只有明确指定抽样权重或频数口径时设置 woe_weight_mode 为 sampling 或 frequency。"
             "sample_weight_candidates 是只读诊断，不能写入 params。明确使用某列返回 sample_weight_col；"
             "明确不使用权重返回空字符串，有多个候选而没有选择时 clarify。不得猜列名或比例。"
         ),
@@ -322,6 +323,8 @@ def _gate_parameters(specs):
         item = {"name": name, **safe_schema({"type": spec.get("type")})}
         value = spec.get("current")
         if (name in _NUMERIC_KEYS or name == "bins") and _finite(value):
+            item["current"] = value
+        elif name == "woe_weight_mode" and value in ("frequency", "sampling"):
             item["current"] = value
         elif name in {"recipes", "target_type"}:
             values = value if isinstance(value, list) else [value]
@@ -370,6 +373,8 @@ def _gate_parameters(specs):
         if isinstance(bounds, dict):
             item["bounds"] = {key: bounds[key] for key in ("min", "max")
                               if key in bounds and _finite(bounds[key])}
+            if name == "woe_weight_mode" and isinstance(bounds.get("enum"), list):
+                item["bounds"]["enum"] = [entry for entry in bounds["enum"] if entry in ("frequency", "sampling")]
             if name in {"recipes", "target_type"} and isinstance(bounds.get("enum"), list):
                 item["bounds"]["enum"] = [entry for entry in bounds["enum"]
                                           if isinstance(entry, str) and entry in _SAFE_ENUMS]
@@ -421,6 +426,8 @@ def structural_summary(value, *, _depth=0, _context=""):
             from marvis.llm_outbound_gates import split_configuration
 
             safe = split_configuration(item)
+        elif key == "woe_weight_mode" and item in ("frequency", "sampling"):
+            safe = item
         elif key in _BOOL_KEYS and type(item) is bool:
             safe = item
         elif (key in _NUMERIC_KEYS or _METRIC.fullmatch(key)) and _finite(item):

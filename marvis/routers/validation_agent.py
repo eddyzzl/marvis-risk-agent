@@ -324,6 +324,7 @@ def _validate_ui_action_contract(payload: AgentMessageRequest) -> None:
             "recipes",
             "n_trials",
             "sample_weight_col",
+            "woe_weight_mode",
             "split_config",
         }
         if (

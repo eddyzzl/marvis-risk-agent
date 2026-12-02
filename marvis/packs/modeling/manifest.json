@@ -479,6 +479,14 @@
           },
           "drop_nan_labels": {
             "type": "boolean"
+          },
+          "woe_weight_mode": {
+            "type": "string",
+            "enum": [
+              "frequency",
+              "sampling"
+            ],
+            "description": "WOE weights are frequencies by default. Sampling weights require sample_weight_col and are normalized over positive-weight fit rows."
           }
         },
         "required": [
@@ -822,7 +830,7 @@
           },
           "sample_weight_col": {
             "type": "string",
-            "description": "Optional frequency-weight column for IV and WOE binning; other diagnostics retain their existing definitions."
+            "description": "Optional weight column for IV and WOE binning; other diagnostics retain their existing definitions."
           },
           "split_col": {
             "type": "string",
@@ -874,6 +882,14 @@
           },
           "seed": {
             "type": "integer"
+          },
+          "woe_weight_mode": {
+            "type": "string",
+            "enum": [
+              "frequency",
+              "sampling"
+            ],
+            "description": "WOE weights are frequencies by default. Sampling weights require sample_weight_col and are normalized over positive-weight fit rows."
           }
         },
         "required": [
@@ -1039,6 +1055,14 @@
           "cv_folds": {
             "type": "integer",
             "minimum": 2
+          },
+          "woe_weight_mode": {
+            "type": "string",
+            "enum": [
+              "frequency",
+              "sampling"
+            ],
+            "description": "WOE weights are frequencies by default. Sampling weights require sample_weight_col and are normalized over positive-weight fit rows."
           }
         },
         "required": [
@@ -1141,6 +1165,13 @@
               "null"
             ],
             "minimum": 2
+          },
+          "woe_weight_mode": {
+            "type": "string",
+            "enum": [
+              "frequency",
+              "sampling"
+            ]
           }
         },
         "required": [
@@ -1245,6 +1276,14 @@
           "cv_folds": {
             "type": "integer",
             "minimum": 2
+          },
+          "woe_weight_mode": {
+            "type": "string",
+            "enum": [
+              "frequency",
+              "sampling"
+            ],
+            "description": "WOE weights are frequencies by default. Sampling weights require sample_weight_col and are normalized over positive-weight fit rows."
           }
         },
         "required": [
@@ -1304,6 +1343,13 @@
               "null"
             ],
             "minimum": 2
+          },
+          "woe_weight_mode": {
+            "type": "string",
+            "enum": [
+              "frequency",
+              "sampling"
+            ]
           }
         },
         "required": [
@@ -1495,6 +1541,14 @@
               "candidates"
             ],
             "additionalProperties": false
+          },
+          "woe_weight_mode": {
+            "type": "string",
+            "enum": [
+              "frequency",
+              "sampling"
+            ],
+            "description": "WOE weights are frequencies by default. Sampling weights require sample_weight_col and are normalized over positive-weight fit rows."
           }
         },
         "required": [
@@ -1738,6 +1792,14 @@
               "content_hash"
             ],
             "additionalProperties": false
+          },
+          "woe_weight_mode": {
+            "type": "string",
+            "enum": [
+              "frequency",
+              "sampling"
+            ],
+            "description": "WOE weights are frequencies by default. Sampling weights require sample_weight_col and are normalized over positive-weight fit rows."
           }
         },
         "required": [
@@ -2694,6 +2756,14 @@
               ],
               "additionalProperties": false
             }
+          },
+          "woe_weight_mode": {
+            "type": "string",
+            "enum": [
+              "frequency",
+              "sampling"
+            ],
+            "description": "WOE weights are frequencies by default. Sampling weights require sample_weight_col and are normalized over positive-weight fit rows."
           }
         },
         "required": [

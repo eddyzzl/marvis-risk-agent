@@ -429,6 +429,7 @@ def validate_scorecard_model_score_evidence_inputs(
     allowed = {
         "features",
         "sample_weight_col",
+        "woe_weight_mode",
         "seed",
         "max_iter",
         "scorecard_max_bins",
@@ -517,6 +518,14 @@ def validate_scorecard_model_score_evidence_inputs(
                 f"{workflow} sample_weight_col 不能同时作为建模特征。"
             )
         normalized["sample_weight_col"] = weight_col
+    if "woe_weight_mode" in inputs:
+        from marvis.feature.errors import FeatureError
+        from marvis.feature.weights import resolve_woe_weight_mode
+
+        try:
+            normalized["woe_weight_mode"] = resolve_woe_weight_mode(inputs["woe_weight_mode"], normalized.get("sample_weight_col"))
+        except FeatureError as exc:
+            raise StrategyWorkflowValidationError(str(exc)) from exc
     return normalized
 
 
@@ -745,6 +754,7 @@ def scorecard_model_score_evidence_confirmation(
     ]
     if "sample_weight_col" in inputs:
         details.append(f"样本权重列：{inputs['sample_weight_col']}")
+        details.append("WOE 按抽样权重归一化" if inputs.get("woe_weight_mode") == "sampling" else "WOE 按频数权重计数")
     return "；".join(details)
 
 
@@ -863,8 +873,9 @@ def prepare_scorecard_model_score_evidence(
         "max_iter": inputs["max_iter"],
         "scorecard_max_bins": inputs["scorecard_max_bins"],
     }
-    if "sample_weight_col" in inputs:
-        params["sample_weight_col"] = inputs["sample_weight_col"]
+    for key in ("sample_weight_col", "woe_weight_mode"):
+        if key in inputs:
+            params[key] = inputs[key]
     slots: dict[str, Any] = {
         "features": deep_thaw(inputs["features"]),
         "params": params,

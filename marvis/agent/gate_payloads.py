@@ -423,6 +423,7 @@ def build_modeling_setup_payload(
         "oot_requested": bool(oot_requirement),
         "oot_requirement": str(oot_requirement or ""),
         "sample_weight_col": selected,
+        "woe_weight_mode": o.get("woe_weight_mode", "frequency"),
         "sample_weight_candidates": candidates,
         "sample_weight_diagnostics": [
             dict(item)

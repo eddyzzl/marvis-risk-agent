@@ -103,5 +103,6 @@ _MODELING_INTAKE_PARAM_NAMES = frozenset(
         "split_config",
         "n_trials",
         "sample_weight_col",
+        "woe_weight_mode",
     }
 )

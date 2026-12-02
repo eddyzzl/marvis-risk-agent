@@ -18,7 +18,7 @@ from marvis.packs.modeling.select import select_features
 from marvis.packs.modeling.selection_evidence import run_recorded_selection
 from marvis.packs.modeling.tune import DEFAULT_TRIAL_BUDGET
 
-from marvis.packs.modeling._common import PMML_SUPPORTED_ALGORITHMS, _disabled_algorithms, _effective_seed, _eligible_algorithms, _jsonable, _metric_policy_for_target_type, _normalize_modeling_target_type, _normalize_recipe_list, _optional_int, _optional_str, _target_type_from_recipes, _training_params, _unique_strings
+from marvis.packs.modeling._common import PMML_SUPPORTED_ALGORITHMS, _disabled_algorithms, _effective_seed, _eligible_algorithms, _jsonable, _metric_policy_for_target_type, _normalize_modeling_target_type, _normalize_recipe_list, _optional_int, _optional_str, _target_type_from_recipes, _training_params, _unique_strings, _woe_mode
 from marvis.packs.modeling._runtime import (
     _Runtime,
     _resolve_feature_cols,
@@ -53,6 +53,7 @@ def tool_select_features(inputs: dict, ctx) -> dict:
         space=str(inputs.get("space") or "raw"),
         split_col=split_col,
         sample_weight_col=_optional_str(inputs.get("sample_weight_col")),
+        woe_weight_mode=_woe_mode(inputs, _optional_str(inputs.get("sample_weight_col"))),
         split_value=inputs.get("split_value"),
         holdout_values=tuple(str(v) for v in holdout) if holdout else ("test", "oot"),
         allow_full_fit=bool(inputs.get("allow_full_fit")),
@@ -108,6 +109,7 @@ def tool_screen_features(inputs: dict, ctx) -> dict:
         target_col=str(inputs["target_col"]),
         split_col=_optional_str(inputs.get("split_col")),
         sample_weight_col=_optional_str(inputs.get("sample_weight_col")),
+        woe_weight_mode=_woe_mode(inputs, _optional_str(inputs.get("sample_weight_col"))),
         holdout_values=tuple(str(v) for v in holdout) if holdout else ("oot",),
         leakage_ks=float(inputs.get("leakage_ks", 0.40)),
         max_missing_rate=float(inputs.get("max_missing_rate", 0.95)),
@@ -227,7 +229,8 @@ def tool_choose_modeling_spec(inputs: dict, ctx) -> dict:
             f"target_type `{target_type}` does not match recipes `{', '.join(recipes)}`"
         )
     primary_recipe = "lgb" if "lgb" in recipes else recipes[0]
-    sample_weight_col = str(inputs.get("sample_weight_col") or "").strip()
+    params = _training_params(inputs)
+    sample_weight_col = str(inputs.get("sample_weight_col", params.get("sample_weight_col")) or "").strip()
     sample_weight_candidates = _unique_strings([
         sample_weight_col,
         *(inputs.get("sample_weight_candidates") or []),
@@ -265,7 +268,6 @@ def tool_choose_modeling_spec(inputs: dict, ctx) -> dict:
         for item in recipes
     }
     n_trials = n_trials_by_recipe.get(primary_recipe, 1)
-    params = _training_params(inputs)
     if sample_weight_col:
         params["sample_weight_col"] = sample_weight_col
     metric_policy = _metric_policy_for_target_type(target_type)
@@ -276,6 +278,7 @@ def tool_choose_modeling_spec(inputs: dict, ctx) -> dict:
         "feature_cols": features,
         "feature_count": len(features),
         "sample_weight_col": sample_weight_col,
+        "woe_weight_mode": params.get("woe_weight_mode", "frequency"),
         "sample_weight_candidates": sample_weight_candidates,
         "sample_weight_diagnostics": _jsonable(sample_weight_diagnostics),
         "seed": _effective_seed(inputs, ctx),

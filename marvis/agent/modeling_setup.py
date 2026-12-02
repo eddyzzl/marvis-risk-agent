@@ -33,6 +33,8 @@ from marvis.agent.join_setup import (
 from marvis.agent.sample_setup import detect_setup
 from marvis.data.errors import DatasetContentDriftError
 from marvis.domain import FileRole, TaskCreate
+from marvis.feature.errors import FeatureError
+from marvis.feature.weights import resolve_woe_weight_mode
 from marvis.modeling_limits import normalize_n_trials
 from marvis.modeling_split import SplitConfigurationError, validate_split_configuration
 from marvis.packs.modeling.defaults import DEFAULT_RANDOM_SEED
@@ -75,6 +77,7 @@ class ModelingProposal:
     # (joined modeling: the frame does not exist until 执行拼接). {} = passthrough.
     split_config: dict[str, object] = field(default_factory=dict)
     ingest_notices: list[dict] = field(default_factory=list)
+    woe_weight_mode: str = "frequency"
 
     def template_slots(self) -> dict:
         selection_policy = _default_selection_policy(self.target_type)
@@ -95,6 +98,7 @@ class ModelingProposal:
                 "target_type": self.target_type,
                 "split_config": dict(self.split_config),
                 "sample_weight_col": self.sample_weight_col,
+                "woe_weight_mode": self.woe_weight_mode,
                 "sample_weight_candidates": list(self.sample_weight_candidates),
                 "sample_weight_diagnostics": list(self.sample_weight_diagnostics),
                 "passthrough_cols": _unique([
@@ -121,6 +125,7 @@ class ModelingProposal:
             # ({} = passthrough); re-splitting with rules/time/group config is an adjust.
             "split_config": {},
             "sample_weight_col": self.sample_weight_col,
+            "woe_weight_mode": self.woe_weight_mode,
             "sample_weight_candidates": list(self.sample_weight_candidates),
             "sample_weight_diagnostics": list(self.sample_weight_diagnostics),
             "passthrough_cols": _unique([
@@ -187,6 +192,7 @@ def build_modeling_proposal(
     n_trials: int | None = None,
     target_type: str | None = None,
     sample_weight_col: str | None = None,
+    woe_weight_mode: str = "frequency",
     time_col: str | None = None,
     anchor_id: str | None = None,
     join_feature_ids: list[str] | None = None,
@@ -401,6 +407,10 @@ def build_modeling_proposal(
         sample_weight_col,
         available_columns=available_columns,
     )
+    try:
+        resolve_woe_weight_mode(woe_weight_mode, selected_weight_col)
+    except FeatureError as exc:
+        raise ModelingSetupError(str(exc)) from exc
     if selected_weight_col:
         if selected_weight_col == setup.target_col or selected_weight_col == str(setup.split_col or ""):
             raise ModelingSetupError("样本权重列不能是目标列或切分列。")
@@ -534,6 +544,7 @@ def build_modeling_proposal(
         anchor_id=dataset.id if joined else None,
         join_feature_ids=join_feature_ids,
         sample_weight_col=selected_weight_col,
+        woe_weight_mode=woe_weight_mode,
         sample_weight_candidates=weight_candidates,
         sample_weight_diagnostics=weight_diagnostics,
         business_columns=business_columns,

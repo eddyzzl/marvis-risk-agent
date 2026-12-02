@@ -1132,6 +1132,30 @@ def test_select_features_tool_preserves_weighted_iv_contract(tmp_path):
     assert result.output["selection_evidence_ref"]["content_hash"]
 
 
+def test_sampling_woe_selection_records_its_mode_and_matches_a_rescaled_pool(tmp_path):
+    runner, _plugins, registry, _backend, _settings, task = _runtime(tmp_path)
+    frame = pd.DataFrame({
+        "x1": [0, 0, 1, 1], "y": [0, 1, 0, 1],
+        "weight": [0.8, 0.2, 0.6, 0.8], "split": "train",
+    })
+    scores = []
+    for i, scale in enumerate((1, 100)):
+        path = tmp_path / f"scale-{i}.parquet"
+        frame.assign(weight=frame.weight * scale).to_parquet(path, index=False)
+        ds = registry.register_existing(path, task_id=task.id, role="modeling_sample")
+        result = runner.invoke(ToolRef("modeling", "select_features"), {
+            "dataset_id": ds.id, "features": ["x1"], "target_col": "y", "split_col": "split",
+            "sample_weight_col": "weight", "woe_weight_mode": "sampling",
+            "iv_min": 0, "space": "woe", "sign_check": False,
+        }, task_id=task.id)
+        assert result.ok, result.error
+        score = result.output["scores"]["x1"]
+        assert score["iv_weighting_version"] == "marvis.woe.sampling_weighted.v1"
+        assert result.output["selection_evidence_ref"]["content_hash"]
+        scores.append(score["iv"])
+    assert scores[0] == pytest.approx(scores[1])
+
+
 def test_select_features_tool_without_holdout_key_fits_train_only(tmp_path):
     """D11/FS-2: the default modeling template's 精选特征 step no longer forwards the
     screen's ['oot'] holdout into select_features. With no holdout_values key, the tool

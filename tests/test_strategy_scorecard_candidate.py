@@ -208,11 +208,15 @@ def _weighted_scorecard_table() -> list[dict[str, object]]:
     return table
 
 
-def test_weighted_woe_masses_round_trip_without_changing_sample_row_counts():
+@pytest.mark.parametrize("convention", [
+    _WEIGHTED_WOE,
+    {"version": "marvis.woe.sampling_weighted.v1", "count_unit": "normalized_sample_weight_sum"},
+])
+def test_weighted_woe_masses_round_trip_without_changing_sample_row_counts(convention):
     asset = _build(
-        scorecard_table=_weighted_scorecard_table(), woe_weighting=_WEIGHTED_WOE
+        scorecard_table=_weighted_scorecard_table(), woe_weighting=convention
     )
-    assert asset["score_contract"]["woe_weighting"] == _WEIGHTED_WOE
+    assert asset["score_contract"]["woe_weighting"] == convention
     assert asset["score_contract"]["scorecard_table"] == _weighted_scorecard_table()
     assert validate_scorecard_band_asset(asset) == asset
     assert json.loads(canonical_scorecard_band_asset_json(asset)) == asset

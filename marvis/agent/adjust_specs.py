@@ -11,7 +11,7 @@ UNIT_INTERVAL_ADJUST_PARAMS = frozenset({"leakage_ks", "max_missing_rate"})
 POSITIVE_INT_ADJUST_PARAMS = frozenset({"n_trials", "num_boost_round"})
 NONNEGATIVE_INT_ADJUST_PARAMS = frozenset({"seed"})
 SAMPLE_WEIGHT_ADJUST_PARAMS = frozenset({"sample_weight_col"})
-MODELING_SETUP_ADJUST_PARAMS = frozenset({"target_type", "recipes", "sample_weight_col"})
+MODELING_SETUP_ADJUST_PARAMS = frozenset({"target_type", "recipes", "sample_weight_col", "woe_weight_mode"})
 TUNING_ADJUST_PARAMS = frozenset({"n_trials", "num_boost_round"})
 # The FS-1 multivariate-refinement gate ("精选特征", select_features): iv_min/corr_max
 # loosen or effectively bypass the funnel (iv_min=0 + corr_max=1.0 lets everything
@@ -345,6 +345,8 @@ def adjust_param_error(params: dict | None) -> str | None:
             number = _finite_number(value)
             if number is None or number < 0 or int(number) != number:
                 return f"{key} 必须是非负整数，未重算。"
+        if key == "woe_weight_mode" and value not in ("frequency", "sampling"):
+            return "WOE 权重口径必须是 frequency 或 sampling。"
         if key in SAMPLE_WEIGHT_ADJUST_PARAMS:
             if value is None:
                 continue

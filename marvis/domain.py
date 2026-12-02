@@ -275,6 +275,7 @@ class TaskCreate:
     pmml_path: str | None = None
     dictionary_path: str | None = None
     report_values: dict[str, str] = field(default_factory=dict)
+    woe_weight_mode: str = "frequency"
 
 
 @dataclass(frozen=True)
@@ -311,6 +312,7 @@ class TaskRecord:
     metrics: list[str] | None = None
     capability_tier: str = ""
     validation_workflow_version: int = 0
+    woe_weight_mode: str = "frequency"
 
 
 @dataclass(frozen=True)

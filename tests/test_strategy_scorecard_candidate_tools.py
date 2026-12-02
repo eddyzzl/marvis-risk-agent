@@ -49,8 +49,10 @@ def _real_scorecard(tmp_path: Path, *, sample_weight_value: float | None = None)
     }
 
 
-def _real_native_scorecard(tmp_path: Path) -> dict:
+def _real_native_scorecard(tmp_path: Path, mode: str | None = None) -> dict:
     fx = _native_fixture(tmp_path)
+    if mode:
+        fx["inputs"]["params"]["woe_weight_mode"] = mode
     training_output = run_training(fx)
     score_output = _run_score(fx, training_output)
     return {
@@ -89,10 +91,12 @@ def _records(real: dict, kind: str) -> list[dict]:
 
 
 @pytest.mark.slow
-def test_native_scorecard_build_and_cutoff_selection_are_governed(
-    tmp_path: Path,
-) -> None:
-    real = _real_native_scorecard(tmp_path)
+@pytest.mark.parametrize(("mode", "version", "unit"), [
+    (None, "marvis.woe.frequency_weighted.v1", "sample_weight_sum"),
+    ("sampling", "marvis.woe.sampling_weighted.v1", "normalized_sample_weight_sum"),
+])
+def test_native_scorecard_build_and_cutoff_selection_are_governed(tmp_path: Path, mode, version, unit) -> None:
+    real = _real_native_scorecard(tmp_path, mode)
     band = run_build_scorecard_band_asset(
         {
             **_build_inputs(real),
@@ -111,8 +115,7 @@ def test_native_scorecard_build_and_cutoff_selection_are_governed(
         expected_asset_hash=band["asset_hash"],
     )
     assert band["scorecard_band_asset"]["score_contract"]["woe_weighting"] == {
-        "version": "marvis.woe.frequency_weighted.v1",
-        "count_unit": "sample_weight_sum",
+        "version": version, "count_unit": unit,
     }
     assert loaded.sample_design.bundle["sample_design"]["compatibility"] == {
         "source_mode": "native_active_dataset",

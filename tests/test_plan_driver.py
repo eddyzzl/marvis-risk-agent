@@ -2763,6 +2763,7 @@ def test_modeling_screen_gate_carries_sample_weight_setup_payload(tmp_path):
         "oot_requested": False,
         "oot_requirement": "",
         "sample_weight_col": "",
+        "woe_weight_mode": "frequency",
         "sample_weight_candidates": ["weight", "sample_weight"],
         "sample_weight_diagnostics": [
             {
@@ -3778,12 +3779,15 @@ def test_done_message_carries_post_training_delivery_payload(tmp_path):
     assert delivery["policy_signals"]["approval"] == "建议可审批"
 
 
-def test_driver_sample_weight_adjust_reruns_modeling_spec_and_downstream_screen(tmp_path):
+@pytest.mark.parametrize("mode", [None, "sampling"])
+def test_driver_sample_weight_adjust_reruns_modeling_spec_and_downstream_screen(tmp_path, mode):
     db_path = tmp_path / "app.sqlite"
     init_db(db_path)
     repo = PlanRepository(db_path)
     plan = _gated_modeling_weight_plan()
     plan.steps[0].inputs = {"sample_weight_col": "", "feature_cols": ["x1", "x2"]}
+    plan.steps[1].inputs["sample_weight_col"] = "$ref:spec.output.sample_weight_col"
+    plan.steps[2].inputs["sample_weight_col"] = "$ref:spec.output.sample_weight_col"
     repo.create_plan(plan)
     runner = FakeRunner([
         {
@@ -3797,6 +3801,7 @@ def test_driver_sample_weight_adjust_reruns_modeling_spec_and_downstream_screen(
             "target_type": "binary",
             "recipes": ["lgb"],
             "sample_weight_col": "weight",
+            **({"woe_weight_mode": mode} if mode else {}),
             "sample_weight_candidates": ["weight", "sample_weight"],
         },
         {"selected": ["x1", "x2"], "leakage": [], "suspected": [], "n_screened": 2, "ranked": [], "unusable": [], "scores": {}},
@@ -3810,7 +3815,7 @@ def test_driver_sample_weight_adjust_reruns_modeling_spec_and_downstream_screen(
         plan_id="plan-1",
         user_text="调整样本权重",
         run_seq=1,
-        adjust_params={"sample_weight_col": "weight"},
+        adjust_params={"sample_weight_col": "weight", **({"woe_weight_mode": mode} if mode else {})},
         expected_step_id="tune",
     )
 
@@ -3824,6 +3829,11 @@ def test_driver_sample_weight_adjust_reruns_modeling_spec_and_downstream_screen(
     assert runner.calls[2][1]["sample_weight_col"] == "weight"
     assert repo.load_plan("plan-1").steps[2].status == StepStatus.AWAITING_CONFIRM
     assert turn.messages[-1].metadata["modeling_setup"]["sample_weight_col"] == "weight"
+    if mode:
+        assert runner.calls[2][1]["woe_weight_mode"] == mode
+        assert runner.calls[3][1]["woe_weight_mode"] == mode
+        assert repo.load_plan("plan-1").steps[2].inputs["woe_weight_mode"] == "$ref:spec.output.woe_weight_mode"
+        assert turn.messages[-1].metadata["modeling_setup"]["woe_weight_mode"] == mode
 
 
 def test_driver_modeling_setup_adjust_reruns_spec_and_downstream_screen(tmp_path):
