@@ -56,6 +56,7 @@ _FAILURES = frozenset(
         "semantic_intent_pass_disagreement",
         "semantic_intent_unsafe_decision",
         "semantic_intent_switch_with_changes",
+        "semantic_intent_unavailable_in_context",
         "failed",
     }
 )

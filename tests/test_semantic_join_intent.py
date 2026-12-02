@@ -286,6 +286,41 @@ def test_dataset_join_intent_safety_signals_still_fail_closed(
     assert len(client.calls) == 2
 
 
+@pytest.mark.parametrize(("phase", "accepted"), [
+    ("role_discovery", False),
+    ("role_target_confirmation", True),
+])
+def test_continuing_a_join_requires_a_role_proposal(phase, accepted):
+    instruction = "谢谢" if phase == "role_discovery" else "用申请表做主表"
+    reply = _intent_reply(instruction, intent=INTENT_CURRENT_WORKFLOW)
+    client = _StaticSemanticClient([reply, reply])
+    decision = route_semantic_intent(
+        client, task_type="data_join", instruction=instruction,
+        context={"join_exploration_phase": phase, "available_join_table_count": 3,
+                 "current_workflow": INTENT_DATASET_JOIN},
+        allowed_intents=(INTENT_DATASET_JOIN, INTENT_CURRENT_WORKFLOW, INTENT_NONE),
+    )
+    assert decision.accepted is accepted
+    assert decision.intent == (INTENT_CURRENT_WORKFLOW if accepted else INTENT_NONE)
+    assert len(client.calls) == 2
+
+
+def test_join_without_a_pending_proposal_cannot_start_from_a_courtesy_reply(tmp_path, monkeypatch):
+    source = _join_materials(tmp_path)
+    reply = _intent_reply("谢谢", intent=INTENT_CURRENT_WORKFLOW)
+    semantic = _StaticSemanticClient([reply, reply])
+    _install_semantic_client(monkeypatch, semantic)
+    with TestClient(create_app(tmp_path)) as client:
+        task = _create_agent_task(client, source_dir=source, task_type="data_join")
+        response = client.post(
+            f"/api/tasks/{task}/agent/messages", json={"content": "谢谢", "model_id": "semantic-test"},
+        )
+        assert response.status_code == 202
+        assert _last_assistant(response)["metadata"].get("code") == "semantic_intent_clarification"
+        assert all("join_c1" not in (m.get("metadata") or {}) for m in response.json()["messages"])
+        assert client.app.state.plan_repo.list_plans_for_task(task) == []
+
+
 @pytest.mark.parametrize(
     ("task_type", "table_count"),
     [

@@ -177,6 +177,18 @@ def route_semantic_intent(
                 passes=[first_attempt.diagnostics, second_attempt.diagnostics],
             ),
         )
+    # Before the first role proposal, there is no JOIN step for the user to
+    # continue. Entering discovery needs the distinct dataset_join decision.
+    if (task_type == "data_join" and context.get("join_exploration_phase") == "role_discovery"
+            and first.intent == INTENT_CURRENT_WORKFLOW):
+        code = "semantic_intent_unavailable_in_context"
+        return _failed_decision(
+            "当前还没有待确认的合表角色建议。",
+            failure_code=code,
+            diagnostics=diagnostic(
+                "intent", failure_code=code, passes=[first_attempt.diagnostics, second_attempt.diagnostics],
+            ),
+        )
     passes_safe = pair.status == "accepted"
     next_kind = _RISK_ANALYSIS_KINDS.get(first.intent)
     switching = risk_intake and next_kind is not None and next_kind != context["analysis_kind"]
