@@ -48,7 +48,11 @@ export function createVisiblePollScheduler({
       settlement?.then(() => finish("settled"), () => finish("settled"));
     });
   }
-  return { wait, hidden: () => Boolean(documentObj?.hidden) };
+  const hidden = () => Boolean(documentObj?.hidden);
+  function waitUntilVisible() {
+    return hidden() ? wait(0) : Promise.resolve();
+  }
+  return { wait, hidden, waitUntilVisible };
 }
 
 export function createTaskPulseController({ read, apply, now = () => Date.now(), minIntervalMs = 1000 }) {

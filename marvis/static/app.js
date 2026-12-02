@@ -89,9 +89,7 @@ import { createValidationScoringEvidence } from "./js/validation-scoring-evidenc
 import { stepCheckerHtml } from "./js/step-checker.js";
 import { createTaskSelectionCache } from "./js/task-selection-cache.js";
 import { createWorkbenchTaskView, createProjectedValidationChildLoader } from "./js/workbench-task-projection.js";
-import {
-  bindTaskSnapshotActions,
-} from "./js/task-workspace-view.js";
+import { bindTaskSnapshotActions } from "./js/task-workspace-view.js";
 import { createTaskSearchController } from "./js/task-search.js";
 import { createTaskHistoryController } from "./js/task-history.js";
 import { taskTypeDefinitions, taskTypeDisplayOrder } from "./js/task-types.js";
@@ -419,7 +417,7 @@ const validationBatchPanelController = createValidationBatchPanelController({
     taskServerBusyAction, pollScheduler, applyProjectedValidationChild,
   }),
   pollRefresh: (taskId) => refreshTaskPulse(taskId),
-  waitForPoll: () => pollScheduler.hidden() ? pollScheduler.wait(0) : Promise.resolve(),
+  waitForPoll: pollScheduler.waitUntilVisible,
   idlePollIntervalMs: 1500,
   onRecovered: restoreValidationBatchActionStatusAfterRecovery,
   onLayoutChange: () => syncTaskHeroGlassLayout(),
@@ -481,15 +479,13 @@ const draftToolsPanel = createDraftToolsPanelController({
 });
 const planRailController = createPlanRailController({
   externallyRefreshed: true,
-  waitForPoll: () => pollScheduler.hidden() ? pollScheduler.wait(0) : Promise.resolve(),
+  waitForPoll: pollScheduler.waitUntilVisible,
   $,
   requestOwner: taskRequests,
   onPlanProjection: createWorkflowPlanProjection(taskSession, workflowInspectors),
   captureView: () => taskRequests.capture(),
   isCurrentView: (view) => taskRequests.current(view),
-  beginActivity: (operation, taskId, message) => claimBusy(
-    "driver_execute", message || "正在执行下一步…", taskId, operation,
-  ),
+  beginActivity: (operation, taskId, message) => claimBusy("driver_execute", message, taskId, operation),
   endActivity: releaseBusy,
   stepCheckerHtml,
   getSelectedTask: () => taskSession.task,
@@ -924,7 +920,6 @@ bindWorkbenchDocumentActions({ root: document, submitTask: () => runAction(creat
 bindTaskSnapshotActions({
   getElementById: $,
   getTask: () => taskSession.task,
-  revealDirectory: (taskId) => api(`/api/tasks/${encodeURIComponent(taskId)}/source-directory/reveal`, { method: "POST" }),
   onError: reportUiError,
 });
 document.addEventListener("click", governanceSettings.closeSidebarSettingsOnOutsideClick);

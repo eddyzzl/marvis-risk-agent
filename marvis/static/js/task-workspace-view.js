@@ -1,3 +1,4 @@
+import { api } from "./api.js";
 import { workspaceGreetingForHour } from "./task-workspace-state.js";
 import { escapeHtml, setHtmlIfChanged, setTextIfChanged } from "./ui-utils.js";
 
@@ -67,7 +68,11 @@ export function shortDirectoryPath(value) {
   return `…${separator}${parts.slice(-2).join(separator)}`;
 }
 
-export function bindTaskSnapshotActions({ getElementById, getTask, revealDirectory, onError } = {}) {
+function revealTaskSourceDirectory(taskId) {
+  return api(`/api/tasks/${encodeURIComponent(taskId)}/source-directory/reveal`, { method: "POST" });
+}
+
+export function bindTaskSnapshotActions({ getElementById, getTask, revealDirectory = revealTaskSourceDirectory, onError } = {}) {
   const get = getElementById || elementGetter();
   const snapshot = get("taskSnapshot");
   snapshot?.addEventListener("click", async (event) => {
