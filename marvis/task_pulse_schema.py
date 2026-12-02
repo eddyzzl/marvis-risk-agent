@@ -126,7 +126,8 @@ def install_task_pulse_schema(conn: sqlite3.Connection) -> None:
             continue
         for operation in ("INSERT", "UPDATE", "DELETE"):
             conn.execute(
-                f"CREATE TRIGGER task_pulse_{table}_{operation.lower()} AFTER {operation} ON {table} "
+                # Both identifiers come from the fixed table and operation tuples above.
+                f"CREATE TRIGGER task_pulse_{table}_{operation.lower()} AFTER {operation} ON {table} "  # nosec B608
                 "BEGIN UPDATE task_pulse_list_revision SET revision=revision+1 WHERE singleton=1; END"
             )
     if "institution_resource_grants" in tables:

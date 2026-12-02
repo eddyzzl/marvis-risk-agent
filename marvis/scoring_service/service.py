@@ -43,17 +43,27 @@ def _authorize(conn, task, request, action):
             assert_hash_public(conn, ref.sha256)
 
 
+# A summary read must leave both potentially large payload columns in SQLite.
+_RECEIPT_QUERIES = {
+    None: (
+        "SELECT owner, request_json, summary_json FROM local_scoring_batches "
+        "WHERE task_id=? AND request_id=?"
+    ),
+    "result": (
+        "SELECT owner, request_json, summary_json, result FROM local_scoring_batches "
+        "WHERE task_id=? AND request_id=?"
+    ),
+    "pmml": (
+        "SELECT owner, request_json, summary_json, pmml FROM local_scoring_batches "
+        "WHERE task_id=? AND request_id=?"
+    ),
+}
+
+
 def _lookup(conn, task, request_id, actor, *, column=None):
-    fields = "owner,request_json,summary_json"
-    if column not in {None, "result", "pmml"}:
+    if column not in _RECEIPT_QUERIES:
         raise ValueError("invalid scoring receipt projection")
-    row = conn.execute(
-        "SELECT "
-        + fields
-        + ("," + column if column else "")
-        + " FROM local_scoring_batches WHERE task_id=? AND request_id=?",
-        (task, request_id),
-    ).fetchone()
+    row = conn.execute(_RECEIPT_QUERIES[column], (task, request_id)).fetchone()
     if row is None:
         return None
     if row["owner"] != actor:
