@@ -6,6 +6,12 @@ import json
 from marvis.llm_outbound import OutboundContextError, structural_summary
 
 _TOKEN = object()
+_REPORT_REDRAFT_CONTRACT = (
+    "当前操作是立即用已有验证证据重新起草当前报告草稿，保留原评分、指标和材料。"
+    "结合整条消息，判断用户是否要求现在重新起草。用户可以先问旧稿的情况，随后独立要求重写；"
+    "此时背景问题针对旧稿，后句的祈使要求就是对当前操作的授权。以直接授权的连续原文为据。"
+    "若只是问能否重写，或要求等待回答、补证据、改指标或等条件成立再重写，须保留草稿。"
+)
 _CONTRACTS = {
     "portfolio_order": "当前节点只授权接受界面已展示的完整逾期桶顺序。用户无需重述顺序；重排或改变口径必须澄清。",
     "labeling_proposal": "当前节点只授权按界面已展示的完整标签提案和成熟度决定创建计划。用户无需重述提案；不得从授权句修改字段。",
@@ -28,8 +34,11 @@ class ApprovedGateContext:
     def payload(self):
         if self._token is not _TOKEN or self.name not in _CONTRACTS:
             raise OutboundContextError("授权节点来源无效，未发送请求。")
-        return {"purpose": self.name, "application_contract": _CONTRACTS[self.name],
-                "binding": json.loads(self.binding_json)}
+        binding = json.loads(self.binding_json)
+        contract = _CONTRACTS[self.name]
+        if self.name == "validation_rerun" and binding.get("stage") == "word_conclusion_draft":
+            contract = _REPORT_REDRAFT_CONTRACT
+        return {"purpose": self.name, "application_contract": contract, "binding": binding}
 
 
 def authorization_gate(name, *, bindings=None):
