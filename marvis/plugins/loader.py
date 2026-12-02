@@ -6,6 +6,7 @@ import json
 from pathlib import Path, PurePosixPath
 import shutil
 import tempfile
+import threading
 import zipfile
 
 from jsonschema import Draft202012Validator
@@ -17,6 +18,9 @@ from marvis.plugins.registry import PluginRegistry
 
 
 MAX_PLUGIN_ZIP_BYTES = 50 * 1024 * 1024
+_BUILTIN_PACKS_ROOT = Path(__file__).resolve().parents[1] / "packs"
+_validated_builtin_sources: dict[Path, bytes] = {}
+_builtin_validation_lock = threading.Lock()
 
 
 def compute_checksum(path: Path) -> str:
@@ -41,11 +45,22 @@ def load_manifest(plugin_dir: Path, *, builtin: bool) -> PluginManifest:
     manifest_path = plugin_dir / "manifest.json"
     if not manifest_path.is_file():
         raise ManifestError(f"manifest.json not found in {plugin_dir}")
+    source = manifest_path.read_bytes()
     try:
-        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        data = json.loads(source.decode("utf-8"))
     except json.JSONDecodeError as exc:
         raise ManifestError(f"invalid manifest.json: {exc}") from exc
     manifest = parse_manifest(data, builtin=builtin)
+    if builtin:
+        path = manifest_path.resolve()
+        if path.parent.parent == _BUILTIN_PACKS_ROOT:
+            # Readers always receive a freshly parsed manifest. Only the schema
+            # check for the exact bytes of each installed pack is shared.
+            with _builtin_validation_lock:
+                if _validated_builtin_sources.get(path) != source:
+                    _assert_manifest_schemas(manifest)
+                    _validated_builtin_sources[path] = source
+            return manifest
     _assert_manifest_schemas(manifest)
     return manifest
 

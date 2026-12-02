@@ -93,6 +93,41 @@ def test_load_manifest_reads_and_validates_manifest_file(tmp_path):
     assert manifest.checksum == ""
 
 
+def test_packaged_manifest_reuses_only_validated_source_and_isolates_readers(tmp_path, monkeypatch):
+    from marvis.plugins import loader
+
+    pack_dir = _write_pack(tmp_path, "cached_pack")
+    monkeypatch.setattr(loader, "_BUILTIN_PACKS_ROOT", tmp_path)
+    validated = []
+    validate = loader._assert_manifest_schemas
+
+    def record(manifest):
+        validated.append(manifest.builtin)
+        validate(manifest)
+
+    monkeypatch.setattr(loader, "_assert_manifest_schemas", record)
+    first = load_manifest(pack_dir, builtin=True)
+    first.tools[0].input_schema["properties"]["caller_only"] = {"type": "number"}
+    again = load_manifest(pack_dir, builtin=True)
+    assert "caller_only" not in again.tools[0].input_schema["properties"]
+    assert validated == [True]
+
+    # Even a byte-identical upload must follow the external pack path.
+    external = load_manifest(pack_dir, builtin=False)
+    assert not external.builtin
+    assert validated == [True, False]
+
+    manifest_path = pack_dir / "manifest.json"
+    changed = _manifest("cached_pack", version="0.2.0")
+    manifest_path.write_text(json.dumps(changed), encoding="utf-8")
+    assert load_manifest(pack_dir, builtin=True).version == "0.2.0"
+    changed["tools"][0]["input_schema"]["type"] = "invalid"
+    manifest_path.write_text(json.dumps(changed), encoding="utf-8")
+    with pytest.raises(PluginError, match="invalid json schema"):
+        load_manifest(pack_dir, builtin=True)
+    assert validated == [True, False, True, True]
+
+
 def test_load_manifest_accepts_explicit_process_spawn_permission(tmp_path):
     pack_dir = _write_pack(
         tmp_path,
