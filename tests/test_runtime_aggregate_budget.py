@@ -263,7 +263,7 @@ def test_suite_enforces_public_case_budget_without_expected_in_runtime(tmp_path)
     public = json.loads(paths["cases"].read_text())
     public["cases"] = [public["cases"][1]]
     public["cases"][0]["budget"]["max_total_tokens"] = 0
-    public["cases"][0]["budget"]["wall_seconds"] = 15
+    # Keep the suite's normal startup deadline so token admission decides this case.
     paths["cases"].write_text(json.dumps(public))
     with fixture_model() as (model, calls):
         report = run_runtime_suite(cases_path=paths["cases"], expected_path=paths["expected"],
