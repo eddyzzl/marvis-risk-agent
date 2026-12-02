@@ -23,6 +23,8 @@ const taskSession = {taskId: 't', task: {id:'t'}};
 const calls = [];
 const blindCustodyOnlyTask = task => Boolean(task.custody);
 const dataWorkspacePanel = {clear: () => calls.push('clear'), reload: async (...args) => {calls.push(args); return true;}};
+const {createTaskNavigation}=await import('./marvis/static/js/task-navigation.js');
+const {reloadDataWorkspace}=createTaskNavigation({taskSession,dataWorkspacePanel,blindCustodyOnlyTask});
 ''', '''
 for (const type of ['validation','validation_batch']) {
  taskSession.task.task_type = type;
@@ -39,7 +41,7 @@ assert.ok(calls.every(([id,opts]) => id==='t' && opts.silent));
 taskSession.task.custody=true;
 assert.equal(await reloadDataWorkspace('t'),false);
 assert.equal(calls.at(-1),'clear');
-''', 'function taskUsesDataWorkspace(', 'async function reloadDataWorkspace(')
+''')
 
 
 def test_gate_signature_preserves_question_gate_and_revokes_acknowledged_gate():
@@ -267,13 +269,14 @@ assert.doesNotMatch(elements.planDriverActions.innerHTML,/正在执行「建模�
 def test_inspector_action_opens_named_panel_without_sending_a_message():
     app_node('''
 const calls=[];
-const workbenchChrome={openInspectorItem:id=>calls.push(['open',id])};
-const startAgentValidation=()=>{throw Error('unexpected send');};
+const {taskComposerFixture}=await import('./tests/js/task-composer-fixture.mjs');
+const {click}=taskComposerFixture({openInspectorItem:id=>calls.push(['open',id]),
+  startAgentValidation:()=>{throw Error('unexpected send');}});
 ''', '''
-handleAgentInspectorActionClick({target:{closest:()=>null},preventDefault(){throw Error('unrelated click prevented');}});
-handleAgentInspectorActionClick({target:{closest:()=>({dataset:{agentInspectorItem:'collectionWorkspacePanel'}})},preventDefault:()=>calls.push(['prevent'])});
+click({},()=>{throw Error('unrelated click prevented');});
+click({agentInspectorItem:'collectionWorkspacePanel'},()=>calls.push(['prevent']));
 assert.deepEqual(calls,[['prevent'],['open','collectionWorkspacePanel']]);
-''', 'function handleAgentInspectorActionClick(')
+''')
 
 
 def test_material_selection_resumes_agent_only_after_busy_claim_and_keeps_task_scope():

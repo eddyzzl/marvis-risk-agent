@@ -249,11 +249,14 @@ const rememberResultScrollPosition=()=>{},renderCurrentTask=()=>{},renderTaskLis
 const validationBatchPanelController={selectTask:()=>calls.push('batch')};
 const strategyCandidateLabController={renderAvailability:()=>{},refresh:()=>{}};
 const labelingSetupPanel={renderAvailability:()=>{}},portfolioSetupPanel=labelingSetupPanel,workflowInspectors=labelingSetupPanel;
-selectTask({...taskCache[1],status:'executed'});
+const {createWorkbenchTaskSelection}=await import('./marvis/static/js/workbench-task-selection.js');
+const {selectTask}=createWorkbenchTaskSelection({taskSession,rememberResultScrollPosition,rememberSelectedTaskId,
+  validationBatchPanelController,strategyCandidateLabController,renderCurrentSelection:()=>calls.push('current')});
+selectTask({...taskCache[1],status:'executed'});assert.deepEqual(calls.slice(-2),['batch','current']);
 assert.equal(taskRequests.current(visit),true);assert.equal(taskSession.task.status,'executed');assert.deepEqual(taskSession.panels.metrics.values,{ks:0.4});
 taskSession.selectTask(null);saved='missing';syncSelectedTaskFromCache();assert.equal(taskSession.taskId,null);assert.equal(saved,null);
 taskSession.selectTask(null);saved=null;syncSelectedTaskFromCache();assert.equal(taskSession.taskId,null,'never pick the first unrelated cached task');
-''','function syncSelectedTaskFromCache(','function selectTask(')
+''','function syncSelectedTaskFromCache(')
 
 
 def test_result_dataset_download_requires_exact_task_and_complete_provenance():
@@ -337,11 +340,20 @@ const strategyCandidateLabController={selectTask:async()=>{}};const strategyHist
 const pending=[];const runAction=callback=>pending.push(callback());const renderTaskList=()=>{},usesAgentValidationWorkbench=()=>false;
 const loadTaskEvidence=async id=>calls.push(['evidence',id]),loadReportFields=async()=>{},loadAgentMessages=async()=>{};
 const renderAll=()=>{},restoreResultScrollPositionAfterRender=async()=>{},finishTaskContentLoad=()=>{},maybeResumeAgentValidationBatch=()=>{};
+const {createWorkbenchTaskSelection}=await import('./marvis/static/js/workbench-task-selection.js');
+const {selectTask}=createWorkbenchTaskSelection({
+  taskSession,rememberResultScrollPosition,rememberSelectedTaskId,validationBatchPanelController,
+  strategyCandidateLabController,strategyHistoryMappingPanel,dataHistoryMappingPanel:{selectTask(){}},
+  resetAgentTypingState,invalidateAgentBatchAutoRun,setSelectedTask,applyAgentTaskComposerPreferences,
+  beginTaskContentLoad,prepareResultScrollRestoreForTask,ensureActiveTaskProgressPolling,renderMetricPreview,
+  renderStoredStateSummaries,renderTaskList,usesAgentValidationWorkbench,loadTaskEvidence,loadReportFields,
+  loadAgentMessages,renderAll,restoreResultScrollPositionAfterRender,finishTaskContentLoad,maybeResumeAgentValidationBatch,runAction,
+});
 selectTask({id:'b'});await Promise.all(pending);
 assert.equal(taskSession.taskId,'b');assert.deepEqual(view.cancelled,[1]);
 assert.deepEqual(typing.signature(),[]);assert.equal(taskSession.panels.scroll.pendingRestoreTaskId,'b');
 assert.deepEqual(calls,[['clearTimer',9],['evidence','b']]);
-''','function selectTask(')
+''')
 
 
 def test_manual_history_omits_overview_and_recovery_controls_follow_messages():

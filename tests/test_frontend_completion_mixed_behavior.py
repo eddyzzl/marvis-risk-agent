@@ -6,20 +6,20 @@ from tests.test_frontend_completion_behavior import _run
 def test_quick_reply_click_uses_composer_send_and_structured_metadata_marks_results():
     _run(r'''
 import {agentMessageIsResult} from './marvis/static/js/agent-message-labels.js';
-taskSession.selectTask({id:'task'});let stop=false;const input={value:''};const $=()=>input;
-const agentSendIsStopMode=()=>stop,autoGrowComposerInput=()=>{},updateAgentSendDisabled=()=>{};
-const workbenchTaskId=()=> 'child';const startAgentValidation=()=>{};
-const runAction=(action,options)=>calls.push([action,options]);
-const event={target:{closest:()=>({dataset:{agentQuickReply:'  继续验证  '}})},preventDefault(){}};
-handleAgentQuickReplyClick(event);assert.equal(input.value,'继续验证');
+const {taskComposerFixture}=await import('./tests/js/task-composer-fixture.mjs');
+taskSession.selectTask({id:'task'});let stop=false;
+const startAgentValidation=()=>{};
+const {input,click}=taskComposerFixture({taskSession, taskBusyAction:()=>stop?'agent':'',workbenchTaskId:()=> 'child',
+  startAgentValidation,runAction:(action,options)=>calls.push([action,options])});
+click({agentQuickReply:'  继续验证  '});assert.equal(input.value,'继续验证');
 assert.equal(calls[0][0],startAgentValidation);assert.equal(calls[0][1].taskId,'child');
-stop=true;input.value='用户输入';handleAgentQuickReplyClick(event);assert.equal(calls.length,1);assert.equal(input.value,'用户输入');
+stop=true;input.value='用户输入';click({agentQuickReply:'继续验证'});assert.equal(calls.length,1);assert.equal(input.value,'用户输入');
 const hasReportDraftValues=value=>Boolean(value&&Object.keys(value).length);
 assert.equal(agentMessageIsResult({role:'assistant',content:'报告已生成',metadata:{}}),false);
 assert.equal(agentMessageIsResult({role:'assistant',metadata:{tables:[{}]}}),true);
 assert.equal(agentMessageIsResult({role:'user',metadata:{tables:[{}]}}),false);
 assert.equal(agentMessageIsResult({role:'assistant',stage:'word_conclusion_draft',metadata:{draft_values:{x:'y'}}}),true);
-''', 'function handleAgentQuickReplyClick(')
+''')
 
 
 def test_both_app_render_paths_refresh_labeling_portfolio_and_candidate_visibility():
@@ -48,14 +48,18 @@ const validationBatchCreateController={close(){throw Error('unexpected batch dia
 const deselectCurrentTask=()=>calls.push('deselect'),rememberSelectedTaskId=id=>calls.push(['remember',id]);
 const setActionStatus=()=>{},renderCurrentTask=()=>calls.push('render'),renderTaskList=()=>{};
 const dataWorkspacePanel={requestNavigation:async navigate=>navigate()};
-const reportDataWorkspaceError=error=>{throw error;};
+const {createTaskNavigation}=await import('./marvis/static/js/task-navigation.js');
+const {openTaskTypeWelcome}=createTaskNavigation({
+  $,taskSession,closeTaskDialog,deselectCurrentTask,rememberSelectedTaskId,setActionStatus,
+  renderCurrentTask,renderTaskList,dataWorkspacePanel,
+});
 taskSession.selectTask({id:'current'});await openTaskTypeWelcome();assert.deepEqual(calls,['deselect']);
 taskSession.selectTask(null);await openTaskTypeWelcome();assert.deepEqual(calls.slice(1),[['remember',null],'render']);
 const defaultTaskType='validation';const taskTypeDefinition=()=>({available:true});
 const homeComposer={pickTaskType:event=>calls.push(['pick',event.target.kind])};
 pickWelcomeTaskType({target:{kind:'portfolio',closest:()=>({dataset:{taskKind:'portfolio'}})}});
 assert.deepEqual(calls.at(-1),['pick','portfolio']);
-''', 'async function openTaskTypeWelcome(', 'function pickWelcomeTaskType(')
+''', 'function pickWelcomeTaskType(')
 
 
 def test_greeting_app_delegation_observes_all_hour_boundaries():

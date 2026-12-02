@@ -144,12 +144,15 @@ const selectedTaskIsAgentMode=()=>false;
 const selectedTaskNeedsManualRiskIntake=()=>true;
 const workbenchTaskId=()=>"a";
 const taskBusyAction=id=>taskActivities.action(id);
+const {createTaskComposer}=await import('./marvis/static/js/task-composer.js');
+const {agentSendIsStopMode}=createTaskComposer({taskSession,workbenchTaskId,taskBusyAction,
+  selectedTaskIsAgentMode,selectedTaskNeedsManualRiskIntake});
 assert.equal(agentSendIsStopMode(),false);
 const lease=taskActivities.claim("a","agent","agent:request");
 assert.equal(agentSendIsStopMode(),true);
 taskActivities.release(lease);
 assert.equal(agentSendIsStopMode(),false);
-''', "function agentSendIsStopMode(")
+''')
 
 
 def test_releasing_a_driver_turn_redraws_the_conversation():

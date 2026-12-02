@@ -193,6 +193,7 @@ export function replyLanguage() {
 // wrote, so a send that is exactly one of them carries no language signal.
 const quickReplyCommands = new Set();
 
+/** @param {Iterable<string>} commands */
 export function setQuickReplyCommands(commands = []) {
   quickReplyCommands.clear();
   for (const command of commands) {

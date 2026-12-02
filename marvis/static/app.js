@@ -46,8 +46,6 @@ import {
   installUiLanguage,
   localizeHtml,
   onUiLocaleChange,
-  seedReplyLanguage,
-  setQuickReplyCommands,
   t,
   UI_LOCALE_LOAD_ERROR_EVENT,
 } from "./js/i18n.js";
@@ -85,14 +83,12 @@ import { createWorkbenchViewport } from "./js/workbench-viewport.js";
 import { bindSuggestionAccept, latestSuggestedReply, suggestionFromPlaceholder } from "./js/composer-suggestion.js";
 import { createWorkflowStepNavigation } from "./js/workflow-step-navigation.js";
 import { createTaskSelection, createTaskStarter } from "./js/task-creation.js";
+import { createTaskNavigation } from "./js/task-navigation.js";
+import { createWorkbenchTaskSelection } from "./js/workbench-task-selection.js";
 import { createHomeTaskLaunch } from "./js/home-task-launch.js";
 import { createHomeComposer } from "./js/home-composer.js";
 import { createValidationMetricPreview } from "./js/validation-metric-preview.js";
-import {
-  agentQuickReplies,
-  agentQuickRepliesHtml,
-  quickReplyLabelsByCommand,
-} from "./js/agent-quick-replies.js";
+import { createTaskComposer, agentComposerStopIntent } from "./js/task-composer.js";
 import { agentMessageIsStreaming, agentMessageIsThinking, createAgentTyping } from "./js/agent-typing.js";
 import { createPlatformConfirmController } from "./js/platform-confirm.js";
 import { createAgentMessageReader } from "./js/agent-message-reader.js";
@@ -439,7 +435,7 @@ const deleteTask = createTaskDeletionController({
 });
 const taskListController = createTaskListController({
   $, taskSession, getTasks: () => taskCache, status: workbenchStatus, model: taskListModel,
-  requestTaskSelection, deleteTask,
+  requestTaskSelection: (task, options) => requestTaskSelection(task, options), deleteTask,
   onRenderHome: () => { homeComposer.renderContinue(); syncHomeComposerChips(); },
 });
 const { renderTaskList, taskKindIconHtml, handleTaskListKeydown } = taskListController;
@@ -548,9 +544,16 @@ const dataWorkspaceController = createDataWorkspaceController();
 const dataWorkspacePanel = createDataWorkspacePanel({
   getElementById: $,
   controller: dataWorkspaceController,
-  resolveNavigationChoice: resolveDataWorkspaceNavigationChoice,
-  onError: reportDataWorkspaceError,
+  resolveNavigationChoice: () => taskNavigation.resolveDataWorkspaceNavigationChoice(),
+  onError: (error) => taskNavigation.reportDataWorkspaceError(error),
 });
+const taskNavigation = createTaskNavigation({
+  $, taskSession, showPlatformConfirm, dataWorkspacePanel, blindCustodyOnlyTask, setActionStatus,
+  selectTask: (task, options) => workbenchSelection.selectTask(task, options),
+  deselectCurrentTask: (options) => workbenchSelection.deselectCurrentTask(options),
+  rememberSelectedTaskId, closeTaskDialog, homeComposer, renderCurrentTask, renderTaskList,
+});
+const { openTaskTypeWelcome, requestTaskSelection, reloadDataWorkspace } = taskNavigation;
 createSqlImportPanel({
   getElementById: $,
   controller: dataWorkspaceController,
@@ -849,6 +852,13 @@ const handleResizeKey = layoutResizeController.handleResizeKey;
 const restoreLayoutWidths = layoutResizeController.restoreLayoutWidths;
 const resetSidebarWidth = layoutResizeController.resetSidebarWidth;
 const workbenchChrome = createWorkbenchChrome();
+const taskComposer = createTaskComposer({
+  $, taskSession, workbenchTaskId, taskBusyAction, selectedTaskIsAgentMode, selectedTaskNeedsManualRiskIntake,
+  setAgentComposerNotice, syncAgentComposerClearance, openInspectorItem: workbenchChrome.openInspectorItem, runAction,
+  startAgentValidation: () => startAgentValidation(), stopAgentValidation: () => stopAgentValidation(),
+  stopAgentValidationByMessage: content => stopAgentValidationByMessage(content),
+});
+const { autoGrowComposerInput, updateAgentSendDisabled, agentSendIsStopMode, renderAgentQuickReplies } = taskComposer;
 const workbenchViewport = createWorkbenchViewport({
   applySidebarCollapsed, setRailCollapsed: workbenchChrome.setRailCollapsed,
 });
@@ -996,30 +1006,6 @@ function pickWelcomeTaskType(event) {
     return;
   }
   homeComposer.pickTaskType(event);
-}
-
-async function openTaskTypeWelcome({ historyMode = "push", isCurrent = () => true, focusComposer = false } = {}) {
-  let applied = false;
-  try {
-    await dataWorkspacePanel.requestNavigation(() => {
-      if (!isCurrent()) return;
-      const taskDialog = $("taskDialog");
-      if (taskDialog?.open) closeTaskDialog();
-      if (taskSession.taskId || taskSession.task) {
-        deselectCurrentTask({ historyMode });
-      } else {
-        rememberSelectedTaskId(null, { historyMode });
-        setActionStatus("");
-        renderCurrentTask({ force: true });
-        renderTaskList();
-      }
-      if (focusComposer) homeComposer.focusInput();
-      applied = true;
-    });
-  } catch (error) {
-    reportDataWorkspaceError(error);
-  }
-  return applied;
 }
 
 function closeTaskDialog() {
@@ -1614,163 +1600,23 @@ function renderTaskSnapshot() {
   if (title && title.title !== fullTitle) title.title = fullTitle;
 }
 
-function reportDataWorkspaceError(error) {
-  const detail = error?.message || "数据工作区同步失败。";
-  if (Number(error?.status) === 412) {
-    setActionStatus("数据工作区版本冲突。", "error", detail);
-    return;
-  }
-  setActionStatus("数据工作区同步失败。", "error", detail);
-}
-
-async function resolveDataWorkspaceNavigationChoice() {
-  const saveFirst = await showPlatformConfirm({
-    title: "数据工作区有未保存修改",
-    message: "切换任务前保存当前字段语义吗？",
-    confirmText: "保存并切换",
-    cancelText: "其他选项",
-  });
-  if (saveFirst) return "save";
-  // <dialog> dispatches its close event after the first confirmation promise
-  // resolves. Opening the discard confirmation in the same turn lets that
-  // stale close event immediately close the new dialog. Cross one render frame
-  // so the second choice remains visible and the user can still abort the task
-  // switch without losing the draft.
-  await new Promise((resolve) => requestAnimationFrame(() => resolve()));
-  const discard = await showPlatformConfirm({
-    title: "放弃数据工作区修改？",
-    message: "放弃后，本次目标字段、字段角色和业务名称修改不会保存。",
-    confirmText: "放弃并切换",
-    cancelText: "留在当前任务",
-    tone: "danger",
-  });
-  return discard ? "discard" : "cancel";
-}
-
-async function reloadDataWorkspace(taskId = taskSession.taskId, options = {}) {
-  const normalizedTaskId = String(taskId || "").trim();
-  if (!normalizedTaskId || !taskUsesDataWorkspace(taskSession.task)) {
-    dataWorkspacePanel.clear();
-    return false;
-  }
-  if (taskSession.taskId !== normalizedTaskId) return false;
-  return dataWorkspacePanel.reload(normalizedTaskId, options);
-}
-
-function taskUsesDataWorkspace(task) {
-  if (blindCustodyOnlyTask(task)) return false;
-  return [
-    "data_join",
-    "feature_analysis",
-    "modeling",
-    "strategy",
-    "vintage",
-    "portfolio",
-  ].includes(task?.task_type);
-}
-
-async function requestTaskSelection(task, { historyMode = "push", itemId, isCurrent = () => true } = {}) {
-  if (!task?.id) return false;
-  if (taskSession.taskId === task.id && taskSession.task) {
-    if (!isCurrent()) return false;
-    selectTask(task, { historyMode, itemId });
-    return true;
-  }
-  let applied = false;
-  try {
-    await dataWorkspacePanel.requestNavigation(async () => {
-      if (!isCurrent()) return;
-      selectTask(task, { historyMode, itemId });
-      applied = true;
-      if (taskUsesDataWorkspace(task)) await dataWorkspacePanel.selectTask(task.id);
-      else dataWorkspacePanel.clear();
-    });
-  } catch (error) {
-    reportDataWorkspaceError(error);
-  }
-  return applied;
-}
-
-function selectTask(task, { historyMode = "replace", itemId } = {}) {
-  rememberResultScrollPosition();
-  if (taskSession.taskId === task.id && taskSession.task) {
-    taskSession.refreshTask(task);
-    rememberSelectedTaskId(task.id, { historyMode, itemId });
-    void validationBatchPanelController.selectTask(task, { itemId });
+const workbenchSelection = createWorkbenchTaskSelection({
+  taskSession, rememberResultScrollPosition, rememberSelectedTaskId, validationBatchPanelController,
+  strategyCandidateLabController, strategyHistoryMappingPanel, dataHistoryMappingPanel, dataWorkspacePanel,
+  resetAgentTypingState, invalidateAgentBatchAutoRun, setSelectedTask, applyAgentTaskComposerPreferences,
+  beginTaskContentLoad, prepareResultScrollRestoreForTask, ensureActiveTaskProgressPolling, renderMetricPreview,
+  renderStoredStateSummaries, renderTaskList, usesAgentValidationWorkbench, loadTaskEvidence, loadReportFields,
+  loadAgentMessages, renderAll, restoreResultScrollPositionAfterRender, finishTaskContentLoad, maybeResumeAgentValidationBatch,
+  runAction, clearTaskContentLoad, resetAgentComposerToGlobalDefaults, setActionStatus,
+  renderCurrentSelection() {
     renderCurrentTask();
     renderTaskList();
     strategyCandidateLabController.renderAvailability();
     labelingSetupPanel.renderAvailability();
     portfolioSetupPanel.renderAvailability();
     workflowInspectors.renderAvailability();
-    if (task.task_type === "strategy") {
-      void strategyCandidateLabController.refresh(task.id, { silent: true });
-    }
-    return;
-  }
-  // Task identity is changing — drop any in-flight typewriter state so a
-  // still-revealing message from the previous task can't re-reveal (or worse,
-  // leak its visible-prefix via shared messageId) on the new task's panel.
-  resetAgentTypingState();
-  if (taskSession.taskId !== task.id) {
-    invalidateAgentBatchAutoRun();
-  }
-  setSelectedTask(task);
-  rememberSelectedTaskId(task.id, { historyMode, itemId });
-  applyAgentTaskComposerPreferences(task.id);
-  beginTaskContentLoad(task.id);
-  prepareResultScrollRestoreForTask(task.id);
-  ensureActiveTaskProgressPolling(task);
-  renderMetricPreview({});
-  renderStoredStateSummaries();
-  const selection = taskRequests.capture({ includeModel: false });
-  const validationBatchLoadPromise = validationBatchPanelController.selectTask(task, { itemId });
-  const candidateLabLoadPromise = strategyCandidateLabController.selectTask(task);
-  void strategyHistoryMappingPanel.selectTask(task);
-  if (typeof dataHistoryMappingPanel !== "undefined") void dataHistoryMappingPanel.selectTask(task);
-  runAction(async () => {
-    try {
-      renderTaskList();
-      if (!usesAgentValidationWorkbench(task)) {
-        await loadTaskEvidence(task.id);
-        if (!taskRequests.current(selection)) return;
-        await loadReportFields(task.id);
-        if (!taskRequests.current(selection)) return;
-        await loadAgentMessages(task.id);
-      }
-      await validationBatchLoadPromise;
-      await candidateLabLoadPromise;
-    } finally {
-      if (taskRequests.current(selection)) {
-        renderAll();
-        await restoreResultScrollPositionAfterRender(task.id);
-        if (taskRequests.current(selection)) {
-          validationBatchPanelController.focusRequestedItem();
-          finishTaskContentLoad(task.id);
-        }
-      }
-    }
-    if (taskRequests.current(selection)) maybeResumeAgentValidationBatch();
-  }, { renderAfter: false });
-}
-
-function deselectCurrentTask({ historyMode = "replace" } = {}) {
-  invalidateAgentBatchAutoRun();
-  rememberResultScrollPosition();
-  clearTaskContentLoad();
-  setSelectedTask(null);
-  rememberSelectedTaskId(null, { historyMode });
-  validationBatchPanelController.clear();
-  dataWorkspacePanel.clear();
-  taskSession.panels.notebook.steps = [];
-  taskSession.replaceMessages(taskRequests.capture(), []);
-  strategyCandidateLabController.clear();
-  resetAgentComposerToGlobalDefaults();
-  renderMetricPreview({});
-  setActionStatus("");
-  renderStoredStateSummaries();
-  renderAll();
-}
+  },
+});
 
 const { renderValidationInputContract, scanCheckMessage, syncScanContractCheck } = createValidationContractPanel({
   $, taskSession, workbenchTaskId, usesPmmlScoringWorkflow, isWorkbenchTaskId,
@@ -3063,155 +2909,8 @@ $("riskMaterialUploadInput").addEventListener("change", (event) => {
     { actionId: "agent", busyText: "正在上传并校验风险分析材料..." },
   );
 });
-$("sendAgentMessageButton").onclick = () => {
-  if (agentSendIsStopMode()) {
-    runAction(stopAgentValidation, {
-      operation: "agent:stop",
-      actionId: "agent",
-      busyText: "Agent 正在停止...",
-      taskId: workbenchTaskId(),
-    });
-    return;
-  }
-  runAction(startAgentValidation, {
-    actionId: "agent",
-    busyText: "Agent 正在处理...",
-    taskId: workbenchTaskId(),
-  });
-};
-$("agentComposerInput").addEventListener("keydown", (event) => {
-  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
-  event.preventDefault();
-  if (agentSendIsStopMode()) {
-    const content = event.currentTarget.value.trim();
-    if (!agentComposerStopIntent(content)) {
-      setAgentComposerNotice("Agent 正在执行中；此时可输入“停止当前动作”并按 Enter。", "info");
-      return;
-    }
-    runAction(
-      () => stopAgentValidationByMessage(content),
-      { actionId: "agent", operation: "agent:stop", busyText: "Agent 正在停止...", taskId: workbenchTaskId() },
-    );
-    return;
-  }
-  if ($("sendAgentMessageButton")?.disabled) return;
-  runAction(startAgentValidation, {
-    actionId: "agent",
-    busyText: "Agent 正在处理...",
-    taskId: workbenchTaskId(),
-  });
-});
-bindSuggestionAccept($("agentComposerInput"), () => $("agentComposerInput")?.dataset.suggestion || "");
+taskComposer.bind(document);
 bindSuggestionAccept($("homeComposerInput"), () => suggestionFromPlaceholder($("homeComposerInput")?.placeholder));
-$("agentComposerInput").addEventListener("input", () => {
-  autoGrowComposerInput();
-  updateAgentSendDisabled();
-});
-
-function autoGrowComposerInput() {
-  const input = $("agentComposerInput");
-  if (!input) return;
-  input.style.height = "auto";
-  input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
-  requestAnimationFrame(syncAgentComposerClearance);
-}
-
-function agentSendIsStopMode() {
-  return Boolean((selectedTaskIsAgentMode() || selectedTaskNeedsManualRiskIntake()) && (
-    taskBusyAction(taskSession.taskId) === "agent"
-    || taskBusyAction(workbenchTaskId()) === "agent"
-  ));
-}
-
-function agentComposerStopIntent(value) {
-  const text = String(value || "").trim().toLowerCase();
-  if (!text) return false;
-  const negated = [
-    "不要停止", "不用停止", "无需停止", "别停止", "先别停止",
-    "不要取消", "不用取消", "别取消", "先别取消", "不要中止", "别中止",
-  ];
-  if (negated.some((phrase) => text.includes(phrase))) return false;
-  if (/[?？]|为什么|为何|怎么|如何|是否|有没有|停止了没|停止了吗/.test(text)) return false;
-  if (/(?:(?:到|等到|待|运行到|执行到).{1,40}(?:处|后|时)?|在.{1,40}(?:处|时))(?:停止|停下|暂停|中止)/.test(text)) return false;
-  return [
-    "停止", "停下", "终止", "中止", "取消", "别跑", "不用跑",
-    "stop", "cancel", "abort", "terminate",
-  ].some((keyword) => text.includes(keyword));
-}
-
-function renderAgentSendButtonState() {
-  const button = $("sendAgentMessageButton");
-  if (!button) return false;
-  const stopMode = agentSendIsStopMode();
-  button.dataset.agentSendState = stopMode ? "stop" : "send";
-  button.setAttribute("aria-label", stopMode ? "停止当前 Agent 动作" : "发送消息");
-  button.title = stopMode ? "停止当前 Agent 动作" : "";
-  return stopMode;
-}
-
-// Send is disabled until the user has typed something; while Agent is running,
-// the same control becomes an always-enabled stop button.
-function updateAgentSendDisabled() {
-  const input = $("agentComposerInput");
-  const button = $("sendAgentMessageButton");
-  if (!input || !button) return;
-  const stopMode = renderAgentSendButtonState();
-  button.disabled = stopMode ? false : !input.value.trim();
-  renderAgentQuickReplies();
-}
-
-// D11 quick replies: shown wherever the composer is (agent mode and the
-// deterministic manual risk intake) while the platform waits for the user;
-// hidden while it is working (the send button is then a stop button).
-function renderAgentQuickReplies() {
-  // D-10 §2.4: the reply-language hint follows the open task's latest typed
-  // message; quick-reply commands are platform phrases and do not count.
-  setQuickReplyCommands(quickReplyLabelsByCommand(taskSession.messages).keys());
-  seedReplyLanguage(taskSession.messages, { taskId: taskSession.taskId });
-  const box = $("agentQuickReplies");
-  if (!box) return;
-  const composer = $("agentComposer");
-  const enabled = Boolean(composer) && !composer.classList.contains("hidden")
-    && (selectedTaskIsAgentMode() || selectedTaskNeedsManualRiskIntake())
-    && !agentSendIsStopMode();
-  const replies = enabled ? agentQuickReplies(taskSession.messages) : [];
-  const html = agentQuickRepliesHtml(replies);
-  const shownHtml = localizeHtml(html, { context: box });
-  const changed = box.innerHTML !== shownHtml || box.hidden !== !replies.length;
-  if (box.innerHTML !== shownHtml) box.innerHTML = html;
-  box.hidden = !replies.length;
-  if (changed && typeof requestAnimationFrame === "function") requestAnimationFrame(syncAgentComposerClearance);
-}
-
-function handleAgentQuickReplyClick(event) {
-  const chip = event.target?.closest?.("[data-agent-quick-reply]");
-  if (!chip || !taskSession.taskId) return;
-  event.preventDefault();
-  const command = String(chip.dataset.agentQuickReply || "").trim();
-  const input = $("agentComposerInput");
-  if (!command || !input || agentSendIsStopMode()) return;
-  input.value = command;
-  autoGrowComposerInput();
-  updateAgentSendDisabled();
-  runAction(startAgentValidation, {
-    actionId: "agent",
-    busyText: "Agent 正在处理...",
-    taskId: workbenchTaskId(),
-  });
-}
-// V3 D-7: an Inspector quick action only opens that panel; nothing is sent.
-function handleAgentInspectorActionClick(event) {
-  const chip = event.target?.closest?.("[data-agent-inspector-item]");
-  if (!chip) return;
-  event.preventDefault();
-  workbenchChrome.openInspectorItem(String(chip.dataset.agentInspectorItem || ""));
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("click", handleAgentQuickReplyClick);
-  document.addEventListener("click", handleAgentInspectorActionClick);
-}
-
-updateAgentSendDisabled();
 
 bindRunModeDeselectableCards();
 bindDialogBackdropDismissal();

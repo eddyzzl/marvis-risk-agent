@@ -198,3 +198,52 @@ def test_stop_pending_validation_turn_then_send_a_new_instruction():
                 assert requests[0]["client_message_id"] != requests[1]["client_message_id"]
         finally:
             browser.close()
+
+
+def test_busy_composer_accepts_explicit_keyboard_stop_and_preserves_other_text():
+    from playwright.sync_api import expect, sync_playwright
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            with visual_page(browser, task={"task_type": "validation"}, task_messages=[]) as page:
+                pending = []
+                contents = []
+
+                def messages(route):
+                    if route.request.method != "POST":
+                        route.fulfill(json={"messages": []})
+                        return
+                    contents.append(route.request.post_data_json["content"])
+                    if len(contents) == 1:
+                        pending.append(route)
+                        return
+                    route.fulfill(json={"status": "stopped", "message": "已经停止。", "messages": []})
+
+                page.route("**/api/tasks/visual-task/agent/messages", messages)
+                composer = page.locator("#agentComposerInput")
+                send = page.locator("#sendAgentMessageButton")
+                composer.fill("第一行")
+                composer.press("Shift+Enter")
+                expect(composer).to_have_value("第一行\n")
+                composer.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+                expect(composer).to_have_value("第一行\n")
+                composer.fill("开始验证")
+                with page.expect_request(lambda r: r.method == "POST" and r.url.endswith("/agent/messages")):
+                    composer.press("Enter")
+                expect(send).to_have_attribute("data-agent-send-state", "stop")
+                composer.fill("为什么停止了？")
+                composer.press("Enter")
+                expect(composer).to_have_value("为什么停止了？")
+                expect(page.locator("#agentComposerNotice")).to_contain_text("停止当前动作")
+                composer.fill("停止当前动作")
+                with page.expect_response("**/api/tasks/visual-task/agent/messages"):
+                    composer.press("Enter")
+                expect(composer).to_have_value("")
+                pending[0].fulfill(json={"status": "done", "messages": [{"id": "late", "role": "assistant",
+                                                                       "stage": "chat", "content": "过期的回复"}]})
+                expect(send).to_have_attribute("data-agent-send-state", "send")
+                expect(page.get_by_text("过期的回复", exact=True)).to_have_count(0)
+                assert contents == ["开始验证", "停止当前动作"]
+        finally:
+            browser.close()

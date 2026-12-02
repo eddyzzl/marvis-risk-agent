@@ -1283,7 +1283,7 @@ def test_manual_vintage_material_upload_control_runs_deterministic_intake():
     helpers_end = app_js.index("function updateWorkspaceGreeting", helpers_start)
     helpers_body = app_js[helpers_start:helpers_end]
     handlers_start = app_js.index('$("riskMaterialUploadButton").onclick')
-    handlers_end = app_js.index('$("sendAgentMessageButton").onclick', handlers_start)
+    handlers_end = app_js.index('taskComposer.bind(document)', handlers_start)
     handlers_body = app_js[handlers_start:handlers_end]
     script = "\n".join(
         [
@@ -3195,9 +3195,7 @@ def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task
 
 
 def test_agent_running_composer_only_submits_explicit_stop_intent():
-    app_js = _read_static("app.js")
-    helper = _slice_function(app_js, "function agentComposerStopIntent")
-
+    helper = "import {agentComposerStopIntent} from './marvis/static/js/task-composer.js';"
     script = f"{helper}\nprocess.stdout.write(JSON.stringify([\n  agentComposerStopIntent('停止当前调参'),\n  agentComposerStopIntent('cancel'),\n  agentComposerStopIntent('不要停止'),\n  agentComposerStopIntent('继续执行'),\n  agentComposerStopIntent('为什么停止了？'),\n  agentComposerStopIntent('开始执行这个计划，先到数据划分确认处停下。'),\n  agentComposerStopIntent('确认开始执行这个计划，并在数据划分确认处停下。')\n]));"
     script = session_projection_fixture(script)
     result = subprocess.run(
@@ -3433,13 +3431,6 @@ def _run_node_capture_json(script: str) -> dict:
 def _prepare_app_module_for_node(app_js: str) -> str:
     """Mirror the browser's classic-catalog-before-module startup contract."""
 
-    # These Node harnesses stop before late event binding. Keep the actual
-    # composer callbacks registered by the earlier task-creation controllers.
-    full_app = _read_static("app.js")
-    for signature in ("function autoGrowComposerInput(", "function updateAgentSendDisabled(",
-                      "function agentSendIsStopMode(", "function agentComposerStopIntent("):
-        if signature not in app_js:
-            app_js += "\n" + _slice_function(full_app, signature)
     rewritten = app_js.replace('from "./js/', 'from "./marvis/static/js/')
     return 'import "./marvis/static/js/pet_catalog.js";\n' + _MOUNTED_PANEL_DOM_FIXTURE + rewritten
 

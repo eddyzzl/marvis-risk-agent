@@ -158,7 +158,6 @@ def test_batch_detail_recovery_clears_only_its_own_rendered_transient_error():
 const parent={id:'parent',task_type:'validation_batch',run_mode:'manual',status:'created',
   active_job_kind:'validation_batch',created_at:'2026-11-12',item_count:1};
 taskSession.selectTask(parent);taskCache=[parent];
-renderCurrentTask=()=>{};renderWorkflowStepper=()=>{};
 globalThis.setTimeout=()=>0;globalThis.clearTimeout=()=>{};
 let fail=true;
 globalThis.fetch=async()=>{
@@ -190,7 +189,19 @@ def test_batch_gate_poll_refreshes_real_parent_and_stops_after_server_releases_j
 const parent={id:'parent',task_type:'validation_batch',run_mode:'manual',status:'created',
   active_job_kind:'validation_batch',created_at:'2026-11-12',item_count:1};
 taskSession.selectTask(parent);taskCache=[parent];
-renderCurrentTask=()=>{};renderWorkflowStepper=()=>{};renderChangedValidationViews=()=>{};
+// Exercise real parent cache refresh and batch polling. These views normally
+// reconcile a mounted task list, which the timer fixture does not render.
+const panel=createValidationBatchPanelController({
+  api,getElementById:()=>null,getSelectedTask:()=>taskSession.task,
+  pollRefresh:id=>pulse.refreshTaskPulse(id),
+  refreshParentTask:async()=>{await refreshTasks();return !taskSession.task.active_job_kind;},
+});
+const pulse=createWorkbenchTaskPulse({
+  api,taskSession,pollScheduler,workbenchTaskId,workbenchTask,isWorkbenchTaskId,refreshTasks,
+  renderTaskList(){},findTaskInCache,validationBatchPanelController:panel,planRailController,
+  loadAgentMessages,loadTaskEvidence,loadReportFields,loadValidationInputContract,
+  selectedTaskIsAgentMode,taskUsesPlanRail,renderChangedValidationViews(){},reloadDataWorkspace,
+});
 const timers=new Map(),reads=[];let handle=0,detailStatus='running',serverBusy=true,clock=0;
 Date.now=()=>clock;
 globalThis.setTimeout=callback=>{timers.set(++handle,callback);return handle;};
@@ -205,7 +216,7 @@ globalThis.fetch=async url=>{
        items:[{child_task_id:'child',status:detailStatus,input_contract_status:'pending_confirmation'}]};
   return {ok:true,json:async()=>payload};
 };
-await validationBatchPanelController.selectTask(parent);
+await panel.selectTask(parent);
 // Parent refresh starts from the real batch callback. Let those immediate
 // reads settle (and release their API deadlines) before counting poll timers.
 const settleReads=()=>new Promise(resolve=>setImmediate(resolve));
@@ -217,7 +228,7 @@ const waiting={timers:timers.size,active:taskSession.task.active_job_kind};
 serverBusy=false;clock+=2000;
 if(timers.size){[id,poll]=timers.entries().next().value;timers.delete(id);await poll();await settleReads();}
 const settled={timers:timers.size,active:taskSession.task.active_job_kind};
-validationBatchPanelController.clear();
+panel.clear();
 process.stdout.write(JSON.stringify({runningTimers,waiting,settled,reads}));
 ''')
     assert result['runningTimers'] == 1
