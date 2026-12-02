@@ -20,7 +20,7 @@ dependencies = [
   "ipykernel>=6.23.2,<8",
   "ipython>=8.20,<10",
   "jupyter-client>=8.6,<9",
-  "tornado>=6.6,<7",
+  "tornado>=6.6.1,<7",
   "psutil>=5.9,<8",
   "openpyxl>=3.1,<4",
   "xlrd>=2.0,<3",
@@ -63,7 +63,7 @@ marvis-risk-agent = "marvis.__main__:main"
 [project.optional-dependencies]
 audit = ["cryptography>=50.0.1,<51"]
 sql-oracle = ["oracledb==3.4.1"]
-sql-hive = ["PyHive==0.7.0", "thrift==0.22.0"]
+sql-hive = ["PyHive==0.7.0", "thrift==0.24.0"]
 dev = [
   "pytest>=8,<10",
   "pytest-asyncio>=1,<2",

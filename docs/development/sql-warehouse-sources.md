@@ -13,7 +13,7 @@ python -m pip install '.[sql-oracle]'
 python -m pip install '.[sql-hive]'
 ```
 
-Oracle 固定使用 python-oracledb 3.4.1 的 Thin 模式；Hive 使用 PyHive 0.7.0 和 thrift 0.22.0，经平台 HTTPS 传输连接 HiveServer2。安装依赖不等于已连接或验收真实数据库。
+Oracle 固定使用 python-oracledb 3.4.1 的 Thin 模式；Hive 使用 PyHive 0.7.0 和 thrift 0.24.0，经平台 HTTPS 传输连接 HiveServer2。安装依赖不等于已连接或验收真实数据库。
 
 ## Oracle
 
