@@ -624,10 +624,6 @@ def test_validation_batch_server_busy_state_has_independent_copy_and_blocks_dele
     assert result.stdout == ""
 
 def test_validation_batch_delete_preview_surfaces_full_cascade_and_fails_closed():
-    app = _read_static("app.js")
-    summary_start = app.index("const PURGE_SUMMARY_FIELDS")
-    summary_end = app.index("async function reconcileTaskBeforeDelete", summary_start)
-    summary_body = app[summary_start:summary_end]
     script = "\n".join(
         [
             "let fail = false;",
@@ -636,21 +632,20 @@ def test_validation_batch_delete_preview_surfaces_full_cascade_and_fails_closed(
             "  owned_batch_material_tree_count: 1,",
             "  purge_summary: { datasets: 4, child_tasks: 2, owned_batch_material_trees: 1 },",
             "};",
-            "function isValidationBatchTask(task) { return task.task_type === 'validation_batch'; }",
+            'import {loadTaskPurgeSummary} from "./marvis/static/js/task-deletion.js";',
             "async function api() {",
             "  if (fail) throw new Error('preview unavailable');",
             "  return response;",
             "}",
-            summary_body,
             "const task = { id: 'parent-1', task_type: 'validation_batch' };",
-            "const items = await loadTaskPurgeSummary(task);",
+            "const items = await loadTaskPurgeSummary(task, api);",
             "assert.deepEqual(items, [",
             "  { key: 'datasets', label: '数据集', count: 4 },",
             "  { key: 'child_tasks', label: '子验证任务', count: 2 },",
             "  { key: 'owned_batch_material_trees', label: '平台持有的批次上传材料', count: 1 },",
             "]);",
             "fail = true;",
-            "await assert.rejects(() => loadTaskPurgeSummary(task), /preview unavailable/);",
+            "await assert.rejects(() => loadTaskPurgeSummary(task, api), /preview unavailable/);",
             "fail = false;",
             "for (const malformed of [",
             "  {},",
@@ -673,7 +668,7 @@ def test_validation_batch_delete_preview_surfaces_full_cascade_and_fails_closed(
             "]) {",
             "  response = malformed;",
             "  await assert.rejects(",
-            "    () => loadTaskPurgeSummary(task),",
+            "    () => loadTaskPurgeSummary(task, api),",
             "    /invalid validation batch purge preview/,",
             "  );",
             "}",

@@ -7,17 +7,19 @@ from tests.test_frontend_validation_batch import _read_static, _run_batch_module
 def test_batch_delete_blocks_busy_tasks_before_preview_and_describes_cascade():
     _node(r'''
 const task={id:'parent',task_type:'validation_batch'},taskDisplayName=()=> '用户批次';
-const isValidationBatchTask=task=>task.task_type==='validation_batch';
 let localBusy='',serverBusy='',previewFails=false;const confirmations=[],statuses=[],reads=[];
 const taskBusyAction=()=>localBusy,taskServerBusyAction=()=>serverBusy;
 const setActionStatus=(...args)=>statuses.push(args);
-const PURGE_SUMMARY_FIELDS=[['child_tasks','子验证任务'],['owned_batch_material_trees','平台持有的批次上传材料']];
 const api=async(url,options={})=>{
   reads.push([url,options.method||'GET']);if(previewFails)throw Error('preview unavailable');
   return {task_count:3,child_task_count:2,active_job_count:0,owned_batch_material_tree_count:1,
     purge_summary:{child_tasks:2,owned_batch_material_trees:1}};
 };
 const showPlatformConfirm=async options=>{confirmations.push(options);return false;};
+const {createTaskDeletionController} = await import("./marvis/static/js/task-deletion.js");
+const deleteTask = createTaskDeletionController({
+  api, taskBusyAction, taskServerBusyAction, taskDisplayName, setActionStatus, showPlatformConfirm,
+});
 localBusy='agent';await deleteTask(task);
 assert.equal(confirmations.length,0);assert.deepEqual(reads,[]);
 localBusy='';serverBusy='validation_batch';await deleteTask(task);
@@ -31,9 +33,7 @@ assert.match(confirmation.message,/平台持有的批次上传材料/);assert.ma
 assert.deepEqual(confirmation.purgeItems.map(item=>[item.key,item.count]),[['child_tasks',2],['owned_batch_material_trees',1]]);
 assert.deepEqual(reads,[['api/validation-batches/parent/purge-preview','GET']]);
 assert.equal(statuses.at(-1)[0],'已取消删除。');
-''', 'async function deleteTask(', 'async function reconcileTaskBeforeDelete(',
-          'async function loadTaskPurgeSummary(', 'function taskPurgeApiBase(',
-          'function validatedValidationBatchPurgeSummary(')
+''')
 
 
 def test_batch_controller_projects_selected_model_and_only_notifies_changed_count():

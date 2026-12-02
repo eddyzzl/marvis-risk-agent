@@ -161,19 +161,19 @@ def test_scan_contract_text_updates_only_ready_owner_and_preserves_errors():
     app_node('''
 const taskSession={taskId:'t',panels:{contract:{taskId:'t',value:{status:'ready'}}}};
 const workbenchTaskId=()=> 't';
-const SCAN_CONTRACT_CONFIRMED_TEXT='验证字段已确认';
+const {createValidationContractPanel}=await import('./marvis/static/js/validation-contract-panel.js');
 const line={textContent:'等待确认'};let error=false;
-const document={querySelector:()=>({querySelector:()=>line,classList:{contains:()=>error}})};
-const setTextIfChanged=(element,text)=>element.textContent=text;
+globalThis.document={querySelector:()=>({querySelector:()=>line,classList:{contains:()=>error}})};
+const {scanCheckMessage,syncScanContractCheck}=createValidationContractPanel({taskSession,workbenchTaskId});
 ''', '''
 const check={id:'validation_input_contract',status:'warning',message:'等待确认'};
-assert.equal(scanCheckMessage(check),'验证字段已确认');syncScanContractCheck();
-assert.equal(line.textContent,'验证字段已确认');
+assert.equal(scanCheckMessage(check),'验证字段已确认。');syncScanContractCheck();
+assert.equal(line.textContent,'验证字段已确认。');
 assert.equal(scanCheckMessage({...check,status:'error',message:'字段损坏'}),'字段损坏');
 line.textContent='字段损坏';error=true;syncScanContractCheck();assert.equal(line.textContent,'字段损坏');
 error=false;taskSession.panels.contract.taskId='other';line.textContent='等待确认';
 assert.equal(scanCheckMessage(check),'等待确认');syncScanContractCheck();assert.equal(line.textContent,'等待确认');
-''', 'function scanContractConfirmed(', 'function scanCheckMessage(', 'function syncScanContractCheck(')
+''')
 
 
 def test_field_confirmation_refreshes_header_before_next_step_and_ignores_switch():

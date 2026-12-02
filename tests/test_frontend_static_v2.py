@@ -35,7 +35,6 @@ def _with_workbench_context(script: str, app_js: str) -> str:
         "agentMessages": "[]",
         "projectedValidationChildTask": "null",
         "projectedValidationChildTaskId": "''",
-        "agentBatchAutoRunGeneration": "0",
         "validationBatchTaskType": "'validation_batch'",
         # These fixtures do not open a report editor. Draft-save lifecycle is
         # exercised separately with populated state in the behavior regressions.
@@ -72,10 +71,12 @@ def _with_workbench_context(script: str, app_js: str) -> str:
     for name in ("renderWorkflowStepper", "renderPetState", "updateAgentSendDisabled"):
         if not re.search(rf"\bfunction\s+{name}\b", script):
             prefix.append(f"function {name}() {{}}")
+    if not re.search(r"\bfunction\s+invalidateAgentBatchAutoRun\b", script):
+        prefix.append("function invalidateAgentBatchAutoRun() {}")
     for source, names in (
         (
             app_js,
-            ("setSelectedTask", "workbenchTask", "workbenchTaskId", "isWorkbenchTaskId", "invalidateAgentBatchAutoRun"),
+            ("setSelectedTask", "workbenchTask", "workbenchTaskId", "isWorkbenchTaskId"),
         ),
         (batch_js, ("textValue", "isValidationBatchTask", "usesAgentValidationWorkbench")),
     ):
@@ -2668,64 +2669,29 @@ process.stdout.write("ok");
 
 
 def test_delete_task_cannot_clear_a_pending_local_operation_from_server_idle():
-    app_js = _read_static("app.js")
-
-    set_busy_start = app_js.index("function renderBusyActivity")
-    set_busy_end = app_js.index("function setAgentMemoryStatus", set_busy_start)
-    refresh_start = app_js.index("async function refreshTasks")
-    refresh_end = app_js.index("async function scanCurrentTask", refresh_start)
-    reconcile_start = app_js.index("async function reconcileTaskBeforeDelete")
-    reconcile_end = app_js.index("async function deleteTask", reconcile_start)
-    delete_start = app_js.index("async function deleteTask")
-    delete_end = app_js.index("async function runAction", delete_start)
-    script = "\n".join(
-        [
-            "let selectedTaskId = 'task-1';",
-            "let selectedTask = { id: 'task-1', model_name: '模型A', status: 'created', active_job_kind: null };",
-            "let taskCache = [selectedTask];",
-            "const statuses = [];",
-            "const apiCalls = [];",
-            "let refreshed = false;",
-            "function syncSelectedTaskFromCache() { selectedTask = taskCache.find((task) => task.id === selectedTaskId) || null; }",
-            "function findTaskInCache(taskId) { return taskCache.find((task) => task.id === taskId) || null; }",
-            "function ensureActiveTaskProgressPolling() {}",
-            "function setActionStatus(message, kind = '', detail = '') { statuses.push({ message, kind, detail }); }",
-            "function renderWorkflowStepper() {}",
-            "function renderPetState() {}",
-            "function updateAgentSendDisabled() {}",
-                "function taskDisplayName(task) { return task.model_name; }",
-                "function isValidationBatchTask() { return false; }",
-                "const window = { confirm() { return true; } };",
-            "function rememberSelectedTaskId() {}",
-            "const resultScrollPositionsByTask = new Map();",
-            "function renderStoredStateSummaries() {}",
-            "async function loadReportFields() {}",
-            "function renderAll() {}",
-            "async function loadTaskPurgeSummary() { return []; }",
-            "function taskPurgeApiBase(task) { return `api/tasks/${task.id}`; }",
-            "function showPlatformConfirm() { return true; }",
-            "function persistResultScrollPositions() {}",
-            "async function api(endpoint, options = {}) {",
-            "  apiCalls.push({ endpoint, method: options.method || 'GET' });",
-            "  if (endpoint === 'api/tasks') {",
-            "    refreshed = true;",
-            "    return [{ id: 'task-1', model_name: '模型A', status: 'created', active_job_kind: null }];",
-            "  }",
-            "  if (endpoint === 'api/tasks/task-1' && options.method === 'DELETE') return null;",
-            "  throw new Error(`unexpected ${endpoint}`);",
-            "}",
-            workbench_status_fixture("taskBusyAction", options="activities: taskActivities"),
-            app_js[set_busy_start:set_busy_end],
-            app_js[refresh_start:refresh_end],
-            app_js[reconcile_start:reconcile_end],
-            app_js[delete_start:delete_end],
-            "const lease = taskActivities.claim('task-1', 'agent');",
-            "await deleteTask(selectedTask);",
-            "process.stdout.write(JSON.stringify({ refreshed, apiCalls, hasBusy: Boolean(taskActivities.action('task-1')), statuses }));",
-        ]
-    )
-    script = _with_workbench_context(script, app_js)
-    script = session_projection_fixture(script)
+    script = """
+import "./marvis/static/js/pet_catalog.js";
+import {createTaskSession} from "./marvis/static/js/task-session.js";
+import {createWorkbenchStatus} from "./marvis/static/js/workbench-status.js";
+import {createTaskDeletionController} from "./marvis/static/js/task-deletion.js";
+const taskSession = createTaskSession();
+const task = {id: "task-1", status: "created", active_job_kind: null};
+taskSession.selectTask(task);
+const {taskBusyAction, taskServerBusyAction} = createWorkbenchStatus({taskSession});
+const apiCalls = [], statuses = [];
+let refreshed = false;
+const deleteTask = createTaskDeletionController({
+  taskBusyAction, taskServerBusyAction,
+  setActionStatus: (message, kind) => statuses.push({message, kind}),
+  api: (...args) => apiCalls.push(args),
+  afterDelete: () => { refreshed = true; },
+});
+const lease = taskSession.activities.claim(task.id, "agent");
+await deleteTask(task);
+process.stdout.write(JSON.stringify({
+  refreshed, apiCalls, hasBusy: !!lease && taskSession.activities.action(task.id) === "agent", statuses,
+}));
+"""
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script],
         check=True,

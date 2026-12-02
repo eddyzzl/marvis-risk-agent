@@ -22,16 +22,39 @@ def _read(name: str) -> str:
 
 
 def test_scan_copy_of_the_contract_never_replaces_the_endpoint_record():
-    app_js = _read("app.js")
-    render_scan_call = 'renderValidationInputContract(result.validation_input_contract || null, {\n    taskId: workbenchTaskId(),\n    source: "scan",\n  });'
-    assert render_scan_call in app_js
-    body = slice_function(app_js, "function renderValidationInputContract(")
-    guard = body.index('options.source === "scan"')
-    assert 'panel.dataset.renderSource === "api"' in body[guard:guard + 200]
-    assert "panel.dataset.renderTaskId === taskId" in body[guard:guard + 300]
-    # The guard runs before anything is hidden or rebuilt.
-    assert guard < body.index("panel.classList.add(\"hidden\")")
-    assert 'panel.dataset.renderSource = options.source === "scan" ? "scan" : "api";' in body
+    script = """
+import assert from 'node:assert/strict';
+import {createTaskSession} from './marvis/static/js/task-session.js';
+import {createValidationContractPanel} from './marvis/static/js/validation-contract-panel.js';
+const taskSession = createTaskSession();
+taskSession.selectTask({id:'a'});
+let writes = 0, html = '', hidden = true;
+const panel = {
+  dataset:{}, classList:{contains:()=>hidden, add:()=>{hidden=true;}, remove:()=>{hidden=false;}},
+  get innerHTML(){return html;}, set innerHTML(value){writes++;html=value;},
+};
+globalThis.document={querySelector:()=>null};
+const {renderValidationInputContract:render}=createValidationContractPanel({
+  $:()=>panel,taskSession,workbenchTaskId:()=>taskSession.taskId,
+  isWorkbenchTaskId:id=>id===taskSession.taskId,usesPmmlScoringWorkflow:()=>true,
+  renderWorkflowStepper(){},
+});
+const ready={status:'ready',revision:2}, pending={status:'pending_confirmation',revision:1};
+render(ready);
+assert.equal(writes,1);
+assert.match(html,/验证字段已确认/);
+render(pending,{source:'scan'});
+assert.equal(writes,1);
+assert.equal(taskSession.panels.contract.value,ready);
+render(ready);
+assert.equal(writes,1);
+taskSession.selectTask({id:'b'});
+render(pending,{source:'scan'});
+assert.equal(writes,2);
+assert.equal(taskSession.panels.contract.value,pending);
+assert.match(html,/validationContractForm/);
+"""
+    subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, check=True)
 
 
 def test_unchanged_markup_is_not_written_again():

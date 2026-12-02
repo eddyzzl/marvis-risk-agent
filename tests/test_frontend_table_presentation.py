@@ -15,7 +15,7 @@ MODULE = (Path(__file__).resolve().parents[1] / "marvis" / "static" / "js" / "ta
 
 def _run(body: str):
     script = f"const m = await import({json.dumps(MODULE)});\n{body}"
-    result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
+    result = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True, cwd=Path(__file__).resolve().parents[1])
     return json.loads(result.stdout)
 
 
@@ -73,20 +73,19 @@ def test_long_decimals_trim_and_field_tables_become_lists():
 
 
 def test_structured_contract_candidates_read_as_business_words():
-    from tests.javascript_source import slice_function
-
-    root = Path(__file__).resolve().parents[1]
-    app = (root / "marvis/static/app.js").read_text(encoding="utf-8")
-    helpers = [slice_function(app, f"function {name}(") for name in
-               ("validationContractCandidates", "validationContractSelectHtml")]
-    ui = (root / "marvis/static/js/ui-utils.js").as_uri()
-    rendered = _run("\n".join([
-        f"const {{escapeHtml}} = await import({json.dumps(ui)});",
-        "const {readableValueText} = m;",
-        *helpers,
-        "const values = [{category_col:'category',feature_col:'feature',importance_col:'importance',metadata_sheet:null}, {}];",
-        "const contract = {candidates: {fields: values.map(value => ({value}))}};",
-        "console.log(JSON.stringify(validationContractSelectHtml(contract, 'fields', '模型参数来源')));",
-    ]))
+    rendered = _run("""
+import {createValidationContractPanel} from './marvis/static/js/validation-contract-panel.js';
+const values=[{category_col:'category',feature_col:'feature',importance_col:'importance',metadata_sheet:null},{}];
+const panel={dataset:{},innerHTML:'',classList:{remove(){},contains:()=>false}};
+globalThis.document={querySelector:()=>null};
+const {renderValidationInputContract}=createValidationContractPanel({
+  $:()=>panel,taskSession:{taskId:'t',panels:{contract:{}}},workbenchTaskId:()=>'t',
+  isWorkbenchTaskId:id=>id==='t',usesPmmlScoringWorkflow:()=>true,renderWorkflowStepper(){},
+});
+renderValidationInputContract({status:'pending_confirmation',contract:{
+  candidates:{model_params:values.map(value=>({value}))},
+}});
+console.log(JSON.stringify(panel.innerHTML));
+""")
     assert '<option value="0">类别列 category · 特征列 feature · 重要性列 importance</option>' in rendered
     assert '<option value="1">无额外参数</option>' in rendered

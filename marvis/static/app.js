@@ -7,6 +7,7 @@ import { createLLMSettingsController } from "./js/llm-settings.js";
 import { createComposerPreferences } from "./js/composer-preferences.js";
 import { createComposerPreferencesController, agentModelConfigurationErrorMessage } from "./js/composer-preferences-controller.js";
 import { createActionFeedback, humanizeActionError, validationBatchErrorTitle } from "./js/action-feedback.js";
+import { createTaskDeletionController } from "./js/task-deletion.js";
 import { createTaskListController } from "./js/task-list-controller.js";
 import { createTaskListModel } from "./js/task-list-model.js";
 import { taskDisplayName, reportTitleForTask } from "./js/task-labels.js";
@@ -124,6 +125,7 @@ import { createTaskHistoryController } from "./js/task-history.js";
 import { defaultTaskType, taskTypeDefinitions, taskTypeDisplayOrder } from "./js/task-types.js";
 import { createThemeController } from "./js/theme.js";
 import { createComingSoonToastController } from "./js/toast.js";
+import { createValidationBatchAutoRun } from "./js/validation-batch-auto-run.js";
 import {
   createValidationBatchPanelController,
   isValidationBatchTask,
@@ -160,7 +162,7 @@ import {
   conversationActionCardHtml,
   settledConversationActionIds,
 } from "./js/conversation-action-cards.js";
-import { readableValueText } from "./js/table-presentation.js";
+import { createValidationContractPanel, validationContractCandidateValue, validationContractScalar } from "./js/validation-contract-panel.js";
 import { createConversationResultFolds } from "./js/conversation-result-folds.js";
 import { createLazyRefreshPanel } from "./js/lazy-panel.js";
 import {
@@ -340,8 +342,6 @@ const { renderLLMSettingsSummary, loadLLMSettings } = llmSettingsController;
 const composerPreferences = createComposerPreferences({ taskSession, findTaskInCache });
 const { applyAgentTaskComposerPreferences, resetAgentComposerToGlobalDefaults } = composerPreferences;
 
-let agentBatchAutoRunGeneration = 0;
-let agentBatchAutoRunPromise = null;
 let lastAgentRenderSignature = null;
 let lastAgentTimelineMessages = [];
 let lastAgentStructuralSignature = null;
@@ -430,6 +430,21 @@ const taskListModel = createTaskListModel({
   taskSession, getTasks: () => taskCache, status: workbenchStatus, taskTypeDefinition,
 });
 const { taskTypeLabel, restoreTaskListSettings } = taskListModel;
+const deleteTask = createTaskDeletionController({
+  api, taskBusyAction, taskServerBusyAction, taskDisplayName, setActionStatus,
+  showPlatformConfirm, claimBusy, releaseBusy, renderAll,
+  async afterDelete(taskId) {
+    if (taskSession.taskId === taskId) {
+      setSelectedTask(null);
+      rememberSelectedTaskId(null);
+    }
+    resultScroll.forgetPosition(taskId);
+    persistResultScrollPositions();
+    await refreshTasks();
+    renderStoredStateSummaries();
+    await loadReportFields();
+  },
+});
 const taskListController = createTaskListController({
   $, taskSession, getTasks: () => taskCache, status: workbenchStatus, model: taskListModel,
   requestTaskSelection, deleteTask,
@@ -534,6 +549,12 @@ const validationBatchPanelController = createValidationBatchPanelController({
     setActionStatus(validationBatchErrorTitle, "error", message);
   },
 });
+const validationBatchAutoRun = createValidationBatchAutoRun({
+  taskSession, api, composerPreferences, renderAgentAcceptanceModePreference, validationBatchPanelController,
+  llmSettingsController, loadLLMSettings, setActionStatus, applyProjectedValidationChild,
+  waitForAgentValidation, dispatchAgentValidation, renderEmptyConversationAction,
+});
+const { invalidateAgentBatchAutoRun, maybeResumeAgentValidationBatch, continueAgentValidationBatch } = validationBatchAutoRun;
 const dataWorkspaceController = createDataWorkspaceController();
 const dataWorkspacePanel = createDataWorkspacePanel({
   getElementById: $,
@@ -2424,209 +2445,10 @@ function renderScanResult(result, notebookCells = []) {
   renderNotebookSteps(result.notebook_steps || [], result.notebook_cells || notebookCells);
 }
 
-// The scan card's 验证输入契约 line was written at scan time ("等待用户确认");
-// once the fields are confirmed it says so (eval S10). Used both when the
-// card is built and when the contract arrives later, so polls write the same
-// text and leave the card alone.
-const SCAN_CONTRACT_CONFIRMED_TEXT = "验证字段已确认。";
-
-function scanContractConfirmed() {
-  const taskId = workbenchTaskId() || taskSession.taskId || "";
-  return taskSession.panels.contract.taskId === taskId && taskSession.panels.contract.value?.status === "ready";
-}
-
-function scanCheckMessage(check) {
-  if (check?.id === "validation_input_contract" && check.status !== "error" && scanContractConfirmed()) {
-    return SCAN_CONTRACT_CONFIRMED_TEXT;
-  }
-  return check?.message || "";
-}
-
-function syncScanContractCheck() {
-  const item = document.querySelector('#scanSummary [data-check-id="validation_input_contract"]');
-  const line = item?.querySelector("small");
-  // Only the confirmed wording is patched in; the card's own rebuild owns
-  // every other state (no extra attributes, so polls compare equal).
-  if (!line || item.classList.contains("error") || !scanContractConfirmed()) return;
-  setTextIfChanged(line, SCAN_CONTRACT_CONFIRMED_TEXT);
-}
-
-function validationContractCandidates(contract, key) {
-  const values = [];
-  const seen = new Set();
-  for (const candidate of contract?.candidates?.[key] || []) {
-    const value = candidate?.value;
-    const identity = JSON.stringify(value);
-    if (identity === undefined || seen.has(identity)) continue;
-    seen.add(identity);
-    values.push(value);
-  }
-  return values;
-}
-
-function validationContractSelectHtml(contract, key, label, { requireExplicit = false } = {}) {
-  const values = validationContractCandidates(contract, key);
-  return [
-    `<label>${escapeHtml(label)}<select name="${escapeHtml(key)}"${requireExplicit ? " required" : ""}>`,
-    requireExplicit ? '<option value="" selected disabled>请选择候选值</option>' : "",
-    ...values.map((value, index) => {
-      // Structured candidates read as business words, not JSON (eval S1/S2).
-      const text = value && typeof value === "object"
-        ? readableValueText(value)
-        : String(value);
-      return `<option value="${index}">${escapeHtml(text)}</option>`;
-    }),
-    "</select></label>",
-  ].join("");
-}
-
-function validationContractCandidateValue(form, contract, key) {
-  const rawIndex = form.elements.namedItem(key)?.value;
-  if (rawIndex === undefined || rawIndex === null || rawIndex === "") return undefined;
-  const index = Number(rawIndex);
-  if (!Number.isInteger(index) || index < 0) return undefined;
-  return validationContractCandidates(contract, key)[index];
-}
-
-function validationContractScalar(value) {
-  const text = String(value ?? "").trim();
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch (_) {
-    return text;
-  }
-}
-
-function renderValidationInputContract(record, options = {}) {
-  const taskId = String(options.taskId || workbenchTaskId() || taskSession.taskId || "");
-  const parentTaskId = String(options.parentTaskId || "");
-  const item = options.item || null;
-  const panelId = options.panelId || (
-    parentTaskId ? "batchValidationContractPanel" : "validationContractPanel"
-  );
-  const panel = $(panelId);
-  if (!panel) return;
-  // The scan result carries the contract as it was at scan time; once the
-  // contract endpoint's record is on screen for this task, an older copy
-  // from the scan must not replace it (polling ran both, so the confirmed
-  // panel flashed back to the pending form every second).
-  if (
-    options.source === "scan"
-    && panel.dataset.renderSource === "api"
-    && panel.dataset.renderTaskId === taskId
-    && !panel.classList.contains("hidden")
-  ) {
-    return;
-  }
-  const batchMode = Boolean(parentTaskId);
-  const matchesWorkspace = batchMode
-    ? taskSession.taskId === parentTaskId && selectedTaskIsValidationBatch()
-    : usesPmmlScoringWorkflow() && isWorkbenchTaskId(taskId);
-  if (!record || !matchesWorkspace) {
-    panel.classList.add("hidden");
-    panel.innerHTML = "";
-    delete panel.dataset.renderSignature;
-    delete panel.dataset.renderSource;
-    delete panel.dataset.renderTaskId;
-    if (taskSession.panels.contract.context?.panelId === panelId) {
-      taskSession.panels.contract.value = null;
-      taskSession.panels.contract.taskId = "";
-      taskSession.panels.contract.context = null;
-    }
-    return;
-  }
-  const previousContractState = `${taskSession.panels.contract.taskId}|${taskSession.panels.contract.value?.status || ""}`;
-  taskSession.panels.contract.value = record;
-  taskSession.panels.contract.taskId = taskId;
-  // The PMML run button and the scan card's contract line follow the
-  // contract (stepActionBlockedReason, syncScanContractCheck).
-  if (previousContractState !== `${taskId}|${record.status || ""}`) {
-    renderWorkflowStepper();
-    syncScanContractCheck();
-  }
-  taskSession.panels.contract.context = {
-    taskId,
-    parentTaskId,
-    item,
-    panelId,
-  };
-  // Evidence polling reloads the contract every few seconds (a batch's
-  // projected child is polled like any other task). Rebuilding an unchanged
-  // form would wipe what the user typed and swap the submit button mid-click.
-  const renderSignature = [panelId, taskId, parentTaskId, record.status || "", record.revision ?? ""].join("|");
-  panel.dataset.renderSource = options.source === "scan" ? "scan" : "api";
-  panel.dataset.renderTaskId = taskId;
-  if (panel.dataset.renderSignature === renderSignature && panel.innerHTML && !panel.classList.contains("hidden")) {
-    return;
-  }
-  panel.dataset.renderSignature = renderSignature;
-  panel.classList.remove("hidden");
-  const modelLabel = [item?.modelName, item?.modelVersion].filter(Boolean).join(" · ");
-  const batchHead = batchMode
-    ? [
-      '<div class="validation-batch-contract-head">',
-      '<div><span class="validation-batch-contract-eyebrow">BATCH CHILD INPUT CONTRACT</span>',
-      `<h4>确认验证字段${modelLabel ? ` · ${escapeHtml(modelLabel)}` : ""}</h4></div>`,
-      '<button type="button" class="button compact secondary" data-validation-contract-close>收起合同</button>',
-      "</div>",
-    ].join("")
-    : '<h4>确认验证字段</h4>';
-  if (record.status === "ready") {
-    if (batchMode) validationBatchPanelController.markContractConfirmed?.(taskId);
-    panel.innerHTML = batchMode
-      ? `${batchHead}<p>此模型的验证字段已经确认。</p>`
-      : '<h4>验证字段已确认</h4><p>契约已就绪，可以执行 PMML 打分测试。</p>';
-    return;
-  }
-  if (record.status !== "pending_confirmation") {
-    panel.innerHTML = batchMode
-      ? `${batchHead}<p>验证字段暂不可确认：${escapeHtml(record.status || "未知状态")}</p>`
-      : `<h4>验证字段暂不可确认</h4><p>${escapeHtml(record.status || "未知状态")}</p>`;
-    return;
-  }
-  const contract = record.contract || {};
-  const timeField = validationContractCandidates(contract, "time_col")[0] || "";
-  const timeGranularity = /date|day|dt/i.test(String(timeField)) ? "date" : "month";
-  const algorithm = validationContractCandidates(contract, "algorithm")[0]
-    || contract.pmml_manifest?.algorithm
-    || "-";
-  const formContextAttributes = [
-    ` data-validation-contract-task-id="${escapeHtml(taskId)}"`,
-    ` data-validation-contract-parent-task-id="${escapeHtml(parentTaskId)}"`,
-    ` data-validation-contract-panel-id="${escapeHtml(panelId)}"`,
-  ].join("");
-  const explicitChoice = { requireExplicit: false };
-  panel.innerHTML = [
-    `<form id="validationContractForm"${formContextAttributes}>`,
-    batchHead,
-    batchMode
-      ? `<p>已识别此模型的字段，算法：${escapeHtml(algorithm)}。核对或调整下方字段后，点击「确认此模型字段」。</p>`
-      : `<p>已从 Notebook、PMML、样本和数据字典识别候选。算法：${escapeHtml(algorithm)}。请确认后继续。</p>`,
-    '<div class="validation-contract-grid">',
-    validationContractSelectHtml(contract, "target_col", "目标字段", explicitChoice),
-    '<label>坏样本值<input name="positive_label" value="1" /></label>',
-    '<label>好样本值<input name="negative_label" value="0" /></label>',
-    validationContractSelectHtml(contract, "split_col", "样本划分字段", explicitChoice),
-    '<label>训练集取值<input name="split_train" value="train" /></label>',
-    '<label>测试集取值<input name="split_test" value="test" /></label>',
-    '<label>时间外样本取值<input name="split_oot" value="oot" /></label>',
-    validationContractSelectHtml(contract, "time_col", "时间字段", explicitChoice),
-    `<label>时间粒度<select name="time_granularity"><option value="date"${timeGranularity === "date" ? " selected" : ""}>日</option><option value="month"${timeGranularity === "month" ? " selected" : ""}>月</option></select></label>`,
-    validationContractSelectHtml(contract, "pmml_output_field", "PMML 分数字段", explicitChoice),
-    validationContractSelectHtml(contract, "model_params", "模型参数来源", explicitChoice),
-    validationContractSelectHtml(contract, "feature_metadata_selection", "特征元数据列", explicitChoice),
-    "</div>",
-    '<div class="validation-contract-actions">',
-    `<button class="button primary" type="submit" data-validation-contract-submit>${batchMode ? "确认此模型字段" : "确认字段并继续"}</button>`,
-    '<span class="status" data-validation-contract-status></span>',
-    "</div>",
-    "</form>",
-  ].join("");
-  if (batchMode) {
-    window.requestAnimationFrame(() => panel.scrollIntoView?.({ block: "nearest", behavior: "smooth" }));
-  }
-}
+const { renderValidationInputContract, scanCheckMessage, syncScanContractCheck } = createValidationContractPanel({
+  $, taskSession, workbenchTaskId, usesPmmlScoringWorkflow, isWorkbenchTaskId,
+  selectedTaskIsValidationBatch, renderWorkflowStepper, validationBatchPanelController,
+});
 
 async function loadValidationInputContract(taskId = workbenchTaskId(), options = {}) {
   const parentTaskId = String(options.parentTaskId || "");
@@ -3065,7 +2887,7 @@ function currentEmptyConversationAction() {
     loaded: taskSession.messagesLoaded,
     modelSettingsLoaded: llmSettingsController.loaded, hasModel: Boolean(llmSettingsController.settings.enabled_models?.length),
     busy: selectedTaskIsBusy(), batch: validationBatchPanelController.batchPayload(taskSession.taskId),
-    batchStarting: Boolean(agentBatchAutoRunPromise),
+    batchStarting: validationBatchAutoRun.running,
   });
 }
 
@@ -4913,153 +4735,6 @@ function agentValidationPaused(task) {
   return ["scanned", "executed", "writing_artifacts", "review_required"].includes(status);
 }
 
-function invalidateAgentBatchAutoRun() {
-  agentBatchAutoRunGeneration += 1;
-}
-
-function maybeResumeAgentValidationBatch() {
-  if (!usesAgentValidationWorkbench(taskSession.task)) return;
-  void continueAgentValidationBatch();
-}
-
-function agentBatchChildIsTerminal(task) {
-  return ["succeeded", "failed", "cancelled"].includes(
-    String(task?.status || "").toLowerCase(),
-  );
-}
-
-function agentBatchAutoRunIsFinished(payload) {
-  const parentStatus = String(payload?.status || "").toLowerCase();
-  if (["completed", "succeeded", "failed", "cancelled"].includes(parentStatus)) {
-    return true;
-  }
-  const items = payload?.items || [];
-  if (!items.length) return true;
-  return items.every((item) => {
-    const status = String(item.status || "").toLowerCase();
-    if (["succeeded", "failed", "cancelled"].includes(status)) return true;
-    return status === "review_required" && Boolean(item.reportComplete);
-  });
-}
-
-async function agentBatchChildNeedsInputConfirmation(childId) {
-  try {
-    const record = await api(
-      `/api/tasks/${encodeURIComponent(childId)}/validation-input-contract`,
-    );
-    return record?.status === "pending_confirmation" || record?.status === "blocked";
-  } catch (_error) {
-    return false;
-  }
-}
-
-async function continueAgentValidationBatch({ resumeChildId = "" } = {}) {
-  if (!usesAgentValidationWorkbench(taskSession.task)) return;
-  if (agentBatchAutoRunPromise) return agentBatchAutoRunPromise;
-  const run = runContinueAgentValidationBatch({ resumeChildId });
-  const tracked = run.finally(() => {
-    if (agentBatchAutoRunPromise === tracked) agentBatchAutoRunPromise = null;
-    renderEmptyConversationAction();
-  });
-  agentBatchAutoRunPromise = tracked;
-  return agentBatchAutoRunPromise;
-}
-
-async function runContinueAgentValidationBatch({ resumeChildId = "" } = {}) {
-  const generation = agentBatchAutoRunGeneration;
-  const parentId = taskSession.taskId;
-  if (!parentId || !usesAgentValidationWorkbench(taskSession.task)) return;
-  composerPreferences.acceptanceMode = "auto_accept";
-  renderAgentAcceptanceModePreference();
-  let payload;
-  try {
-    await validationBatchPanelController.selectTask(taskSession.task, { force: true });
-    const raw = await api(`api/validation-batches/${encodeURIComponent(parentId)}`);
-    payload = normalizeValidationBatchPayload(raw, parentId);
-  } catch (error) {
-    setActionStatus("读取多模型任务失败，无法自动审查。", "error", error?.message || "");
-    return;
-  }
-  if (generation !== agentBatchAutoRunGeneration || taskSession.taskId !== parentId) return;
-  if (agentBatchAutoRunIsFinished(payload)) return;
-  if (!llmSettingsController.settings.enabled_models?.length) {
-    await loadLLMSettings({ silent: true });
-    if (!llmSettingsController.settings.enabled_models?.length) {
-      setActionStatus("待配置大模型", "info", "请在对话输入区配置大模型后继续自动审查。草稿仍可编辑和确认。");
-      return;
-    }
-  }
-  const items = [...(payload.items || [])].sort((left, right) => left.ordinal - right.ordinal);
-  const resumeId = String(resumeChildId || "").trim();
-  let seenResume = !resumeId;
-  setActionStatus("正在按自动审查逐个执行模型验证…", "busy");
-  for (const item of items) {
-    if (generation !== agentBatchAutoRunGeneration || taskSession.taskId !== parentId) return;
-    const childId = item.childTaskId;
-    if (!childId) continue;
-    if (item.pendingReportDraft) continue;
-    if (!seenResume) {
-      if (childId === resumeId) seenResume = true;
-      else continue;
-    }
-    let child;
-    try {
-      child = await api(`api/tasks/${encodeURIComponent(childId)}`);
-    } catch (error) {
-      setActionStatus(
-        `${item.modelName || "当前模型"}读取失败，自动审查已停下。`,
-        "error",
-        error?.message || "",
-      );
-      return;
-    }
-    if (agentBatchChildIsTerminal(child)) continue;
-    validationBatchPanelController.selectChild(childId);
-    await applyProjectedValidationChild(childId, { force: true });
-    if (generation !== agentBatchAutoRunGeneration || taskSession.taskId !== parentId) return;
-    const modelLabel = [item.modelName, item.modelVersion].filter(Boolean).join(" · ")
-      || "当前模型";
-    setActionStatus(`正在自动审查：${modelLabel}`, "busy");
-    if (child.active_job_kind) {
-      await waitForAgentValidation(childId);
-    } else {
-      const result = await dispatchAgentValidation(childId);
-      if (generation !== agentBatchAutoRunGeneration || taskSession.taskId !== parentId) return;
-      if (result?.status === "awaiting_confirmation") {
-        setActionStatus(
-          `${modelLabel}字段有歧义，请确认后再继续自动审查。`,
-          "success",
-        );
-        return;
-      }
-    }
-    if (generation !== agentBatchAutoRunGeneration || taskSession.taskId !== parentId) return;
-    let latest = child;
-    try {
-      latest = await api(`api/tasks/${encodeURIComponent(childId)}`);
-    } catch (_error) {
-      latest = child;
-    }
-    if (
-      !agentBatchChildIsTerminal(latest)
-      && await agentBatchChildNeedsInputConfirmation(childId)
-    ) {
-      setActionStatus(
-        `${modelLabel}字段有歧义，请确认后再继续自动审查。`,
-        "success",
-      );
-      return;
-    }
-    try {
-      await validationBatchPanelController.selectTask(taskSession.task, { force: true });
-    } catch (_error) {
-      // Switcher refresh is presentational.
-    }
-  }
-  if (generation !== agentBatchAutoRunGeneration || taskSession.taskId !== parentId) return;
-  setActionStatus("自动审查已完成全部模型。", "success");
-}
-
 function prefillAgentTaskInstruction(task) {
   if (task?.run_mode !== "agent") return;
   if (usesAgentValidationWorkbench(task)) return;
@@ -5618,176 +5293,6 @@ function downloadExcelAnalysis() {
 
 function previewWordReport() {
   openWordPreviewDialog();
-}
-
-const PURGE_SUMMARY_FIELDS = [
-  ["datasets", "数据集"],
-  ["joins", "JOIN"],
-  ["plans", "计划"],
-  ["experiments", "实验"],
-  ["model_artifacts", "模型产物"],
-  ["strategies", "策略"],
-  ["child_tasks", "子验证任务"],
-  ["owned_batch_material_trees", "平台持有的批次上传材料"],
-];
-
-function taskPurgeApiBase(task) {
-  if (isValidationBatchTask(task)) return `api/validation-batches/${task.id}`;
-  return `api/tasks/${task.id}`;
-}
-
-function validatedValidationBatchPurgeSummary(preview) {
-  const invalid = () => {
-    throw new Error("invalid validation batch purge preview");
-  };
-  if (!preview || typeof preview !== "object" || Array.isArray(preview)) invalid();
-  const summary = preview.purge_summary;
-  if (!summary || typeof summary !== "object" || Array.isArray(summary)) invalid();
-  const requiredCounts = [
-    preview.task_count,
-    preview.child_task_count,
-    preview.active_job_count,
-    preview.owned_batch_material_tree_count,
-    summary.child_tasks,
-    summary.owned_batch_material_trees,
-  ];
-  if (!requiredCounts.every((value) => Number.isSafeInteger(value) && value >= 0)) {
-    invalid();
-  }
-  if (
-    preview.child_task_count < 1
-    || preview.child_task_count > 10
-    || preview.task_count !== preview.child_task_count + 1
-    || preview.child_task_count !== summary.child_tasks
-    || preview.owned_batch_material_tree_count !== summary.owned_batch_material_trees
-    || preview.owned_batch_material_tree_count > 1
-  ) {
-    invalid();
-  }
-  if (
-    !Object.values(summary).every(
-      (value) => Number.isSafeInteger(value) && value >= 0,
-    )
-  ) {
-    invalid();
-  }
-  return summary;
-}
-
-async function loadTaskPurgeSummary(task) {
-  try {
-    const preview = await api(`${taskPurgeApiBase(task)}/purge-preview`);
-    const summary = isValidationBatchTask(task)
-      ? validatedValidationBatchPurgeSummary(preview)
-      : preview && preview.purge_summary ? preview.purge_summary : null;
-    if (!summary) return [];
-    // V3 UI-4: readable names behind each count (uploaded file names, plan
-    // templates, model types); the dialog lists them instead of bare counts.
-    const names = preview?.purge_names && typeof preview.purge_names === "object"
-      ? preview.purge_names
-      : {};
-    const items = [];
-    for (const [key, label] of PURGE_SUMMARY_FIELDS) {
-      if (!summary[key]) continue;
-      const item = { key, label, count: summary[key] };
-      if (Array.isArray(names[key])) item.names = names[key];
-      if (key === "datasets" && names.derived_datasets) item.extra = names.derived_datasets;
-      items.push(item);
-    }
-    return items;
-  } catch (error) {
-    // A batch DELETE cascades to child tasks and owned uploads.  Never fall
-    // back to an empty confirmation scope if its dedicated preview is down.
-    if (isValidationBatchTask(task)) throw error;
-    return [];
-  }
-}
-
-async function reconcileTaskBeforeDelete(task) {
-  // Local ownership cannot be disproved by a server read: a POST may still be
-  // waiting to dispatch or return. Its own finally releases the lease.
-  return task;
-}
-
-async function deleteTask(task) {
-  if (!task) return;
-  const targetTask = await reconcileTaskBeforeDelete(task);
-  if (!targetTask) {
-    setActionStatus("任务已不存在。", "success");
-    return;
-  }
-  if (taskBusyAction(targetTask.id)) {
-    setActionStatus("当前任务正在处理，请先停止或稍后再删除。", "error");
-    return;
-  }
-  if (taskServerBusyAction(targetTask)) {
-    setActionStatus("运行中的任务不能删除。", "error");
-    return;
-  }
-  let purgeItems = [];
-  try {
-    purgeItems = await loadTaskPurgeSummary(targetTask);
-  } catch (error) {
-    setActionStatus(
-      "无法读取批次删除范围，已停止删除。",
-      "error",
-      String(error?.message || error || "请稍后重试。"),
-    );
-    return;
-  }
-  const taskName = taskDisplayName(targetTask);
-  const deletingBatch = isValidationBatchTask(targetTask);
-  const childTaskCount = Number(
-    purgeItems.find((item) => item.key === "child_tasks")?.count || 0,
-  );
-  const ownedMaterialTreeCount = Number(
-    purgeItems.find((item) => item.key === "owned_batch_material_trees")?.count || 0,
-  );
-  const batchDeleteScope = deletingBatch
-    ? `将级联删除 ${childTaskCount} 个子验证任务、任务记录和本地输出文件${
-        ownedMaterialTreeCount ? "，以及平台持有的批次上传材料" : ""
-      }；外部手动材料路径不会删除，操作不能撤销。`
-    : "任务记录与本地输出文件将被移除，不能撤销。";
-  const confirmed = await showPlatformConfirm({
-    title: "删除任务",
-    message: `确认删除${deletingBatch ? "验证批次" : "任务"}「${taskName}」？${batchDeleteScope}`,
-    messageParts: [
-      { text: deletingBatch ? "确认删除验证批次" : "确认删除任务" },
-      { text: `「${taskName}」`, strong: true },
-      { text: `？${batchDeleteScope}` },
-    ],
-    purgeItems,
-    confirmText: "删除",
-    cancelText: "取消",
-    tone: "danger",
-  });
-  if (!confirmed) {
-    setActionStatus("已取消删除。");
-    return;
-  }
-
-  const busy = claimBusy("delete", "正在删除任务...", targetTask.id);
-  if (!busy) return;
-  try {
-    setActionStatus("正在删除任务...", "busy");
-    renderAll();
-    await api(taskPurgeApiBase(targetTask), { method: "DELETE" });
-    if (taskSession.taskId === targetTask.id) {
-      setSelectedTask(null);
-      rememberSelectedTaskId(null);
-    }
-    resultScroll.forgetPosition(targetTask.id);
-    persistResultScrollPositions();
-    await refreshTasks();
-    renderStoredStateSummaries();
-    await loadReportFields();
-    setActionStatus("任务已删除。", "success");
-  } catch (error) {
-    setActionStatus(error.message || "删除任务失败。", "error");
-  } finally {
-    releaseBusy(busy);
-    renderAll();
-  }
 }
 
 async function runAction(action, options = {}) {

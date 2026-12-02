@@ -114,29 +114,44 @@ process.stdout.write(JSON.stringify({{loads,activeTimers,listeners:listeners.siz
 
 @pytest.mark.parametrize("reject", [False, True])
 def test_batch_auto_run_releases_lock_after_settlement(reject):
-    source = APP_JS.read_text(encoding="utf-8")
-    function = _function(source, "async function continueAgentValidationBatch")
-    payload = _run(_session("task-A") + f"""
-let agentBatchAutoRunPromise = null;
-let calls = 0;
+    module = (APP_JS.parent / "js" / "validation-batch-auto-run.js").as_uri()
+    payload = _run(f"""
+import {{ createValidationBatchAutoRun }} from {json.dumps(module)};
+const task = {{id: "parent", run_mode: "agent", task_type: "validation_batch"}};
+const calls = [];
 let settle;
-const usesAgentValidationWorkbench = () => true;
-function runContinueAgentValidationBatch() {{
-  calls += 1;
-  return new Promise((resolve, reject) => {{
-    settle = () => {'reject(new Error("failure"))' if reject else 'resolve()'};
-  }});
+const mode = {json.dumps("reject" if reject else "resolve")};
+const controller = createValidationBatchAutoRun({{
+  taskSession: {{task, taskId: task.id}}, composerPreferences: {{}},
+  renderAgentAcceptanceModePreference() {{}},
+  validationBatchPanelController: {{selectTask: async () => {{}}, selectChild() {{}}}},
+  api: async path => path.includes("validation-batches") ? {{
+    batch: {{status: "pending"}}, items: [{{id: "i", child_task_id: "child", ordinal: 1}}]
+  }} : {{status: "created"}},
+  llmSettingsController: {{settings: {{enabled_models: ["synthetic"]}}}},
+  setActionStatus() {{}}, applyProjectedValidationChild: async () => {{}},
+  dispatchAgentValidation(id) {{
+    calls.push(id);
+    return new Promise((resolve, reject) => {{
+      settle = () => mode === "reject" ? reject(Error("injected")) : resolve({{status:"awaiting_confirmation"}});
+    }});
+  }},
+  renderEmptyConversationAction() {{ calls.push("render"); }}
+}});
+async function finish(requests) {{
+  await new Promise(resolve => setImmediate(resolve));
+  const running = controller.running;
+  settle();
+  const results = await Promise.allSettled(requests);
+  return {{running, settled: results.map(r => r.status), cleared: !controller.running}};
 }}
-{function}
-const first = continueAgentValidationBatch();
-const duplicate = continueAgentValidationBatch();
-const concurrentCalls = calls;
-settle();
-await Promise.allSettled([first, duplicate]);
-const cleared = agentBatchAutoRunPromise === null;
-const second = continueAgentValidationBatch();
-settle();
-await Promise.allSettled([second]);
-process.stdout.write(JSON.stringify({{concurrentCalls, cleared, calls}}));
+const first = await finish([controller.continueAgentValidationBatch(), controller.continueAgentValidationBatch()]);
+const retry = await finish([controller.continueAgentValidationBatch()]);
+process.stdout.write(JSON.stringify({{first, retry, calls}}));
 """)
-    assert payload == {"concurrentCalls": 1, "cleared": True, "calls": 2}
+    status = "rejected" if reject else "fulfilled"
+    assert payload == {
+        "first": {"running": True, "settled": [status, status], "cleared": True},
+        "retry": {"running": True, "settled": [status], "cleared": True},
+        "calls": ["child", "render", "child", "render"],
+    }

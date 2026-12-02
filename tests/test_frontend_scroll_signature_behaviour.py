@@ -158,21 +158,22 @@ def test_delete_refuses_tasks_with_a_server_job_but_not_a_stale_status():
     run_node('''
 let serverBusy = true;
 const statuses = [];
-const reconcileTaskBeforeDelete = async task => task;
 const taskBusyAction = () => null;
 const taskServerBusyAction = () => serverBusy;
 const setActionStatus = (message, kind) => statuses.push([message, kind || "info"]);
-const loadTaskPurgeSummary = async () => [];
 const taskDisplayName = task => task.id;
-const isValidationBatchTask = () => false;
 const showPlatformConfirm = async () => false;
+const {createTaskDeletionController} = await import("./marvis/static/js/task-deletion.js");
+const deleteTask = createTaskDeletionController({
+  api: async () => ({}), taskBusyAction, taskServerBusyAction, taskDisplayName, setActionStatus, showPlatformConfirm,
+});
 await deleteTask({ id: "a", status: "succeeded", active_job_kind: "metrics" });
 assert.deepEqual(statuses.at(-1), ["运行中的任务不能删除。", "error"]);
 serverBusy = false;
 // A stale "running" status without a server job goes on to the confirmation.
 await deleteTask({ id: "a", status: "running" });
 assert.deepEqual(statuses.at(-1), ["已取消删除。", "info"]);
-''', "async function deleteTask(")
+''')
 
 
 def test_agent_markdown_keeps_ordered_section_numbers_across_blank_lines():

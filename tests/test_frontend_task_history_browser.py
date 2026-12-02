@@ -1,7 +1,7 @@
 """Real app/browser journeys for task Back/Forward and draft protection."""
 import os
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 
@@ -79,13 +79,11 @@ def _select(page, task_id):
 
 
 def _selected(page, task_id):
-    page.wait_for_function("id => new URL(location.href).searchParams.get('task') === id", arg=task_id)
+    page.wait_for_url(lambda url: parse_qs(urlparse(url).query).get("task") == [task_id])
     page.locator(f'[data-task-id="{task_id}"] .task-row[aria-current="true"]').wait_for()
     page.locator("#validationWorkspace:not(.is-task-content-loading):not(.is-task-content-settling)").wait_for()
     expected_title = "模型验证批次" if task_id == "batch" else f"导航任务 {task_id}"
-    page.wait_for_function(
-        "title => document.getElementById('currentTaskTitle').textContent.includes(title)", arg=expected_title,
-    )
+    page.locator("#currentTaskTitle").filter(has_text=expected_title).wait_for()
 
 
 def _cancel_draft_navigation(page):
@@ -105,7 +103,7 @@ def test_real_app_home_tasks_back_forward_and_reload(navigation_page):
     page.go_back()
     _selected(page, "a")
     page.go_back()
-    page.wait_for_function("!new URL(location.href).searchParams.has('task')")
+    page.wait_for_url(lambda url: "task" not in parse_qs(urlparse(url).query))
     assert page.locator("#validationWorkspace").evaluate("e=>e.classList.contains('is-empty')")
     page.go_forward()
     _selected(page, "a")
@@ -113,7 +111,7 @@ def test_real_app_home_tasks_back_forward_and_reload(navigation_page):
     page.wait_for_selector("body:not(.app-booting)")
     _selected(page, "a")
     page.locator("#createTaskOpenButton").click()
-    page.wait_for_function("!new URL(location.href).searchParams.has('task')")
+    page.wait_for_url(lambda url: "task" not in parse_qs(urlparse(url).query))
     page.go_back()
     _selected(page, "a")
     assert errors == []
@@ -151,15 +149,15 @@ def test_real_app_dirty_cancel_preserves_url_draft_and_back_destination(navigati
 def test_real_app_batch_model_switch_replaces_entry_and_back_restores_item(navigation_page):
     page, errors, _ = navigation_page
     _select(page, "batch")
-    page.wait_for_function("new URL(location.href).searchParams.get('item') === 'model-1'")
+    page.wait_for_url(lambda url: parse_qs(urlparse(url).query).get("item") == ["model-1"])
     length = page.evaluate("history.length")
     page.locator('#validationBatchSwitcher [data-batch-switch-child="model-2"]').click()
-    page.wait_for_function("new URL(location.href).searchParams.get('item') === 'model-2'")
+    page.wait_for_url(lambda url: parse_qs(urlparse(url).query).get("item") == ["model-2"])
     assert page.evaluate("history.length") == length
     _select(page, "a")
     page.go_back()
     _selected(page, "batch")
-    page.wait_for_function("new URL(location.href).searchParams.get('item') === 'model-2'")
+    page.wait_for_url(lambda url: parse_qs(urlparse(url).query).get("item") == ["model-2"])
     page.locator('#validationBatchSwitcher [data-batch-switch-child="model-2"][aria-checked="true"]').wait_for()
     assert page.evaluate("history.length") == length + 1
     page.reload()
@@ -167,3 +165,44 @@ def test_real_app_batch_model_switch_replaces_entry_and_back_restores_item(navig
     _selected(page, "batch")
     page.locator('#validationBatchSwitcher [data-batch-switch-child="model-2"][aria-checked="true"]').wait_for()
     assert errors == []
+
+
+def test_sidebar_delete_previews_scope_and_drops_selected_task_after_confirmation(navigation_page):
+    page, errors, _ = navigation_page
+    _select(page, "a")
+    _selected(page, "a")
+    row = page.locator('.task-row-shell[data-task-id="a"]')
+    remaining = [{**_real_modeling_task(), "id": "b"}]
+    previews = []
+    deleted = []
+
+    def preview(route):
+        previews.append(route.request.method)
+        route.fulfill(json={"purge_summary": {"datasets": 1}, "purge_names": {"datasets": ["sample.csv"]}})
+
+    def delete(route):
+        if route.request.method != "DELETE":
+            return route.fallback()
+        deleted.append("a")
+        route.fulfill(json={"deleted": True})
+
+    page.route("**/api/tasks/a/purge-preview", preview)
+    page.route("**/api/tasks/a", delete)
+    row.hover()
+    row.locator(".delete-task-button").click()
+    dialog = page.locator("#platformConfirmDialog[open]")
+    assert "导航任务 a" in dialog.inner_text()
+    assert "sample.csv" in dialog.inner_text()
+    dialog.locator("#platformConfirmCancelButton").click()
+    assert deleted == []
+    assert row.count() == 1
+
+    row.hover()
+    row.locator(".delete-task-button").click()
+    page.route("**/api/tasks", lambda route: route.fulfill(json=remaining))
+    dialog.locator("#platformConfirmConfirmButton").click()
+    row.wait_for(state="detached")
+    page.wait_for_url(lambda url: "task" not in parse_qs(urlparse(url).query))
+    assert previews == ["GET", "GET"]
+    assert deleted == ["a"]
+    assert not errors

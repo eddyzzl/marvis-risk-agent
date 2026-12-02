@@ -183,38 +183,47 @@ await confirmStart({status:'awaiting_confirmation',itemCount:2});
 assert.match(confirmation.message,/所有模型输入合同已确认/);assert.match(confirmation.message,/不会自动启动/);
 const panel={dataset:{},innerHTML:'',classList:{contains:()=>false,remove(){},add(){}}};
 const $=()=>panel;const selectedTaskIsValidationBatch=()=>true;
-const renderWorkflowStepper=()=>calls.push('stepper'),syncScanContractCheck=()=>calls.push('scan');
+const renderWorkflowStepper=()=>calls.push('stepper');
+globalThis.document={querySelector:()=>null};
 const validationBatchPanelController={markContractConfirmed:id=>calls.push(['confirmed',id])};
+const {createValidationContractPanel}=await import('./marvis/static/js/validation-contract-panel.js');
+const {renderValidationInputContract}=createValidationContractPanel({$,taskSession,selectedTaskIsValidationBatch,renderWorkflowStepper,validationBatchPanelController});
 renderValidationInputContract({status:'ready',revision:2},{taskId:'child',parentTaskId:'parent'});
 assert.match(panel.innerHTML,/此模型的验证字段已经确认/);
 assert.doesNotMatch(panel.innerHTML,/请继续确认其他待确认模型|仍有.*等待/);
 assert.deepEqual(calls.at(-1),['confirmed','child']);
-''', 'function renderValidationInputContract(',
+''',
          declarations=f"const refreshParentTask={refresh};\nconst confirmStart={confirm};\n")
 
 
 def test_app_batch_delete_routes_preview_and_delete_together_and_fails_closed():
     _run(r'''
-const isValidationBatchTask=task=>task.task_type==='validation_batch';
-const PURGE_SUMMARY_FIELDS=[['child_tasks','子任务'],['owned_batch_material_trees','上传材料']];
 const taskBusyAction=()=>'';const taskServerBusyAction=()=>'';const taskDisplayName=task=>task.id;
 const statuses=[];const setActionStatus=(...args)=>statuses.push(args);let fail=false;
 const api=async(url,options={})=>{calls.push([url,options.method||'GET']);
   if(fail)throw Error('preview unavailable');
   return {task_count:3,child_task_count:2,active_job_count:0,owned_batch_material_tree_count:1,
     purge_summary:{child_tasks:2,owned_batch_material_trees:1}};};
-const showPlatformConfirm=async options=>{assert.match(options.message,/2 个子验证任务/);return true;};
+const showPlatformConfirm=async options=>{if (options.message.includes("验证批次")) assert.match(options.message,/2 个子验证任务/);return true;};
 const claimBusy=()=>({});const releaseBusy=()=>{};const renderAll=()=>{};
-const resultScrollPositionsByTask=new Map();const persistResultScrollPositions=()=>{};
-const refreshTasks=async()=>{};const renderStoredStateSummaries=()=>{};const loadReportFields=async()=>{};
+const deleted=[];
+
+const {createTaskDeletionController} = await import("./marvis/static/js/task-deletion.js");
+const deleteTask = createTaskDeletionController({
+  api, taskBusyAction, taskServerBusyAction, taskDisplayName, setActionStatus,
+  showPlatformConfirm, claimBusy, releaseBusy, renderAll, afterDelete: async id => deleted.push(id),
+});
 await deleteTask({id:'batch',task_type:'validation_batch'});
 assert.deepEqual(calls,[['api/validation-batches/batch/purge-preview','GET'],['api/validation-batches/batch','DELETE']]);
+assert.deepEqual(deleted,['batch']);
+assert.deepEqual(statuses.at(-1),['任务已删除。','success']);
 calls.length=0;fail=true;await deleteTask({id:'batch',task_type:'validation_batch'});
 assert.deepEqual(calls,[['api/validation-batches/batch/purge-preview','GET']]);
 assert.match(statuses.at(-1)[0],/已停止删除/);
-assert.equal(taskPurgeApiBase({id:'single',task_type:'validation'}),'api/tasks/single');
-''', 'function taskPurgeApiBase(', 'function validatedValidationBatchPurgeSummary(',
-         'async function loadTaskPurgeSummary(', 'async function reconcileTaskBeforeDelete(', 'async function deleteTask(')
+fail=false;calls.length=0;await deleteTask({id:'single',task_type:'validation'});
+assert.deepEqual(calls,[['api/tasks/single/purge-preview','GET'],['api/tasks/single','DELETE']]);
+assert.deepEqual(deleted,['batch','single']);
+''')
 
 
 def test_app_candidate_submit_callback_settles_real_poller_and_refreshes_exactly_once():
