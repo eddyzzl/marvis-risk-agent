@@ -476,7 +476,6 @@ def with_reply_language(system_prompt: str, prompt_name: str | None = None) -> s
 # ------------------------------------------------------------------ middleware
 _BODY_TEXT_FIELDS = ("content", "goal", "message", "user_message", "instruction")
 _MAX_SNIFF_BYTES = 1024 * 1024
-_MAX_LOCALIZE_BYTES = 32 * 1024 * 1024
 
 
 def _user_text(body: bytes) -> str:
@@ -494,14 +493,14 @@ def _user_text(body: bytes) -> str:
 
 
 class UiLocaleMiddleware:
-    """Pure ASGI middleware, registered outermost.
+    """Pure ASGI middleware, registered inside response compression.
 
     - Sets ``UI_LOCALE`` from ``X-MARVIS-UI-Locale``. ``REPLY_LANGUAGE`` is the
       language of the user text in a small JSON ``POST`` body; the
       ``X-MARVIS-Reply-Language`` hint (the open task's last typed language) is
       used only when the body has none, or when ``X-MARVIS-Reply-Source:
-      quick-reply`` marks the body as a platform command. Being pure ASGI and
-      outermost, both values reach sync endpoints and ``BackgroundTasks``.
+      quick-reply`` marks the body as a platform command. Both context values
+      reach sync endpoints and ``BackgroundTasks``.
     - In the English UI locale, rewrites JSON ``/api/`` responses through
       ``localize_payload``. Chinese requests pass through byte for byte.
     """
@@ -575,38 +574,35 @@ class UiLocaleMiddleware:
 
     @staticmethod
     def _localizing_send(send, *, prose_only: bool = False):
-        state: dict[str, Any] = {"start": None, "chunks": [], "size": 0, "passthrough": False}
+        start = None
 
         async def wrapped(message):
+            nonlocal start
             kind = message.get("type")
             if kind == "http.response.start":
                 headers = {name.lower(): value for name, value in message.get("headers") or []}
                 content_type = headers.get(b"content-type", b"").decode("latin-1").lower()
-                if "application/json" not in content_type or b"content-encoding" in headers:
-                    state["passthrough"] = True
+                if "application/json" in content_type and b"content-encoding" not in headers:
+                    start = message
+                else:
                     await send(message)
-                    return
-                state["start"] = message
                 return
-            if kind != "http.response.body" or state["passthrough"]:
+            if kind != "http.response.body" or start is None:
                 await send(message)
                 return
-            state["chunks"].append(message.get("body", b""))
-            state["size"] += len(state["chunks"][-1])
-            if message.get("more_body") and state["size"] <= _MAX_LOCALIZE_BYTES:
-                return
-            body = b"".join(state["chunks"])
-            start = dict(state["start"])
+            response_start = dict(start)
+            start = None
+            # A native streaming response must reach its consumer as each chunk
+            # arrives. Only ordinary single-body JSON is eligible for rewriting.
             if not message.get("more_body"):
-                # Complete body: localize it and fix the length to match.
-                body = _localized_body(body, prose_only=prose_only)
-                start["headers"] = [
+                body = _localized_body(message.get("body", b""), prose_only=prose_only)
+                response_start["headers"] = [
                     (name, str(len(body)).encode() if name.lower() == b"content-length" else value)
-                    for name, value in start.get("headers") or []
+                    for name, value in response_start.get("headers") or []
                 ]
-            await send(start)
-            await send({"type": "http.response.body", "body": body, "more_body": bool(message.get("more_body"))})
-            state["passthrough"] = True
+                message = {**message, "body": body}
+            await send(response_start)
+            await send(message)
 
         return wrapped
 
