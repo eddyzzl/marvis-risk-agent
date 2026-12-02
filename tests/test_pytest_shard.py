@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 from collections import Counter
+import json
 from pathlib import Path
 import re
 from types import SimpleNamespace
 
 import pytest
 
-from scripts.pytest_shard import pytest_collection_modifyitems, shard_config, shard_for_nodeid
+from scripts.pytest_shard import (
+    _FilePhaseTimes, _recorded_assignments, pytest_collection_modifyitems, shard_config, shard_for_nodeid,
+)
 
 
 @pytest.mark.parametrize("total", [4, 8])
@@ -107,6 +110,50 @@ def test_explicit_missing_shard_timings_fail_loudly(monkeypatch, tmp_path):
     monkeypatch.setenv("PYTEST_SHARD_TOTAL", "8")
     with pytest.raises(pytest.UsageError, match="Missing shard timing file"):
         pytest_collection_modifyitems(SimpleNamespace(rootpath=tmp_path, getoption=lambda _: Path("missing.csv")), [])
+
+
+def test_recorded_assignments_keep_shared_consumers_together_as_new_files_arrive(tmp_path, monkeypatch):
+    names = ["a.py", "b.py", "c.py", "new.py"]
+    files = ["tests/test_" + name for name in names]
+    (tmp_path / "tests").mkdir()
+    for file in files:
+        (tmp_path / file).write_text("# test\n")
+    timings = tmp_path / "timings.csv"
+    timings.write_text("file,total_seconds,shard_2\n" +
+                       f"{files[0]},50,1\n{files[1]},50,1\n{files[2]},40,2\ntests/test_removed.py,500,2\n")
+    config = SimpleNamespace(rootpath=tmp_path, getoption=lambda _: timings,
+                             hook=SimpleNamespace(pytest_deselected=lambda **kw: None))
+    monkeypatch.setenv("PYTEST_SHARD_TOTAL", "2")
+    selected = []
+    for index in range(2):
+        monkeypatch.setenv("PYTEST_SHARD_INDEX", str(index))
+        items = [SimpleNamespace(nodeid=file + "::test_any") for file in files]
+        pytest_collection_modifyitems(config, items)
+        selected.append([i.nodeid.partition("::")[0] for i in items])
+    assert selected == [files[:2], files[2:]]
+    assert _recorded_assignments(timings, 4) == {}
+
+
+@pytest.mark.parametrize("entries", ["tests/a.py,1\ntests/a.py,2", "tests/a.py,3"])
+def test_invalid_recorded_owner_is_rejected(tmp_path, entries):
+    table = tmp_path / "invalid.csv"
+    table.write_text("file,shard_2\n" + entries)
+    with pytest.raises(pytest.UsageError, match="Invalid shard_2 assignment"):
+        _recorded_assignments(table, 2)
+
+
+def test_file_phase_summary_aggregates_without_exposing_parameter_ids():
+    times = _FilePhaseTimes()
+    for phase, duration in [("setup", 0.4), ("call", 1.5), ("call", 2.5), ("teardown", 0.3)]:
+        times.pytest_runtest_logreport(SimpleNamespace(
+            nodeid="tests/test_suite.py::test_example[private-value]", when=phase, duration=duration,
+        ))
+    lines = []
+    times.pytest_terminal_summary(SimpleNamespace(write_line=lines.append))
+    line, = lines
+    assert json.loads(line.removeprefix("shard_file_seconds ")) == {
+        "file": "tests/test_suite.py", "setup": 0.4, "call": 4.0, "teardown": 0.3,
+    }
 
 
 @pytest.mark.parametrize("job_name", ["fast_tests", "full_checks"])

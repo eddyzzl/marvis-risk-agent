@@ -56,6 +56,7 @@ def file_weights(
 
 def balanced_file_groups(
     files: Iterable[str], total: int, *, root: Path, timings: Path = DEFAULT_TIMINGS,
+    fixed_assignments: dict[str, int] | None = None,
 ) -> list[list[str]]:
     """Longest files first, each assigned to the currently lightest group."""
     if total < 1:
@@ -63,7 +64,12 @@ def balanced_file_groups(
     weights = file_weights(files, root=root, timings=timings)
     groups: list[list[str]] = [[] for _ in range(total)]
     loads = [0.0] * total
-    for path in sorted(weights, key=lambda path: (-weights[path], path)):
+    assigned = fixed_assignments or {}
+    for path in sorted(weights.keys() & assigned.keys()):
+        index = assigned[path]
+        groups[index].append(path)
+        loads[index] += weights[path]
+    for path in sorted(weights.keys() - assigned.keys(), key=lambda path: (-weights[path], path)):
         index = min(range(total), key=lambda index: (loads[index], len(groups[index]), index))
         groups[index].append(path)
         loads[index] += weights[path]
