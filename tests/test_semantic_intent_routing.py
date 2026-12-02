@@ -723,6 +723,22 @@ def test_router_receives_bounded_intent_meanings_not_keyword_rules():
     }
 
 
+def test_both_strategy_passes_describe_candidate_consequences_and_observed_groups():
+    instruction = "比较不同准入门槛下的结果。"
+    reply = _reply(intent=INTENT_STRATEGY_WORKFLOW, quote=instruction)
+    client = FakeClient([reply, reply])
+    decision = route_semantic_intent(
+        client, task_type="strategy", instruction=instruction, context={"has_ready_dataset": True},
+        allowed_intents=(INTENT_STRATEGY_WORKFLOW, INTENT_ADHOC_QUERY, INTENT_NONE),
+    )
+    assert decision.accepted
+    assert [call["caller"] for call in client.calls] == ["semantic_intent_router", "semantic_intent_reviewer"]
+    for call in client.calls:
+        definitions = json.loads(call["user_prompt"])["intent_definitions"]
+        strategy = definitions[INTENT_STRATEGY_WORKFLOW]
+        assert "候选策略" in strategy and "实际决策" in strategy and "adhoc_query" in strategy
+
+
 def test_disagreement_malformed_and_low_confidence_all_fail_closed():
     instruction = "做收益测算"
     profit = _reply(intent=INTENT_RISK_PROFITABILITY, quote=instruction)

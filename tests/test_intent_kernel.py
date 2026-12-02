@@ -208,7 +208,7 @@ def test_catalogue_and_wire_schema_match_current_frozen_owner():
     previous = dict(frozen._INTENT_DEFINITIONS)
     updated = current.pop(strategy)
     assert updated.startswith(previous.pop(strategy))
-    assert hashlib.sha256(updated.encode()).hexdigest() == '9d4a6e7126ddc878188c638996e46a7093c36d1efe99472c8f46dfdacbb2d93c'
+    assert hashlib.sha256(updated.encode()).hexdigest() == '6a3e0f3650a85c79456335d9ee7f97ca8c22d7cc62c2a36066b8e7dec977c1ec'
     assert current == previous
     allowed = sorted(frozen.ALL_SEMANTIC_INTENTS)
     assert intent_contracts._schema(allowed) == frozen._schema(allowed)
