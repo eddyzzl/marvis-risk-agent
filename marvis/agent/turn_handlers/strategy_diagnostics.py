@@ -12,6 +12,7 @@ from .data_context import _modeling_data_runtime
 
 
 def compile_chinese_diagnostic(runtime, task, text):
+    from marvis.agent.strategy_request_compiler import validate_strategy_request
     from marvis.agent.strategy_request_compiler.diagnostics import chinese_diagnostic_request
     from marvis.repositories.data_workspace import DataWorkspaceRepository
 
@@ -19,7 +20,7 @@ def compile_chinese_diagnostic(runtime, task, text):
     snapshot = DataWorkspaceRepository(runtime.settings.db_path).get_or_default(task.id)
     datasets = registry.list_for_task(task.id)
     return chinese_diagnostic_request(
-        text, datasets=datasets,
+        text, datasets=datasets, validate_request=validate_strategy_request,
         dataset_names={dataset.id: (registry.source_identity(dataset.id) or {}).get("original_name")
                        for dataset in datasets},
         current_dataset_id=snapshot.active_dataset_id, target_col=task.target_col,

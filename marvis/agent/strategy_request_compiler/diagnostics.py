@@ -165,7 +165,7 @@ _NATURAL_COMMAND = re.compile(
 
 
 def chinese_diagnostic_request(
-    text, *, datasets, dataset_names=None, current_dataset_id=None, target_col=None,
+    text, *, datasets, validate_request, dataset_names=None, current_dataset_id=None, target_col=None,
 ):
     """Compile a complete Chinese request locally with no model-supplied facts.
 
@@ -173,8 +173,6 @@ def chinese_diagnostic_request(
     caller provides only the current task's catalogue; this function never scans
     files or chooses a dataset when the user did not identify one.
     """
-    from .core import validate_strategy_request
-
     targets = [key for key, pattern in _SUBJECTS.items() if pattern.search(text)]
     if not targets:
         return None
@@ -256,7 +254,7 @@ def chinese_diagnostic_request(
         names = [_NATURAL_CONTROLS.get(key, ("目标列",))[0] for key in missing]
         names.extend(_NATURAL_DECLARATIONS[key][0] for key in missing_declarations)
         return clarify("请补充" + "、".join(names) + "；不能从文件名、字段或模型推断这些事实。", *missing, *missing_declarations)
-    return validate_strategy_request(
+    return validate_request(
         {"request_kind": "standard_workflow", "workflow": workflow, "workflow_inputs": inputs},
         allowed_columns=(), target_col=target_col,
     )
