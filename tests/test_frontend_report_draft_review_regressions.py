@@ -76,7 +76,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createTaskActivityOwner } from './marvis/static/js/task-activity.js';
 import { createTaskSession } from './marvis/static/js/task-session.js';
-import { createReportDraftState } from './marvis/static/js/report-draft-state.js';
+import { createReportDraftWorkspace } from './marvis/static/js/report-draft-workspace.js';
 import { latestPendingReportDraftMessageId, hasReportDraftValues, reportDraftCardHtml, reportDraftPreviewHtml } from './marvis/static/js/report-draft-table.js';
 const app = fs.readFileSync('./marvis/static/app.js', 'utf8');
 const values = (text) => ({ 'TEXT:final_validation_conclusion': text });
@@ -110,9 +110,9 @@ function setup(api) {
     setBusy:()=>{},api,renderAgentConversation:()=>{},pollAgentMessagesUntilSettled:async()=>{},
     refreshTasks:async()=>{},setActionStatus:()=>{},loadAgentMessages:async()=>{}};
   taskSession.replaceMessages(taskRequests.capture(), [message('a')]);
-  context.updateReportDraftSaveStatus = extract(context, 'updateReportDraftSaveStatus', 'setReportDraftExpanded');
-  const state = createReportDraftState({delay:100000,api,onChange:context.updateReportDraftSaveStatus});
-  context.reportDraftState = state;
+  const editor = createReportDraftWorkspace(context);
+  const state = context.reportDraftState = editor.reportDraftState;
+  context.renderReportDraftWorkspace = editor.renderReportDraftWorkspace;
   return {context,state,fields,status,confirm,panel};
 }
 
@@ -120,7 +120,7 @@ function setup(api) {
 // must survive that transient empty projection, including after an offline save.
 const switched = setup(async()=>({message:message('a',1)}));
 switched.state.receive('a',message('a')); switched.state.edit('a',values('unsaved A'));
-const render = extract(switched.context,'renderReportDraftWorkspace','renderAgentConversation');
+const render = switched.context.renderReportDraftWorkspace;
 switched.context.taskSession.replaceMessages(switched.context.taskRequests.capture(), [message('b')]); render();
 assert.equal(switched.state.get('a').conflict,undefined);
 switched.context.taskSession.replaceMessages(switched.context.taskRequests.capture(), [message('a')]); render();
@@ -146,7 +146,7 @@ const incomplete = setup(async()=>({message:message('a',1)}));
 const emptyDraft = message('a',1);
 emptyDraft.metadata.draft_values = values('');
 incomplete.context.taskSession.replaceMessages(incomplete.context.taskRequests.capture(), [message('a'),emptyDraft]);
-extract(incomplete.context,'renderReportDraftWorkspace','renderAgentConversation')();
+incomplete.context.renderReportDraftWorkspace();
 assert.equal(incomplete.state.get('a').values['TEXT:final_validation_conclusion'],'');
 assert.match(incomplete.panel.innerHTML,/data-report-draft-editable="true"/);
 assert.equal(incomplete.fields[0].readOnly,false);

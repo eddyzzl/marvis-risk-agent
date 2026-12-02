@@ -88,18 +88,19 @@ assert.deepEqual(calls[2],['discard','current']);assert.equal(confirming,false);
 
 def test_report_workspace_renders_editable_native_draft_and_hides_when_absent():
     _run(r'''
-import {reportDraftCardHtml,latestPendingReportDraftMessageId,hasReportDraftValues} from './marvis/static/js/report-draft-table.js';
-import {createReportDraftState} from './marvis/static/js/report-draft-state.js';
+import {createReportDraftWorkspace} from './marvis/static/js/report-draft-workspace.js';
 taskSession.selectTask({id:'task',task_type:'validation',model_name:'用户模型'});
-const workbenchTask=()=>taskSession.task,workbenchTaskId=()=>taskSession.taskId,selectedTaskIsAgentMode=()=>true;
-const panel={hidden:false,innerHTML:'',querySelectorAll:()=>[]};const $=()=>panel;
-const reportDraftState=createReportDraftState({api:async()=>{throw Error('no save expected');}});
-const updateReportDraftSaveStatus=()=>{};renderReportDraftWorkspace();assert.equal(panel.hidden,true);
+const panel={hidden:false,innerHTML:'',querySelector:()=>null,querySelectorAll:()=>[]};
+const {renderReportDraftWorkspace}=createReportDraftWorkspace({
+  taskSession,workbenchTask:()=>taskSession.task,workbenchTaskId:()=>taskSession.taskId,
+  selectedTaskIsAgentMode:()=>true,$:()=>panel,api:async()=>{throw Error('no save expected');},
+});
+renderReportDraftWorkspace();assert.equal(panel.hidden,true);
 taskSession.replaceMessages(taskSession.requests.capture(),[{id:'draft',role:'assistant',stage:'word_conclusion_draft',metadata:{
  report_revision:0,draft_edit_revision:0,draft_values:{'TEXT:final_validation_conclusion':'确认文本'}}}]);
 renderReportDraftWorkspace();assert.equal(panel.hidden,false);assert.match(panel.innerHTML,/确认文本/);
 assert.match(panel.innerHTML,/data-report-draft-task-id="task"/);assert.match(panel.innerHTML,/data-report-draft-confirm/);
-''', 'function renderReportDraftWorkspace(')
+''')
 
 
 def test_batch_upload_file_roles_and_bounds_and_single_file_roles():

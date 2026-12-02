@@ -1,5 +1,6 @@
 // Edits stay in memory until saved to this task's local database. Never put
 // report narratives in browser storage or Agent memory.
+/** @param {{api?: typeof import("./api.js").api, onChange?: (id: string, state: Record<string, any>) => void, delay?: number}} options */
 export function createReportDraftState({ api, onChange = () => {}, delay = 650 } = {}) {
   const entries = new Map();
   const timers = new Map();
