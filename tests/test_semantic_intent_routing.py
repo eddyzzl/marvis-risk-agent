@@ -737,6 +737,8 @@ def test_both_strategy_passes_describe_candidate_consequences_and_observed_group
         definitions = json.loads(call["user_prompt"])["intent_definitions"]
         strategy = definitions[INTENT_STRATEGY_WORKFLOW]
         assert "候选策略" in strategy and "实际决策" in strategy and "adhoc_query" in strategy
+        assert "评分" in strategy and "候选切分" in strategy
+        assert "swap set" in strategy and "换入" in strategy and "换出" in strategy
 
 
 def test_disagreement_malformed_and_low_confidence_all_fail_closed():
