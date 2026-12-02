@@ -2,8 +2,9 @@
 
 import sqlite3
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Request
 
+from marvis.errors import domain_error
 from marvis.download_snapshot import attachment_response
 from marvis.production_governance.router import _local_principal_id
 from marvis.risk_context.feature_factory_service import FeatureFactoryError, FeatureFactoryInput, FeatureFactoryService
@@ -14,7 +15,7 @@ router = APIRouter(prefix="/api/tasks/{task_id}/feature-factory/requests", tags=
 
 def _error(exc):
     known = isinstance(exc, FeatureFactoryError)
-    raise HTTPException(exc.status if known else 403 if isinstance(exc, PermissionError) else 409, {
+    raise domain_error(exc.status if known else 403 if isinstance(exc, PermissionError) else 409, {
         "code": exc.code if known else "feature_factory_material_invalid",
         "message": "当前会话、来源或结果未通过核验，请刷新并检查原任务。",
     }) from None

@@ -9,7 +9,10 @@ from unittest.mock import patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from marvis.db import PlanRepository, PluginRepository, TaskRepository, connect, init_db
+from marvis.db_schema import connect, init_db
+from marvis.repositories.plans import PlanRepository
+from marvis.repositories.plugins import PluginRepository
+from marvis.repositories.tasks import TaskRepository
 from marvis.domain import TaskCreate
 from marvis.orchestrator.contracts import Plan, PlanStatus, PlanStep, StepStatus, plan_fingerprint
 from marvis.orchestrator.intent import IntentRouter

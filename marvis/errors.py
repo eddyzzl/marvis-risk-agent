@@ -30,7 +30,7 @@ from fastapi import HTTPException
 from marvis.error_kinds import ErrorKind
 
 
-def not_found(detail: str) -> HTTPException:
+def not_found(detail: object) -> HTTPException:
     """404 -- requested resource does not exist. ``detail`` is passed verbatim."""
     return HTTPException(status_code=404, detail=detail)
 

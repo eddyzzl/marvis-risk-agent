@@ -1,7 +1,8 @@
 """Task-scoped two-person authorization for preregistered local trial enrollment."""
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Query, Request
 
+from marvis.errors import conflict, domain_error, not_found
 from marvis.decision_twin.trial_design import (
     TrialApproval,
     TrialDesign,
@@ -25,11 +26,11 @@ def _invoke(task_id, request, method, *args, **kwargs):
         service = RandomizedTrials(request.app.state.settings, task_id)
         return getattr(service, method)(*args, actor=actor, **kwargs)
     except (DecisionError, SourceError) as exc:
-        raise HTTPException(exc.status, {"code": exc.code}) from exc
+        raise domain_error(exc.status, {"code": exc.code}) from exc
     except KeyError as exc:
-        raise HTTPException(404, {"code": "randomized_trial_source_missing"}) from exc
+        raise not_found({"code": "randomized_trial_source_missing"}) from exc
     except (ValueError, RuntimeError) as exc:
-        raise HTTPException(409, {"code": "randomized_trial_material_invalid"}) from exc
+        raise conflict({"code": "randomized_trial_material_invalid"}) from exc
 
 
 @router.post("", status_code=201)
