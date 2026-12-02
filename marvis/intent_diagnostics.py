@@ -66,6 +66,8 @@ _FAILURES = _FAILURES | {
     for prefix in ("semantic_intent_router_", "semantic_intent_reviewer_")
     for code in _FAILURES
 }
+# This source-level authorization veto has no router or repair variants.
+_FAILURES = _FAILURES | {"conditional_instruction"}
 _FLAGS = frozenset(
     {
         "is_question",

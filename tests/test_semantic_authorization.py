@@ -66,6 +66,18 @@ def _assert_live_compatible_strict_call(call: dict) -> None:
     assert call["json_schema"]["schema"]["additionalProperties"] is False
 
 
+def test_conditional_source_veto_survives_diagnostic_serialization():
+    instruction = "如果材料齐全就开始"
+    result = _review(FakeClient(_reply(evidence_quote="开始")), instruction=instruction)
+
+    assert result.authorized is False
+    encoded = json.dumps(result.diagnostics, ensure_ascii=False)
+    record = json.loads(encoded)
+    assert record["accepted"] is False
+    assert record.get("failure_code") == "conditional_instruction"
+    assert "开始" not in encoded
+
+
 def test_valid_high_confidence_exact_quote_authorizes():
     client = FakeClient(_reply())
 
