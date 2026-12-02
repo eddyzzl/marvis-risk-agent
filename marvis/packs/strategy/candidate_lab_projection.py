@@ -14,6 +14,7 @@ from marvis.packs.strategy._shared import (
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from functools import wraps
 import hashlib
 import hmac
 import json
@@ -30,6 +31,7 @@ from marvis.packs.strategy._shared_serialization import (
 )
 from marvis.data.backend import DataBackend
 from marvis.data.registry import DatasetRegistry
+from marvis.packs.strategy.projection_values import freeze_json, independent_json
 from marvis.repositories.modeling import ModelingRepository
 from marvis.repositories.tasks import TaskRepository
 from marvis.domain import STRATEGY_TYPES
@@ -194,11 +196,9 @@ from marvis.packs.strategy.scorecard_candidate import (
     SCORECARD_CUTOFF_SELECTION_ARTIFACT_KIND,
     SCORECARD_CUTOFF_SELECTION_ARTIFACT_SCHEMA_VERSION,
     SCORECARD_CUTOFF_SELECTION_ORIGIN_TOOL,
-    canonical_scorecard_band_asset_json,
-    canonical_scorecard_cutoff_selection_json,
+    validated_scorecard_band_asset_bytes,
+    validated_scorecard_selection_bytes,
     scorecard_cutoff_selection_to_verified_candidate_fragment,
-    validate_scorecard_band_asset,
-    validate_scorecard_cutoff_selection,
 )
 from marvis.packs.strategy.sample_design_v2_tools import (
     SAMPLE_DESIGN_V2_ARTIFACT_SCHEMA_VERSION,
@@ -410,8 +410,9 @@ class _ProjectionContext:
     task_id: str
     artifact_repository: TaskArtifactRepository
     budget: _ProjectionBudget
-    raw_cache: dict[tuple[str, str], bytes] = field(default_factory=dict)
-    verified_cache: dict[tuple[str, str], Any] = field(default_factory=dict)
+    # A context belongs to one DB, workspace, task and projection request.
+    _raw_cache: dict[str, bytes] = field(default_factory=dict, init=False)
+    _verified_cache: dict[tuple[Any, str, str | None], Any] = field(default_factory=dict, init=False)
     scorecard_source_cache: set[str] = field(default_factory=set)
     scorecard_runtime: Any | None = None
     verified_pool_entry_replays: set[tuple[str, str]] = field(
@@ -420,6 +421,35 @@ class _ProjectionContext:
     pool_entry_replays_in_progress: set[tuple[str, str]] = field(
         default_factory=set
     )
+
+
+def _reuse_verified_record(loader):
+    """Only results returned by this source loader can populate its request-local cache."""
+    @wraps(loader)
+    def verified(context, record, *, source=None):
+        # Capture each registry field before verification. Interactive selection loaders
+        # also consume a parent edge, so its complete ref belongs to the identity.
+        row = _canonical_mapping_bytes(record)
+        edge = None
+        if source is not None:
+            # These are the four inputs consumed by both interactive frontier loaders.
+            # The pool still compares the entire replayed source and execution afterward.
+            edge = _canonical_mapping_bytes({
+                key: source.get(key) for key in ("artifact_id", "artifact_content_hash", "asset_id", "asset_hash")
+            })
+        key = (
+            loader,
+            hashlib.sha256(row).hexdigest(),
+            hashlib.sha256(edge).hexdigest() if edge is not None else None,
+        )
+        cached = context._verified_cache.get(key)
+        if cached is not None:
+            return independent_json(cached)
+        arguments = {"source": json.loads(edge)} if edge is not None else {}
+        value = loader(context, json.loads(row), **arguments)
+        context._verified_cache[key] = freeze_json(value)
+        return value
+    return verified
 
 
 def build_strategy_candidate_lab_projection(settings, task_id: str) -> dict[str, Any]:
@@ -2258,7 +2288,7 @@ def _project_pool_add_sources(
                 "asset_id": provenance.get("semantic_tree_id"),
                 "asset_hash": provenance.get("tree_hash"),
             }
-            fragment = verifier(context, source_binding, record)
+            fragment = verifier(context, record, source=source_binding)
             projected.append(
                 (
                     record,
@@ -2778,19 +2808,11 @@ def _project_cross_rule_candidate(
     }
 
 
+@_reuse_verified_record
 def _verified_univariate_source(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = (
-        _text(record.get("id"), "univariate artifact id"),
-        _sha256(record.get("content_hash"), "univariate content hash"),
-    )
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        if not isinstance(cached, dict) or cached.get("kind") != "univariate":
-            raise CandidateLabProjectionError("artifact verification cache drifted")
-        return cached
     raw = _read_candidate_record(
         context,
         record,
@@ -2852,7 +2874,6 @@ def _verified_univariate_source(
         "artifact_schema_version": artifact_schema,
         "registry_metadata_hash": registry_metadata_hash,
     }
-    context.verified_cache[cache_key] = verified
     return verified
 
 
@@ -2929,19 +2950,11 @@ def _cross_summary_projection(summary: Mapping[str, Any]) -> dict[str, Any]:
     return {key: summary[key] for key in fields}
 
 
+@_reuse_verified_record
 def _verified_cross_matrix_source(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = (
-        _text(record.get("id"), "cross-matrix artifact id"),
-        _sha256(record.get("content_hash"), "cross-matrix content hash"),
-    )
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        if not isinstance(cached, dict) or cached.get("kind") != "cross_matrix":
-            raise CandidateLabProjectionError("artifact verification cache drifted")
-        return cached
     raw = _read_candidate_record(
         context,
         record,
@@ -3036,7 +3049,6 @@ def _verified_cross_matrix_source(
         "artifact_schema_version": artifact_schema,
         "raw": raw,
     }
-    context.verified_cache[cache_key] = verified
     return verified
 
 
@@ -3487,19 +3499,11 @@ def _interactive_tree_topology_pointers(
     }
 
 
+@_reuse_verified_record
 def _verified_automatic_tree_source(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = (
-        _text(record.get("id"), "automatic-tree artifact id"),
-        _sha256(record.get("content_hash"), "automatic-tree content hash"),
-    )
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        if not isinstance(cached, dict) or cached.get("kind") != "automatic_tree":
-            raise CandidateLabProjectionError("artifact verification cache drifted")
-        return cached
     raw = _read_candidate_record(
         context,
         record,
@@ -3530,7 +3534,6 @@ def _verified_automatic_tree_source(
         "artifact_schema_version": AUTOMATIC_TREE_ASSET_ARTIFACT_SCHEMA_VERSION,
         "raw": raw,
     }
-    context.verified_cache[cache_key] = verified
     return verified
 
 
@@ -3667,16 +3670,11 @@ def _project_scorecard_cutoff_selection(
     }
 
 
+@_reuse_verified_record
 def _verified_scorecard_band_source(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = _record_cache_key(record)
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        if not isinstance(cached, dict) or cached.get("kind") != "scorecard_band":
-            raise CandidateLabProjectionError("artifact verification cache drifted")
-        return cached
     raw = _read_candidate_record(
         context,
         record,
@@ -3684,13 +3682,10 @@ def _verified_scorecard_band_source(
         origin_tool=SCORECARD_BAND_ASSET_ORIGIN_TOOL,
         directory_name="strategy_scorecard_candidates",
     )
-    asset = validate_scorecard_band_asset(
+    asset, canonical = validated_scorecard_band_asset_bytes(
         _json_object(raw, "scorecard band asset")
     )
-    _require_bytes_equal(
-        canonical_scorecard_band_asset_json(asset).encode("utf-8"),
-        raw,
-    )
+    _require_bytes_equal(canonical, raw)
     expected_path = (
         Path(context.settings.tasks_dir)
         / context.task_id
@@ -3728,7 +3723,6 @@ def _verified_scorecard_band_source(
         "provenance": dict(provenance),
         "raw": raw,
     }
-    context.verified_cache[cache_key] = verified
     return verified
 
 
@@ -3760,19 +3754,11 @@ def _scorecard_live_runtime(context: _ProjectionContext) -> Any:
     return runtime
 
 
+@_reuse_verified_record
 def _verified_scorecard_cutoff_selection(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = _record_cache_key(record)
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        if (
-            not isinstance(cached, dict)
-            or cached.get("kind") != "scorecard_cutoff_selection"
-        ):
-            raise CandidateLabProjectionError("artifact verification cache drifted")
-        return cached
     raw = _read_candidate_record(
         context,
         record,
@@ -3780,13 +3766,10 @@ def _verified_scorecard_cutoff_selection(
         origin_tool=SCORECARD_CUTOFF_SELECTION_ORIGIN_TOOL,
         directory_name="strategy_scorecard_candidates",
     )
-    selection = validate_scorecard_cutoff_selection(
+    selection, canonical = validated_scorecard_selection_bytes(
         _json_object(raw, "scorecard cutoff selection")
     )
-    _require_bytes_equal(
-        canonical_scorecard_cutoff_selection_json(selection).encode("utf-8"),
-        raw,
-    )
+    _require_bytes_equal(canonical, raw)
     expected_path = (
         Path(context.settings.tasks_dir)
         / context.task_id
@@ -3848,7 +3831,6 @@ def _verified_scorecard_cutoff_selection(
         "cutoff": cutoff,
         "fragment": fragment,
     }
-    context.verified_cache[cache_key] = verified
     return verified
 
 
@@ -4400,8 +4382,8 @@ def _verified_pool_source_fragment(
     ):
         return _verified_interactive_tree_selection_fragment(
             context,
-            source,
             record,
+            source=source,
         )
     if dispatch == (
         INTERACTIVE_TREE_FRONTIER_GROUP_SELECTION_ARTIFACT_KIND,
@@ -4409,8 +4391,8 @@ def _verified_pool_source_fragment(
     ):
         return _verified_interactive_tree_group_selection_fragment(
             context,
-            source,
             record,
+            source=source,
         )
     if dispatch == (
         VOTING_CANDIDATE_ARTIFACT_KIND,
@@ -4432,14 +4414,11 @@ def _verified_pool_source_fragment(
     raise CandidateLabProjectionError("pool source artifact contract is unsupported")
 
 
+@_reuse_verified_record
 def _verified_cross_rule_candidate_fragment(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = _record_cache_key(record)
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        return _cached_fragment(cached, "cross_rule_candidate_fragment")
     binding = _load_cross_rule_candidate_binding(context, record)
     identity = binding.search.evidence["identity"]
     fragment = cross_rule_candidate_to_verified_fragment(
@@ -4464,21 +4443,14 @@ def _verified_cross_rule_candidate_fragment(
             ],
         },
     )
-    context.verified_cache[cache_key] = {
-        "kind": "cross_rule_candidate_fragment",
-        "fragment": fragment,
-    }
     return fragment
 
 
+@_reuse_verified_record
 def _verified_univariate_asset_fragment(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = _record_cache_key(record)
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        return _cached_fragment(cached, "univariate_asset_fragment")
     raw = _read_candidate_record(
         context,
         record,
@@ -4556,21 +4528,14 @@ def _verified_univariate_asset_fragment(
         source_binding=source_binding,
         candidate_evidence=evidence,
     )
-    context.verified_cache[cache_key] = {
-        "kind": "univariate_asset_fragment",
-        "fragment": fragment,
-    }
     return fragment
 
 
+@_reuse_verified_record
 def _verified_cross_matrix_selection_fragment(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = _record_cache_key(record)
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        return _cached_fragment(cached, "cross_matrix_selection_fragment")
     raw = _read_candidate_record(
         context,
         record,
@@ -4622,21 +4587,14 @@ def _verified_cross_matrix_selection_fragment(
         selection_artifact_binding=_selection_binding(record, provenance),
         source_artifact_binding=source_binding,
     )
-    context.verified_cache[cache_key] = {
-        "kind": "cross_matrix_selection_fragment",
-        "fragment": fragment,
-    }
     return fragment
 
 
+@_reuse_verified_record
 def _verified_automatic_tree_selection_fragment(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = _record_cache_key(record)
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        return _cached_fragment(cached, "automatic_tree_selection_fragment")
     raw = _read_candidate_record(
         context,
         record,
@@ -4687,22 +4645,16 @@ def _verified_automatic_tree_selection_fragment(
         selection_artifact_binding=_selection_binding(record, provenance),
         tree_artifact_binding=source_binding,
     )
-    context.verified_cache[cache_key] = {
-        "kind": "automatic_tree_selection_fragment",
-        "fragment": fragment,
-    }
     return fragment
 
 
+@_reuse_verified_record
 def _verified_interactive_tree_selection_fragment(
     context: _ProjectionContext,
-    source: Mapping[str, Any],
     record: Mapping[str, Any],
+    *,
+    source: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = _record_cache_key(record)
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        return _cached_fragment(cached, "interactive_tree_selection_fragment")
     runtime = SimpleNamespace(
         settings=context.settings,
         task_artifacts=context.artifact_repository,
@@ -4748,25 +4700,16 @@ def _verified_interactive_tree_selection_fragment(
         raise CandidateLabProjectionError(
             "interactive-tree frontier selection verification failed"
         ) from exc
-    context.verified_cache[cache_key] = {
-        "kind": "interactive_tree_selection_fragment",
-        "fragment": fragment,
-    }
     return fragment
 
 
+@_reuse_verified_record
 def _verified_interactive_tree_group_selection_fragment(
     context: _ProjectionContext,
-    source: Mapping[str, Any],
     record: Mapping[str, Any],
+    *,
+    source: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = _record_cache_key(record)
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        return _cached_fragment(
-            cached,
-            "interactive_tree_group_selection_fragment",
-        )
     runtime = SimpleNamespace(
         settings=context.settings,
         task_artifacts=context.artifact_repository,
@@ -4812,21 +4755,14 @@ def _verified_interactive_tree_group_selection_fragment(
         raise CandidateLabProjectionError(
             "interactive-tree frontier group selection verification failed"
         ) from exc
-    context.verified_cache[cache_key] = {
-        "kind": "interactive_tree_group_selection_fragment",
-        "fragment": fragment,
-    }
     return fragment
 
 
+@_reuse_verified_record
 def _verified_voting_candidate_fragment(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = _record_cache_key(record)
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        return _cached_fragment(cached, "voting_candidate_fragment")
     raw = _read_candidate_record(
         context,
         record,
@@ -4899,23 +4835,14 @@ def _verified_voting_candidate_fragment(
             "asset_hash": asset["asset_hash"],
         },
     )
-    context.verified_cache[cache_key] = {
-        "kind": "voting_candidate_fragment",
-        "fragment": fragment,
-    }
     return fragment
 
 
+@_reuse_verified_record
 def _verified_pool_snapshot_record(
     context: _ProjectionContext,
     record: Mapping[str, Any],
 ) -> dict[str, Any]:
-    cache_key = _record_cache_key(record)
-    cached = context.verified_cache.get(cache_key)
-    if cached is not None:
-        if not isinstance(cached, dict) or cached.get("kind") != "pool_snapshot":
-            raise CandidateLabProjectionError("artifact verification cache drifted")
-        return cached["pool"]
     raw = _read_candidate_record(
         context,
         record,
@@ -4964,10 +4891,6 @@ def _verified_pool_snapshot_record(
     }
     if record["provenance"] != expected_provenance:
         raise CandidateLabProjectionError("pool artifact provenance drifted")
-    context.verified_cache[cache_key] = {
-        "kind": "pool_snapshot",
-        "pool": pool,
-    }
     return pool
 
 
@@ -5005,32 +4928,18 @@ def _selection_binding(
     }
 
 
-def _record_cache_key(record: Mapping[str, Any]) -> tuple[str, str]:
-    return (
-        _text(record.get("id"), "artifact id"),
-        _sha256(record.get("content_hash"), "artifact content hash"),
-    )
-
-
-def _cached_fragment(value: object, kind: str) -> dict[str, Any]:
-    if (
-        not isinstance(value, dict)
-        or value.get("kind") != kind
-        or not isinstance(value.get("fragment"), dict)
-    ):
-        raise CandidateLabProjectionError("artifact verification cache drifted")
-    return value["fragment"]
-
-
 def _canonical_mapping_hash(value: Mapping[str, Any]) -> str:
-    canonical = json.dumps(
+    return hashlib.sha256(_canonical_mapping_bytes(value)).hexdigest()
+
+
+def _canonical_mapping_bytes(value: Mapping[str, Any]) -> bytes:
+    return json.dumps(
         dict(value),
         ensure_ascii=False,
         sort_keys=True,
         separators=(",", ":"),
         allow_nan=False,
     ).encode("utf-8")
-    return hashlib.sha256(canonical).hexdigest()
 
 
 def _read_candidate_record(
@@ -5050,12 +4959,7 @@ def _read_candidate_record(
     )
     if path.parent != expected_directory or path.suffix != ".json":
         raise CandidateLabProjectionError("artifact path is not canonical")
-    raw = _read_record_bytes(context, record)
-    actual_hash = hashlib.sha256(raw).hexdigest()
-    expected_hash = _sha256(record["content_hash"], "artifact content_hash")
-    if not hmac.compare_digest(actual_hash, expected_hash):
-        raise CandidateLabProjectionError("artifact physical bytes drifted")
-    return raw
+    return _read_record_bytes(context, record, drift_error="artifact physical bytes drifted")
 
 
 def _require_source_artifact(
@@ -5081,20 +4985,18 @@ def _require_source_artifact(
         or not hmac.compare_digest(record["content_hash"], expected_hash)
     ):
         raise CandidateLabProjectionError("source artifact binding drifted")
-    raw = _read_record_bytes(context, record)
-    if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), expected_hash):
-        raise CandidateLabProjectionError("source artifact physical bytes drifted")
+    _read_record_bytes(context, record, drift_error="source artifact physical bytes drifted")
     return record
 
 
 def _read_record_bytes(
     context: _ProjectionContext,
     record: Mapping[str, Any],
+    *,
+    drift_error: str,
 ) -> bytes:
-    artifact_id = _text(record.get("id"), "artifact id")
-    content_hash = _sha256(record.get("content_hash"), "artifact content_hash")
-    cache_key = (artifact_id, content_hash)
-    cached = context.raw_cache.get(cache_key)
+    cache_key = _canonical_mapping_hash(record)
+    cached = context._raw_cache.get(cache_key)
     if cached is not None:
         return cached
     raw = _read_regular_file(
@@ -5103,7 +5005,9 @@ def _read_record_bytes(
         max_bytes=_MAX_ARTIFACT_BYTES,
         budget=context.budget,
     )
-    context.raw_cache[cache_key] = raw
+    if not hmac.compare_digest(hashlib.sha256(raw).hexdigest(), record["content_hash"]):
+        raise CandidateLabProjectionError(drift_error)
+    context._raw_cache[cache_key] = raw
     return raw
 
 

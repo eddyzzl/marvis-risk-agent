@@ -11,6 +11,7 @@ from marvis.packs.strategy import pool_tools
 from marvis.packs.strategy import tools as strategy_tools
 from marvis.packs.strategy.errors import StrategyError
 from marvis.repositories.strategy_pool import StrategyCandidatePoolRepository
+from tests.test_strategy_candidate_lab_api import CANDIDATE_LAB_VERIFICATION_ERROR
 from tests.test_strategy_pool_interactive_tree_frontier import (
     _action,
     _add_inputs,
@@ -270,6 +271,4 @@ def test_candidate_lab_group_source_tampering_fails_closed(
     )
 
     assert response.status_code == 409
-    assert response.json()["detail"] == (
-        "strategy candidate lab evidence verification failed"
-    )
+    assert response.json()["detail"] == CANDIDATE_LAB_VERIFICATION_ERROR

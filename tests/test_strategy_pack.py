@@ -554,6 +554,9 @@ def test_strategy_manifest_registers_expected_tools(tmp_path):
     )
 
     assert tool_names == {
+        "post_loan_early_warning",
+        "post_loan_limit_adjustment",
+        "post_loan_collection_scorecard",
         "bind_business_context",
         "diagnose_time_leakage",
         "diagnose_selection_bias",

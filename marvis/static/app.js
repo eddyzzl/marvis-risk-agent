@@ -1,3 +1,6 @@
+import { createWorkflowInspectors } from "./js/workflow-inspectors.js";
+import { createGovernanceSettings } from "./js/governance-settings.js";
+import { bindConversationInteractions, createConversationGateContexts } from "./js/conversation-interactions.js";
 import { createResultScrollController } from "./js/result-scroll.js";
 import { createLLMSettingsController } from "./js/llm-settings.js";
 import { createComposerPreferences } from "./js/composer-preferences.js";
@@ -21,15 +24,11 @@ import { createCollectionWorkspaceController } from "./js/collection-workspace-c
 import { createBusinessAcceptanceController } from "./js/business-acceptance.js";
 import { createOperationsController } from "./js/operations-controller.js";
 import { createOperationsExtensionsPanel } from "./js/operations-extensions-panel.js";
-import { createProductionGovernanceController } from "./js/production-governance-controller.js";
 import { createHistoricalReplayController } from "./js/historical-replay-controller.js";
 import { createWorkerIsolationPanel } from "./js/worker_isolation_panel.js";
 import { createNotebookTrustController } from "./js/notebook-trust.js";
 import { createRiskContextPanel } from "./js/risk-context-panel.js";
 import { createInstitutionAdapterPanel } from "./js/institution-adapter-panel.js";
-import { createInstitutionPanel } from "./js/institution_panel.js";
-import { createInstanceSynchronizationPanel } from "./js/instance_sync_panel.js";
-import { handleBusinessObjectiveEvent } from "./js/business-objective.js";
 import { api, sleep, describeError } from "./js/api.js";
 import { installUiFeedback, reportUiError } from "./js/ui-feedback.js";
 import {
@@ -137,12 +136,11 @@ import {
   preferredStartupTaskId,
   usesAgentValidationWorkbench,
 } from "./js/validation-batch.js";
-import { renderTierSettings, selectedTierStorageKey } from "./js/v2/capability.js";
+import { selectedTierStorageKey } from "./js/v2/capability.js";
 import { createDataWorkspaceController } from "./js/v2/data_workspace_controller.js";
 import { createDataWorkspacePanel } from "./js/v2/data_workspace_panel.js";
 import { createSqlImportPanel } from "./js/v2/sql_import_panel.js";
 import { createStrategyHistoryMappingPanel } from "./js/v2/strategy_history_mapping_panel.js";
-import { createGovernedCapabilitiesPanel } from "./js/governed_capabilities_panel.js";
 import {
   createLabelingSetupPanel,
 } from "./js/v2/labeling_setup_panel.js";
@@ -151,11 +149,7 @@ import {
   portfolioTurnUsesDeterministicRoute,
 } from "./js/v2/portfolio_setup_panel.js";
 import { uploadDataset } from "./js/v2/api_v2.js";
-import {
-  handleAdoptionConfirmClick as handleAdoptionConfirmClickController,
-  renderAdoptionGate as agentMessageAdoptionGateHtml,
-  submitAdoption as submitAdoptionController,
-} from "./js/v2/adoption_gate_controller.js";
+import { renderAdoptionGate as agentMessageAdoptionGateHtml } from "./js/v2/adoption_gate_controller.js";
 import {
   driverGateBodyHtml as driverGateBodyHtmlController,
   driverGateHasWidget as driverGateHasWidgetController,
@@ -164,7 +158,12 @@ import {
   gateMessageForCurrentTool,
   lastAssistantMessageId as lastAssistantMessageIdController,
 } from "./js/v2/driver_manual_analysis.js";
-import { emptyConversationAction, emptyConversationActionHtml, conversationActionCardHtml, handleConversationActionChange, handleConversationActionClick, settledConversationActionIds } from "./js/conversation-action-cards.js";
+import {
+  emptyConversationAction,
+  emptyConversationActionHtml,
+  conversationActionCardHtml,
+  settledConversationActionIds,
+} from "./js/conversation-action-cards.js";
 import { readableValueText } from "./js/table-presentation.js";
 import { createConversationResultFolds } from "./js/conversation-result-folds.js";
 import { createLazyRefreshPanel } from "./js/lazy-panel.js";
@@ -178,91 +177,29 @@ import {
   createDriverGateApi,
   driverGateActionable,
   driverGatePendingClaimSignature,
-  handleDriverConfirmClick as handleDriverConfirmClickController,
   reconcileDriverGateSubmissions,
   renderDriverGateButton,
-  submitDriverConfirm as submitDriverConfirmController,
 } from "./js/v2/driver_gate_confirm.js";
-import { mountGovernanceExtensionPanels } from "./js/v2/governance_extensions.js";
 import {
-  handleDatasetTablePointerOut,
-  handleDatasetTablePointerOver,
-} from "./js/v2/artifact_view.js";
-import {
-  handleC1ConfirmClick as handleC1ConfirmClickController,
-  handleC1PreviewClick as handleC1PreviewClickController,
-  handleC1RoleChange,
-  handleDedupConfirmClick as handleDedupConfirmClickController,
-  handleDedupExcludeClick as handleDedupExcludeClickController,
-  handleJoinKeyConfirmClick as handleJoinKeyConfirmClickController,
-  handleJoinKeyOptionChange,
   renderDedupPicker as agentMessageDedupPickerHtml,
   renderJoinKeyPicker as agentMessageJoinKeyPickerHtml,
   renderJoinC1Form as agentMessageC1FormHtml,
-  submitC1Assignment as submitC1AssignmentController,
-  submitDedupExclude as submitDedupExcludeController,
-  submitDedupStrategies as submitDedupStrategiesController,
-  submitJoinKeySelection as submitJoinKeySelectionController,
 } from "./js/v2/join_gate_controller.js";
-import {
-  handleModelingSetupInteraction,
-  handleModelingWeightAdjustClick as handleModelingWeightAdjustClickController,
-  renderModelingSetupPanel as agentMessageModelingSetupHtml,
-  submitModelingWeightAdjust as submitModelingWeightAdjustController,
-} from "./js/v2/modeling_setup_panel.js";
+import { renderModelingSetupPanel as agentMessageModelingSetupHtml } from "./js/v2/modeling_setup_panel.js";
 import { renderModelDeliveryPanel as agentMessageModelDeliveryHtml } from "./js/v2/model_delivery_panel.js";
-import { createModelMonitoringPanel } from "./js/v2/model_monitoring_panel.js";
-import { createModelDiagnosticPanel } from "./js/v2/model_diagnostic_panel.js";
-import { createFeatureFactoryPanel } from "./js/v2/feature_factory_panel.js";
-import { createCalibrationPanel } from "./js/v2/calibration_panel.js";
-import { createBadDefinitionPanel } from "./js/v2/bad_definition_panel.js";
-import { createDataCleanupPanel } from "./js/v2/data_cleanup_panel.js";
-import { createPostLoanPanel } from "./js/v2/post_loan_panel.js";
-import { createBusinessContextPanel } from "./js/v2/business_context_panel.js";
-import { createRejectInferencePanel } from "./js/v2/reject_inference_panel.js";
-import { createFeaturePreprocessingPanel } from "./js/v2/feature_preprocessing_panel.js";
-import { createFeatureDiagnosticPanel } from "./js/v2/feature_diagnostic_panel.js";
-import { createCorrelationDiagnosticPanel, createPsiDiagnosticPanel } from "./js/v2/population_diagnostic_panels.js";
 import {
   hideSupersededTuningThinking,
   normalizeModelTuningProgress,
   renderModelTuningMessageProgress,
 } from "./js/v2/model_tuning_progress.js";
-import {
-  mountWorkflowWidgetInteractions,
-} from "./js/v2/workflow_widgets.js";
-import {
-  handleFeatureBinningClick as handleFeatureBinningClickController,
-  renderFeatureBinningGate as agentMessageFeatureBinningHtml,
-} from "./js/v2/feature_binning_gate.js";
-import {
-  handleSpecialValueClick as handleSpecialValueClickController,
-  renderSpecialValueGate as agentMessageSpecialValuesHtml,
-} from "./js/v2/special_value_gate.js";
+import { renderFeatureBinningGate as agentMessageFeatureBinningHtml } from "./js/v2/feature_binning_gate.js";
+import { renderSpecialValueGate as agentMessageSpecialValuesHtml } from "./js/v2/special_value_gate.js";
 import {
   createPlanRailController,
   taskUsesPlanRail,
 } from "./js/v2/plan_rail_controller.js";
-import { renderPluginManager } from "./js/v2/plugin_manager.js";
+import { renderScreenGateTable as agentMessageScreenTableHtml } from "./js/v2/screen_gate_controller.js";
 import {
-  handleScreenAdjustClick as handleScreenAdjustClickController,
-  handleScreenAgentRecommendClick as handleScreenAgentRecommendClickController,
-  handleScreenBulkClick as handleScreenBulkClickController,
-  handleScreenChipClick as handleScreenChipClickController,
-  handleScreenConfirmClick as handleScreenConfirmClickController,
-  handleScreenPageClick as handleScreenPageClickController,
-  handleScreenMetricFilterInput as handleScreenMetricFilterInputController,
-  handleScreenPickChange as handleScreenPickChangeController,
-  handleScreenSearchInput as handleScreenSearchInputController,
-  handleScreenSortClick as handleScreenSortClickController,
-  renderScreenGateTable as agentMessageScreenTableHtml,
-  submitScreenSelection as submitScreenSelectionController,
-  submitScreenThresholdAdjust as submitScreenThresholdAdjustController,
-} from "./js/v2/screen_gate_controller.js";
-import { renderSkillManager } from "./js/v2/skill_manager.js";
-import {
-  handleStrategyClarificationChange,
-  handleStrategyClarificationSubmit as handleStrategyClarificationSubmitController,
   isStrategyClarificationMessage as isStrategyClarificationMessageController,
   renderStrategyClarification as agentMessageStrategyClarificationHtml,
 } from "./js/v2/strategy_clarification_controller.js";
@@ -384,9 +321,7 @@ const executionEnvironmentController = createExecutionEnvironmentController({
   },
 });
 const {
-  setExecutionEnvironmentStatus,
   renderExecutionEnvironmentSummary,
-  loadExecutionEnvironmentSettings,
   refreshExecutionEnvironmentOptions,
   handleExecutionEnvironmentListKeydown,
   handleExecutionEnvironmentListClick,
@@ -404,7 +339,7 @@ const llmSettingsController = createLLMSettingsController({
     }
   },
 });
-const { setLLMSettingsStatus, renderLLMSettingsSummary, loadLLMSettings } = llmSettingsController;
+const { renderLLMSettingsSummary, loadLLMSettings } = llmSettingsController;
 
 const composerPreferences = createComposerPreferences({ taskSession, findTaskInCache });
 const { applyAgentTaskComposerPreferences, resetAgentComposerToGlobalDefaults } = composerPreferences;
@@ -657,226 +592,17 @@ const portfolioSetupPanel = createPortfolioSetupPanel({
     setActionStatus("组合分析口径提交失败。", "error", String(error?.message || error || ""));
   },
 });
-const modelMonitoringPanel = createModelMonitoringPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成监控计划…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (_result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus("监控计划已生成，请在对话中确认。", "success");
-  },
-});
-const modelDiagnosticPanel = createModelDiagnosticPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成诊断计划…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充诊断口径。" : "诊断计划已生成，请审阅后开始。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const featurePreprocessingPanel = createFeaturePreprocessingPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成预处理提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充预处理口径。" : "预处理提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-  onDatasetPrepared: view => {
-    if (!taskRequests.current(view)) return;
-    workbenchChrome.openInspectorItem("dataWorkspacePanel");
-    setActionStatus("已选择数据，请检查字段语义并保存数据工作区。", "warning");
-  },
-});
-const featureDiagnosticPanel = createFeatureDiagnosticPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成分箱提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充分箱口径。" : "分箱提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const psiDiagnosticPanel = createPsiDiagnosticPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成诊断提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充诊断口径。" : "诊断提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const correlationDiagnosticPanel = createCorrelationDiagnosticPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成诊断提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充诊断口径。" : "诊断提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const rejectInferencePanel = createRejectInferencePanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成拒绝推断提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充拒绝推断口径。" : "拒绝推断提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-  onDatasetPrepared: view => {
-    if (!taskRequests.current(view)) return;
-    workbenchChrome.openInspectorItem("dataWorkspacePanel");
-    setActionStatus("已选择数据，请检查字段语义并保存数据工作区。", "warning");
-  },
-});
-const dataCleanupPanel = createDataCleanupPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成数据清理提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充数据清理口径。" : "数据清理提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const postLoanPanel = createPostLoanPanel({
-  getElementById: $, api, workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task, captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成贷后分析提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: (_result, view) => { if (taskRequests.current(view)) renderAll(); },
-});
-const businessContextPanel = createBusinessContextPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成业务上下文提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充业务上下文口径。" : "业务上下文提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const badDefinitionPanel = createBadDefinitionPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成坏定义建议提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充坏定义建议口径。" : "坏定义建议提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const calibrationPanel = createCalibrationPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成模型校准提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充模型校准口径。" : "模型校准提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-});
-const featureFactoryPanel = createFeatureFactoryPanel({
-  getElementById: $, api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: view => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在生成明细特征提案…", taskId, operation),
-  endActivity: releaseBusy,
-  onMessages: (messages, view) => taskSession.replaceMessages(view, messages),
-  onSubmitted: async (result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (taskRequests.current(view)) setActionStatus(result.status === "clarification_required" ? "请补充明细特征口径。" : "明细特征提案已生成，请在对话中审阅。", result.status === "clarification_required" ? "warning" : "success");
-  },
-  onDatasetPrepared: view => {
-    if (!taskRequests.current(view)) return;
-    workbenchChrome.openInspectorItem("dataWorkspacePanel");
-    setActionStatus("已选择特征宽表，请检查字段语义并保存数据工作区。", "warning");
-  },
-  onError: error => setActionStatus(error.message || "选择失败，请刷新后重试。", "error"),
+const workflowInspectors = createWorkflowInspectors({
+  taskSession, workspaceController: dataWorkspaceController, claimBusy, releaseBusy,
+  renderAll, reloadDataWorkspace, setActionStatus,
+  openWorkspace: () => workbenchChrome.openInspectorItem("dataWorkspacePanel"),
 });
 const agentMemoryPanel = createAgentMemoryPanelController({
   $,
   api,
   runAction,
   showPlatformConfirm,
-  openMemorySettings: (navKey, options) => openGovernanceSettingsCenter(navKey, options),
+  openMemorySettings: (navKey, options) => governanceSettings.open(navKey, options),
   openMemoryDetails: () => {
     // The management workspace is always visible now (no longer a fold), so
     // "查看记忆" just scrolls it into view within the 记忆 panel.
@@ -897,19 +623,7 @@ const planRailController = createPlanRailController({
   requestOwner: taskRequests,
   onPlanProjection: (view, taskId, plan) => {
     if (!taskSession.acceptPlan(view, taskId, plan)) return false;
-    modelMonitoringPanel.acceptPlan(plan);
-    modelDiagnosticPanel.acceptPlan(plan);
-    featureFactoryPanel.acceptPlan(plan);
-    featurePreprocessingPanel.acceptPlan(plan);
-    featureDiagnosticPanel.acceptPlan(plan);
-    psiDiagnosticPanel.acceptPlan(plan);
-    correlationDiagnosticPanel.acceptPlan(plan);
-    rejectInferencePanel.acceptPlan(plan);
-    calibrationPanel.acceptPlan(plan);
-    badDefinitionPanel.acceptPlan(plan);
-    dataCleanupPanel.acceptPlan(plan);
-    postLoanPanel.acceptPlan(plan);
-    businessContextPanel.acceptPlan(plan);
+    workflowInspectors.acceptPlan(plan);
     return true;
   },
   captureView: () => taskRequests.capture(),
@@ -1004,11 +718,7 @@ const operationsExtensionsPanel = createOperationsExtensionsPanel({
   getElement: () => $("operationsExtensionsPanel"), getTask: () => taskSession.task,
   captureView: () => taskRequests.capture(), isCurrentView: (view) => taskRequests.current(view),
 });
-const productionGovernanceController = createProductionGovernanceController({
-  root: $("productionGovernancePanel"),
-  isVisible: () => $("governanceSettingsDialog").open && activeGovernanceNav === "production",
-  openIdentity: () => { closeGovernanceSettingsDialog(); $("operationsOpenButton").click(); },
-});
+
 const blindOotController = createBlindOotController({
   root: $("blindOotPanel"), getTask: () => taskSession.task,
   openIdentity: () => $("operationsOpenButton").click(),
@@ -1071,12 +781,12 @@ const strategyHistoryMappingPanel = {
 const dataHistoryMappingPanel = createStrategyHistoryMappingPanel({
   root: $("dataHistoryMappingPanel"), taskTypes: ["data_join"], registerSources: true, hideOutsideTaskTypes: true,
 });
-const governedCapabilitiesPanel = createLazyRefreshPanel(() => createGovernedCapabilitiesPanel({ container: $("governedCapabilitiesPanel") }));
+
 const workerIsolationPanel = createLazyRefreshPanel(() => createWorkerIsolationPanel({ container: $("workerIsolationPanel"), onSettings: (settings) => {
   executionEnvironmentController.mergeSettings(settings);
 }, getPendingSettings: executionEnvironmentController.getSettings }));
-const institutionPanel = createLazyRefreshPanel(() => createInstitutionPanel({ container: $("institutionPanel"), onIdentityChange: () => window.location.reload() }));
-const instanceSynchronizationPanel = createLazyRefreshPanel(() => createInstanceSynchronizationPanel({ container: $("instanceSynchronizationPanel"), getTaskId: () => taskSession.taskId }));
+
+
 const taskSearchController = createTaskSearchController({
   getElementById: $,
   getQuery: taskListModel.getQuery,
@@ -1306,234 +1016,11 @@ function bindRunModeDeselectableCards() {
   createTaskDialog.bindRunModeDeselectableCards();
 }
 
-function openLLMSettingsDialog() {
-  setLLMSettingsStatus("正在读取大模型配置...");
-  openGovernanceSettingsCenter("llm");
-}
+const governanceSettings = createGovernanceSettings({
+  $, getTaskId: () => taskSession.taskId, runAction, showPlatformConfirm,
+  agentMemoryPanel, executionEnvironmentController, llmSettingsController, workerIsolationPanel,
+});
 
-const governanceSettingsCopy = {
-  "signed-capabilities": { title: "签名与版本", subtitle: "核验发布者、确认安装权限，并管理保留版本与回滚。" },
-  "institution": { title: "身份与资源授权", subtitle: "配置受信签发方、登录身份，以及按任务和资源授予权限。" },
-  "instance-sync": { title: "跨实例交接", subtitle: "核验节点和签名材料，接收准确资源版本并读取原生产物。" },
-  "execution-environment": {
-    title: "执行环境",
-    subtitle: "选择 Notebook 和工具运行使用的 Python 环境。",
-  },
-  llm: {
-    title: "模型引擎",
-    subtitle: "配置 Agent 会话可调用的大模型连接信息。",
-  },
-  production: {title:"决策服务与发布", subtitle:"构建冻结方案，通过独立审批、安装证据和治理指针管理本地决策服务。"},
-  "memory-policy": {
-    title: "记忆",
-    subtitle: "控制 Agent 记忆的引用范围与沉淀规则；下方可查看与管理已积累的记忆。",
-  },
-  plugins: {
-    title: "插件",
-    subtitle: "管理可调用工具包，启停插件并查看插件暴露的工具。",
-    extensionTitle: "插件",
-    extensionDescription: "管理可调用工具包，启停插件并查看插件暴露的工具。",
-  },
-  workflows: {
-    title: "Workflow 模板",
-    subtitle: "任务编排模板：内置模板开箱即用，也可以编写自定义模板扩展平台能力。",
-    extensionTitle: "Workflow 模板",
-    extensionDescription: "任务编排模板：内置模板开箱即用，也可以编写自定义模板扩展平台能力。",
-  },
-  capabilities: {
-    title: "能力档位",
-    subtitle: "选择 Agent 自治程度；证据、确认门和安全护栏保持不变。",
-    extensionTitle: "能力档位",
-    extensionDescription: "选择 Agent 自治程度；证据、确认门和安全护栏保持不变。",
-  },
-};
-
-let activeGovernanceNav = "execution-environment";
-
-function governanceNavButton(navKey) {
-  return document.querySelector(`[data-governance-nav="${navKey}"]`);
-}
-
-function activeGovernanceButton(navKey = activeGovernanceNav) {
-  return governanceNavButton(navKey) || governanceNavButton("execution-environment");
-}
-
-function setGovernanceCopy(navKey, button) {
-  const copy = governanceSettingsCopy[navKey] || governanceSettingsCopy["execution-environment"];
-  $("governanceSettingsTitle").textContent = copy.title;
-  $("governanceSettingsSubtitle").textContent = copy.subtitle;
-  if (button?.dataset?.extensionView) {
-    $("governanceExtensionTitle").textContent = copy.extensionTitle || copy.title;
-    $("governanceExtensionDescription").textContent = copy.extensionDescription || copy.subtitle;
-  }
-}
-
-// Single, context-aware refresh for the dialog title bar. Only panels that load
-// remote data appear here; execution-environment keeps its own 扫描环境 action.
-const governanceRefreshActions = {
-  "signed-capabilities": () => governedCapabilitiesPanel.refresh(),
-  "institution": () => institutionPanel.refresh(),
-  "instance-sync": () => instanceSynchronizationPanel.refresh(),
-  production: () => productionGovernanceController.refresh(),
-  plugins: () => runGovernanceExtensionAction(refreshGovernancePlugins),
-  workflows: () => runGovernanceExtensionAction(refreshGovernanceSkills),
-  capabilities: () => runGovernanceExtensionAction(refreshGovernanceCapability),
-};
-
-function syncGovernanceRefreshButton(navKey = activeGovernanceNav) {
-  const button = $("governanceRefreshButton");
-  if (!button) return;
-  const unavailable = !governanceRefreshActions[navKey];
-  button.classList.toggle("is-unavailable", unavailable);
-  button.disabled = unavailable;
-  button.setAttribute("aria-hidden", unavailable ? "true" : "false");
-}
-
-function refreshActiveGovernancePanel() {
-  const action = governanceRefreshActions[activeGovernanceNav];
-  if (!action) return;
-  const button = $("governanceRefreshButton");
-  if (button) {
-    button.classList.add("is-spinning");
-    window.setTimeout(() => button.classList.remove("is-spinning"), 700);
-  }
-  action();
-}
-
-function setGovernanceSettingsPanel(navKey = "execution-environment", options = {}) {
-  const button = activeGovernanceButton(navKey);
-  const group = button?.closest("details.governance-nav-group");
-  if (group) {
-    group.open = true;
-    if (Object.hasOwn(group.dataset, "searchOpen")) group.dataset.searchOpen = "true";
-  }
-  const normalizedNav = button?.dataset?.governanceNav || "execution-environment";
-  const panel = button?.dataset?.governancePanel || "execution-environment";
-  if (activeGovernanceNav === "production" && normalizedNav !== "production") productionGovernanceController.leave();
-  activeGovernanceNav = normalizedNav;
-  syncGovernanceRefreshButton(normalizedNav);
-  for (const item of document.querySelectorAll("[data-governance-nav]")) {
-    const selected = item === button;
-    item.classList.toggle("selected", selected);
-    item.setAttribute("aria-selected", selected ? "true" : "false");
-  }
-  for (const section of document.querySelectorAll("[data-governance-panel-content]")) {
-    section.classList.toggle("selected", section.dataset.governancePanelContent === panel);
-  }
-  const dialog = $("governanceSettingsDialog");
-  dialog.dataset.governanceActive = normalizedNav;
-  dialog.dataset.extensionView = button?.dataset?.extensionView || "";
-  setGovernanceCopy(normalizedNav, button);
-  if (panel === "extensions") {
-    mountGovernanceExtensions();
-    setGovernanceExtensionStatus("");
-  }
-}
-
-function refreshGovernancePanel(navKey = activeGovernanceNav, options = {}) {
-  if (navKey === "signed-capabilities" && options.load !== false) void governedCapabilitiesPanel.refresh();
-  if (navKey === "institution" && options.load !== false) void institutionPanel.refresh().catch(reportUiError);
-  if (navKey === "instance-sync" && options.load !== false) void instanceSynchronizationPanel.refresh().catch(reportUiError);
-  if (navKey === "execution-environment" && options.load !== false) void workerIsolationPanel.refresh().catch((error) => {
-    const message = error?.status === 401 ? "请先登录机构身份，再配置执行环境。"
-      : error?.status === 403 ? "当前身份不能配置执行环境，请由管理员处理。" : "执行设置读取失败，请刷新后重试。";
-    setExecutionEnvironmentStatus(message, "error");
-  });
-  if (navKey === "production" && options.load !== false) void productionGovernanceController.refresh();
-  const button = activeGovernanceButton(navKey);
-  if (button?.dataset?.governancePanel === "execution-environment" && options.load !== false) {
-    runAction(loadExecutionEnvironmentSettings, {
-      actionId: "executionEnvironment",
-      busyText: "正在读取执行环境...",
-      taskScoped: false,
-    });
-  }
-  if (button?.dataset?.governancePanel === "llm" && options.load !== false) {
-    runAction(loadLLMSettings, { actionId: "llmSettings", busyText: "正在读取大模型配置...", taskScoped: false });
-  }
-  if (button?.dataset?.governancePanel === "memory-policy" && options.load !== false) {
-    runAction(loadMemoryPolicySettings, { actionId: "memoryPolicy", busyText: "正在读取记忆策略...", taskScoped: false });
-    // The management workspace is always visible now, so load its records when
-    // the panel opens (once) instead of lazily on a fold's toggle event.
-    if (options.loadMemoryItems !== false && !agentMemoryPanel.hasItems()) {
-      runAction(loadAgentMemoryItems, { actionId: "agentMemory", busyText: "正在读取 Agent 记忆...", taskScoped: false });
-    }
-  }
-}
-
-function openGovernanceSettingsCenter(navKey = "execution-environment", options = {}) {
-  closeSidebarSettingsMenu();
-  setGovernanceSettingsPanel(navKey, { reloadMemory: false });
-  const dialog = $("governanceSettingsDialog");
-  if (!dialog.open) {
-    dialog.showModal();
-  }
-  refreshGovernancePanel(navKey, options);
-}
-
-function closeGovernanceSettingsDialog() {
-  $("governanceSettingsDialog").close();
-}
-
-function closeSidebarSettingsMenu() {
-  const settings = $("sidebarSettings");
-  if (!settings) return;
-  settings.open = false;
-}
-
-let sidebarSettingsOpenFrame = 0;
-
-function scheduleGovernanceSettingsFromSidebar() {
-  if (sidebarSettingsOpenFrame || $("governanceSettingsDialog")?.open) return;
-  sidebarSettingsOpenFrame = window.requestAnimationFrame(() => {
-    sidebarSettingsOpenFrame = 0;
-    openGovernanceSettingsCenter("execution-environment");
-  });
-}
-
-function handleGovernanceSettingsNavClick(event) {
-  const viewTab = event.target.closest("[data-agent-memory-view]");
-  if (viewTab) {
-    setAgentMemoryViewMode(viewTab.dataset.agentMemoryView, { reload: true });
-    return;
-  }
-  const jump = event.target.closest("[data-governance-jump]");
-  const navKey = jump
-    ? jump.dataset.governanceJump
-    : event.target.closest("[data-governance-nav]")?.dataset.governanceNav;
-  if (!navKey) return;
-  setGovernanceSettingsPanel(navKey, { reloadMemory: false });
-  refreshGovernancePanel(navKey);
-}
-
-function handleGovernanceSettingsSearch(event) {
-  const query = String(event.target.value || "").trim().toLowerCase();
-  let visibleCount = 0;
-  for (const item of document.querySelectorAll("[data-governance-nav]")) {
-    const hidden = Boolean(query && !item.textContent.toLowerCase().includes(query));
-    item.classList.toggle("hidden", hidden);
-    if (!hidden) visibleCount += 1;
-  }
-  for (const group of document.querySelectorAll(".governance-nav-group")) {
-    const visibleItems = group.querySelectorAll("[data-governance-nav]:not(.hidden)");
-    group.classList.toggle("hidden", visibleItems.length === 0);
-    if (group.matches("details")) {
-      if (query) {
-        if (!Object.hasOwn(group.dataset, "searchOpen")) group.dataset.searchOpen = String(group.open);
-        if (visibleItems.length) group.open = true;
-      } else if (Object.hasOwn(group.dataset, "searchOpen")) {
-        group.open = group.dataset.searchOpen === "true";
-        delete group.dataset.searchOpen;
-      }
-    }
-  }
-  const empty = $("governanceSettingsNavEmpty");
-  if (empty) empty.hidden = visibleCount !== 0;
-}
-
-function setAgentMemoryViewMode(mode, { reload = true } = {}) {
-  agentMemoryPanel.setViewMode(mode, { reload });
-}
 
 function openWordPreviewDialog() {
   const taskId = workbenchTaskId();
@@ -1664,7 +1151,7 @@ function renderBusyActivity(lease, active) {
   // itself must redraw the conversation (eval S6: the re-diagnosed join key
   // picker stayed read-only until a page reload). The render is signature-
   // guarded and only rebuilds when a gate's actionable state flips.
-  if (!active && typeof renderAgentConversation === "function") renderAgentConversation();
+  if (!active) renderAgentConversation();
 }
 
 function claimBusy(actionId, message = "", taskId = taskSession.taskId, operation = actionId) {
@@ -1685,74 +1172,6 @@ function setAgentMemoryStatus(message = "", kind = "") {
   agentMemoryPanel.setStatus(message, kind);
 }
 
-function setGovernanceExtensionStatus(message = "", kind = "") {
-  const status = $("governanceExtensionStatus");
-  if (!status) return;
-  status.textContent = message;
-  status.className = ["status", kind].filter(Boolean).join(" ");
-}
-
-function governanceExtensionActions() {
-  const showExtensionError = (message) => {
-    setGovernanceExtensionStatus(message || "操作失败", "error");
-  };
-  return {
-    pluginActions: {
-      showError: showExtensionError,
-      confirmRemove: (name) => showPlatformConfirm({
-        title: "移除插件",
-        message: `确定移除插件「${name}」？移除后该插件提供的工具将不可用。`,
-        confirmText: "移除",
-        cancelText: "取消",
-        tone: "danger",
-      }),
-    },
-    skillActions: {
-      showError: showExtensionError,
-    },
-    capabilityActions: {
-      showError: showExtensionError,
-    },
-  };
-}
-
-function mountGovernanceExtensions() {
-  const root = $("governanceExtensionMount");
-  return root ? mountGovernanceExtensionPanels(root, governanceExtensionActions()) : null;
-}
-
-async function refreshGovernancePlugins() {
-  const mounted = mountGovernanceExtensions();
-  if (!mounted) return;
-  const actions = governanceExtensionActions();
-  setGovernanceExtensionStatus("正在读取插件...");
-  await renderPluginManager(mounted.panels.pluginPanel, actions.pluginActions);
-  setGovernanceExtensionStatus("插件已更新。", "success");
-}
-
-async function refreshGovernanceSkills() {
-  const mounted = mountGovernanceExtensions();
-  if (!mounted) return;
-  const actions = governanceExtensionActions();
-  setGovernanceExtensionStatus("正在读取 Workflow 模板...");
-  await renderSkillManager(mounted.panels.skillPanel, actions.skillActions);
-  setGovernanceExtensionStatus("Workflow 模板已更新。", "success");
-}
-
-async function refreshGovernanceCapability() {
-  const mounted = mountGovernanceExtensions();
-  if (!mounted) return;
-  const actions = governanceExtensionActions();
-  setGovernanceExtensionStatus("正在读取能力档位...");
-  await renderTierSettings(mounted.panels.capabilityPanel, actions.capabilityActions);
-  setGovernanceExtensionStatus("能力档位已更新。", "success");
-}
-
-function runGovernanceExtensionAction(action) {
-  action().catch((error) => {
-    setGovernanceExtensionStatus(error?.message || "扩展设置操作失败", "error");
-  });
-}
 
 async function loadAgentMemoryItems() {
   return agentMemoryPanel.loadItems();
@@ -1802,56 +1221,6 @@ function requireTaskId(taskId, actionName = "当前操作") {
   return normalizedTaskId;
 }
 
-function setMemoryPolicyStatus(message, kind = "info") {
-  const status = $("memoryPolicyStatus");
-  if (!status) return;
-  status.textContent = message || "";
-  status.className = `status ${kind}`;
-}
-
-function applyMemoryPolicy(settings = {}) {
-  for (const input of document.querySelectorAll(".memory-policy-switch")) {
-    const key = input.dataset.memoryPolicy;
-    if (key && key in settings) input.checked = Boolean(settings[key]);
-  }
-}
-
-function collectMemoryPolicy() {
-  const out = {};
-  for (const input of document.querySelectorAll(".memory-policy-switch")) {
-    if (input.dataset.memoryPolicy) out[input.dataset.memoryPolicy] = Boolean(input.checked);
-  }
-  return out;
-}
-
-async function loadMemoryPolicySettings({ silent = false } = {}) {
-  try {
-    const payload = await api("/api/settings/memory-policy");
-    applyMemoryPolicy(payload.settings || {});
-    if (!silent) setMemoryPolicyStatus("");
-  } catch (error) {
-    if (!silent) setMemoryPolicyStatus(error.message || "记忆策略读取失败。", "error");
-  }
-}
-
-async function saveMemoryPolicySettings() {
-  try {
-    setMemoryPolicyStatus("正在保存记忆策略...");
-    const payload = await api("/api/settings/memory-policy", {
-      method: "PUT",
-      body: JSON.stringify(collectMemoryPolicy()),
-    });
-    applyMemoryPolicy(payload.settings || {});
-    setMemoryPolicyStatus("记忆策略已保存。", "success");
-  } catch (error) {
-    setMemoryPolicyStatus(error.message || "记忆策略保存失败。", "error");
-    loadMemoryPolicySettings({ silent: true });
-  }
-}
-
-function handleMemoryPolicyChange(event) {
-  if (event.target.closest(".memory-policy-switch")) saveMemoryPolicySettings();
-}
 
 function rememberSelectedTaskId(taskId, { historyMode = "replace", itemId: requestedItemId } = {}) {
   rememberStoredSelectedTaskId(selectedTaskStorageKey, taskId);
@@ -2121,8 +1490,7 @@ function workflowStepStatus(index, activeIndex, task = taskSession.task) {
   if (index === activeIndex && taskStopped(task)) return "stopped";
   // D6: the step the platform waits for the user to start (待继续) carries the
   // review state, so the rail shows the 等你 face on it as the title does.
-  const waitsOnUser = typeof taskResolvedStatus === "function"
-    && taskResolvedStatus(task)?.key === "awaiting_next";
+  const waitsOnUser = taskResolvedStatus(task)?.key === "awaiting_next";
   const nextOrPending = (nextIndex) => (index === nextIndex && waitsOnUser ? "review" : "pending");
   if (status === "created") return "pending";
   if (status === "scanned" || status === "configured") {
@@ -2809,19 +2177,7 @@ function selectTask(task, { historyMode = "replace", itemId } = {}) {
     strategyCandidateLabController.renderAvailability();
     labelingSetupPanel.renderAvailability();
     portfolioSetupPanel.renderAvailability();
-    modelMonitoringPanel.renderAvailability();
-    modelDiagnosticPanel.renderAvailability();
-    featureFactoryPanel.renderAvailability();
-    featurePreprocessingPanel.renderAvailability();
-    featureDiagnosticPanel.renderAvailability();
-    psiDiagnosticPanel.renderAvailability();
-    correlationDiagnosticPanel.renderAvailability();
-    rejectInferencePanel.renderAvailability();
-    calibrationPanel.renderAvailability();
-    badDefinitionPanel.renderAvailability();
-    dataCleanupPanel.renderAvailability();
-    postLoanPanel.renderAvailability();
-    businessContextPanel.renderAvailability();
+    workflowInspectors.renderAvailability();
     if (task.task_type === "strategy") {
       void strategyCandidateLabController.refresh(task.id, { silent: true });
     }
@@ -3050,7 +2406,7 @@ function renderScanResult(result, notebookCells = []) {
             `<span class="preflight-check-mark" aria-hidden="true">${mark}</span>`,
             `<span class="visually-hidden">${escapeHtml(statusText)}</span>`,
             `<strong>${escapeHtml(check.label || check.id || "检查项")}</strong>`,
-            `<small>${escapeHtml(typeof scanCheckMessage === "function" ? scanCheckMessage(check) : check.message || "")}</small>`,
+            `<small>${escapeHtml(scanCheckMessage(check))}</small>`,
             "</div>",
           ].join("");
         }),
@@ -3120,7 +2476,7 @@ function validationContractSelectHtml(contract, key, label, { requireExplicit = 
     ...values.map((value, index) => {
       // Structured candidates read as business words, not JSON (eval S1/S2).
       const text = value && typeof value === "object"
-        ? (typeof readableValueText === "function" ? readableValueText(value) : JSON.stringify(value))
+        ? readableValueText(value)
         : String(value);
       return `<option value="${index}">${escapeHtml(text)}</option>`;
     }),
@@ -3190,8 +2546,8 @@ function renderValidationInputContract(record, options = {}) {
   // The PMML run button and the scan card's contract line follow the
   // contract (stepActionBlockedReason, syncScanContractCheck).
   if (previousContractState !== `${taskId}|${record.status || ""}`) {
-    if (typeof renderWorkflowStepper === "function") renderWorkflowStepper();
-    if (typeof syncScanContractCheck === "function") syncScanContractCheck();
+    renderWorkflowStepper();
+    syncScanContractCheck();
   }
   taskSession.panels.contract.context = {
     taskId,
@@ -3906,19 +3262,7 @@ function renderAll() {
   strategyCandidateLabController.renderAvailability();
   labelingSetupPanel.renderAvailability();
   portfolioSetupPanel.renderAvailability();
-  modelMonitoringPanel.renderAvailability();
-  modelDiagnosticPanel.renderAvailability();
-  featureFactoryPanel.renderAvailability();
-  featurePreprocessingPanel.renderAvailability();
-  featureDiagnosticPanel.renderAvailability();
-  psiDiagnosticPanel.renderAvailability();
-  correlationDiagnosticPanel.renderAvailability();
-  rejectInferencePanel.renderAvailability();
-  calibrationPanel.renderAvailability();
-  badDefinitionPanel.renderAvailability();
-  dataCleanupPanel.renderAvailability();
-  postLoanPanel.renderAvailability();
-  businessContextPanel.renderAvailability();
+  workflowInspectors.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
   institutionAdapterPanel.render();
@@ -3943,19 +3287,7 @@ function renderChangedValidationViews() {
   strategyCandidateLabController.renderAvailability();
   labelingSetupPanel.renderAvailability();
   portfolioSetupPanel.renderAvailability();
-  modelMonitoringPanel.renderAvailability();
-  modelDiagnosticPanel.renderAvailability();
-  featureFactoryPanel.renderAvailability();
-  featurePreprocessingPanel.renderAvailability();
-  featureDiagnosticPanel.renderAvailability();
-  psiDiagnosticPanel.renderAvailability();
-  correlationDiagnosticPanel.renderAvailability();
-  rejectInferencePanel.renderAvailability();
-  calibrationPanel.renderAvailability();
-  badDefinitionPanel.renderAvailability();
-  dataCleanupPanel.renderAvailability();
-  postLoanPanel.renderAvailability();
-  businessContextPanel.renderAvailability();
+  workflowInspectors.renderAvailability();
   historicalReplayController.render();
   riskContextPanel.render();
   institutionAdapterPanel.render();
@@ -4216,7 +3548,7 @@ async function handleEmptyConversationAction(event) {
   const action = control.dataset.emptyConversationAction;
   if (action !== currentEmptyConversationAction()) return;
   event.preventDefault();
-  if (action === "configure") { openLLMSettingsDialog(); return; }
+  if (action === "configure") { governanceSettings.openModelSettings(); return; }
   if (action === "instruction") { $("agentComposerInput")?.focus(); return; }
   control.disabled = true;
   const view = taskRequests.capture();
@@ -4304,7 +3636,7 @@ function renderAgentConversation() {
   if (composerInput) {
     // V3 UI-6: the Agent's suggested reply for this turn shows as the
     // placeholder and → takes it; otherwise the plain prompt (not takeable).
-    const suggestion = isAgent && !showManualRiskIntake && typeof latestSuggestedReply === "function"
+    const suggestion = isAgent && !showManualRiskIntake
       ? latestSuggestedReply(taskSession.messages)
       : "";
     if (composerInput.dataset) composerInput.dataset.suggestion = suggestion;
@@ -4367,8 +3699,7 @@ function renderAgentConversation() {
       ? filterRecoveredWorkflowFailures(reportMessages, driverManualMessageStepStatus)
       : reportMessages,
   ), { isExcluded: message => agentMessageHasStructuredContent(message) || agentMessageIsResult(message) });
-  const reportArtifactsReady = typeof completedReportReadyForDownloads === "function"
-    && completedReportReadyForDownloads({ action: "report" });
+  const reportArtifactsReady = completedReportReadyForDownloads({ action: "report" });
   const currentPlanId = taskUsesPlanRail(taskSession.task)
     ? planRailController.planId(taskSession.taskId) : "";
   const contextSignature = JSON.stringify([
@@ -4962,260 +4293,16 @@ async function refreshDriverGateState(taskId) {
   }
 }
 
-function handleStrategyClarificationSubmit(event) {
-  return handleStrategyClarificationSubmitController(
-    event,
-    strategyClarificationControllerContext(),
-  );
-}
-
-function strategyClarificationControllerContext() {
-  return {
-    ...driverConfirmControllerContext(),
-    refreshAgentMessages: refreshDriverGateState,
-  };
-}
-
-async function submitAdoption(button) {
-  return submitAdoptionController(button, driverConfirmControllerContext());
-}
-
-function handleAdoptionConfirmClick(event) {
-  return handleAdoptionConfirmClickController(event, driverConfirmControllerContext());
-}
-
-function handleFeatureBinningClick(event) {
-  return handleFeatureBinningClickController(event, driverConfirmControllerContext());
-}
-
-function handleSpecialValueClick(event) {
-  return handleSpecialValueClickController(event, driverConfirmControllerContext());
-}
-
-async function submitModelingWeightAdjust(button) {
-  return submitModelingWeightAdjustController(button, modelingSetupControllerContext());
-}
-
-function handleModelingWeightAdjustClick(event) {
-  return handleModelingWeightAdjustClickController(event, modelingSetupControllerContext());
-}
-
-function agentAcceptanceControllerContext() {
-  const selection = taskRequests.capture();
-  return {
-    getSelectedTaskId: () => taskSession.taskId,
-    api: typeof driverGateApi === "function" ? driverGateApi : api,
-    agentAcceptanceModeValue,
-    setActionStatus: (...args) => { if (taskRequests.current(selection)) setActionStatus(...args); },
-    setAgentMessages: (messages) => {
-      if (!taskRequests.current(selection)) return;
-      taskSession.replaceMessages(selection, messages);
-    },
-    renderAgentConversation,
-    // UX-1: let the v2 gate controllers show busy state + keep the agent-message
-    // stream and plan rail live while their driver turn (now job-wrapped, REL-1)
-    // runs, instead of freezing until the request finally resolves.
-    pollAgentMessagesUntilSettled,
-    refreshAgentMessages: typeof refreshDriverGateState === "function"
-      ? refreshDriverGateState
-      : async () => {},
-    resetFetchThrottle: (taskId) => planRailController.resetFetchThrottle(taskId),
-    renderWorkflowStepper,
-    setDriverExecutionBusy: taskActivities.channel("driver_execute", renderBusyActivity),
-  };
-}
-
-function modelingSetupControllerContext() {
-  return agentAcceptanceControllerContext();
-}
-
-async function handleTypedResultDownload(event) {
-  const link = event.target?.closest?.("[data-result-file-download]");
-  if (!link) return;
-  event.preventDefault();
-  if (link.dataset.downloading === "true") return;
-  link.dataset.downloading = "true";
-  try {
-    const blob = await api(link.getAttribute("href"), { responseType: "blob" });
-    const href = URL.createObjectURL(blob);
-    const download = document.createElement("a");
-    download.href = href;
-    download.download = link.getAttribute("download") || "";
-    download.click();
-    window.setTimeout(() => URL.revokeObjectURL(href), 1000);
-  } catch (error) {
-    reportUiError(error);
-  } finally {
-    delete link.dataset.downloading;
-  }
-}
-if (typeof document !== "undefined") {
-  mountWorkflowWidgetInteractions(document);
-  document.addEventListener("click", handleTypedResultDownload);
-  document.addEventListener("click", handleEmptyConversationAction);
-  document.addEventListener("click", handleModelingSetupInteraction);
-  document.addEventListener("input", handleModelingSetupInteraction);
-  document.addEventListener("click", handleModelingWeightAdjustClick);
-  document.addEventListener("click", handleAdoptionConfirmClick);
-  // V3 D-6/D-8: SQL proposal and monitoring form cards in the conversation.
-  document.addEventListener("change", (event) => handleConversationActionChange(event, {
-    getMessages: () => taskSession.messages,
-  }));
-  document.addEventListener("click", (event) => handleConversationActionClick(event, {
-    getSelectedTaskId: () => taskSession.taskId,
-    getMessages: () => taskSession.messages,
-    api,
-    refreshAgentMessages: async (taskId) => {
-      await loadAgentMessages(taskId);
-      if (taskSession.taskId === taskId) renderAgentConversation();
-    },
-  }));
-  document.addEventListener("click", handleFeatureBinningClick);
-  document.addEventListener("click", handleSpecialValueClick);
-  document.addEventListener("click", handleStrategyClarificationSubmit);
-  document.addEventListener("click", (event) => businessAcceptanceController.handleClick(event));
-  for (const type of ["click", "input", "change", "submit"]) {
-    document.addEventListener(type, (event) => historicalReplayController.handle(event));
-    document.addEventListener(type, (event) => collectionWorkspaceController.handle(event));
-  }
-  document.addEventListener("click", handleBusinessObjectiveEvent);
-  document.addEventListener("change", handleBusinessObjectiveEvent);
-  document.addEventListener("change", handleStrategyClarificationChange);
-}
-
-async function submitC1Assignment(button) {
-  return submitC1AssignmentController(button, joinGateControllerContext());
-}
-
-function handleC1ConfirmClick(event) {
-  return handleC1ConfirmClickController(event, joinGateControllerContext());
-}
-
-function handleC1PreviewClick(event) {
-  return handleC1PreviewClickController(event, joinGateControllerContext());
-}
-
-function joinGateControllerContext() {
-  return agentAcceptanceControllerContext();
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("click", handleC1ConfirmClick);
-  document.addEventListener("click", handleC1PreviewClick);
-  document.addEventListener("change", handleC1RoleChange);
-  document.addEventListener("mouseover", handleDatasetTablePointerOver);
-  document.addEventListener("mouseout", handleDatasetTablePointerOut);
-}
-
-async function submitScreenThresholdAdjust(button) {
-  return submitScreenThresholdAdjustController(button, screenGateControllerContext());
-}
-
-async function submitScreenSelection(button) {
-  return submitScreenSelectionController(button, screenGateControllerContext());
-}
-
-function handleScreenAdjustClick(event) {
-  return handleScreenAdjustClickController(event, screenGateControllerContext());
-}
-
-function handleScreenConfirmClick(event) {
-  return handleScreenConfirmClickController(event, screenGateControllerContext());
-}
-
-function screenGateControllerContext() {
-  const selection = taskRequests.capture();
-  return {
-    getSelectedTaskId: () => taskSession.taskId,
-    // UX-4: the search/sort/chip/page/bulk handlers re-render a gate message's
-    // table client-side (no backend round trip), so they need to look the
-    // message back up by id from the live conversation state.
-    getAgentMessages: () => taskSession.messages,
-    api: typeof driverGateApi === "function" ? driverGateApi : api,
-    agentAcceptanceModeValue,
-    setActionStatus: (...args) => { if (taskRequests.current(selection)) setActionStatus(...args); },
-    setAgentMessages: (messages) => {
-      if (!taskRequests.current(selection)) return;
-      taskSession.replaceMessages(selection, messages);
-    },
-    renderAgentConversation,
-    // UX-1: let the v2 gate controllers show busy state + keep the agent-message
-    // stream and plan rail live while their driver turn (now job-wrapped, REL-1)
-    // runs, instead of freezing until the request finally resolves.
-    pollAgentMessagesUntilSettled,
-    refreshAgentMessages: typeof refreshDriverGateState === "function"
-      ? refreshDriverGateState
-      : async () => {},
-    resetFetchThrottle: (taskId) => planRailController.resetFetchThrottle(taskId),
-    renderWorkflowStepper,
-    setDriverExecutionBusy: taskActivities.channel("driver_execute", renderBusyActivity),
-  };
-}
-function handleScreenSearchInput(event) {
-  return handleScreenSearchInputController(event, screenGateControllerContext());
-}
-function handleScreenSortClick(event) {
-  return handleScreenSortClickController(event, screenGateControllerContext());
-}
-function handleScreenChipClick(event) {
-  return handleScreenChipClickController(event, screenGateControllerContext());
-}
-function handleScreenPageClick(event) {
-  return handleScreenPageClickController(event, screenGateControllerContext());
-}
-function handleScreenBulkClick(event) {
-  return handleScreenBulkClickController(event, screenGateControllerContext());
-}
-function handleScreenAgentRecommendClick(event) {
-  return handleScreenAgentRecommendClickController(event, screenGateControllerContext());
-}
-function handleScreenMetricFilterInput(event) {
-  return handleScreenMetricFilterInputController(event, screenGateControllerContext());
-}
-function handleScreenPickChange(event) {
-  return handleScreenPickChangeController(event, screenGateControllerContext());
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("click", handleScreenAdjustClick);
-  document.addEventListener("click", handleScreenConfirmClick);
-  document.addEventListener("click", handleScreenSortClick);
-  document.addEventListener("click", handleScreenChipClick);
-  document.addEventListener("click", handleScreenPageClick);
-  document.addEventListener("click", handleScreenBulkClick);
-  document.addEventListener("click", handleScreenAgentRecommendClick);
-  document.addEventListener("input", handleScreenSearchInput);
-  document.addEventListener("input", handleScreenMetricFilterInput);
-  document.addEventListener("change", handleScreenPickChange);
-}
-
-async function submitJoinKeySelection(button) {
-  return submitJoinKeySelectionController(button, joinGateControllerContext());
-}
-
-function handleJoinKeyConfirmClick(event) {
-  return handleJoinKeyConfirmClickController(event, joinGateControllerContext());
-}
-
-async function submitDedupStrategies(button) {
-  return submitDedupStrategiesController(button, joinGateControllerContext());
-}
-
-function handleDedupConfirmClick(event) {
-  return handleDedupConfirmClickController(event, joinGateControllerContext());
-}
-
-async function submitDedupExclude(button) {
-  return submitDedupExcludeController(button, joinGateControllerContext());
-}
-
-function handleDedupExcludeClick(event) {
-  return handleDedupExcludeClickController(event, joinGateControllerContext());
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("click", handleJoinKeyConfirmClick);
-  document.addEventListener("change", handleJoinKeyOptionChange);
-  document.addEventListener("click", handleDedupConfirmClick);
-  document.addEventListener("click", handleDedupExcludeClick);
-}
+const gateContexts = createConversationGateContexts({
+  taskSession, driverGateApi, agentAcceptanceModeValue, setActionStatus, renderAgentConversation,
+  pollAgentMessagesUntilSettled, refreshDriverGateState, renderWorkflowStepper,
+  planRailController, renderBusyActivity,
+});
+bindConversationInteractions(document, {
+  contexts: gateContexts, api, taskSession, handleEmptyConversationAction, loadAgentMessages,
+  renderAgentConversation, businessAcceptanceController, historicalReplayController,
+  collectionWorkspaceController, handleReportDraftConfirmClick,
+});
 
 function agentMessageGateButtonHtml(message) {
   // UX-10: resolve the gate step's own tool (the step it is confirming) so the
@@ -5225,43 +4312,6 @@ function agentMessageGateButtonHtml(message) {
     gateStepTool: step?.tool_ref?.tool || "",
     interactive: driverGateMessageIsActionable(message),
   });
-}
-
-async function submitDriverConfirm(button) {
-  return submitDriverConfirmController(button, driverConfirmControllerContext());
-}
-
-function handleDriverConfirmClick(event) {
-  return handleDriverConfirmClickController(event, driverConfirmControllerContext());
-}
-
-function driverConfirmControllerContext() {
-  const selection = taskRequests.capture();
-  return {
-    getSelectedTaskId: () => taskSession.taskId,
-    getSelectedTask: () => taskSession.task,
-    api: typeof driverGateApi === "function" ? driverGateApi : api,
-    setActionStatus: (...args) => { if (taskRequests.current(selection)) setActionStatus(...args); },
-    setAgentMessages: (messages) => {
-      if (!taskRequests.current(selection)) return;
-      taskSession.replaceMessages(selection, messages);
-    },
-    renderAgentConversation,
-    // UX-1: let the v2 gate controllers show busy state + keep the agent-message
-    // stream and plan rail live while their driver turn (now job-wrapped, REL-1)
-    // runs, instead of freezing until the request finally resolves.
-    pollAgentMessagesUntilSettled,
-    refreshAgentMessages: typeof refreshDriverGateState === "function"
-      ? refreshDriverGateState
-      : async () => {},
-    resetFetchThrottle: (taskId) => planRailController.resetFetchThrottle(taskId),
-    renderWorkflowStepper,
-    setDriverExecutionBusy: taskActivities.channel("driver_execute", renderBusyActivity),
-  };
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("click", handleDriverConfirmClick);
-  document.addEventListener("click", handleReportDraftConfirmClick);
 }
 
 function handleReportDraftConfirmClick(event) {
@@ -6487,9 +5537,7 @@ async function runContinueAgentValidationBatch({ resumeChildId = "" } = {}) {
       return;
     }
     if (agentBatchChildIsTerminal(child)) continue;
-    if (typeof validationBatchPanelController.selectChild === "function") {
-      validationBatchPanelController.selectChild(childId);
-    }
+    validationBatchPanelController.selectChild(childId);
     await applyProjectedValidationChild(childId, { force: true });
     if (generation !== agentBatchAutoRunGeneration || taskSession.taskId !== parentId) return;
     const modelLabel = [item.modelName, item.modelVersion].filter(Boolean).join(" · ")
@@ -6604,11 +5652,7 @@ async function refreshTasks() {
     taskCache = tasks;
     syncSelectedTaskFromCache();
     for (const task of taskCache) {
-      if (typeof reconcileDriverGateSubmissions === "function") {
-        reconcileDriverGateSubmissions(task?.id, {
-          serverBusy: Boolean(task?.active_job_kind),
-        });
-      }
+      reconcileDriverGateSubmissions(task?.id, { serverBusy: Boolean(task?.active_job_kind) });
     }
     ensureActiveTaskProgressPolling();
   } catch (error) {
@@ -6923,12 +5967,7 @@ async function pollValidationProgress(
         }
       }
       if (stopped || settledOnServerIdle || reachedTerminalStatus) {
-        // Some focused source-level harnesses execute this poller in isolation.
-        // Keep the secondary projection hook optional there, while the app
-        // always supplies it.
-        if (typeof refreshStrategyCandidateLabAfterSettled === "function") {
-          await refreshStrategyCandidateLabAfterSettled(taskId, polledTask);
-        }
+        await refreshStrategyCandidateLabAfterSettled(taskId, polledTask);
         return polledTask;
       }
 
@@ -7330,25 +6369,6 @@ async function copyText(text) {
   }
 }
 
-function closeSidebarSettingsOnOutsideClick(event) {
-  const settings = $("sidebarSettings");
-  if (!settings?.open) return;
-  const target = event.target;
-  if (target instanceof Element && target.closest("#sidebarSettings")) return;
-  settings.open = false;
-}
-
-function openGovernanceSettingsFromSidebar() {
-  closeSidebarSettingsMenu();
-  scheduleGovernanceSettingsFromSidebar();
-}
-
-function handleGovernanceSettingsPointerDown(event) {
-  event.preventDefault();
-  event.stopPropagation();
-  closeSidebarSettingsMenu();
-  scheduleGovernanceSettingsFromSidebar();
-}
 
 function workflowActionConfig(actionId) {
   if (actionId === "scan") {
@@ -7493,9 +6513,7 @@ function handleWorkflowStepperKeydown(event) {
 }
 
 $("createTaskOpenButton").onclick = () => openTaskTypeWelcome({ focusComposer: true });
-$("configureAgentModelButton").onclick = openLLMSettingsDialog;
-$("homeConfigureAgentModelButton").onclick = openLLMSettingsDialog;
-$("createConfigureAgentModelButton").onclick = openLLMSettingsDialog;
+
 $("collapsedCreateTaskButton").onclick = () => openTaskTypeWelcome({ focusComposer: true });
 $("welcomeTaskCards").onclick = pickWelcomeTaskType;
 homeComposer.bind();
@@ -7503,17 +6521,7 @@ $("taskDialog").addEventListener("close", () => {
   homeAdvancedDraft = null;
 });
 $("closeTaskDialogButton").onclick = closeTaskDialog;
-$("openGovernanceSettingsButton").addEventListener("pointerdown", handleGovernanceSettingsPointerDown, true);
-$("openGovernanceSettingsButton").onclick = openGovernanceSettingsFromSidebar;
-$("closeGovernanceSettingsButton").onclick = closeGovernanceSettingsDialog;
-$("governanceSettingsDialog").addEventListener("click", handleGovernanceSettingsNavClick);
-$("governanceSettingsDialog").addEventListener("close", () => productionGovernanceController.leave());
-for (const type of ["click", "submit", "change", "input"]) {
-  $("productionGovernancePanel").addEventListener(type, event => productionGovernanceController.handle(event));
-}
-$("governanceSettingsDialog").addEventListener("change", handleMemoryPolicyChange);
-$("governanceSettingsSearch").oninput = handleGovernanceSettingsSearch;
-$("governanceRefreshButton").onclick = refreshActiveGovernancePanel;
+governanceSettings.bind();
 $("closeWordPreviewButton").onclick = closeWordPreviewDialog;
 $("refreshExecutionEnvironmentOptionsButton").onclick = refreshExecutionEnvironmentOptions;
 $("executionEnvironmentList").addEventListener("click", handleExecutionEnvironmentListClick);
@@ -7826,7 +6834,7 @@ bindTaskSnapshotActions({
   revealDirectory: (taskId) => api(`/api/tasks/${encodeURIComponent(taskId)}/source-directory/reveal`, { method: "POST" }),
   onError: reportUiError,
 });
-document.addEventListener("click", closeSidebarSettingsOnOutsideClick);
+document.addEventListener("click", governanceSettings.closeSidebarSettingsOnOutsideClick);
 
 // D-10: platform UI language (sidebar 中文 | English). Frontend text swaps in
 // place; backend labels follow on the next fetch, so re-read the open task.

@@ -55,7 +55,7 @@ def test_browser_chrome_uses_public_default_branding():
 def test_app_entry_is_split_into_frontend_modules():
     index_html = _read_static("index.html")
 
-    assert '<script type="module" src="static/app.js?v=__MARVIS_STATIC_VERSION__"></script>' in index_html
+    assert '<script nonce="__MARVIS_CSP_NONCE__" type="module" src="static/app.js?v=__MARVIS_STATIC_VERSION__"></script>' in index_html
     for module_name in [
         "api.js",
         "agent-memory-panel.js",

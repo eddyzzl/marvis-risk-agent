@@ -73,21 +73,20 @@ def test_long_decimals_trim_and_field_tables_become_lists():
 
 
 def test_structured_contract_candidates_read_as_business_words():
-    # Eval S1/S2: 「模型参数来源」「特征元数据列」 options showed raw JSON.
-    import json
-    import subprocess
-    from pathlib import Path
+    from tests.javascript_source import slice_function
 
     root = Path(__file__).resolve().parents[1]
-    module = (root / "marvis/static/js/table-presentation.js").as_uri()
-    script = "\n".join([
-        f"const m = await import({json.dumps(module)});",
-        "process.stdout.write(JSON.stringify([",
-        "  m.readableValueText({ category_col: 'category', feature_col: 'feature', importance_col: 'importance', metadata_sheet: null }),",
-        "  m.readableValueText({}),",
-        "]));",
-    ])
-    result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=root, capture_output=True, text=True, check=True)
-    assert json.loads(result.stdout) == ["类别列 category · 特征列 feature · 重要性列 importance", "无额外参数"]
-    app_js = (root / "marvis/static/app.js").read_text(encoding="utf-8")
-    assert 'readableValueText(value) : JSON.stringify(value))' in app_js
+    app = (root / "marvis/static/app.js").read_text(encoding="utf-8")
+    helpers = [slice_function(app, f"function {name}(") for name in
+               ("validationContractCandidates", "validationContractSelectHtml")]
+    ui = (root / "marvis/static/js/ui-utils.js").as_uri()
+    rendered = _run("\n".join([
+        f"const {{escapeHtml}} = await import({json.dumps(ui)});",
+        "const {readableValueText} = m;",
+        *helpers,
+        "const values = [{category_col:'category',feature_col:'feature',importance_col:'importance',metadata_sheet:null}, {}];",
+        "const contract = {candidates: {fields: values.map(value => ({value}))}};",
+        "console.log(JSON.stringify(validationContractSelectHtml(contract, 'fields', '模型参数来源')));",
+    ]))
+    assert '<option value="0">类别列 category · 特征列 feature · 重要性列 importance</option>' in rendered
+    assert '<option value="1">无额外参数</option>' in rendered

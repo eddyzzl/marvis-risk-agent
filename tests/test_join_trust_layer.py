@@ -183,9 +183,10 @@ def test_renderer_surfaces_reconcile_red_flag_and_provenance(tmp_path, monkeypat
     from marvis.agent.renderers import render_tool_output  # noqa: PLC0415
 
     text, tables = render_tool_output("propose_join", out)
-    # Blocking reconcile flag reaches the human as a 🚩 line.
-    assert "🚩" in text
-    assert "对账不一致" in text
+    # Every blocking discrepancy reaches the human with the measured details.
+    summary = out["reconcile_summary"]
+    assert summary["blocking"] and summary["red_flags"]
+    assert all(flag["message"] in text for flag in summary["red_flags"])
     # Provenance detail table is emitted.
     titles = [t.get("title") for t in tables]
     assert "数字溯源（对账 + 血缘）" in titles

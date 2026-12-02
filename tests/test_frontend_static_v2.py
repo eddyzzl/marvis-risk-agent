@@ -1584,6 +1584,7 @@ def test_global_settings_actions_do_not_mark_selected_task_busy():
             "const events = [];",
             "function setActionStatus(...args) { events.push(['status', ...args]); }",
             "function renderWorkflowStepper() { events.push(['stepper']); }",
+            "function renderAgentConversation() { events.push(['conversation']); }",
             "function renderPetState() { events.push(['pet']); }",
             "function updateAgentSendDisabled() { events.push(['send']); }",
             "function renderAll() { events.push(['render']); }",
@@ -2744,6 +2745,7 @@ def test_agent_wait_settles_when_failed_job_leaves_task_in_created_state():
     poll_body = _slice_function(app_js, "async function pollValidationProgress")
 
     script = f"const progressPolls = new Map();\nlet selectedTaskId = 'task-1';\nlet selectedTask = {{ id: 'task-1', status: 'created', active_job_kind: null }};\nlet projectedValidationChildTaskId = '';\nlet projectedValidationChildTask = null;\nfunction isWorkbenchTaskId() {{ return true; }}\nfunction usesAgentValidationWorkbench() {{ return false; }}\nconst taskCache = [selectedTask];\nconst statuses = [];\nlet refreshCount = 0;\nlet nowCall = 0;\nDate.now = () => nowCall++ === 0 ? 0 : 3600001;\nfunction claimProgressPoll(registry, taskId) {{\n  const pollState = {{ cancelled: false, promise: null }};\n  registry.set(taskId, pollState);\n  return {{ claimed: true, pollState }};\n}}\nfunction releaseProgressPoll(registry, taskId, pollState) {{\n  if (registry.get(taskId) === pollState) registry.delete(taskId);\n}}\nasync function sleep() {{}}\nasync function refreshTasks() {{ refreshCount += 1; }}\nfunction findTaskInCache(taskId) {{ return taskCache.find((task) => task.id === taskId) || null; }}\nasync function loadTaskEvidence() {{}}\nfunction metricOverviewComplete() {{ return false; }}\nfunction currentMetricPreviewHasValues() {{ return false; }}\nasync function loadReportFields() {{}}\nfunction selectedTaskIsAgentMode() {{ return true; }}\nasync function loadAgentMessages() {{}}\nfunction renderChangedValidationViews() {{}}\nfunction renderTaskList() {{}}\nfunction taskServerBusyAction(task) {{ return task.active_job_kind || null; }}\nfunction setActionStatus(message, kind) {{ statuses.push({{ message, kind }}); }}\nfunction setTaskFailureActionStatus() {{}}\n{poll_body}\nconst result = await pollValidationProgress(new Set(['scanned', 'failed']), 'task-1', {{ settleWhenServerIdle: true }});\nprocess.stdout.write(JSON.stringify({{ result, refreshCount, statuses }}));"
+    script = _slice_function(app_js, "async function refreshStrategyCandidateLabAfterSettled(") + "\n" + script
     script = "const pollScheduler={wait:async()=>{}},taskPulseController={delay:()=>1000},taskPulseContext=()=>({});\nasync function refreshTaskPulse(){await refreshTasks();return findTaskInCache('task-1');}\n" + script
     script = _with_workbench_context(script, app_js)
     script = session_projection_fixture(script)
@@ -3679,22 +3681,6 @@ def test_branding_normalizer_rejects_unsafe_asset_urls():
 # ====== Polling render signature guards ======
 
 
-def _gate_controller_context_region(app_js: str) -> str:
-    """Return the executable controller-context declarations as one seam.
-
-    The modeling and JOIN factories may share an implementation; callers only
-    depend on the contexts those named factories return.  Keeping the whole
-    declaration region makes the behavioral tests insensitive to that internal
-    factoring choice.
-    """
-
-    shared_start = app_js.find("function agentAcceptanceControllerContext")
-    modeling_start = app_js.index("function modelingSetupControllerContext")
-    start = modeling_start if shared_start < 0 else min(shared_start, modeling_start)
-    end = app_js.index("function handleDriverReportDownloadClick", start)
-    return app_js[start:end]
-
-
 def _run_node_capture_json(script: str) -> dict:
     # These harnesses inline the whole app.js source, which exceeds Linux's
     # 128KB per-argument limit (MAX_ARG_STRLEN) — feed the program via stdin
@@ -4251,102 +4237,63 @@ def test_agent_typewriter_resume_after_completion_seeds_visible():
     )
 
 
+_GATE_CONTEXT_SETUP = """
+import assert from 'node:assert/strict';
+import { createConversationGateContexts } from './marvis/static/js/conversation-interactions.js';
+import { createTaskSession } from './marvis/static/js/task-session.js';
+const taskSession = createTaskSession();
+taskSession.selectTask({ id: 'task-A' });
+const status = [];
+const driverGateApi = async () => 'gate-receipt';
+const contexts = createConversationGateContexts({
+  taskSession, driverGateApi, agentAcceptanceModeValue: () => 'manual',
+  setActionStatus: (message) => status.push(message),
+  renderAgentConversation() {}, pollAgentMessagesUntilSettled: async () => {},
+  refreshDriverGateState: async () => {}, renderWorkflowStepper() {},
+  planRailController: { resetFetchThrottle() {} }, renderBusyActivity() {},
+});
+"""
+
+
+def _check_gate_contexts(body):
+    subprocess.run(
+        ["node", "--input-type=module"], input=_GATE_CONTEXT_SETUP + body,
+        text=True, check=True, cwd=Path(__file__).resolve().parents[1],
+    )
+
+
 def test_modeling_and_join_controller_contexts_expose_the_same_behavior():
-    """The two named controller seams expose the same accepted dependencies.
-
-    This characterizes the caller-visible contract while allowing their shared
-    implementation to move behind either factory.
-    """
-    app_js = _read_static("app.js")
-    script = "\n".join(
-        [
-            "let selectedTaskId = 'task-A';",
-            "let agentMessages = [];",
-            "function api() {}",
-            "function agentAcceptanceModeValue() { return 'manual'; }",
-            "function setActionStatus() {}",
-            "function renderAgentConversation() {}",
-            "function pollAgentMessagesUntilSettled() { return Promise.resolve(); }",
-            "function renderWorkflowStepper() {}",
-            "function setBusy() {}",
-            "const planRailController = { resetFetchThrottle() {} };",
-            _gate_controller_context_region(app_js),
-            "const modeling = modelingSetupControllerContext();",
-            "const join = joinGateControllerContext();",
-            "process.stdout.write(JSON.stringify({",
-            "  modelingKeys: Object.keys(modeling).sort(),",
-            "  joinKeys: Object.keys(join).sort(),",
-            "  modelingTaskId: modeling.getSelectedTaskId(),",
-            "  joinTaskId: join.getSelectedTaskId(),",
-            "  modelingAcceptance: modeling.agentAcceptanceModeValue(),",
-            "  joinAcceptance: join.agentAcceptanceModeValue(),",
-            "}));",
-        ]
-    )
-    script = _with_workbench_context(script, app_js)
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    payload = json.loads(result.stdout)
-
-    assert payload["modelingKeys"] == payload["joinKeys"]
-    assert payload["modelingTaskId"] == payload["joinTaskId"] == "task-A"
-    assert payload["modelingAcceptance"] == payload["joinAcceptance"] == "manual"
+    _check_gate_contexts("""
+const modeling = contexts.acceptance(), join = contexts.acceptance();
+assert.notEqual(modeling, join);
+assert.deepEqual(Object.keys(modeling).sort(), Object.keys(join).sort());
+for (const ctx of [modeling, join]) {
+  assert.equal(ctx.getSelectedTaskId(), 'task-A');
+  assert.equal(ctx.agentAcceptanceModeValue(), 'manual');
+  assert.equal(ctx.api, driverGateApi);
+  assert.equal(await ctx.api(), 'gate-receipt');
+}
+assert.equal(contexts.confirm().getSelectedTask().id, 'task-A');
+assert.deepEqual(contexts.screen().getAgentMessages(), []);
+""")
 
 
 def test_gate_controller_context_setter_drops_stale_task_messages_behaviorally():
-    """Late task-A responses must not overwrite task B's live conversation."""
-    app_js = _read_static("app.js")
-    script = "\n".join(
-        [
-            "let selectedTaskId = 'task-A';",
-            "let agentMessages = [];",
-            "function api() {}",
-            "function agentAcceptanceModeValue() { return 'manual'; }",
-            "function setActionStatus() {}",
-            "function renderAgentConversation() {}",
-            # UX-1: the context factories now also carry busy-state plumbing
-            # (REL-1 job-wrapped driver turns) — stub it so the sliced source
-            # executes; this test's own scope is only the stale-message guard.
-            "function pollAgentMessagesUntilSettled() { return Promise.resolve(); }",
-            "function renderWorkflowStepper() {}",
-            "const planRailController = { resetFetchThrottle() {} };",
-            _gate_controller_context_region(app_js),
-            "const results = {};",
-            ("for (const [name, factory] of Object.entries({"
-            " modelingSetupControllerContext,"
-            " joinGateControllerContext,"
-            " screenGateControllerContext,"
-            " driverConfirmControllerContext,"
-            "})) {"),
-            "  selectedTaskId = 'task-A'; taskRequests.select('task-A');",
-            "  agentMessages = ['seed'];",
-            "  const ctx = factory();",
-            "  selectedTaskId = 'task-B'; taskRequests.select('task-B');",
-            "  ctx.setAgentMessages(['A-turn-finished-late']);",
-            "  results[name] = agentMessages.slice();",
-            "}",
-            "process.stdout.write(JSON.stringify(results));",
-        ]
-    )
-    script = _with_workbench_context(script, app_js)
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    results = json.loads(result.stdout)
-    for name, agent_messages in results.items():
-        assert agent_messages == ["seed"], (
-            f"{name}: a task-A response resolving after switching to task B "
-            f"must not overwrite agentMessages (got {agent_messages!r})."
-        )
+    _check_gate_contexts("""
+for (const factory of [contexts.acceptance, contexts.screen, contexts.confirm]) {
+  taskSession.selectTask({ id: 'task-A' });
+  const previous = factory();
+  previous.setAgentMessages([{id: 'current'}]);
+  previous.setActionStatus('current');
+  assert.deepEqual(taskSession.messages, [{id: 'current'}]);
+  taskSession.selectTask({ id: 'task-B' });
+  taskSession.replaceMessages(taskSession.requests.capture(), [{id: 'seed'}]);
+  previous.setAgentMessages([{id: 'late-A'}]);
+  previous.setActionStatus('late');
+  assert.deepEqual(taskSession.messages, [{id: 'seed'}]);
+  assert.equal(status.at(-1), 'current');
+}
+""")
 
 
 def test_submit_driver_confirm_shows_busy_state_and_polls_before_response_resolves():

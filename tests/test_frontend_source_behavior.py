@@ -248,10 +248,7 @@ const visit=taskRequests.capture();taskSession.panels.metrics.values={ks:0.4};
 const rememberResultScrollPosition=()=>{},renderCurrentTask=()=>{},renderTaskList=()=>{};
 const validationBatchPanelController={selectTask:()=>calls.push('batch')};
 const strategyCandidateLabController={renderAvailability:()=>{},refresh:()=>{}};
-const labelingSetupPanel={renderAvailability:()=>{}},portfolioSetupPanel=labelingSetupPanel,modelMonitoringPanel=labelingSetupPanel;
-const [modelDiagnosticPanel, featureFactoryPanel, featurePreprocessingPanel, featureDiagnosticPanel,
-  psiDiagnosticPanel, correlationDiagnosticPanel, rejectInferencePanel, calibrationPanel, badDefinitionPanel,
-  dataCleanupPanel, postLoanPanel, businessContextPanel] = Array(12).fill(labelingSetupPanel);
+const labelingSetupPanel={renderAvailability:()=>{}},portfolioSetupPanel=labelingSetupPanel,workflowInspectors=labelingSetupPanel;
 selectTask({...taskCache[1],status:'executed'});
 assert.equal(taskRequests.current(visit),true);assert.equal(taskSession.task.status,'executed');assert.deepEqual(taskSession.panels.metrics.values,{ks:0.4});
 taskSession.selectTask(null);saved='missing';syncSelectedTaskFromCache();assert.equal(taskSession.taskId,null);assert.equal(saved,null);

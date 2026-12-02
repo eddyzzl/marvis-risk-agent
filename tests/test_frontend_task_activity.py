@@ -74,6 +74,7 @@ assert.equal(taskActivities.action("a"), null);
 
 def test_run_action_deduplicates_start_but_stop_and_old_finally_are_independent():
     run_node('''
+const renderAgentConversation = () => {};
 let startCount=0, stopCount=0, endStart, endStop;
 const start = () => { startCount++; return new Promise(r => endStart=r); };
 const stop = () => { stopCount++; return new Promise(r => endStop=r); };

@@ -180,7 +180,10 @@ def test_middle_revision_memory_metadata_and_typing_use_cached_revisions(convers
       for(let i=0;i<10;i++)window.__f2.render();
       window.__restoreStringify=()=>{JSON.stringify=stringify;};
     }""")
-    page.wait_for_function("document.querySelector('[data-agent-message-id=\"stream\"] .agent-message-content').textContent.length>=320")
+    from playwright.sync_api import expect
+
+    stream_content = page.locator('[data-agent-message-id="stream"] .agent-message-content')
+    expect(stream_content).to_contain_text("流式补全" * 80, timeout=30_000)
     page.evaluate("window.__restoreStringify()")
     assert not errors, errors
     page.screenshot(path=str(artifacts / "memory-stream.png"))

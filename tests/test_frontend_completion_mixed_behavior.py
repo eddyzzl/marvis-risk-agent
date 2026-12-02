@@ -31,12 +31,12 @@ const validationBatchPanelController={renderVisibility:()=>calls.push('batch')};
 const strategyCandidateLabController={renderAvailability:()=>calls.push('candidate')};
 const labelingSetupPanel={renderAvailability:()=>calls.push('labeling')};
 const portfolioSetupPanel={renderAvailability:()=>calls.push('portfolio')};
-const modelMonitoringPanel={renderAvailability:()=>calls.push('monitoring')};
+const workflowInspectors={renderAvailability:()=>calls.push('inspectors')};
 const historicalReplayController={render:noop},riskContextPanel=historicalReplayController;
 const institutionAdapterPanel=historicalReplayController,operationsExtensionsPanel=historicalReplayController;
 const collectionWorkspaceController=historicalReplayController;
 renderAll();renderChangedValidationViews();
-assert.deepEqual(calls,['batch','candidate','labeling','portfolio','monitoring','batch','candidate','labeling','portfolio','monitoring']);
+assert.deepEqual(calls,['batch','candidate','labeling','portfolio','inspectors','batch','candidate','labeling','portfolio','inspectors']);
 ''', 'function renderAll(', 'function renderChangedValidationViews(')
 
 

@@ -509,6 +509,14 @@ def validate_scorecard_band_asset(
 ) -> dict[str, Any]:
     """Validate exact fields, conservation, lifecycle, stable id, and hash."""
 
+    return validated_scorecard_band_asset_bytes(payload)[0]
+
+
+def validated_scorecard_band_asset_bytes(
+    payload: Mapping[str, Any],
+) -> tuple[dict[str, Any], bytes]:
+    """Return the validated band asset and the exact canonical bytes used for its size limit."""
+
     if not isinstance(payload, Mapping):
         raise ScorecardCandidateError("scorecard band asset must be an object")
     _exact_fields(payload, _ASSET_TOP_LEVEL_FIELDS, "scorecard band asset")
@@ -535,14 +543,12 @@ def validate_scorecard_band_asset(
             "asset_hash does not match canonical scorecard band asset"
         )
     normalized = {**without_hash, "asset_hash": asset_hash}
-    if (
-        len(_canonical_json(normalized).encode("utf-8"))
-        > MAX_SCORECARD_CANDIDATE_JSON_BYTES
-    ):
+    canonical = _canonical_json(normalized).encode("utf-8")
+    if len(canonical) > MAX_SCORECARD_CANDIDATE_JSON_BYTES:
         raise ScorecardCandidateError(
             "scorecard band asset exceeds JSON byte budget"
         )
-    return normalized
+    return normalized, canonical
 
 
 def canonical_scorecard_band_asset_json(
@@ -550,7 +556,7 @@ def canonical_scorecard_band_asset_json(
 ) -> str:
     """Return the sole canonical JSON encoding of a valid band asset."""
 
-    return _canonical_json(validate_scorecard_band_asset(payload))
+    return validated_scorecard_band_asset_bytes(payload)[1].decode("utf-8")
 
 
 def build_scorecard_cutoff_selection(
@@ -644,6 +650,14 @@ def validate_scorecard_cutoff_selection(
             "selection_hash does not match canonical cutoff selection"
         )
     return {**without_hash, "selection_hash": selection_hash}
+
+
+def validated_scorecard_selection_bytes(
+    payload: Mapping[str, Any],
+) -> tuple[dict[str, Any], bytes]:
+    """Return a validated cutoff selection and its canonical representation."""
+    selection = validate_scorecard_cutoff_selection(payload)
+    return selection, _canonical_json(selection).encode("utf-8")
 
 
 def canonical_scorecard_cutoff_selection_json(
@@ -2163,6 +2177,8 @@ __all__ = [
     "canonical_scorecard_band_asset_json",
     "canonical_scorecard_cutoff_selection_json",
     "scorecard_cutoff_selection_to_verified_candidate_fragment",
+    "validated_scorecard_band_asset_bytes",
+    "validated_scorecard_selection_bytes",
     "validate_scorecard_band_asset",
     "validate_scorecard_cutoff_selection",
 ]

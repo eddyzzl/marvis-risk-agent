@@ -237,3 +237,23 @@ export function createFeaturePreprocessingPanel(dependencies) {
     if (plans && plan?.task_id === taskId) { plans = [...plans.filter(item => item.id !== plan.id), plan]; availability(); }
   }};
 }
+
+
+/** Attach the workbench form once an eligible task needs its controls. */
+export function createPreprocessingInspector(dependencies) {
+  let panel = null;
+  return {
+    renderAvailability() {
+      if (!panel) {
+        if (!TASK_TYPES.has(dependencies.getSelectedTask()?.task_type)) return false;
+        const template = dependencies.getElementById("preprocessingFormTemplate");
+        template.replaceWith(template.content);
+        panel = createFeaturePreprocessingPanel(dependencies);
+      }
+      return panel.renderAvailability();
+    },
+    acceptPlan(plan) {
+      panel?.acceptPlan(plan);
+    },
+  };
+}

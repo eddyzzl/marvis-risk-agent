@@ -15,6 +15,8 @@ from marvis.packs.strategy.cross_rule_search_tools import (
     run_search_cross_threshold_rules,
 )
 from marvis.packs.strategy.errors import StrategyError
+from marvis.packs.strategy.report_bundle_adapters import validate_cross_rule_search_report_compatibility
+from marvis.packs.strategy.sample_design_v2_tools import load_any_strategy_sample_design_v2_artifacts
 from marvis.packs.strategy.pool import (
     ABSENT_POOL_SNAPSHOT_HASH,
     compile_strategy_pool,
@@ -225,6 +227,30 @@ def test_search_supports_native_v2_risk_membership_and_rejects_missing_amount_ev
     )
     assert record is not None
     assert record["provenance"]["sample_design_ref"] == native_ref
+
+    # Exercise report preflight with a separately reloaded native sample and rule search.
+    sample_record = TaskArtifactRepository(fixture["settings"].db_path).get_for_task(
+        fixture["task"].id, native_ref["artifact_id"]
+    )
+    proof = sample_record["provenance"]
+    sample = load_any_strategy_sample_design_v2_artifacts(
+        fixture["runtime"], task_id=fixture["task"].id,
+        membership_artifact_id=proof["membership_artifact_id"],
+        expected_membership_artifact_content_hash=proof["membership_artifact_content_hash"],
+        bundle_artifact_id=sample_record["id"],
+        expected_bundle_artifact_content_hash=sample_record["content_hash"],
+        expected_bundle_id=proof["bundle_id"],
+        expected_sample_design_id=native_ref["sample_design_id"],
+        expected_sample_design_content_hash=native_ref["sample_design_content_hash"],
+    )
+    search = load_cross_rule_search_artifact(
+        fixture["runtime"], task_id=fixture["task"].id,
+        artifact_id=record["id"], expected_artifact_content_hash=record["content_hash"],
+        expected_search_id=output["search_id"], expected_search_content_hash=output["content_hash"],
+    )
+    assert validate_cross_rule_search_report_compatibility(
+        cross_rule_search=search, sample_design=sample,
+    ) == output["search_result"]
 
     no_amount = _setup(
         tmp_path / "no-amount",

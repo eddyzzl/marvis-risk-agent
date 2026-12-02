@@ -218,6 +218,7 @@ def test_task_list_is_global_but_only_latest_response_updates_cache():
     run_node('''
 let taskCache=[];
 const syncSelectedTaskFromCache=()=>painted.push(taskCache[0].id);
+const reconciled=[];const reconcileDriverGateSubmissions=(id,state)=>reconciled.push([id,state]);
 const ensureActiveTaskProgressPolling=()=>{};
 setSelectedTask({id:"a"});
 const old=refreshTasks();
@@ -227,5 +228,6 @@ const fresh=refreshTasks();
 pending[1].resolve([{id:"latest"}]); await fresh;
 pending[0].resolve([{id:"stale"}]); await old;
 assert.deepEqual(taskCache,[{id:"latest"}]);
+assert.deepEqual(reconciled,[["latest",{serverBusy:false}]]);
 assert.deepEqual(painted,["latest"]);
 ''', *IDENTITY, "async function refreshTasks(")

@@ -253,6 +253,8 @@ class _Recorder:
             _maybe_handle_dataset_analysis_turn=self.handler("dataset.analysis"),
         ))
         patch.setattr(dispatch, "strategy_request_lane", SimpleNamespace(
+            diagnostic_intent=dispatch.strategy_request_lane.diagnostic_intent,
+            business_context_intent=dispatch.strategy_request_lane.business_context_intent,
             _handle_structured_strategy_request_turn=self.handler("typed.strategy"),
             _maybe_handle_strategy_development_answer=self.handler("strategy.answer"),
             _maybe_handle_project_context_missing_answer=self.handler("project.answer"),
@@ -467,6 +469,22 @@ def test_frozen_dispatch_source_and_signature_are_exact():
     assert hashlib.sha256(ast.dump(frozen, include_attributes=False).encode()).hexdigest() == FROZEN_MANIFEST["function_ast_sha256"]
     current_tree = ast.parse(Path(dispatch.__file__).read_text())
     current = next(node for node in current_tree.body if isinstance(node, ast.FunctionDef) and node.name == "_dispatch_driver_turn")
+    # Later reviewed workflows added optional typed requests. Every original
+    # argument, annotation, position and default must still match the freeze.
+    extensions = {
+        "model_diagnostic_request", "feature_preprocessing_request", "feature_diagnostic_request",
+        "post_loan_request", "reject_inference_request", "calibration_request",
+        "bad_definition_request", "feature_factory_request",
+    }
+    names = [arg.arg for arg in current.args.kwonlyargs]
+    assert extensions <= set(names)
+    original_request = current.args.kwonlyargs[names.index("model_monitoring_request")]
+    for i in reversed(range(len(names))):
+        if names[i] in extensions:
+            arg = current.args.kwonlyargs.pop(i)
+            assert ast.dump(arg.annotation) == ast.dump(original_request.annotation)
+            default = current.args.kw_defaults.pop(i)
+            assert isinstance(default, ast.Constant) and default.value is None
     assert ast.dump(current.args, include_attributes=False) == ast.dump(frozen.args, include_attributes=False)
     functions = {node.name: node for node in current_tree.body if isinstance(node, ast.FunctionDef)}
     for name, expected in FROZEN_MANIFEST["unchanged_functions_ast_sha256"].items():

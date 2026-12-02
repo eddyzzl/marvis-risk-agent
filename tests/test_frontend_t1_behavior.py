@@ -114,7 +114,9 @@ const conversationResultFolds=createConversationResultFolds({storage:null});
 const syncConversationResultFolds=()=>conversationResultFolds.sync({
   root:$("resultScrollContent"),taskId:taskSession.taskId,messages:taskSession.messages,
 });
+import {latestSuggestedReply} from './marvis/static/js/composer-suggestion.js';
 const taskFrozenSectionSnapshots=new Map();
+const taskBusyAction=()=>'';
 const workbenchTaskId=()=>taskSession.modelId||taskSession.taskId;
 // This fixture owns only composer/timeline carriers; evidence DOM is absent.
 const syncAgentEvidenceCards=options=>syncEvidenceCards({...options,document:{getElementById:$}});
@@ -185,7 +187,7 @@ stepStatus='done';renderAgentConversation();
 assert.deepEqual(rendered,[['failure','done'],['done']]);assert.equal(rails,2);
 stepStatus='failed';renderAgentConversation();
 assert.deepEqual(rendered.at(-1),['failure','done']);assert.equal(rails,3);
-''', 'function renderAgentConversation(')
+''', 'function renderAgentConversation(', 'function completedReportReadyForDownloads(')
 
 
 def test_error_status_updates_accessibility_and_clears_prior_content():
@@ -227,7 +229,8 @@ const refreshTaskPulse=async()=>{await refreshTasks();return taskSession.task;};
 const result=await waitForAgentValidation('task-1');
 assert.equal(result.status,'created');assert.equal(refreshed,1);assert.equal(released,1);
 assert.equal(progressPolls.size,0);assert.equal(statuses.at(-1)[1],'success');
-''', 'async function waitForAgentValidation(', 'async function pollValidationProgress(')
+''', 'async function waitForAgentValidation(', 'async function pollValidationProgress(',
+          'async function refreshStrategyCandidateLabAfterSettled(')
 
 
 def test_memory_reference_changes_refresh_signature_and_render_audit_fields():

@@ -73,6 +73,7 @@ export function promotionPayload(values, record) {
     expires_in_seconds: seconds,
   };
 }
+/** @param {{root?: HTMLElement, isVisible?: () => boolean, apiClient?: typeof api, openIdentity?: () => void}} [options] */
 export function createProductionGovernanceController({
   root,
   isVisible = () => true,

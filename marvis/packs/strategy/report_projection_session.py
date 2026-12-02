@@ -12,9 +12,9 @@ from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
-from types import MappingProxyType
 from typing import Any
 
+from marvis.packs.strategy.projection_values import freeze_json as _freeze, independent_json as _independent_json
 from marvis.packs.strategy.errors import StrategyError
 from marvis.packs.strategy.impact_cube_binding import (
     StrategyImpactCubeArtifactBinding,
@@ -60,24 +60,6 @@ class _ArtifactSnapshot:
     provenance_fingerprint: str
     raw: bytes
     binding: Mapping[str, Any]
-
-
-def _freeze(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return MappingProxyType({key: _freeze(item) for key, item in value.items()})
-    if isinstance(value, (list, tuple)):
-        return tuple(_freeze(item) for item in value)
-    if value is None or isinstance(value, (str, bool, int, float, bytes, Path)):
-        return value
-    raise TypeError("projection snapshot contains a non-JSON mutable value")
-
-
-def _independent_json(value: Any) -> Any:
-    if isinstance(value, Mapping):
-        return {key: _independent_json(item) for key, item in value.items()}
-    if isinstance(value, tuple):
-        return [_independent_json(item) for item in value]
-    return value
 
 
 class ProjectionReadSession:

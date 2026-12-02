@@ -393,7 +393,9 @@ def test_agent_mode_portfolio_free_question_at_setup_gate_still_requires_llm(
         )
 
         assert response.status_code == 409, response.text
-        assert "大模型" in response.json()["detail"]
+        detail = response.json()["detail"]
+        assert detail["code"] == "llm_no_enabled_model"
+        assert "大模型" in detail["message"]
         assert client.get(f"/api/tasks/{task_id}/plans").json()["plans"] == []
 
 

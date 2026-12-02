@@ -85,6 +85,7 @@ from marvis.packs.strategy.scorecard_candidate import (
     build_scorecard_band_asset,
     build_scorecard_cutoff_selection,
     canonical_scorecard_band_asset_json,
+    validate_scorecard_band_asset,
     canonical_scorecard_cutoff_selection_json,
     scorecard_cutoff_selection_to_verified_candidate_fragment,
 )
@@ -342,7 +343,7 @@ def _install_fast_scorecard_live_revalidation(
         )
         assert record is not None
         raw = Path(record["path"]).read_bytes()
-        asset = candidate_lab_projection.validate_scorecard_band_asset(
+        asset = validate_scorecard_band_asset(
             json.loads(raw)
         )
         assert record["content_hash"] == request[
@@ -3876,3 +3877,33 @@ def test_candidate_lab_rejects_non_strategy_tasks(tmp_path: Path) -> None:
     response = client.get(f"/api/tasks/{task.id}/strategy-candidate-lab")
 
     assert response.status_code == 422
+
+
+def test_candidate_lab_cached_source_returns_independent_views_per_request(tmp_path):
+    app = create_app(tmp_path)
+    task_id = _strategy_task(app)
+    record, _, expected, _ = _register_refined_asset(app, task_id)
+    settings = app.state.settings
+
+    def new_request():
+        return candidate_lab_projection._ProjectionContext(
+            settings, task_id, TaskArtifactRepository(settings.db_path),
+            candidate_lab_projection._ProjectionBudget(candidate_lab_projection._MAX_PROJECTION_BYTES),
+        )
+
+    context = new_request()
+    load = candidate_lab_projection._verified_univariate_asset_fragment
+    one = load(context, record)
+    assert one == expected
+    initial_bytes = context.budget.used
+    assert initial_bytes > 0
+    one.clear()
+    two = load(context, record)
+    assert two == expected
+    two["fragment"].clear()
+    assert load(context, record) == expected
+    assert context.budget.used == initial_bytes
+
+    another = new_request()
+    assert load(another, record) == expected
+    assert another.budget.used == initial_bytes

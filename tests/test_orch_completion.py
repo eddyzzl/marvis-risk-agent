@@ -620,7 +620,7 @@ def test_driver_exposes_required_hook_reconciliation_without_retry_action(tmp_pa
     assert '核对' in message.content
     assert '是否由 Agent' not in message.content
     if event == 'workflow.completed':
-        assert '完成动作' in message.content
+        assert '完成动作' in diagnostic['summary']
 
 
 def test_repository_cannot_clear_unknown_effect_via_replacement_inputs(tmp_path):

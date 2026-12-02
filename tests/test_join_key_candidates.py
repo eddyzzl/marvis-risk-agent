@@ -254,7 +254,7 @@ def test_c2_gate_switches_to_the_second_feature_column_and_executes_one_to_one(t
     client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": "确认"})
     done = _last_assistant(client.get(f"/api/tasks/{task_id}/agent/messages").json()["messages"])
     assert "拼接执行完成" in done["content"]
-    assert "1:1 保持" in done["content"]
+    assert "保持 1:1" in done["content"]
     plan_repo = client.app.state.plan_repo
     plan = plan_repo.load_plan(done["metadata"]["result_dataset"]["plan_id"])
     steps = {step.tool_ref.tool: step for step in plan.steps}

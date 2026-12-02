@@ -462,7 +462,11 @@ def reorder_strategy_pool(
 def compile_strategy_pool(pool: Mapping[str, Any]) -> dict[str, Any]:
     """Compile one non-empty Pool snapshot to a canonical SelectedStrategyDesign."""
 
-    current = validate_strategy_pool(pool)
+    return _compile_validated_strategy_pool(validate_strategy_pool(pool))
+
+
+def _compile_validated_strategy_pool(current: Mapping[str, Any]) -> dict[str, Any]:
+    """Compile the normalized pool while checking all executable-rule relationships."""
     entries = current["entries"]
     if not entries:
         raise CandidatePoolError("cannot compile an empty strategy pool")

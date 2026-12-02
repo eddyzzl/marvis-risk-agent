@@ -95,7 +95,7 @@ assert.equal(result.active_job_kind,null);assert.equal(progressPolls.size,0);
 
 assert.equal(calls.filter(c=>['success','stopped'].includes(c)).length,background?0:1);
 if(!background)assert.equal(calls.at(-1),stop?'stopped':'success');
-''', 'async function pollValidationProgress(')
+''', 'async function pollValidationProgress(', 'async function refreshStrategyCandidateLabAfterSettled(')
 
 
 @pytest.mark.parametrize("completed", [False, True])

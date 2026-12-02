@@ -2,6 +2,7 @@ import { api as defaultApi, renderError } from './api.js';
 
 const escape=(value)=>String(value??'').replace(/[&<>"']/g,(c)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+/** @param {{container: HTMLElement | null, api?: typeof defaultApi, getTaskId?: () => string | null}} options */
 export function createInstanceSynchronizationPanel({container,api=defaultApi,getTaskId=()=>null}) {
   let catalog=null,bundle=null,busy=false,generation=0,destroyed=false,revocation=null,fileGeneration=0;
   container.innerHTML=`<div class="governed-capabilities-panel"><div class="governed-capabilities-header"><strong>实例间资源交接</strong><button type="button" data-action="refresh">刷新</button></div>

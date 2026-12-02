@@ -90,6 +90,7 @@ def test_report_readiness_change_rebuilds_the_same_message_with_real_artifact_ma
 import {createAgentMessageDisplay} from './marvis/static/js/agent-message-display.js';
 import {memoryCitationContent} from './marvis/static/js/agent-memory-references.js';
 import {normalizeModelTuningProgress} from './marvis/static/js/v2/model_tuning_progress.js';
+import {latestSuggestedReply} from './marvis/static/js/composer-suggestion.js';
 const empty=()=>'',noop=()=>{};
 const task={id:'single',task_type:'validation',run_mode:'agent',status:'succeeded',report_available:false};
 taskSession.selectTask(task);taskSession.replaceMessages(taskSession.requests.capture(),[
@@ -182,6 +183,7 @@ await confirmStart({status:'awaiting_confirmation',itemCount:2});
 assert.match(confirmation.message,/所有模型输入合同已确认/);assert.match(confirmation.message,/不会自动启动/);
 const panel={dataset:{},innerHTML:'',classList:{contains:()=>false,remove(){},add(){}}};
 const $=()=>panel;const selectedTaskIsValidationBatch=()=>true;
+const renderWorkflowStepper=()=>calls.push('stepper'),syncScanContractCheck=()=>calls.push('scan');
 const validationBatchPanelController={markContractConfirmed:id=>calls.push(['confirmed',id])};
 renderValidationInputContract({status:'ready',revision:2},{taskId:'child',parentTaskId:'parent'});
 assert.match(panel.innerHTML,/此模型的验证字段已经确认/);

@@ -161,6 +161,15 @@ def test_settings_empty_model_management_search_and_builtin_locale(tmp_path, the
                 expect(page.locator('[data-plugin-tools="analysis"] .plugin-tool')).to_have_count(len(analysis["tools"]))
                 page.locator('[data-show-tools="analysis"]').click()
                 expect(page.locator('[data-plugin-tools="analysis"] .plugin-tool')).to_have_count(0)
+                for nav, endpoint, status in [
+                    ("workflows", "/api/skills", "Workflow 模板已更新。"),
+                    ("capabilities", "/api/capability-tiers", "能力档位已更新。"),
+                ]:
+                    page.locator(f'[data-governance-nav="{nav}"]').click()
+                    with page.expect_response(lambda response: response.url.endswith(endpoint)) as refreshed:
+                        page.locator("#governanceRefreshButton").click()
+                    assert refreshed.value.ok
+                    expect(page.locator("#governanceExtensionStatus")).to_have_text(status)
                 assert not console_errors, console_errors
         finally:
             browser.close()
