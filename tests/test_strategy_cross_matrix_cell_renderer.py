@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from marvis.agent.presenters.table_presentation import present_table
 from marvis.agent.renderers import render_tool_output
 
 
@@ -71,11 +72,11 @@ def test_cross_cell_renderer_surfaces_pointer_identity_and_source_order() -> Non
     assert ["Source Asset ID", output["source_asset_id"]] in identity["rows"]
     assert ["Rule ID", output["rule_id"]] in identity["rows"]
     assert ["Selection Reason", output["selection_reason"]] in identity["rows"]
-    assert cells == {
+    assert cells == present_table({
         "title": "已选择 Cell IDs（源矩阵顺序）",
         "columns": ["顺序", "Cell ID"],
         "rows": [["1", CELL_B], ["2", CELL_A]],
-    }
+    })
 
 
 def test_cross_cell_renderer_marks_absent_optional_reason() -> None:

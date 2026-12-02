@@ -122,7 +122,6 @@ def test_turn_binds_exact_pool_sample_and_fixed_replay_contract(
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence._strategy_report_current_pool_binding', lambda read_runtime, *, task_id, requested_type: calls.update({'pool': (read_runtime, task_id, requested_type)}) or pool)
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence._strategy_report_latest_sample_binding', lambda read_runtime, *, task_id: calls.update({'sample': (read_runtime, task_id)}) or sample)
     monkeypatch.setattr('marvis.agent.turn_handlers.strategy_candidates.resolve_pool_requirements', lambda runtime, *, task_id, compiled_design, sample_design: calls.update({'requirements': (runtime, task_id, compiled_design, sample_design)}) or SimpleNamespace())
-    monkeypatch.setattr('marvis.agent.turn_handlers.strategy_evidence.resolve_pool_requirements', lambda runtime, *, task_id, compiled_design, sample_design: calls.update({'requirements': (runtime, task_id, compiled_design, sample_design)}) or SimpleNamespace())
 
     slots = _strategy_pool_validation_plan_slots(
         _runtime(tmp_path),

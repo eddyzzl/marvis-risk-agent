@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from marvis.agent.presenters.table_presentation import present_table
 from marvis.agent.renderers import render_tool_output
 
 
@@ -71,7 +72,7 @@ def test_frontier_group_renderer_surfaces_or_members_and_safety_boundary() -> No
     assert "推荐" not in text
 
     [identity] = tables
-    assert identity == {
+    assert identity == present_table({
         "title": "交互式决策树前沿 OR 分组引用",
         "columns": ["字段", "值"],
         "rows": [
@@ -90,7 +91,7 @@ def test_frontier_group_renderer_surfaces_or_members_and_safety_boundary() -> No
             ["Artifact Content Hash", output["artifacts"][0]["content_hash"]],
             ["Selection Reason", output["selection_reason"]],
         ],
-    }
+    })
 
 
 def test_frontier_group_renderer_marks_absent_optional_reason() -> None:
