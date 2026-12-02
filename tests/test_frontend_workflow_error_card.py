@@ -6,7 +6,6 @@ import subprocess
 import textwrap
 
 from tests.static_stylesheets import read_browser_stylesheets
-from tests.javascript_source import slice_function
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -188,38 +187,11 @@ def test_manual_driver_reuses_structured_cards_and_agent_mode_is_wired() -> None
         """
     )
 
-    app_js = (ROOT / "marvis/static/app.js").read_text(encoding="utf-8")
-    # The Agent consumer must render the same structured diagnostic as manual
-    # mode. Receipt revisions cover metadata changes; no private cache-key name
-    # is part of this rendering contract.
     run_node(
         r'''
         import assert from "node:assert/strict";
-        import { escapeHtml } from "./marvis/static/js/ui-utils.js";
-        import { createTaskSession } from "./marvis/static/js/task-session.js";
-        import { createAgentMessageDisplay } from "./marvis/static/js/agent-message-display.js";
-        import { memoryCitationContent } from "./marvis/static/js/agent-memory-references.js";
-        import { hasWorkflowErrorDiagnostic, workflowMessageContentHtml }
-          from "./marvis/static/js/v2/workflow_error_card.js";
-        const taskSession = createTaskSession();
-        const agentMessageDisplay = createAgentMessageDisplay();
-        const gateMessageForCurrentTool = message => message;
-        const isStrategyClarificationMessageController = () => false;
-        const agentGateUsesConversationOnly = () => false;
-        const agentMessageIsStreaming = () => false, agentMessageIsThinking = () => false;
-        const hasReportDraftValues = () => false, agentVisibleContent = message => message.content;
-        const formatAgentMessageContent = escapeHtml, agentMessageIsResult = () => false;
-        const empty = () => "";
-        const agentMemoryReferencesHtml = empty, planStepMessageAttrs = empty;
-        const renderModelTuningMessageProgress = empty, agentMessageModelDeliveryHtml = empty;
-        const agentMessageTablesHtml = empty, agentMessageResultDatasetHtml = empty;
-        const conversationActionCardHtml = empty, agentMessageReportDownloadHtml = empty;
-        const agentMessageValidationArtifactsHtml = empty, agentMessageGateButtonHtml = empty;
-        const agentFaceHtml = empty, agentStageLabel = empty;
-        const agentMessageMetaHtml = empty, agentMessageMetaLabel = empty;
-        '''
-        + slice_function(app_js, "function agentMessageHtml(")
-        + r'''
+        import {createMessageRendererFixture} from './tests/js/agent-message-renderer-fixture.mjs';
+        const agentMessageHtml=createMessageRendererFixture({messages:[]});
         const message = {id:"agent-error", role:"assistant", content:"RAW_EXCEPTION_SHOULD_NOT_RENDER",
           metadata:{error:true,error_diagnostic:{code:"csv_parse_error",workflow:"feature_analysis",
             title:"材料解析失败",summary:"第 10 行多出一列",cause:"分隔符不一致",location:"sample.csv:10",

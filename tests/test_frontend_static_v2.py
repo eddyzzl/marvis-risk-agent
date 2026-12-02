@@ -332,20 +332,13 @@ def _safe_api_hrefs(hrefs: list[str]) -> list[str]:
 
 
 def _agent_report_download_html(reports: list[dict]) -> str:
-    app_js = _read_static("app.js")
-    start = app_js.index("function agentMessageReportDownloadHtml")
-    end = app_js.index("\nif (typeof document", start)
-    presenter = app_js[start:end]
-    script = "\n".join(
-        [
-            "import { renderReportDownloadCard } from './marvis/static/js/report-download-card.js';",
-            "const selectedTask = { task_type: 'modeling' };",
-            presenter,
-            f"const reports = {json.dumps(reports, ensure_ascii=False)};",
-            "process.stdout.write(agentMessageReportDownloadHtml({ metadata: { report_downloads: reports } }));",
-        ]
-    )
-    script = session_projection_fixture(script)
+    script = "\n".join([
+        "import { createConversationArtifacts } from './marvis/static/js/conversation-artifacts.js';",
+        "const taskSession = { task: {task_type:'modeling'} };",
+        "const {agentMessageReportDownloadHtml} = createConversationArtifacts({taskSession});",
+        f"const reports = {json.dumps(reports, ensure_ascii=False)};",
+        "process.stdout.write(agentMessageReportDownloadHtml({metadata:{report_downloads:reports}}));",
+    ])
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script],
         check=True,

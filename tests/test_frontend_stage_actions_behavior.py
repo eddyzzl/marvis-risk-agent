@@ -15,6 +15,8 @@ from tests.test_frontend_scroll_signature_behaviour import run_node
 ])
 @pytest.mark.parametrize("outcome", ["success", "failed", "switch"])
 def test_stage_actions_bind_task_prime_progress_and_settle_before_revealing_results(stage, action, final_status, outcome):
+    app_functions = ("async function scanCurrentTask(",) if stage == "scan" else ()
+    action_owner = "" if stage == "scan" else "manual."
     run_node(f"const stage={json.dumps(stage)}, finalStatus={json.dumps(final_status)}, outcome={json.dumps(outcome)};" + r'''
 taskSession.selectTask({id:'a',status:'created'});
 let scanAbortController=null;
@@ -25,23 +27,33 @@ const selectedTaskIsAgentMode=()=>false;
 const renderScanResult=result=>record('scan-result',result);
 const renderValidationResult=result=>record('notebook-result',result);
 const resetReproducibilityRenderSignatures=()=>record('reset-signature');
-const appendPendingReproducibilitySteps=()=>record('prime-notebook');
-const appendPendingMetricSteps=()=>record('prime-metrics');
+const appendPendingSystemSteps=()=>record('prime',stage);
 const elements=new Map();const $=id=>{if(!elements.has(id))elements.set(id,{});return elements.get(id);};
 const setActionStatus=(message,tone)=>record('status',tone);
 const setTaskFailureActionStatus=task=>record('failure',task.id);
 const scrollToManualWorkflowSection=value=>record('scroll',value);
-const loadReportFields=async id=>record('fields',id);
 const loadTaskEvidence=async id=>record('evidence',id);
 const finish=()=>{if(outcome!=='switch')taskSession.refreshTask({id:'a',status:outcome==='failed'?'failed':finalStatus});};
 const refreshTasks=async()=>{record('refresh');finish();};
 const pollValidationProgress=async (_states,id)=>{record('poll',id);finish();return taskSession.task;};
 const api=async (url,options)=>{
+  if(url.endsWith('/report-fields')) {
+    record('fields',taskSession.taskId);
+    return {};
+  }
   record('post',url,options.method);
   if(outcome==='switch')taskSession.selectTask({id:'b',status:'created'});
   return {ok:true};
 };
-''' + f"await {action}();" + r'''
+const {createManualValidationActions}=await import('./marvis/static/js/manual-validation-actions.js');
+const manual=createManualValidationActions({
+  $, api, taskSession, terminalTaskStatuses, pollValidationProgress, resetReproducibilityRenderSignatures,
+  renderValidationResult, appendPendingSystemSteps, loadTaskEvidence,
+  setTaskFailureActionStatus, setActionStatus, scrollToManualWorkflowSection,
+  workbenchTaskId:()=>taskSession.taskId, isWorkbenchTaskId:id=>id===taskSession.taskId,
+  blindCustodyOnlyTask:()=>false, usesAgentValidationWorkbench:()=>false, renderMetricPreview:()=>{},
+});
+''' + f"await {action_owner}{action}();" + r'''
 assert.deepEqual(calls.find(c=>c[0]==='post'),['post',`api/tasks/a/${stage}`, 'POST']);
 if(stage!=='scan')assert.deepEqual(calls.find(c=>c[0]==='poll'),['poll','a']);
 if(outcome==='switch') {
@@ -54,12 +66,56 @@ if(outcome==='switch') {
   assert.deepEqual(calls.at(-1),['scroll',stage]);
   assert.ok(calls.some(c=>c[0]==='status'&&c[1]==='success'));
   if(stage==='notebook'||stage==='metrics') {
-    assert.ok(calls.findIndex(c=>c[0]===`prime-${stage}`)<calls.findIndex(c=>c[0]==='poll'));
+    const prime=calls.findIndex(c=>c[0]==='prime' && c[1]===stage);
+    assert.ok(prime>=0 && prime<calls.findIndex(c=>c[0]==='poll'));
     assert.ok(calls.findIndex(c=>c[0]==='evidence')>calls.findIndex(c=>c[0]==='poll'));
   }
 }
 assert.equal(scanAbortController,null);
-''', f"async function {action}(")
+''', *app_functions)
+
+
+def test_manual_cancel_commands_use_each_stages_terminal_states_and_preserve_current_task():
+    run_node(r'''
+const {createManualValidationActions}=await import('./marvis/static/js/manual-validation-actions.js');
+const stages = [
+  {action:'cancelCurrentNotebook', route:'notebook', settled:['scanned','failed'], stopped:'scanned'},
+  {action:'cancelCurrentMetrics', route:'metrics', settled:['executed','writing_artifacts','failed'],
+    stopped:'executed', completed:'writing_artifacts'},
+  {action:'cancelCurrentReport', route:'report', settled:['writing_artifacts','succeeded','review_required','failed'],
+    stopped:'writing_artifacts', completed:'succeeded'},
+];
+for(const stage of stages) {
+  const outcomes = ['stopped','failed','switch'];
+  if(stage.completed) outcomes.push('completed');
+  for(const outcome of outcomes) {
+    const events=[];
+    taskSession.selectTask({id:'a',status:'running'});
+    const actions=createManualValidationActions({
+      taskSession,
+      api:async (url, opts)=>events.push([url,opts.method]),
+      pollValidationProgress:async (states,id)=>{
+        assert.equal(id,'a');
+        assert.deepEqual([...states],stage.settled);
+        const final={id,status:outcome==='completed'?stage.completed:outcome==='failed'?'failed':stage.stopped,
+          report_available:outcome==='completed' && stage.route==='report'};
+        if(outcome==='switch') taskSession.selectTask({id:'b',status:'running'});
+        return final;
+      },
+      loadTaskEvidence:async id=>events.push(['evidence',id]),
+      setActionStatus:(_message,tone)=>events.push(['status',tone]),
+      setTaskFailureActionStatus:task=>events.push(['failure',task.id]),
+    });
+    await actions[stage.action]();
+    const expected=[[`api/tasks/a/${stage.route}/cancel`,'POST'],['status','busy']];
+    if(outcome!=='switch') {
+      expected.push(['evidence','a']);
+      expected.push(outcome==='failed'?['failure','a']:['status',outcome==='completed'?'success':'stopped']);
+    }
+    assert.deepEqual(events,expected);
+  }
+}
+''')
 
 
 @pytest.mark.parametrize("stopping,background", [(False, False), (True, False), (True, True)])

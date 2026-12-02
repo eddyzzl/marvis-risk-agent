@@ -233,28 +233,16 @@ assert.deepEqual(calls.map(row=>row[0]),['put','contract','refresh']);
 
 def test_reply_hint_is_escaped_assistant_metadata_and_hidden_during_thinking():
     app_node('''
-import { createAgentMessageDisplay } from './marvis/static/js/agent-message-display.js';
-import { memoryCitationContent } from './marvis/static/js/agent-memory-references.js';
-const agentMessageDisplay=createAgentMessageDisplay();
-const gateMessageForCurrentTool=message=>message;
-const hasWorkflowErrorDiagnostic=()=>false,isStrategyClarificationMessageController=()=>false,agentGateUsesConversationOnly=()=>false;
-const agentMessageIsStreaming=()=>false,agentMessageIsThinking=message=>Boolean(message.metadata?.thinking);
-const hasReportDraftValues=()=>false,agentVisibleContent=message=>message.content||'';
-const formatAgentMessageContent=escapeHtml,workflowMessageContentHtml=(_message,fallback)=>fallback();
-const empty=()=>'';
-const agentMemoryReferencesHtml=empty,agentThinkingHtml=empty,agentMessageIsResult=()=>false;
-const planStepMessageAttrs=empty,renderModelTuningMessageProgress=empty,agentMessageModelDeliveryHtml=empty;
-const agentMessageTablesHtml=empty,agentMessageResultDatasetHtml=empty,conversationActionCardHtml=empty;
-const agentMessageReportDownloadHtml=empty,agentMessageValidationArtifactsHtml=empty,agentMessageGateButtonHtml=empty;
-const agentFaceHtml=empty,agentStageLabel=empty,agentMessageMetaHtml=empty,agentMessageMetaLabel=empty;
+const {createMessageRendererFixture}=await import('./tests/js/agent-message-renderer-fixture.mjs');
 const taskSession={messages:[]};
+const agentMessageHtml=createMessageRendererFixture(taskSession);
 ''', r'''
 const message={id:'m',role:'assistant',content:'正文',metadata:{reply_hint:' <b>继续</b> '}};
 assert.match(agentMessageHtml(message),/<p class="agent-reply-hint">&lt;b&gt;继续&lt;\/b&gt;<\/p>/);
 assert.doesNotMatch(agentMessageHtml({...message,role:'user'}),/agent-reply-hint/);
-assert.doesNotMatch(agentMessageHtml({...message,metadata:{...message.metadata,thinking:true}}),/agent-reply-hint/);
+assert.doesNotMatch(agentMessageHtml({...message,content:'',metadata:{...message.metadata,streaming:true}}),/agent-reply-hint/);
 assert.doesNotMatch(agentMessageHtml({...message,metadata:{}}),/agent-reply-hint/);
-''', 'function agentMessageHtml(')
+''')
 
 
 def test_plan_controller_places_activity_for_running_phase_and_clears_on_completion():

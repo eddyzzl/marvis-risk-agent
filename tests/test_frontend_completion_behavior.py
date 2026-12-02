@@ -65,6 +65,8 @@ def test_report_message_actions_follow_actual_readiness_and_scoped_click_dispatc
     _run(r'''
 let busy='';const task={id:'child',status:'succeeded',report_available:true};
 const workbenchTask=()=>task;const taskBusyAction=()=>busy;
+import {createConversationArtifacts} from './marvis/static/js/conversation-artifacts.js';
+const {agentMessageValidationArtifactsHtml}=createConversationArtifacts({taskSession,completedReportReadyForDownloads});
 const message={stage:'word_report_ready',metadata:{report_ready:true}};
 assert.equal(agentMessageValidationArtifactsHtml({stage:'scan'}),'');
 assert.equal(agentMessageValidationArtifactsHtml({...message,metadata:{report_ready:false}}),'');
@@ -87,8 +89,7 @@ for(const id of actionIds) handleArtifactActionClick({target:{closest:()=>({data
 assert.deepEqual(calls.map(call=>call[1].actionId),actionIds);
 inside=false;handleArtifactActionClick({target:{closest:()=>({dataset:{artifactAction:'downloadWordReport'}})},preventDefault(){throw Error('outside');}});
 assert.equal(calls.length,3);
-''', 'function completedReportReadyForDownloads(', 'function artifactCardHtml(',
-         'function agentMessageValidationArtifactsHtml(')
+''', 'function completedReportReadyForDownloads(')
 
 
 def test_report_readiness_change_rebuilds_the_same_message_with_real_artifact_markup():
@@ -102,6 +103,8 @@ const task={id:'single',task_type:'validation',run_mode:'agent',status:'succeede
 taskSession.selectTask(task);taskSession.replaceMessages(taskSession.requests.capture(),[
  {id:'ready-message',role:'assistant',stage:'word_report_ready',metadata:{report_ready:true},content:'完成'}]);
 const workbenchTask=()=>task,taskBusyAction=()=>'';
+import {createConversationArtifacts} from './marvis/static/js/conversation-artifacts.js';
+const conversationArtifacts=createConversationArtifacts({taskSession,completedReportReadyForDownloads});
 const workbenchTaskId=()=>task.id,taskFrozenSectionSnapshots=new Map();
 const agentMessageDisplay=createAgentMessageDisplay(),agentMessageHasStructuredContent=()=>false;
 // This fixture owns the report-message carrier; the empty state, separate
@@ -123,16 +126,8 @@ const updateAgentMessageContentsInPlace=()=>{fastPatches++;return true;};
 const layout=[];const freezeAgentSectionSnapshotsForReruns=noop,clearAgentStageMessages=noop;
 const parkReportDraftCard=()=>layout.push('park'),placeReportDraftCard=()=>layout.push('place');
 const actionFeedback={syncFaces:noop},attachCalibrationInteractions=noop,requestAgentConversationScrollToLatest=noop;
-const gateMessageForCurrentTool=message=>message;
-const hasWorkflowErrorDiagnostic=()=>false,isStrategyClarificationMessageController=()=>false,agentGateUsesConversationOnly=()=>false;
-const agentMessageIsStreaming=()=>false,agentMessageIsThinking=()=>false,hasReportDraftValues=value=>Boolean(value&&Object.keys(value).length);
-const agentVisibleContent=message=>message.content||'',formatAgentMessageContent=escapeHtml;
-const workflowMessageContentHtml=(_message,fallback)=>fallback();
-const agentMemoryReferencesHtml=empty,agentThinkingHtml=empty,agentMessageIsResult=()=>true;
-const planStepMessageAttrs=empty,renderModelTuningMessageProgress=empty,agentMessageModelDeliveryHtml=empty;
-const agentMessageTablesHtml=empty,agentMessageResultDatasetHtml=empty,conversationActionCardHtml=empty;
-const agentMessageReportDownloadHtml=empty,agentMessageGateButtonHtml=empty;
-const agentFaceHtml=empty,agentStageLabel=empty,agentMessageMetaHtml=empty,agentMessageMetaLabel=empty;
+const {createMessageRendererFixture}=await import('./tests/js/agent-message-renderer-fixture.mjs');
+const agentMessageHtml=createMessageRendererFixture(taskSession,{agentMessageDisplay,conversationArtifacts});
 const rendered=[];const renderAgentTimeline=messages=>{layout.push('timeline');rendered.push(messages.map(message=>agentMessageHtml(message)).join(''));};
 renderAgentConversation();assert.equal(rendered.length,1);assert.doesNotMatch(rendered[0],/data-artifact-action/);
 renderAgentConversation();assert.equal(rendered.length,1,'identical readiness should preserve the existing DOM');
@@ -145,8 +140,7 @@ const draft={id:'draft',role:'assistant',stage:'word_conclusion_draft',metadata:
 assert.match(agentMessageHtml(draft,undefined,{isLatestReportDraft:false}),/这一版报告草稿已被后面的新版本取代/);
 assert.doesNotMatch(agentMessageHtml(draft,undefined,{isLatestReportDraft:false}),/data-report-draft-slot/);
 assert.match(agentMessageHtml(draft,undefined,{isLatestReportDraft:true}),/data-report-draft-slot/);
-''', 'function completedReportReadyForDownloads(', 'function artifactCardHtml(',
-         'function agentMessageValidationArtifactsHtml(', 'function agentMessageHtml(', 'function renderAgentConversation(')
+''', 'function completedReportReadyForDownloads(', 'function renderAgentConversation(')
 
 
 def test_app_table_consumers_use_presented_cells_and_field_lists_without_relabeling_raw_names():
@@ -296,16 +290,19 @@ const v2WorkflowSubsteps=()=>[];const stepCheckerHtml=()=>'';const stepActionBut
 const renderNotebookStepRail=()=>'';const localizeHtml=value=>value;const refreshWorkflowStepperElapsedTimes=()=>{};
 renderWorkflowStepper();assert.equal(nodes.get('workflowStepper').dataset.taskId,'child');
 assert.match(nodes.get('workflowStepper').innerHTML,/PMML打分测试/);
+const {createManualValidationActions}=await import('./marvis/static/js/manual-validation-actions.js');
+const {downloadWordReport,downloadExcelAnalysis,previewWordReport}=createManualValidationActions({
+  taskSession,workbenchTaskId,openWordPreviewDialog,
+});
 downloadWordReport();assert.equal(window.location.href,'api/tasks/child/report/download');
 downloadExcelAnalysis();assert.equal(window.location.href,'api/tasks/child/analysis/download');
 const reportTitleForTask=task=>{assert.equal(task.id,'child');return '子模型';};
 const getUiLocale=()=> 'zh';const setActionStatus=()=>{};let opened=false;
-nodes.get('wordPreviewDialog').showModal=()=>{opened=true;};openWordPreviewDialog();
+nodes.get('wordPreviewDialog').showModal=()=>{opened=true;};previewWordReport();
 assert.equal(opened,true);assert.match(nodes.get('wordPreviewFrame').src,/api\/tasks\/child\/report\/preview/);
 assert.match(nodes.get('wordPreviewTitle').textContent,/子模型/);
 ''', 'function workbenchTask(', 'function workbenchTaskId(',
-         'function workflowStepForTask(', 'function renderWorkflowStepper(', 'function downloadWordReport(',
-         'function downloadExcelAnalysis(', 'function openWordPreviewDialog(')
+         'function workflowStepForTask(', 'function renderWorkflowStepper(', 'function openWordPreviewDialog(')
 
 
 def test_primary_creation_classifies_own_uploads_and_returns_parent_identity_or_single_task():

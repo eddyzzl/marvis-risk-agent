@@ -310,6 +310,7 @@ export function ingestNoticesHtml(notices) {
 // ``repairState`` comes from the whole timeline: which reports were undone,
 // and the one report that can still be undone (the newest, before a later
 // stage started). Without it a lone card keeps its own undo button.
+/** @param {Record<string, any>} message @param {(content: string) => string} renderContent @param {{repairState?: ReturnType<typeof repairTimelineState> | null}} options */
 export function workflowMessageContentHtml(message = {}, renderContent = escapedText, { repairState = null } = {}) {
   const metadata = isRecord(message?.metadata) ? message.metadata : {};
   if (isRecord(metadata.repair_report)) {

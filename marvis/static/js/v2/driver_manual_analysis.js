@@ -34,6 +34,7 @@ export function latestInteractiveScreenMessageId(messages = []) {
 // "tool, not conversation" section styling (no bubble/card shell) but still
 // needs to mark the one section that is genuinely awaiting confirmation, so
 // it gets the same tone bar language as the agent-mode gate card.
+/** @param {ReadonlyArray<Record<string, any>>} messages */
 export function lastAssistantMessageId(messages = []) {
   for (let index = messages.length - 1; index >= 0; index--) {
     if (messages[index]?.role === "assistant") return String(messages[index].id || "");

@@ -1,6 +1,8 @@
+import { createAgentMessageRenderer } from "./js/agent-message-renderer.js";
+import { createManualValidationActions } from "./js/manual-validation-actions.js";
 import { createReportDraftConfirmation } from "./js/report-draft-confirmation.js";
-import { createAgentGateBodyRenderer, driverGateRedFlags, agentGateUsesConversationOnly, normalizeAgentConversationGateContent, stripGateButtonsHtml } from "./js/agent-gate-content.js";
-import { createAgentMessageLabels, agentMessageIsResult, agentThinkingHtml, agentMessageMetaHtml, formatAgentMessageContent } from "./js/agent-message-labels.js";
+import { createAgentGateBodyRenderer, driverGateRedFlags } from "./js/agent-gate-content.js";
+import { createAgentMessageLabels, agentMessageIsResult, agentThinkingHtml, formatAgentMessageContent } from "./js/agent-message-labels.js";
 import { createValidationScanEvidence } from "./js/validation-scan-evidence.js";
 import { createReportDraftWorkspace } from "./js/report-draft-workspace.js";
 import { createWorkflowInspectors } from "./js/workflow-inspectors.js";
@@ -35,7 +37,7 @@ import { createWorkerIsolationPanel } from "./js/worker_isolation_panel.js";
 import { createNotebookTrustController } from "./js/notebook-trust.js";
 import { createRiskContextPanel } from "./js/risk-context-panel.js";
 import { createInstitutionAdapterPanel } from "./js/institution-adapter-panel.js";
-import { api, sleep, describeError } from "./js/api.js";
+import { api, describeError } from "./js/api.js";
 import { installUiFeedback, reportUiError } from "./js/ui-feedback.js";
 import {
   getUiLocale,
@@ -47,7 +49,6 @@ import {
   t,
   UI_LOCALE_LOAD_ERROR_EVENT,
 } from "./js/i18n.js";
-import { platformLabelSource } from "./js/platform-labels.js";
 import { createTaskSession } from "./js/task-session.js";
 import {
   createAgentMemoryPanelController,
@@ -81,7 +82,7 @@ import { createMaterialBindingDialogController } from "./js/material-binding-dia
 import { createWorkbenchChrome } from "./js/workbench-chrome.js";
 import { createWorkbenchViewport } from "./js/workbench-viewport.js";
 import { bindSuggestionAccept, latestSuggestedReply, suggestionFromPlaceholder } from "./js/composer-suggestion.js";
-import { createWorkflowStepNavigation, planStepMessageAttrs } from "./js/workflow-step-navigation.js";
+import { createWorkflowStepNavigation } from "./js/workflow-step-navigation.js";
 import { createTaskSelection, createTaskStarter } from "./js/task-creation.js";
 import { createHomeTaskLaunch } from "./js/home-task-launch.js";
 import { createHomeComposer } from "./js/home-composer.js";
@@ -92,20 +93,17 @@ import {
   quickReplyLabelsByCommand,
 } from "./js/agent-quick-replies.js";
 import { agentMessageIsStreaming, agentMessageIsThinking, createAgentTyping } from "./js/agent-typing.js";
-import { agentFaceHtml } from "./js/agent-face.js";
 import { createPlatformConfirmController } from "./js/platform-confirm.js";
 import { createAgentMessageReader } from "./js/agent-message-reader.js";
 import { createWorkbenchTaskPulse } from "./js/workbench-task-pulse.js";
 import { claimProgressPoll, createProgressPollRegistry, releaseProgressPoll, createVisiblePollScheduler } from "./js/polling.js";
 import { renderAgentMarkdown } from "./js/render-agent.js";
 import {
-  hasReportDraftValues,
   latestPendingReportDraftMessageId,
   latestReportDraftMessageId,
 } from "./js/report-draft-table.js";
-import { renderReportDownloadCard } from "./js/report-download-card.js";
+import { createConversationArtifacts, RAIL_ARTIFACT_ICONS } from "./js/conversation-artifacts.js";
 import { bindTaskRowPreview } from "./js/task-row-preview.js";
-import { safeSameOriginApiHref } from "./js/url-safety.js";
 import { attachCalibrationInteractions } from "./js/metric-tables.js";
 import { createValidationScoringEvidence } from "./js/validation-scoring-evidence.js";
 import { stepCheckerHtml } from "./js/step-checker.js";
@@ -147,27 +145,20 @@ import {
 import { uploadDataset } from "./js/v2/api_v2.js";
 import { renderAdoptionGate as agentMessageAdoptionGateHtml } from "./js/v2/adoption_gate_controller.js";
 import {
-  driverGateHasWidget as driverGateHasWidgetController,
   driverManualAnalysisHtml as driverManualAnalysisHtmlController,
   filterRecoveredWorkflowFailures,
-  gateMessageForCurrentTool,
   lastAssistantMessageId as lastAssistantMessageIdController,
 } from "./js/v2/driver_manual_analysis.js";
 import {
   emptyConversationAction,
   emptyConversationActionHtml,
-  conversationActionCardHtml,
   settledConversationActionIds,
 } from "./js/conversation-action-cards.js";
 import { createValidationContractActions } from "./js/validation-contract-actions.js";
 import { createValidationContractPanel } from "./js/validation-contract-panel.js";
 import { createConversationResultFolds } from "./js/conversation-result-folds.js";
 import { createLazyRefreshPanel } from "./js/lazy-panel.js";
-import {
-  hasWorkflowErrorDiagnostic,
-  workflowMessageContentHtml,
-  repairTimelineState,
-} from "./js/v2/workflow_error_card.js";
+import { hasWorkflowErrorDiagnostic } from "./js/v2/workflow_error_card.js";
 import {
   confirmationSnapshotsEqual,
   createDriverGateApi,
@@ -183,11 +174,7 @@ import {
 } from "./js/v2/join_gate_controller.js";
 import { renderModelingSetupPanel as agentMessageModelingSetupHtml } from "./js/v2/modeling_setup_panel.js";
 import { renderModelDeliveryPanel as agentMessageModelDeliveryHtml } from "./js/v2/model_delivery_panel.js";
-import {
-  hideSupersededTuningThinking,
-  normalizeModelTuningProgress,
-  renderModelTuningMessageProgress,
-} from "./js/v2/model_tuning_progress.js";
+import { hideSupersededTuningThinking } from "./js/v2/model_tuning_progress.js";
 import { renderFeatureBinningGate as agentMessageFeatureBinningHtml } from "./js/v2/feature_binning_gate.js";
 import { renderSpecialValueGate as agentMessageSpecialValuesHtml } from "./js/v2/special_value_gate.js";
 import {
@@ -202,12 +189,9 @@ import {
 import { createStrategyCandidateLabController } from "./js/v2/strategy_candidate_lab_controller.js";
 import { getSelectedTier, onSelectedTierChange } from "./js/v2/state_v2.js";
 import {
-  activeValidationStatuses,
   createRenderSignatures,
   defaultBranding,
   resultScrollPositionsStorageKey,
-  roleLabels,
-  scanFailurePrefix,
   selectedTaskStorageKey,
   terminalTaskStatuses,
   workflowSteps,
@@ -672,6 +656,16 @@ const planRailController = createPlanRailController({
   loadAgentMessages,
   renderAll,
   fillComposer: focusAgentComposerForIntervene,
+});
+const {
+  validateCurrentTask, cancelCurrentNotebook, cancelCurrentMetrics, cancelCurrentReport,
+  generateMetrics, loadReportFields, generateReport, downloadWordReport, downloadExcelAnalysis, previewWordReport,
+} = createManualValidationActions({
+  $, api, taskSession, workbenchTaskId, isWorkbenchTaskId, blindCustodyOnlyTask, usesAgentValidationWorkbench,
+  terminalTaskStatuses, pollValidationProgress, resetReproducibilityRenderSignatures, renderValidationResult,
+  appendPendingSystemSteps, renderMetricPreview, loadTaskEvidence,
+  setTaskFailureActionStatus, setActionStatus, openWordPreviewDialog,
+  scrollToManualWorkflowSection: (stage) => workflowStepNavigation.scrollToManualWorkflowSection(stage),
 });
 const workflowStepNavigation = createWorkflowStepNavigation({
   taskSession, selectedTaskIsAgentMode, conversationResultFolds, planRailController, runAction,
@@ -1505,12 +1499,8 @@ function completedReportReadyForDownloads(step, task = workbenchTask()) {
   );
 }
 
-// File-type icons (brand/file-icons/*.svg, css/workbench-shell.css): a proper
-// document icon with a coloured Word / Excel badge (2026-10-19 user feedback).
-const RAIL_ARTIFACT_ICONS = {
-  doc: '<span class="file-type-icon rail-artifact-icon" data-kind="word" aria-hidden="true"></span>',
-  sheet: '<span class="file-type-icon rail-artifact-icon is-sheet" data-kind="excel" aria-hidden="true"></span>',
-};
+const conversationArtifacts = createConversationArtifacts({ taskSession, completedReportReadyForDownloads });
+const { agentMessageReportDownloadHtml, agentMessageResultDatasetHtml } = conversationArtifacts;
 
 // Mockup rail (2026-10-19): finished reports are listed as 产物 rows. The
 // button words stay "预览 / 下载Word / 下载Excel" because the Agent's
@@ -1814,12 +1804,7 @@ function mergePendingSystemSteps(notebookSteps = []) {
   return steps;
 }
 
-function appendPendingReproducibilitySteps() {
-  taskSession.panels.notebook.steps = mergePendingSystemSteps(taskSession.panels.notebook.steps);
-  renderWorkflowStepper();
-}
-
-function appendPendingMetricSteps() {
+function appendPendingSystemSteps() {
   taskSession.panels.notebook.steps = mergePendingSystemSteps(taskSession.panels.notebook.steps);
   renderWorkflowStepper();
 }
@@ -3119,103 +3104,10 @@ function agentMessageGateButtonHtml(message) {
 
 reportEditor.bind();
 
-function handleDriverReportDownloadClick(event) {
-  const button = event.target?.closest?.("[data-driver-report-download]");
-  if (!button || !taskSession.taskId) return;
-  event.preventDefault();
-  window.location.href = `api/tasks/${encodeURIComponent(taskSession.taskId)}/driver-report/download`;
-}
-
-function agentMessageResultDatasetHtml(message) {
-  const result = message?.metadata?.result_dataset;
-  const datasetId = String(result?.dataset_id || "").trim();
-  if (!datasetId) return "";
-  const persistedHref = String(result?.download_url || "");
-  const expectedPrefix = taskSession.taskId
-    ? `/api/tasks/${encodeURIComponent(taskSession.taskId)}/datasets/${encodeURIComponent(datasetId)}/download?`
-    : "";
-  const href = expectedPrefix
-    && persistedHref.startsWith(expectedPrefix)
-    && persistedHref.includes("plan_id=")
-    && persistedHref.includes("step_id=")
-    && persistedHref.includes("output_ref=")
-    && persistedHref.includes("expected_content_hash=")
-    ? safeSameOriginApiHref(persistedHref)
-    : "";
-  if (!href) return "";
-  const title = String(result?.title || "结果数据集已生成");
-  const downloadLabel = String(result?.download_label || "下载结果数据集");
-  return [
-    '<section class="result-dataset-download">',
-    '<div class="result-dataset-download-copy">',
-    `<strong>${escapeHtml(title)}</strong>`,
-    // The dataset id is for tracing only; it rides in the tooltip.
-    `<span title="${escapeHtml(datasetId)}">包含这一步处理后的全部样本行</span>`,
-    '</div>',
-    `<a class="button compact primary" data-result-dataset-download href="${escapeHtml(href)}" download>${escapeHtml(downloadLabel)}</a>`,
-    '</section>',
-  ].join("");
-}
-
-// 2026-10-19 (plan batch 3 follow-up): a finished validation report shows its
-// files in the conversation as well as in the rail's 产物 list. The actions
-// reuse the rail's handlers, so preview and download behave identically.
-function artifactCardHtml(rows = []) {
-  const items = rows.filter(Boolean);
-  if (!items.length) return "";
-  const icons = typeof RAIL_ARTIFACT_ICONS === "undefined" ? {} : RAIL_ARTIFACT_ICONS;
-  return [
-    '<section class="artifact-card" aria-label="产物">',
-    ...items.map((row) => [
-      '<div class="artifact-row">',
-      icons[row.icon] || icons.doc || "",
-      '<span class="artifact-row-name">',
-      `<b>${escapeHtml(row.name)}</b>`,
-      row.detail ? `<small>${escapeHtml(row.detail)}</small>` : "",
-      "</span>",
-      '<span class="artifact-row-actions">',
-      ...(row.actions || []).map((action) => (
-        `<button type="button" class="artifact-action" data-artifact-action="${escapeHtml(action.action)}">${escapeHtml(action.label)}</button>`
-      )),
-      "</span>",
-      "</div>",
-    ].join("")),
-    "</section>",
-  ].join("");
-}
-
-function agentMessageValidationArtifactsHtml(message) {
-  if (message?.stage !== "word_report_ready" || message?.metadata?.report_ready !== true) return "";
-  // Same readiness check as the rail's 产物 rows: the report exists, the task
-  // finished, and no report job is rewriting it right now.
-  if (!completedReportReadyForDownloads({ action: "report" })) return "";
-  return artifactCardHtml([
-    {
-      icon: "doc",
-      name: "验证报告",
-      detail: "Word，按确认后的报告文案生成",
-      actions: [
-        { label: "预览", action: "previewWordReport" },
-        { label: "下载Word", action: "downloadWordReport" },
-      ],
-    },
-    {
-      icon: "sheet",
-      name: "指标明细",
-      detail: "Excel，平台计算的全部指标",
-      actions: [{ label: "下载Excel", action: "downloadExcelAnalysis" }],
-    },
-  ]);
-}
-
 workflowStepNavigation.bind();
 
-function agentMessageReportDownloadHtml(message) {
-  return renderReportDownloadCard(message, { task: taskSession.task });
-}
-
 if (typeof document !== "undefined") {
-  document.addEventListener("click", handleDriverReportDownloadClick);
+  document.addEventListener("click", conversationArtifacts.handleDriverReportDownloadClick);
 }
 
 function handleWorkflowRecoveryCommandClick(event) {
@@ -3235,151 +3127,17 @@ if (typeof document !== "undefined") {
 }
 
 const agentMessageGateBodyHtml = createAgentGateBodyRenderer(agentMessageTablesHtml);
-const { agentStageLabel, agentMessageMetaLabel } = createAgentMessageLabels({
+const agentMessageLabels = createAgentMessageLabels({
   taskSession, planRailController, getValidatorAliases: () => agentValidatorAliases,
 });
+const { agentStageLabel } = agentMessageLabels;
 
-function agentMessageStrategyClarificationBodyHtml(message, interactive) {
-  return agentMessageStrategyClarificationHtml(message, { interactive });
-}
+const agentMessageHtml = createAgentMessageRenderer({
+  taskSession, agentMessageDisplay, agentVisibleContent, agentMessageTablesHtml,
+  driverGateMessageIsActionable, agentMessageGateButtonHtml, agentMessageGateBodyHtml, conversationArtifacts,
+  labels: agentMessageLabels,
+});
 
-// B-line: a repair report reads "已撤销" once a later message undoes it, and
-// only the newest still-undoable report keeps its undo button. The full
-// timeline is the source, since incremental pages miss earlier reports.
-function currentRepairTimelineState() {
-  const messages = typeof taskSession !== "undefined" && Array.isArray(taskSession?.messages)
-    ? taskSession.messages
-    : [];
-  return repairTimelineState(messages);
-}
-
-function agentMessageHtml(message, labelStage = message?.stage, options = {}) {
-  message = gateMessageForCurrentTool(message);
-  const role = message.role === "user" ? "user" : "assistant";
-  const isTuningProgress = role === "assistant"
-    && String(message?.metadata?.kind || "") === "tool_progress"
-    && Boolean(normalizeModelTuningProgress(message));
-  const hasWorkflowError = role === "assistant"
-    && hasWorkflowErrorDiagnostic(message?.metadata || {});
-  const isStrategyClarification = role === "assistant"
-    && !hasWorkflowError
-    && isStrategyClarificationMessageController(message);
-  // join_c1 turns carry no explicit metadata.kind (backend groups them with
-  // "gate" for turn-boundary purposes at turn_handlers.py:612) but are the
-  // same needs_confirmation moment — the C1 role-assignment form — so they
-  // get the same card treatment.
-  const isGate = role === "assistant"
-    && !hasWorkflowError
-    && (message?.metadata?.kind === "gate" || Boolean(message?.metadata?.join_c1));
-  const hasWidget = isGate && driverGateHasWidgetController(message);
-  const agentConversationOnly = agentGateUsesConversationOnly(options)
-    && !(hasWidget && Boolean(options.isLatestGate));
-  const conversationOnly = isGate && agentConversationOnly;
-  const className = role === "user"
-    ? "agent-message user"
-    : `agent-message assistant${isGate ? " has-gate" : ""}${conversationOnly ? " conversation-only-gate" : ""}${isStrategyClarification ? " has-strategy-clarification" : ""}${hasWorkflowError ? " has-workflow-error" : ""}`;
-  const streaming = agentMessageIsStreaming(message);
-  const thinking = agentMessageIsThinking(message);
-  const draftValues = message?.metadata?.draft_values;
-  const hasDraftTable = role === "assistant"
-    && message?.stage === "word_conclusion_draft"
-    && hasReportDraftValues(draftValues)
-    && !thinking;
-  const displayContent = role === "assistant"
-    ? memoryCitationContent(agentVisibleContent(message), message?.metadata || {})
-    : agentVisibleContent(message);
-  const visibleContent = role === "assistant" && agentGateUsesConversationOnly(options)
-    ? normalizeAgentConversationGateContent(displayContent)
-    : displayContent;
-  const legacyContentHtml = thinking || hasDraftTable
-    ? ""
-    : formatAgentMessageContent(visibleContent, { markdown: role === "assistant" });
-  const contentHtml = thinking
-    ? agentThinkingHtml()
-    : role === "assistant"
-      ? workflowMessageContentHtml(message, () => legacyContentHtml, {
-        repairState: message?.metadata?.repair_report ? currentRepairTimelineState() : null,
-      })
-      : legacyContentHtml;
-  const memoryReferencesHtml = role === "assistant"
-    ? agentMemoryReferencesHtml(message?.metadata?.memory_references)
-    : "";
-  // Batch 3b: Agent-mode-only reply guidance travels as structured metadata so
-  // the message content stays mode-neutral (marvis/agent/quick_replies.py).
-  const replyHint = role === "assistant" && !thinking
-    ? String(message?.metadata?.reply_hint || "").trim()
-    : "";
-  const replyHintHtml = replyHint ? `<p class="agent-reply-hint">${escapeHtml(replyHint)}</p>` : "";
-  const messageId = message?.id ? String(message.id) : "";
-  // Batch 3a: a regenerated draft supersedes the earlier one, so only the newest
-  // revision offers the report entry point (multi-model batches showed two).
-  const supersededDraft = hasDraftTable && options.isLatestReportDraft === false;
-  const reportDraftHtml = !hasDraftTable
-    ? ""
-    : supersededDraft
-      ? '<p class="report-draft-superseded">这一版报告草稿已被后面的新版本取代。</p>'
-      : '<div class="report-draft-slot" data-report-draft-slot></div>';
-  const idAttr = messageId ? ` data-agent-message-id="${escapeHtml(messageId)}"` : "";
-  const stageAttr = message?.stage
-    ? ` data-agent-stage="${escapeHtml(String(message.stage))}"`
-    : "";
-  const resultAttr = agentMessageIsResult(message) ? ' data-agent-result="true"' : "";
-  // D17 (batch 6b): the plan rail's step jumps to its latest message.
-  const planStepAttr = planStepMessageAttrs(message?.metadata);
-  // VD-2/UX-2: only the latest typed gate (stale-protection identical to manual
-  // mode's latestInteractiveScreenMessageId / lastAssistantMessageId) renders
-  // its widgets as interactive; earlier gate cards render the same widgets as
-  // read-only snapshots so a stale card cannot be actioned against an
-  // already-advanced step.
-  const interactive = hasWidget
-    && Boolean(options.isLatestGate)
-    && !conversationOnly
-    && driverGateMessageIsActionable(message);
-  const clarificationInteractive = !agentConversationOnly && isStrategyClarification
-    && Boolean(messageId)
-    && messageId === lastAssistantMessageIdController(taskSession.messages);
-  const rawBodyHtml = [
-    `<div class="agent-message-content${hasDraftTable ? " hidden" : ""}" data-agent-streaming="${streaming ? "true" : "false"}" data-agent-thinking="${thinking ? "true" : "false"}">${contentHtml}</div>`,
-    reportDraftHtml,
-    isStrategyClarification
-      ? agentMessageStrategyClarificationBodyHtml(message, clarificationInteractive)
-      : "",
-    role === "assistant" && hasWidget
-      ? agentMessageGateBodyHtml(message, interactive, { conversationOnly })
-      : "",
-    role === "assistant" ? renderModelTuningMessageProgress(message) : "",
-    role === "assistant" && !hasWidget ? `${agentMessageModelDeliveryHtml(message)}${agentMessageTablesHtml(message)}${agentMessageResultDatasetHtml(message)}${conversationActionCardHtml(message, taskSession.messages)}${agentMessageReportDownloadHtml(message)}${agentMessageValidationArtifactsHtml(message)}` : "",
-    role === "assistant" && !conversationOnly ? agentMessageGateButtonHtml(message) : "",
-  ].join("");
-  const bodyHtml = agentConversationOnly
-    && role === "assistant"
-    && (isGate || hasWorkflowError || isStrategyClarification)
-    ? stripGateButtonsHtml(rawBodyHtml)
-    : rawBodyHtml;
-  return [
-    `<article class="${className}"${idAttr}${stageAttr}${resultAttr}${planStepAttr}${role === "assistant" && !options.hideMeta ? ' data-run-start="true"' : ""}>`,
-    // D6: the first message of each consecutive Agent run shows the mascot
-    // avatar (data-run-start). Every Agent message carries a face so the
-    // 只看结果 filter can show one on a result whose run-start is filtered out;
-    // CSS hides the rest. Faces render idle and syncLiveAgentFaces sets the
-    // newest run-start live, so a status change never re-renders the messages.
-    role === "assistant"
-      ? agentFaceHtml(!options.hideMeta ? { face: "idle", label: agentStageLabel(labelStage) } : { face: "idle" })
-      : "",
-    role === "assistant" && (!options.hideMeta || isTuningProgress) ? agentMessageMetaHtml(agentMessageMetaLabel(message, labelStage), agentStageLabel(labelStage)) : "",
-    // Agent prose stays in the normal conversation flow.  Functional widgets
-    // inside bodyHtml (ingest notice, C1 table, screening panel, etc.) retain
-    // their own visual shells; the entire reply is no longer wrapped in a
-    // large coloured gate card.
-    bodyHtml,
-    agentMessageDisplay.repeatCount(message) > 1
-      ? `<span class="agent-message-repeat" data-agent-repeat-count="${agentMessageDisplay.repeatCount(message)}">相同消息 ×${agentMessageDisplay.repeatCount(message)}</span>`
-      : "",
-    replyHintHtml,
-    memoryReferencesHtml,
-    "</article>",
-  ].join("");
-}
 
 // Batch 3a "只看结果": a message is a result when it carries platform output
 // (tables, downloads, model delivery, a report draft). Read from metadata only.
@@ -3918,162 +3676,6 @@ async function pollValidationProgress(
   })().finally(() => releaseProgressPoll(progressPolls, taskId, pollState));
   pollState.promise = promise;
   return promise;
-}
-
-async function validateCurrentTask(options = {}) {
-  const taskId = taskSession.taskId;
-  if (!taskId) return;
-  // A fresh notebook run produces a fresh reproducibility result; the entry
-  // animation is allowed to play once for the new run.
-  resetReproducibilityRenderSignatures();
-  const result = await api(`api/tasks/${taskId}/notebook`, {
-    method: "POST",
-    body: JSON.stringify({}),
-  });
-  if (taskSession.taskId === taskId) {
-    renderValidationResult(result);
-    appendPendingReproducibilitySteps();
-  }
-  const finalTask = await pollValidationProgress(new Set(["executed", "failed", "scanned"]), taskId);
-  if (taskSession.taskId !== taskId) return;
-  if (finalTask?.status === "scanned" || taskSession.task?.status === "scanned") {
-    setActionStatus("Notebook 已停止，可重新运行。", "stopped");
-    return;
-  }
-  await loadReportFields(taskId);
-  await loadTaskEvidence(taskId);
-  if (taskSession.task?.status === "failed" || taskSession.task?.status === "review_required") {
-    setTaskFailureActionStatus(taskSession.task || finalTask);
-  } else {
-    setActionStatus("验证完成。", "success");
-    scrollToManualWorkflowSection("notebook");
-  }
-}
-
-async function cancelCurrentNotebook() {
-  const taskId = taskSession.taskId;
-  if (!taskId) return;
-  await api(`api/tasks/${taskId}/notebook/cancel`, { method: "POST" });
-  if (taskSession.taskId === taskId) setActionStatus("正在停止 Notebook...", "busy");
-  const finalTask = await pollValidationProgress(new Set(["scanned", "failed"]), taskId);
-  if (taskSession.taskId !== taskId) return;
-  await loadTaskEvidence(taskId);
-  if (finalTask?.status === "failed" || taskSession.task?.status === "failed") {
-    setTaskFailureActionStatus(finalTask || taskSession.task);
-  } else {
-    setActionStatus("Notebook 已停止，可重新运行。", "stopped");
-  }
-}
-
-async function cancelCurrentMetrics() {
-  const taskId = taskSession.taskId;
-  if (!taskId) return;
-  await api(`api/tasks/${taskId}/metrics/cancel`, { method: "POST" });
-  if (taskSession.taskId === taskId) setActionStatus("正在停止指标生成...", "busy");
-  const finalTask = await pollValidationProgress(new Set(["executed", "writing_artifacts", "failed"]), taskId);
-  if (taskSession.taskId !== taskId) return;
-  await loadTaskEvidence(taskId);
-  if (finalTask?.status === "failed" || taskSession.task?.status === "failed") {
-    setTaskFailureActionStatus(finalTask || taskSession.task);
-  } else if (finalTask?.status === "writing_artifacts" || taskSession.task?.status === "writing_artifacts") {
-    setActionStatus("指标与 Excel 已生成。", "success");
-  } else {
-    setActionStatus("指标生成已停止，可重新生成。", "stopped");
-  }
-}
-
-async function cancelCurrentReport() {
-  const taskId = taskSession.taskId;
-  if (!taskId) return;
-  await api(`api/tasks/${taskId}/report/cancel`, { method: "POST" });
-  if (taskSession.taskId === taskId) setActionStatus("正在停止报告生成...", "busy");
-  const finalTask = await pollValidationProgress(new Set(["writing_artifacts", "succeeded", "review_required", "failed"]), taskId);
-  if (taskSession.taskId !== taskId) return;
-  await loadTaskEvidence(taskId);
-  if (finalTask?.status === "failed" || taskSession.task?.status === "failed") {
-    setTaskFailureActionStatus(finalTask || taskSession.task);
-  } else if ((finalTask?.report_available || taskSession.task?.report_available) === true) {
-    setActionStatus("Word 报告已生成，可下载。", "success");
-  } else {
-    setActionStatus("报告生成已停止，可重新生成。", "stopped");
-  }
-}
-
-async function generateMetrics() {
-  const taskId = taskSession.taskId;
-  if (!taskId) return;
-  await api(`api/tasks/${taskId}/metrics`, { method: "POST" });
-  if (taskSession.taskId === taskId) {
-    appendPendingMetricSteps();
-    $("metricPreview").innerHTML =
-      '<div class="result-summary empty">指标与 Excel 正在生成...</div>';
-  }
-  const finalTask = await pollValidationProgress(new Set(["executed", "writing_artifacts", "failed"]), taskId);
-  if (taskSession.taskId !== taskId) return;
-  await loadReportFields(taskId);
-  await loadTaskEvidence(taskId);
-  if (taskSession.task?.status === "failed") {
-    setTaskFailureActionStatus(taskSession.task);
-  } else if (finalTask?.status === "executed" || taskSession.task?.status === "executed") {
-    setActionStatus("指标生成已停止，可重新生成。", "stopped");
-  } else {
-    setActionStatus("指标与 Excel 已生成。", "success");
-    scrollToManualWorkflowSection("metrics");
-  }
-}
-
-async function loadReportFields(taskId = workbenchTaskId()) {
-  if (taskId && !isWorkbenchTaskId(taskId)) return;
-  if (!taskId || blindCustodyOnlyTask(taskSession.task) || (usesAgentValidationWorkbench(taskSession.task) && taskId === taskSession.taskId)) {
-    renderMetricPreview({});
-    return;
-  }
-  const request = taskRequests.begin("report-fields");
-  try {
-    const payload = await api(`api/tasks/${taskId}/report-fields`, { signal: request.signal });
-    if (!taskRequests.accepts(request) || !isWorkbenchTaskId(taskId)) return;
-    taskSession.panels.metrics.sectionsOwnerId = taskId;
-    renderMetricPreview(
-      payload.metric_values || {},
-      payload.workbook_source,
-      payload.metric_table_sections || [],
-    );
-  } catch (error) {
-    if (taskRequests.accepts(request)) throw error;
-  } finally {
-    taskRequests.finish(request);
-  }
-}
-
-async function generateReport() {
-  const taskId = taskSession.taskId;
-  if (!taskId) return;
-  await api(`api/tasks/${taskId}/report`, { method: "POST" });
-  await pollValidationProgress(terminalTaskStatuses, taskId);
-  if (taskSession.taskId !== taskId) return;
-  await loadReportFields(taskId);
-  if (taskSession.task?.status === "failed") {
-    setTaskFailureActionStatus(taskSession.task);
-  } else {
-    setActionStatus("Word 报告已生成，可下载。", "success");
-    scrollToManualWorkflowSection("report");
-  }
-}
-
-function downloadWordReport() {
-  const taskId = workbenchTaskId();
-  if (!taskId) return;
-  window.location.href = `api/tasks/${taskId}/report/download`;
-}
-
-function downloadExcelAnalysis() {
-  const taskId = workbenchTaskId();
-  if (!taskId) return;
-  window.location.href = `api/tasks/${taskId}/analysis/download`;
-}
-
-function previewWordReport() {
-  openWordPreviewDialog();
 }
 
 async function runAction(action, options = {}) {

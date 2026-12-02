@@ -204,6 +204,7 @@ function scheduleCreatedHtml(action) {
   ].join("");
 }
 
+/** @param {Record<string, any>} message @param {ReadonlyArray<Record<string, any>>} messages */
 export function conversationActionCardHtml(message, messages = []) {
   if (message?.role !== "assistant") return "";
   const action = actionOf(message);

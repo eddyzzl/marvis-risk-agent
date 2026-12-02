@@ -258,15 +258,15 @@ taskSession.selectTask(null);saved=null;syncSelectedTaskFromCache();assert.equal
 
 def test_result_dataset_download_requires_exact_task_and_complete_provenance():
     run_node(r'''
-import {safeSameOriginApiHref} from './marvis/static/js/url-safety.js';
-const escapeHtml=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+import {createConversationArtifacts} from './marvis/static/js/conversation-artifacts.js';
+const {agentMessageResultDatasetHtml}=createConversationArtifacts({taskSession});
 window.location={origin:'http://localhost',href:'http://localhost/'};
 taskSession.selectTask({id:'task'});
 const make=url=>({metadata:{result_dataset:{dataset_id:'ds',download_url:url,title:'<unsafe>'}}});
 const url='/api/tasks/task/datasets/ds/download?plan_id=p&step_id=s&output_ref=o&expected_content_hash=hash';
-const html=agentMessageResultDatasetHtml(make(url));assert.ok(html.includes('data-result-dataset-download'));assert.ok(html.includes('&lt;unsafe>'));assert.ok(html.includes('expected_content_hash=hash'));
+const html=agentMessageResultDatasetHtml(make(url));assert.ok(html.includes('data-result-dataset-download'));assert.ok(html.includes('&lt;unsafe&gt;'));assert.ok(html.includes('expected_content_hash=hash'));
 for(const invalid of [url.replace('task/datasets','other/datasets'),url.replace('ds/download','other/download'),url.replace('expected_content_hash=','missing='),'https://evil.invalid'+url,'javascript:alert(1)']) assert.equal(agentMessageResultDatasetHtml(make(invalid)),'');
-''','function agentMessageResultDatasetHtml(')
+''')
 
 
 def test_execution_environment_reads_saves_and_reverts_failed_optimistic_selection():

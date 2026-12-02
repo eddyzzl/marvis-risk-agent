@@ -71,7 +71,18 @@ assert.equal(taskRequests.accepts(third), false);
 
 @pytest.mark.parametrize("loader", ["loadTaskEvidence", "loadReportFields", "loadAgentMessages"])
 def test_projection_rejects_reordered_reads_and_previous_visit(loader):
-    run_node('''
+    app_functions = list(IDENTITY)
+    setup = ""
+    if loader == "loadReportFields":
+        setup = """
+const {createManualValidationActions}=await import('./marvis/static/js/manual-validation-actions.js');
+const {loadReportFields}=createManualValidationActions({
+  api, taskSession, workbenchTaskId, isWorkbenchTaskId, blindCustodyOnlyTask, usesAgentValidationWorkbench, renderMetricPreview,
+});
+"""
+    elif loader != "loadAgentMessages":
+        app_functions.append(f"async function {loader}(")
+    run_node(('''
 const renderEvidence = value => painted.push(value.value);
 const renderMetricPreview = value => painted.push(value.value);
 const renderAgentConversation = () => painted.push(taskSession.messages[0]?.value);
@@ -87,6 +98,7 @@ const {loadAgentMessages}=createAgentMessageReader({
   selectedTaskIsAgentMode,taskUsesPlanRail,renderAgentConversation
 });
 const payload = value => ({ value, metric_values: { value }, messages: [{ id: value, value }] });
+''' + setup + '''
 setSelectedTask({ id: "a" });
 const first = LOADER("a");
 const second = LOADER("a");
@@ -113,7 +125,7 @@ await staleFailure;
 assert.deepEqual(painted, ["new", "current-visit"]);
 // Batch 6a: loadReportFields records which model owns the metric sections.
 if ("LOADER" === "loadReportFields") assert.equal(taskSession.panels.metrics.sectionsOwnerId, "a");
-'''.replace("LOADER", loader), *IDENTITY, *([] if loader == "loadAgentMessages" else [f"async function {loader}("]))
+''').replace("LOADER", loader), *app_functions)
 
 
 def test_model_projection_never_assigns_late_child_or_finishes_another_visit():
