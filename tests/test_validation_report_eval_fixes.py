@@ -189,6 +189,8 @@ def test_generic_rewrite_request_regenerates_instead_of_failing_to_parse(
         def complete(self, **kwargs):
             payload = json.loads(kwargs["user_prompt"])
             assert payload["gate_context"]["purpose"] == "validation_rerun"
+            assert payload["gate_context"]["binding"]["stage"] == "word_conclusion_draft"
+            assert "重新起草当前报告草稿" in payload["gate_context"]["application_contract"]
             reviewed.append((kwargs["prompt_name"], payload["instruction"]))
             result = json.loads(super().complete(**kwargs))
             if kwargs["prompt_name"] == "GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS":
