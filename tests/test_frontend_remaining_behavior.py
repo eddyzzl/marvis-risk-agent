@@ -93,7 +93,7 @@ const calls=[];let callbacks, fail;
 const launch=createHomeTaskLaunch({
   createTaskDialog:{prefillTaskDialog:(...args)=>calls.push(['prefill',...args])},
   createTaskAndScan(options){callbacks=options;return new Promise((_resolve,reject)=>{fail=reject;});},
-  reportStartError:error=>calls.push(['error',error.message]),
+  setActionStatus:(...args)=>calls.push(['status',...args]),renderAll:()=>calls.push(['render']),
   $:()=>({textContent:'材料不足'}),
 });
 ''', '''
@@ -105,7 +105,7 @@ callbacks.onCreated({id:'t'});
 assert.equal(await promise,true);
 fail(new Error('后续失败'));
 await new Promise(resolve=>setImmediate(resolve));
-assert.deepEqual(calls.slice(1),[['error','后续失败']]);
+assert.deepEqual(calls.slice(1),[['status','任务已创建，但后续步骤失败。','error','后续失败'],['render']]);
 const rejected=launch.createTaskFromHome(draft);fail(new Error('创建失败'));
 await assert.rejects(rejected,/创建失败/);
 ''')

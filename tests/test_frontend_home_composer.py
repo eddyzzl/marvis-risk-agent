@@ -496,7 +496,11 @@ const input = { value: '' };
 const taskSession = { taskId: 't' };
 const launch = createHomeTaskLaunch({
   $: () => input, taskSession, taskTypeDefinition: type => taskTypeDefinitions[type] || {},
-  submitComposer() {},
+  autoGrowComposerInput() {}, updateAgentSendDisabled() {}, workbenchTaskId: () => taskSession.taskId,
+  startAgentValidation() {}, runAction: async (action, options) => {
+    if (options.taskId !== 't' || options.actionId !== 'agent') throw new Error('wrong initial turn');
+    action();
+  },
 });
 async function homeFirstAgentMessage(task, goal) {
   input.value = '';

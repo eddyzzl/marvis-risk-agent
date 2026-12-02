@@ -63,17 +63,18 @@ def test_wide_app_boot_binds_language_welcome_and_task_preview(tmp_path):
                 assert page.locator("#workspaceWelcome").is_visible()
                 page.locator("#sidebarSettings > summary").click()
                 page.locator('[data-ui-locale-option="en"]').click()
-                page.wait_for_function("document.documentElement.lang === 'en'")
+                page.locator('html[lang="en"]').wait_for()
                 assert page.locator('.task-row-name').text_content() == "用户原始名称 · v1"
                 page.locator('[data-ui-locale-option="zh"]').click()
-                page.wait_for_function("document.documentElement.lang === 'zh-CN'")
+                page.locator('html[lang="zh-CN"]').wait_for()
                 page.locator("#sidebarSettings > summary").click()
                 shell = page.locator('[data-task-id="preview-task"]').first
                 shell.hover()
-                page.wait_for_function("!document.getElementById('taskRowPreview').hidden")
-                assert "用户原始名称" in page.locator("#taskRowPreview").text_content()
+                page.locator("#taskRowPreview").wait_for(state="visible")
+                preview = page.locator("#taskRowPreview").text_content()
+                assert "用户原始名称" in preview and "验证人员" in preview and "QA" in preview
                 shell.dispatch_event("pointerdown")
-                page.wait_for_function("document.getElementById('taskRowPreview').hidden")
+                page.locator("#taskRowPreview").wait_for(state="hidden")
                 page.locator("#welcomeModelValidationCard").click()
                 assert page.locator("#homeComposerInput").input_value()
                 assert not page.locator("#taskDialog").evaluate("node => node.open")

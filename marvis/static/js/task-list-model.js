@@ -100,8 +100,12 @@ export function createTaskListModel({ taskSession, getTasks, status, taskTypeDef
     ]);
   }
 
+  function taskOwnerLabel(task) {
+    return taskTypeDefinition(task.task_type).validatorLabel || "负责人";
+  }
+
   function taskRowAriaLabel(task) {
-    const ownerLabel = taskTypeDefinition(task.task_type).validatorLabel || "负责人";
+    const ownerLabel = taskOwnerLabel(task);
     const createdText = formatDate(task.created_at || task.updated_at);
     return [
       taskDisplayName(task),
@@ -243,6 +247,7 @@ export function createTaskListModel({ taskSession, getTasks, status, taskTypeDef
     taskTypeLabel,
     taskListSignature,
     taskRowContentSignature,
+    taskOwnerLabel,
     taskRowAriaLabel,
     applyTaskFilters,
     taskListGroupPlan,

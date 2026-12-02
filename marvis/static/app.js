@@ -356,10 +356,7 @@ const createTaskDialog = createCreateTaskDialogController({
   getSelectedTier,
   hasEnabledAgent: () => Boolean(llmSettingsController.settings.enabled_models?.length),
   selectedTierStorageKey,
-  onUnavailableTaskType: (message) => {
-    showComingSoonToast(message);
-    setActionStatus(message, "info", "这个入口会继续展示在任务启动页，但当前不会打开创建弹窗。");
-  },
+  showComingSoonToast, setActionStatus,
 });
 const { taskTypeDefinition, closeTaskDialog, setCreateStatus } = createTaskDialog;
 const taskListModel = createTaskListModel({
@@ -401,7 +398,7 @@ const homeComposer = createHomeComposer({
   openTask: (id) => taskNavigation.openCachedTask(id),
   onCreate: (draft) => homeTaskLaunch.createTaskFromHome(draft),
   onAdvanced: (draft) => homeTaskLaunch.openHomeAdvancedSettings(draft),
-  onError: (error) => setActionStatus("任务已创建，但后续步骤失败。", "error", error?.message || "操作失败"),
+  onError: (error) => homeTaskLaunch.reportStartError(error),
 });
 
 const validationBatchPanelController = createValidationBatchPanelController({
@@ -833,17 +830,7 @@ const createTaskAndScan = createTaskStarter({
 });
 const homeTaskLaunch = createHomeTaskLaunch({
   $, taskSession, taskTypeDefinition, createTaskDialog, createTaskAndScan,
-  submitComposer() {
-    autoGrowComposerInput();
-    updateAgentSendDisabled();
-    void runAction(startAgentValidation, {
-      actionId: "agent", busyText: "Agent 正在处理...", taskId: workbenchTaskId(),
-    });
-  },
-  reportStartError(error) {
-    setActionStatus("任务已创建，但后续步骤失败。", "error", error?.message || "操作失败");
-    renderAll();
-  },
+  autoGrowComposerInput, updateAgentSendDisabled, runAction, startAgentValidation, workbenchTaskId, setActionStatus, renderAll,
 });
 const { createTaskFromDialog } = homeTaskLaunch;
 
@@ -884,7 +871,7 @@ bindTaskRowPreview({
   getTask: findTaskInCache,
   displayName: taskDisplayName,
   typeLabel: taskTypeLabel,
-  ownerLabel: (task) => taskTypeDefinition(task.task_type).validatorLabel || "负责人",
+  ownerLabel: taskListModel.taskOwnerLabel,
   status: taskResolvedStatus,
 });
 $("settingsMenu").onchange = handleSettingsMenuChange;

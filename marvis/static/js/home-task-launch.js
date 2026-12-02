@@ -9,12 +9,15 @@
  *   taskTypeDefinition: (type?: string) => {initialGoal?: string},
  *   createTaskDialog: {activeTaskType(): string, prefillTaskDialog(draft: HomeDraft, options?: {show: boolean}): void},
  *   createTaskAndScan: (options: {firstMessage?: string, onCreated?: () => void}) => Promise<unknown>,
- *   submitComposer: () => void,
- *   reportStartError: (error: Error) => void,
+ *   autoGrowComposerInput: () => void, updateAgentSendDisabled: () => void,
+ *   runAction: (action: () => unknown, options: object) => Promise<void>, startAgentValidation: () => unknown,
+ *   workbenchTaskId: () => string | null, setActionStatus: (message: string, kind: string, detail: string) => void,
+ *   renderAll: () => void,
  * }} dependencies
  */
 export function createHomeTaskLaunch({
-  $, taskSession, taskTypeDefinition, createTaskDialog, createTaskAndScan, submitComposer, reportStartError,
+  $, taskSession, taskTypeDefinition, createTaskDialog, createTaskAndScan,
+  autoGrowComposerInput, updateAgentSendDisabled, runAction, startAgentValidation, workbenchTaskId, setActionStatus, renderAll,
 }) {
   /** @type {HomeDraft | null} */
   let homeAdvancedDraft = null;
@@ -46,7 +49,11 @@ export function createHomeTaskLaunch({
     if (!content || !input || taskSession.taskId !== task?.id) return false;
     if (task.run_mode !== "agent" && !manualRiskIntake) return false;
     input.value = content;
-    submitComposer();
+    autoGrowComposerInput();
+    updateAgentSendDisabled();
+    void runAction(startAgentValidation, {
+      actionId: "agent", busyText: "Agent 正在处理...", taskId: workbenchTaskId(),
+    });
     return true;
   }
 
@@ -54,6 +61,11 @@ export function createHomeTaskLaunch({
   /** @param {HomeDraft} draft */
   function homeDraftFirstMessage(draft) {
     return draft?.taskType === "vintage" ? draft.analysis || "" : draft?.text || "";
+  }
+
+  /** @param {Error} error */
+  function reportStartError(error) {
+    setActionStatus("任务已创建，但后续步骤失败。", "error", error?.message || "操作失败");
   }
 
   // Resolves as soon as the task exists; the rest of the start (material
@@ -81,6 +93,7 @@ export function createHomeTaskLaunch({
           return;
         }
         reportStartError(error);
+        renderAll();
       });
     });
   }
@@ -103,5 +116,5 @@ export function createHomeTaskLaunch({
     $("taskDialog").addEventListener("close", () => { homeAdvancedDraft = null; });
   }
 
-  return { createTaskFromHome, openHomeAdvancedSettings, createTaskFromDialog, sendFirstAgentMessage, bind };
+  return { createTaskFromHome, openHomeAdvancedSettings, createTaskFromDialog, sendFirstAgentMessage, reportStartError, bind };
 }

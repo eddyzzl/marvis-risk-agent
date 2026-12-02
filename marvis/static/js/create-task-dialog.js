@@ -121,7 +121,7 @@ export function createCreateTaskDialogController({
   getSelectedTier,
   hasEnabledAgent = () => false,
   selectedTierStorageKey,
-  onUnavailableTaskType,
+  showComingSoonToast, setActionStatus,
 } = {}) {
   let activeTaskType = defaultTaskType;
   let extraValidationModelRows = [];
@@ -501,9 +501,9 @@ export function createCreateTaskDialogController({
   function allowTaskType(taskType) {
     const definition = taskTypeDefinition(taskType || defaultTaskType);
     if (definition.available !== false) return true;
-    if (typeof onUnavailableTaskType === "function") {
-      onUnavailableTaskType(definition.unavailableMessage || "新功能开发中，敬请期待");
-    }
+    const message = definition.unavailableMessage || "新功能开发中，敬请期待";
+    showComingSoonToast?.(message);
+    setActionStatus?.(message, "info", "这个入口会继续展示在任务启动页，但当前不会打开创建弹窗。");
     return false;
   }
 

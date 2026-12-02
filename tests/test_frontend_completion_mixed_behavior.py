@@ -63,13 +63,15 @@ const {createHomeComposer}=await import('./marvis/static/js/home-composer.js');
 const {createCreateTaskDialogController}=await import('./marvis/static/js/create-task-dialog.js');
 const {taskTypeDefinitions,taskTypeDisplayOrder}=await import('./marvis/static/js/task-types.js');
 const input={value:'',focus(){calls.push('focus');}};
-const {allowTaskType}=createCreateTaskDialogController({$:()=>null});
-let enabled=false;
+const {allowTaskType}=createCreateTaskDialogController({$:()=>null,
+  showComingSoonToast:message=>calls.push(['toast',message]),setActionStatus:(...args)=>calls.push(['status',...args])});
+taskTypeDefinitions.portfolio.available=false;
 const home=createHomeComposer({$:id=>id==='homeComposerInput'?input:null,taskTypeDefinitions,taskTypeDisplayOrder,
-  allowTaskType:kind=>enabled && allowTaskType(kind)});
+  allowTaskType});
 const event={target:{closest:()=>({dataset:{taskKind:'portfolio'}})}};
 home.pickTaskType(event);assert.equal(input.value,'');
-enabled=true;home.pickTaskType(event);assert.ok(input.value.trim());assert.equal(calls.at(-1),'focus');
+assert.deepEqual(calls.slice(-2),[['toast','新功能开发中，敬请期待'],['status','新功能开发中，敬请期待','info','这个入口会继续展示在任务启动页，但当前不会打开创建弹窗。']]);
+delete taskTypeDefinitions.portfolio.available;home.pickTaskType(event);assert.ok(input.value.trim());assert.equal(calls.at(-1),'focus');
 ''')
 
 
