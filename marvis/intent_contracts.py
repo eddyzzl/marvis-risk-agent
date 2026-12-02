@@ -254,11 +254,12 @@ class SemanticRoutingProtocol:
     router_prompt: object
     reviewer_prompt: object
     repair_prompt: object
-    repair_builder: Callable[..., str]
+    repair_builder: Callable[..., str] | None
     max_completion_tokens: int
     router_caller: str
     reviewer_caller: str
     abstain_action: str = "none"
+    propagated_errors: tuple[type[Exception], ...] = ()
 
 
 @dataclass(frozen=True)

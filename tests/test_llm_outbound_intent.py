@@ -113,16 +113,18 @@ def test_known_risk_intake_question_is_kept_but_arbitrary_context_prose_is_withh
 def test_workflow_classifier_preserves_full_goal_and_installed_candidates(monkeypatch):
     load_builtin_templates()
     wire = Wire(monkeypatch)
-    wire.reply = {"choice": "sample_echo"}
     router = IntentRouter(lambda: wire.client, tool_registry=None)
     goal = "do the thing; do not train; stop if a prerequisite is missing; budget 20"
-    choice = router._llm_classify(goal, {"task_id": "task-1", "rows": ["PRIVATE_BODY"]}, ["sample_echo", "novel"])
+    wire.replies = [_reply(goal, intent="sample_echo")] * 2
+    choice = router._llm_classify(goal, {"task_id": "task-1", "rows": ["PRIVATE_BODY"]}, ["sample_echo", "novel", "none"])
     assert choice == "sample_echo"
     context = json.loads(wire.requests[0]["messages"][1]["content"])
+    assert len(wire.requests) == 2
+    assert context == json.loads(wire.requests[1]["messages"][1]["content"])
     assert context["goal"] == goal
     assert context["task_context"] == {"task_id": "task-1"}
-    assert context["candidates"] == ["sample_echo", "novel"]
-    assert wire.requests[0]["response_format"]["json_schema"]["schema"]["properties"]["choice"]["enum"] == context["candidates"]
+    assert context["candidates"] == ["sample_echo", "novel", "none"]
+    assert wire.requests[0]["response_format"]["json_schema"]["schema"]["properties"]["intent"]["enum"] == context["candidates"]
 
 
 def test_workflow_classifier_policy_failure_is_visible_and_has_zero_requests(monkeypatch):

@@ -54,6 +54,8 @@ def _invoke_and_parse(
             prompt_name=system_prompt.name,
             prompt_version=system_prompt.version,
         )
+    except protocol.propagated_errors:
+        raise
     except Exception:
         return finish(result=None, failure_code="request_failed")
 
@@ -61,7 +63,7 @@ def _invoke_and_parse(
     attempts.append({"stage": caller, **(outcome.diagnostics or {})})
     if outcome.result is not None:
         return finish(result=outcome.result, failure_code=None)
-    if outcome.parsed_object is None or not _repairable_object(
+    if protocol.repair_builder is None or outcome.parsed_object is None or not _repairable_object(
         outcome.parsed_object,
         allowed=allowed,
     ):

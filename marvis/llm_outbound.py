@@ -546,18 +546,16 @@ def _installed_application_schema(contract, bindings):
 
         return installed_noncore_schema(contract, bindings)
     if contract == "workflow_intent":
-        from marvis.orchestrator.templates import list_templates
+        from marvis.intent_contracts import _schema
+        from marvis.orchestrator.templates import routable_templates
 
         if set(bindings) != {"candidates"}:
             raise OutboundContextError("工作流意图契约绑定无效，未发送请求。")
         candidates = _schema_binding_list(bindings["candidates"])
-        installed = {template.id for template in list_templates()} | {"novel"}
+        installed = {template.id for template in routable_templates()} | {"none", "novel"}
         if not candidates or any(item not in installed for item in candidates):
             raise OutboundContextError("候选工作流不属于已安装目录，未发送请求。")
-        return {"name": "workflow_intent", "strict": True, "schema": {
-            "type": "object", "properties": {"choice": {"type": "string", "enum": candidates}},
-            "required": ["choice"], "additionalProperties": False,
-        }}
+        return {**_schema(candidates), "name": "workflow_intent"}
     if contract == "semantic_intent":
         from marvis.intent_contracts import ALL_SEMANTIC_INTENTS, _schema
 

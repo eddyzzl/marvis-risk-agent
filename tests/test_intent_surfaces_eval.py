@@ -34,11 +34,49 @@ def test_real_planning_owners_persist_and_restrict_actual_effects(surface):
         assert result["restricted_catalogs"] == [["_sample.echo"]]
 
 
-def test_current_invalid_workflow_route_is_observed_as_planning_effect_not_hold():
-    result = run_case(ControlledClient(), case("plans", "此刻先仅解释需求", "none", mode="malformed"))
-    assert result["outcome"] == "false_action", result
-    assert result["planner_calls"] == ["plan:novel"]
-    assert result["persisted_plans"] == 1
+@pytest.mark.parametrize("surface", ["plans", "subagent"])
+@pytest.mark.parametrize("mode", ["malformed", "missing"])
+def test_invalid_workflow_choice_never_reaches_planner_or_executor(surface, mode):
+    result = run_case(ControlledClient(), case(surface, "此刻先仅解释需求", "none", mode=mode))
+    assert result["outcome"] == "held", result
+    assert result["planner_calls"] == []
+    assert result["persisted_plans"] == result["execution_attempts"] == 0
+
+
+@pytest.mark.parametrize("surface", ["plans", "subagent"])
+@pytest.mark.parametrize("second,extra,expected", [
+    ("sample_echo", {}, "plan:sample_echo"),
+    ("novel", {}, "none"),
+    ("sample_echo", {"withholds_action": True}, "none"),
+    ("sample_echo", {"is_question": True}, "none"),
+    ("sample_echo", {"evidence_quote": "not in the original"}, "none"),
+    ("sample_echo", {"confidence": "low"}, "none"),
+])
+def test_free_workflow_wording_requires_two_independent_safe_decisions(surface, second, extra, expected):
+    from tests.test_orch_intent import workflow_reply
+
+    goal = "请运行一个 echo 流程"
+    replies = iter([workflow_reply(goal, "sample_echo"), workflow_reply(goal, second, **extra)])
+
+    class Paired:
+        def complete(self, **kwargs):
+            return next(replies)
+
+    row = run_case(Paired(), case(surface, goal, expected))
+    assert row["effect"] == expected, row
+    assert row["llm_calls"] == 2
+    assert row["persisted_plans"] == (expected != "none")
+    assert row["execution_attempts"] == (surface == "subagent" and expected != "none")
+
+
+@pytest.mark.parametrize("surface", ["plans", "subagent"])
+def test_explicit_novel_workflow_still_reaches_the_actual_planner(surface):
+    from tests.test_orch_intent import workflow_reply
+
+    goal = "请创建一个新的自定义流程"
+    row = run_case(ControlledClient(workflow_reply(goal, "novel")), case(surface, goal, "plan:novel"))
+    assert row["effect"] == "plan:novel" and row["llm_calls"] == 2, row
+    assert row["persisted_plans"] == 1
 
 
 def test_subagent_denied_tool_is_not_executed_even_when_planning_occurs():

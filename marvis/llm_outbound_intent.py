@@ -102,12 +102,12 @@ def semantic_intent_repair_prompt(prompt, *, fields, failure_code, had_unexpecte
 
 
 def workflow_intent_prompt(goal, task_context, candidates):
-    from marvis.orchestrator.templates import list_templates
+    from marvis.orchestrator.templates import routable_templates
 
-    installed = {template.id for template in list_templates()} | {"novel"}
+    installed = {template.id for template in routable_templates()} | {"none", "novel"}
     if not candidates or len(candidates) > 10000 or any(item not in installed for item in candidates):
         raise OutboundContextError("工作流候选目录无效或超限，未发送请求。")
     return _mint_prompt({
         "goal": str(user_instruction(goal)), "task_context": structural_summary(task_context),
-        "candidates": list(candidates), "instruction": 'Return JSON like {"choice":"candidate_id"}.',
+        "candidates": list(candidates),
     })

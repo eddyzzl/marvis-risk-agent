@@ -65,7 +65,8 @@ def test_expected_never_changes_model_requests_in_blind_runs(kind, catalog):
     case = case_for(kind)
     if kind == "template_hit":
         case = initial_eval_cases()[0]
-        replies = ['{"choice":"model_validation"}']
+        from tests.test_orch_intent import workflow_reply
+        replies = [workflow_reply(case.goal, "model_validation")] * 2
     elif kind == "explore":
         replies = ["invalid JSON", json.dumps({"done": False, "steps": [echo()]}), '{"done":true,"steps":[]}']
     elif kind == "replan":

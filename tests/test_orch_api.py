@@ -875,8 +875,11 @@ def test_create_app_wires_plan_runtime_and_router(tmp_path):
     assert hasattr(app.state, "intent_router")
 
 
-def test_create_app_can_create_standard_modeling_template_plan_from_goal(tmp_path):
+def test_create_app_can_create_standard_modeling_template_plan_from_goal(tmp_path, monkeypatch):
     app = create_app(tmp_path)
+    from tests.test_orch_intent import FakeLLM, workflow_reply
+    llm = FakeLLM(workflow_reply("请帮我建模，训练一个A卡模型", "standard_modeling"))
+    monkeypatch.setattr(app.state.intent_router, "_llm_factory", lambda: llm)
     client = TestClient(app)
     task_id = _create_task(app.state.plan_repo.db_path)
 
@@ -896,6 +899,7 @@ def test_create_app_can_create_standard_modeling_template_plan_from_goal(tmp_pat
         },
     )
 
+    assert len(llm.calls) == 2
     assert response.status_code == 201, response.json()
     plan = response.json()["plan"]
     assert plan["template_id"] == "standard_modeling"
@@ -931,8 +935,11 @@ def test_create_app_can_create_model_validation_plan_from_task_goal(tmp_path):
     assert plan["steps"][-1]["needs_confirmation"] is True
 
 
-def test_create_app_can_create_feature_derivation_plan_from_goal(tmp_path):
+def test_create_app_can_create_feature_derivation_plan_from_goal(tmp_path, monkeypatch):
     app = create_app(tmp_path)
+    from tests.test_orch_intent import FakeLLM, workflow_reply
+    llm = FakeLLM(workflow_reply("做特征衍生和特征交叉", "feature_derivation"))
+    monkeypatch.setattr(app.state.intent_router, "_llm_factory", lambda: llm)
     client = TestClient(app)
     task_id = _create_task(app.state.plan_repo.db_path)
 
@@ -949,6 +956,7 @@ def test_create_app_can_create_feature_derivation_plan_from_goal(tmp_path):
         },
     )
 
+    assert len(llm.calls) == 2
     assert response.status_code == 201, response.json()
     plan = response.json()["plan"]
     assert plan["template_id"] == "feature_derivation"
@@ -961,8 +969,11 @@ def test_create_app_can_create_feature_derivation_plan_from_goal(tmp_path):
     assert [step["title"] for step in plan["steps"] if step["decision_point"]] == ["衍生特征"]
 
 
-def test_create_app_can_create_strategy_analysis_plan_from_goal(tmp_path):
+def test_create_app_can_create_strategy_analysis_plan_from_goal(tmp_path, monkeypatch):
     app = create_app(tmp_path)
+    from tests.test_orch_intent import FakeLLM, workflow_reply
+    llm = FakeLLM(workflow_reply("做快速策略回测并看风险收益权衡", "strategy_analysis"))
+    monkeypatch.setattr(app.state.intent_router, "_llm_factory", lambda: llm)
     client = TestClient(app)
     task_id = _create_task(app.state.plan_repo.db_path)
 
@@ -982,6 +993,7 @@ def test_create_app_can_create_strategy_analysis_plan_from_goal(tmp_path):
         },
     )
 
+    assert len(llm.calls) == 2
     assert response.status_code == 201, response.json()
     plan = response.json()["plan"]
     assert plan["template_id"] == "strategy_analysis"

@@ -1,3 +1,5 @@
+import json
+
 from marvis.orchestrator.intent import IntentRouter
 from marvis.orchestrator.templates import (
     SlotSpec,
@@ -19,6 +21,12 @@ class FakeLLM:
     def complete(self, **kwargs):
         self.calls.append(kwargs)
         return self.response
+
+
+def workflow_reply(goal, intent, **extra):
+    return json.dumps(dict(intent=intent, evidence_quote=goal, reason="synthetic",
+                           confidence="high", is_question=False, is_conditional=False,
+                           requests_change=False, withholds_action=False) | extra)
 
 
 def _router(llm: FakeLLM) -> IntentRouter:
@@ -44,11 +52,11 @@ def _template(template_id: str, pattern: str, *, source: str = "builtin") -> Wor
     )
 
 
-def test_intent_router_strong_keyword_match_does_not_call_llm():
+def test_intent_router_exact_alias_does_not_call_llm():
     load_builtin_templates()
     llm = FakeLLM("novel")
 
-    result = _router(llm).route("please run sample echo", {"message": "hi"})
+    result = _router(llm).route("sample echo", {"message": "hi"})
 
     assert result.kind == "template"
     assert result.template_id == "sample_echo"
@@ -61,7 +69,7 @@ def test_intent_router_matches_active_user_skill_templates():
     register_user_template(_template("user_intent_echo", "custom echo", source="user"))
     llm = FakeLLM("novel")
 
-    result = _router(llm).route("run custom echo now", {"task_id": "task-1"})
+    result = _router(llm).route("custom echo", {"task_id": "task-1"})
 
     assert result.kind == "template"
     assert result.template_id == "user_intent_echo"
@@ -70,23 +78,24 @@ def test_intent_router_matches_active_user_skill_templates():
 
 def test_intent_router_uses_llm_classification_when_no_keyword_matches():
     load_builtin_templates()
-    llm = FakeLLM('{"choice":"sample_echo"}')
+    llm = FakeLLM(workflow_reply("do the thing", "sample_echo"))
 
     result = _router(llm).route("do the thing", {"message": "hi"})
 
     assert result.kind == "template"
     assert result.template_id == "sample_echo"
-    assert result.rationale == "llm classified"
-    assert llm.calls
+    assert result.rationale == "reviewed workflow"
+    assert len(llm.calls) == 2
+    assert llm.calls[0]["user_prompt"] == llm.calls[1]["user_prompt"]
 
 
-def test_intent_router_falls_back_to_novel_for_invalid_llm_choice():
+def test_intent_router_abstains_for_invalid_llm_choice():
     load_builtin_templates()
     llm = FakeLLM("invent_a_new_flow")
 
     result = _router(llm).route("do the thing", {})
 
-    assert result.kind == "novel"
+    assert result.kind == "abstain"
     assert result.template_id is None
     assert result.slots == {}
 
@@ -105,9 +114,9 @@ def test_intent_router_extracts_task_context_slots():
     assert result.slots == {"task_id": "task-7"}
 
 
-def test_intent_router_matches_standard_modeling_without_llm_for_common_chinese_goal():
+def test_intent_router_reviews_standard_modeling_for_common_chinese_goal():
     load_builtin_templates()
-    llm = FakeLLM("novel")
+    llm = FakeLLM(workflow_reply("请帮我建模，训练一个A卡模型", "standard_modeling"))
     task_context = {
         "dataset_id": "dataset-1",
         "target_col": "bad_flag",
@@ -123,4 +132,4 @@ def test_intent_router_matches_standard_modeling_without_llm_for_common_chinese_
     assert result.kind == "template"
     assert result.template_id == "standard_modeling"
     assert result.slots == task_context
-    assert llm.calls == []
+    assert len(llm.calls) == 2
