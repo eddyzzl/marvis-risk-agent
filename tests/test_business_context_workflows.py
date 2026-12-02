@@ -19,9 +19,15 @@ class BusinessContextLLM:
 
     def complete(self, **kwargs):
         caller = kwargs["caller"]
-        assert caller in {"semantic_intent_router", "semantic_intent_reviewer"}, caller
         self.calls.append(caller)
-        return json.dumps({"intent": "strategy_workflow", "evidence_quote": json.loads(kwargs["user_prompt"])["instruction"],
+        request = json.loads(kwargs["user_prompt"])
+        if caller == "strategy_operation_reviewer":
+            intent = "bind_business_context"
+            assert intent in request["candidates"]
+        else:
+            assert caller in {"semantic_intent_router", "semantic_intent_reviewer"}, caller
+            intent = "strategy_workflow"
+        return json.dumps({"intent": intent, "evidence_quote": request["instruction"],
             "reason": "合成测试：明确业务声明绑定", "confidence": "high", "is_question": False,
             "is_conditional": False, "requests_change": False, "withholds_action": False}, ensure_ascii=False)
 
@@ -31,8 +37,9 @@ def scenario(tmp_path, monkeypatch, request):
     fx = _native_fixture(tmp_path)
     from pathlib import Path
     Path(fx["task"].source_dir).mkdir(parents=True, exist_ok=True)
+    run_mode = getattr(request, "param", "manual")
     with connect(fx["settings"].db_path) as conn:
-        conn.execute("UPDATE tasks SET run_mode=? WHERE id=?", (getattr(request, "param", "manual"), fx["task"].id))
+        conn.execute("UPDATE tasks SET run_mode=? WHERE id=?", (run_mode, fx["task"].id))
     client, calls = TestClient(create_app(fx["settings"].workspace)), []
     invoke = ToolRunner.invoke
     def tracked(self, ref, inputs, **kwargs):
@@ -42,7 +49,7 @@ def scenario(tmp_path, monkeypatch, request):
     llm = BusinessContextLLM()
     monkeypatch.setattr("marvis.agent.validation_app_service.driver_llm_client", lambda *a, **k: llm)
     monkeypatch.setattr("marvis.routers.validation_agent.resolve_driver_agent_client", lambda *a, **k: llm)
-    fx.update(client=client, calls=calls, registry=fx["runtime"].registry, llm=llm)
+    fx.update(client=client, calls=calls, registry=fx["runtime"].registry, llm=llm, run_mode=run_mode)
     return fx
 
 
@@ -97,6 +104,8 @@ def test_business_context_requires_two_reviews_and_keeps_observed_unverified(sce
     assert response.json().get("status") != "clarification_required", response.text
     plan = plans(fx)[0]
     assert plan["template_id"] == "strategy_bind_business_context" and plan["status"] == "validated"
+    if use_natural and fx["run_mode"] == "agent":
+        assert fx["llm"].calls == ["semantic_intent_router", "semantic_intent_reviewer", "strategy_operation_reviewer"]
     assert not fx["calls"] and not contexts(fx)
     overview = next(m for m in response.json()["messages"] if m["metadata"].get("kind") == "plan_overview")
     assert len(overview["metadata"]["tables"]) == 3

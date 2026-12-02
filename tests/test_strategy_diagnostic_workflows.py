@@ -414,18 +414,25 @@ def test_numeric_actions_cannot_be_silently_treated_as_rejected(scenario, tmp_pa
 
 
 class DiagnosticSemanticLLM:
-    """Synthetic router responses; production two-pass authorization still runs."""
-    def __init__(self, *, reviewer_intent="strategy_workflow"):
+    """Supply each independent review through the real Agent message entry."""
+    def __init__(self, *, reviewer_intent="strategy_workflow", reviewed_workflow=None):
         self.calls = []
         self.reviewer_intent = reviewer_intent
+        self.reviewed_workflow = reviewed_workflow
 
     def complete(self, **kwargs):
         caller = kwargs.get("caller")
         self.calls.append(caller)
-        assert caller in {"semantic_intent_router", "semantic_intent_reviewer"}, caller
-        instruction = json.loads(kwargs["user_prompt"])["instruction"]
+        request = json.loads(kwargs["user_prompt"])
+        instruction = request["instruction"]
+        if caller == "strategy_operation_reviewer":
+            assert self.reviewed_workflow in request["candidates"]
+            intent = self.reviewed_workflow
+        else:
+            assert caller in {"semantic_intent_router", "semantic_intent_reviewer"}, caller
+            intent = self.reviewer_intent if caller == "semantic_intent_reviewer" else "strategy_workflow"
         return json.dumps({
-            "intent": self.reviewer_intent if caller == "semantic_intent_reviewer" else "strategy_workflow",
+            "intent": intent,
             "evidence_quote": instruction, "reason": "合成验收：用户明确请求策略诊断证据。",
             "confidence": "high", "is_question": False, "is_conditional": False,
             "requests_change": False, "withholds_action": False,
@@ -436,7 +443,7 @@ class DiagnosticSemanticLLM:
 @pytest.mark.parametrize("workflow", WORKFLOWS)
 def test_agent_diagnostic_keeps_two_pass_authorization_and_review(scenario, monkeypatch, workflow):
     client, task_id, _registry, risk, approval, calls = scenario
-    llm = DiagnosticSemanticLLM()
+    llm = DiagnosticSemanticLLM(reviewed_workflow=workflow)
     monkeypatch.setattr("marvis.agent.validation_app_service.driver_llm_client", lambda request, task: llm)
     monkeypatch.setattr("marvis.routers.validation_agent.resolve_driver_agent_client", lambda request, task, payload: llm)
     response = client.post(f"/api/tasks/{task_id}/agent/messages", json={
@@ -446,12 +453,13 @@ def test_agent_diagnostic_keeps_two_pass_authorization_and_review(scenario, monk
     plan = _plan(client, task_id)
     assert plan["template_id"] == f"strategy_{workflow}"
     assert plan["status"] == "validated" and calls == []
-    assert llm.calls == ["semantic_intent_router", "semantic_intent_reviewer"]
+    expected_reviews = ["semantic_intent_router", "semantic_intent_reviewer", "strategy_operation_reviewer"]
+    assert llm.calls == expected_reviews
     confirmed = _confirm(client, task_id, plan)
     assert confirmed.status_code == 202, confirmed.text
     assert client.app.state.plan_repo.load_plan(plan["id"]).status.value == "done"
     assert [name for name, _ in calls] == [f"strategy.{workflow}"]
-    assert llm.calls == ["semantic_intent_router", "semantic_intent_reviewer"]
+    assert llm.calls == expected_reviews
     assert any(message.get("metadata", {}).get("tables")
                and message.get("metadata", {}).get("kind") != "plan_overview"
                for message in confirmed.json()["messages"])
