@@ -1,3 +1,4 @@
+import { createValidationScanEvidence } from "./js/validation-scan-evidence.js";
 import { createReportDraftWorkspace } from "./js/report-draft-workspace.js";
 import { createWorkflowInspectors } from "./js/workflow-inspectors.js";
 import { createGovernanceSettings } from "./js/governance-settings.js";
@@ -77,6 +78,7 @@ import { createMaterialBindingDialogController } from "./js/material-binding-dia
 import { createWorkbenchChrome } from "./js/workbench-chrome.js";
 import { createWorkbenchViewport } from "./js/workbench-viewport.js";
 import { bindSuggestionAccept, latestSuggestedReply, suggestionFromPlaceholder } from "./js/composer-suggestion.js";
+import { createWorkflowStepNavigation, planStepMessageAttrs } from "./js/workflow-step-navigation.js";
 import { createHomeComposer } from "./js/home-composer.js";
 import { createValidationMetricPreview } from "./js/validation-metric-preview.js";
 import {
@@ -198,7 +200,6 @@ import {
   activeValidationStatuses,
   createRenderSignatures,
   defaultBranding,
-  requiredMaterialRoles,
   resultScrollPositionsStorageKey,
   roleLabels,
   scanFailurePrefix,
@@ -667,6 +668,14 @@ const planRailController = createPlanRailController({
   renderAll,
   fillComposer: focusAgentComposerForIntervene,
 });
+const workflowStepNavigation = createWorkflowStepNavigation({
+  taskSession, selectedTaskIsAgentMode, conversationResultFolds, planRailController, runAction,
+  actions: {
+    scanCurrentTask, validateCurrentTask, cancelCurrentNotebook, generateMetrics, cancelCurrentMetrics,
+    generateReport, cancelCurrentReport, downloadWordReport, downloadExcelAnalysis, previewWordReport,
+  },
+});
+const { scrollToManualWorkflowSection } = workflowStepNavigation;
 const businessAcceptanceController = createBusinessAcceptanceController({
   getElement: () => $("businessAcceptancePanel"),
   getTask: () => taskSession.task,
@@ -1163,51 +1172,6 @@ function claimBusy(actionId, message = "", taskId = taskSession.taskId, operatio
 
 function releaseBusy(lease) {
   if (taskActivities.release(lease)) renderBusyActivity(lease, false);
-}
-
-function setAgentMemoryStatus(message = "", kind = "") {
-  agentMemoryPanel.setStatus(message, kind);
-}
-
-
-async function loadAgentMemoryItems() {
-  return agentMemoryPanel.loadItems();
-}
-
-function handleAgentMemoryListClick(event) {
-  agentMemoryPanel.handleListClick(event);
-}
-
-function handleAgentMemoryInlineInspect(event) {
-  agentMemoryPanel.handleInlineInspect(event);
-}
-
-function setDraftToolsStatus(message = "", kind = "") {
-  draftToolsPanel.setStatus(message, kind);
-}
-
-async function loadDraftTools({ preserveSelection = false } = {}) {
-  return draftToolsPanel.load({ preserveSelection });
-}
-
-async function runDraftTool() {
-  return draftToolsPanel.run();
-}
-
-async function promoteDraftTool() {
-  return draftToolsPanel.promote();
-}
-
-async function rejectDraftTool() {
-  return draftToolsPanel.reject();
-}
-
-function handleDraftToolsListClick(event) {
-  draftToolsPanel.handleListClick(event);
-}
-
-function handleDraftToolsListKeydown(event) {
-  draftToolsPanel.handleListKeydown(event);
 }
 
 function requireTaskId(taskId, actionName = "当前操作") {
@@ -1888,7 +1852,6 @@ function stepAfterInLatestNotebookSteps(step) {
   return index >= 0 ? taskSession.panels.notebook.steps[index + 1] || null : null;
 }
 
-const expandedValidationStages = new Map();
 function renderNotebookStepRail(
   notebookSteps = taskSession.panels.notebook.steps,
   title = "分段进度",
@@ -2040,7 +2003,7 @@ function renderWorkflowStepper({ force = false } = {}) {
     if (hasChildren) {
       const expansionKey = `${renderTaskId}:${step.id}`;
       item.dataset.validationStageExpansion = expansionKey;
-      item.open = expandedValidationStages.get(expansionKey) ?? stepStatus !== "succeeded";
+      item.open = workflowStepNavigation.stageExpanded(expansionKey, stepStatus !== "succeeded");
     } else {
       item.tabIndex = 0;
     }
@@ -2244,87 +2207,6 @@ function deselectCurrentTask({ historyMode = "replace" } = {}) {
   renderAll();
 }
 
-function roleCounts(artifacts) {
-  return artifacts.reduce((counts, artifact) => {
-    counts[artifact.role] = (counts[artifact.role] || 0) + 1;
-    return counts;
-  }, {});
-}
-
-function materialRoleField(role) {
-  return {
-    notebook: "notebook_path",
-    sample: "sample_path",
-    model_pmml: "pmml_path",
-    data_dictionary: "dictionary_path",
-  }[role] || "";
-}
-
-function scanCheckTone(status) {
-  if (status === "success") return "success";
-  if (status === "warning") return "warning";
-  if (status === "error") return "danger";
-  return "";
-}
-
-function renderScanResult(result, notebookCells = []) {
-  const artifacts = result.artifacts || [];
-  if ($("scanSection")) $("scanSection").dataset.materialCount = String(artifacts.length);
-  const checks = result.checks || [];
-  const counts = roleCounts(artifacts);
-  const selectedMaterials = result.selected_materials || {};
-  const materialChecks = requiredMaterialRoles.map(({ role, label }) => {
-    const selected = selectedMaterials[materialRoleField(role)];
-    if (selected) {
-      return `<span class="pill success">${escapeHtml(label)} · 已指定</span>`;
-    }
-    const found = counts[role] || 0;
-    const tone = found === 0 ? "danger" : found > 1 ? "warning" : "success";
-    const text = found === 0 ? "缺失" : found > 1 ? `${found} 个候选` : "已识别";
-    return `<span class="pill ${tone}">${escapeHtml(label)} · ${escapeHtml(text)}</span>`;
-  }).join("");
-  const preflightChecks = checks.length
-    ? [
-        '<div class="preflight-check-list" aria-label="扫描前置检查">',
-        ...checks.map((check) => {
-          const tone = scanCheckTone(check.status);
-          const contractClass = check.id === "notebook_contract" ? " notebook-contract-check" : "";
-          const statusText = check.status === "error"
-            ? "异常"
-            : check.status === "warning"
-              ? "提示"
-              : "通过";
-          // Mockup step rows (2026-10-19): a round mark carries the state —
-          // check, exclamation or cross — and the status word stays for
-          // screen readers.
-          const mark = check.status === "error" ? "×" : check.status === "warning" ? "!" : "✓";
-          return [
-            `<div class="preflight-check-item ${tone}${contractClass}" data-check-id="${escapeHtml(check.id || "")}">`,
-            `<span class="preflight-check-mark" aria-hidden="true">${mark}</span>`,
-            `<span class="visually-hidden">${escapeHtml(statusText)}</span>`,
-            `<strong>${escapeHtml(check.label || check.id || "检查项")}</strong>`,
-            `<small>${escapeHtml(scanCheckMessage(check))}</small>`,
-            "</div>",
-          ].join("");
-        }),
-        "</div>",
-      ].join("")
-    : "";
-  if ($("scanSummary").className !== "result-summary") $("scanSummary").className = "result-summary";
-  setHtmlIfChanged($("scanSummary"), [
-    `<strong data-scan-material-count>识别到 ${artifacts.length} 个材料文件。</strong>`,
-    `<div class="chip-row">${materialChecks}</div>`,
-    preflightChecks,
-  ].join(""));
-  renderValidationInputContract(result.validation_input_contract || null, {
-    taskId: workbenchTaskId(),
-    source: "scan",
-  });
-  syncScanContractCheck();
-  updateAgentScanSectionVisibility();
-  renderNotebookSteps(result.notebook_steps || [], result.notebook_cells || notebookCells);
-}
-
 const { renderValidationInputContract, scanCheckMessage, syncScanContractCheck } = createValidationContractPanel({
   $, taskSession, workbenchTaskId, usesPmmlScoringWorkflow, isWorkbenchTaskId,
   selectedTaskIsValidationBatch, renderWorkflowStepper, validationBatchPanelController,
@@ -2335,6 +2217,11 @@ const validationContractActions = createValidationContractActions({
   selectedTaskIsValidationBatch, selectedTaskIsAgentMode, validationBatchPanelController,
   renderValidationInputContract, continueAgentValidationBatch, startAgentValidation,
   refreshTasks, setActionStatus, loadAgentMessages, runAction,
+});
+const { renderScanResult, renderNotebookSteps } = createValidationScanEvidence({
+  taskSession, workbenchTaskId, renderValidationInputContract, scanCheckMessage, syncScanContractCheck,
+  updateAgentScanSectionVisibility, mergePendingSystemSteps, renderReproducibilitySectionVisibility,
+  renderMetricSectionVisibility, renderWorkflowStepper,
 });
 const { loadValidationInputContract } = validationContractActions;
 if (typeof document !== "undefined") validationContractActions.bind(document);
@@ -2352,54 +2239,6 @@ function resetEvidenceSummaries() {
   renderScoringEvidenceEmpty();
   renderMetricPreviewEmpty();
   resetReproducibilityRenderSignatures();
-  renderWorkflowStepper();
-}
-
-function normalizeNotebookSteps(notebookSteps = [], notebookCells = []) {
-  const steps = Array.isArray(notebookSteps) ? notebookSteps : [];
-  const cells = Array.isArray(notebookCells) ? notebookCells : [];
-  if (!cells.length) return steps;
-  const cellsByIndex = new Map(cells.map((cell) => [Number(cell?.cell_index), cell]));
-  return steps.map((step) => {
-    const id = String(step?.id || "");
-    const cellIndexes = Array.isArray(step?.cell_indexes) ? step.cell_indexes : [];
-    if (!step?.system || !id.startsWith("system-") || cellIndexes.length <= 1) return step;
-
-    let latestCell = null;
-    let latestCellIndex = null;
-    let latestSourcePreview = null;
-    cellIndexes.forEach((cellIndex, index) => {
-      const numericIndex = Number(cellIndex);
-      if (!Number.isFinite(numericIndex)) return;
-      const cell = cellsByIndex.get(numericIndex);
-      if (!cell || (cell.step_id && cell.step_id !== id)) return;
-      if (latestCellIndex !== null && numericIndex < latestCellIndex) return;
-      latestCell = cell;
-      latestCellIndex = numericIndex;
-      latestSourcePreview = Array.isArray(step.source_previews) ? step.source_previews[index] : null;
-    });
-    if (!latestCell || latestCellIndex === null) return step;
-
-    const normalized = {
-      ...step,
-      status: latestCell.status || step.status,
-      started_at: latestCell.started_at ?? step.started_at,
-      ended_at: latestCell.ended_at ?? step.ended_at,
-      elapsed_seconds: latestCell.elapsed_seconds ?? null,
-      cell_count: 1,
-      cell_indexes: [latestCellIndex],
-    };
-    if (latestSourcePreview !== null && latestSourcePreview !== undefined) {
-      normalized.source_previews = [latestSourcePreview];
-    }
-    return normalized;
-  });
-}
-
-function renderNotebookSteps(notebookSteps = [], notebookCells = []) {
-  taskSession.panels.notebook.steps = mergePendingSystemSteps(normalizeNotebookSteps(notebookSteps, notebookCells));
-  renderReproducibilitySectionVisibility();
-  renderMetricSectionVisibility();
   renderWorkflowStepper();
 }
 
@@ -3440,17 +3279,7 @@ function agentMessageValidationArtifactsHtml(message) {
   ]);
 }
 
-function handleArtifactActionClick(event) {
-  const button = event.target?.closest?.("[data-artifact-action]");
-  if (!button || !$("resultScrollContent")?.contains(button)) return;
-  event.preventDefault();
-  const actionId = button.dataset.artifactAction;
-  const config = workflowActionConfig(actionId);
-  if (config) runAction(config.action, { actionId, busyText: config.busyText });
-}
-if (typeof document !== "undefined") {
-  document.addEventListener("click", handleArtifactActionClick);
-}
+workflowStepNavigation.bind();
 
 function agentMessageReportDownloadHtml(message) {
   return renderReportDownloadCard(message, { task: taskSession.task });
@@ -4904,8 +4733,8 @@ async function runAction(action, options = {}) {
     }
     if (taskScoped && !taskRequests.current(selection)) return;
     const message = describeError(error, { localize: false });
-    if (actionId === "agentMemory") setAgentMemoryStatus(message, "error");
-    if (actionId === "draftTools") setDraftToolsStatus(message, "error");
+    if (actionId === "agentMemory") agentMemoryPanel.setStatus(message, "error");
+    if (actionId === "draftTools") draftToolsPanel.setStatus(message, "error");
     if (actionId && taskScoped) renderActionError(actionId, message);
     if (actionId && taskScoped) setActionStatus(actionFailureStatusTitle(actionId), "error", message);
     // The status pill only carries a label and is re-rendered right after;
@@ -4931,148 +4760,6 @@ async function copyText(text) {
 }
 
 
-function workflowActionConfig(actionId) {
-  if (actionId === "scan") {
-    return { action: scanCurrentTask, busyText: "正在扫描材料..." };
-  }
-  if (actionId === "notebook") {
-    return { action: validateCurrentTask, busyText: "正在运行 v2 验证..." };
-  }
-  if (actionId === "cancelNotebook") {
-    return { action: cancelCurrentNotebook, busyText: "正在停止 Notebook..." };
-  }
-  if (actionId === "metrics") {
-    return { action: generateMetrics, busyText: "正在生成指标与 Excel..." };
-  }
-  if (actionId === "cancelMetrics") {
-    return { action: cancelCurrentMetrics, busyText: "正在停止指标生成..." };
-  }
-  if (actionId === "report") {
-    return { action: generateReport, busyText: "正在生成 Word 报告..." };
-  }
-  if (actionId === "cancelReport") {
-    return { action: cancelCurrentReport, busyText: "正在停止报告生成..." };
-  }
-  if (actionId === "downloadWordReport") {
-    return { action: downloadWordReport, busyText: "" };
-  }
-  if (actionId === "downloadExcelAnalysis") {
-    return { action: downloadExcelAnalysis, busyText: "" };
-  }
-  if (actionId === "previewWordReport") {
-    return { action: previewWordReport, busyText: "正在打开 Word 预览..." };
-  }
-  return null;
-}
-
-// D17: a step jump lands on its card and briefly pulses it (neutral fill).
-function flashLocated(element) {
-  if (!element) return;
-  element.classList.remove("is-located");
-  void element.offsetWidth;
-  element.classList.add("is-located");
-  window.setTimeout(() => element.classList.remove("is-located"), 1400);
-}
-
-function scrollStepTarget(targetId) {
-  if (!targetId) return;
-  const target = $(targetId);
-  conversationResultFolds.revealTarget(target);
-  target?.scrollIntoView({ behavior: "smooth", block: "start" });
-  flashLocated(target);
-}
-
-// Plan-rail substeps (data, feature, modeling, strategy, risk, portfolio):
-// a finished, failed or waiting step jumps to the step's latest message
-// (step_id, or the expected_step_id a decision message hands off to); a step
-// with no message of its own lands on the plan's latest result message.
-function planStepMessageAttrs(metadata = {}) {
-  const stepId = String(metadata?.step_id || metadata?.expected_step_id || "");
-  const planId = String(metadata?.plan_id || metadata?.expected_plan_id || "");
-  return [
-    stepId ? ` data-plan-step-message="${escapeHtml(stepId)}"` : "",
-    planId ? ` data-plan-message="${escapeHtml(planId)}"` : "",
-  ].join("");
-}
-
-function locatePlanStepMessage(stepId) {
-  if (!stepId) return false;
-  const visible = (selector) => [...($("resultScrollContent")?.querySelectorAll(selector) || [])]
-    .filter((node) => node.offsetParent !== null);
-  let matches = visible(`[data-plan-step-message="${CSS.escape(stepId)}"]`);
-  if (!matches.length) {
-    const planId = stepId.replace(/-step-\d+$/, "");
-    matches = visible(`[data-plan-message="${CSS.escape(planId)}"]`);
-  }
-  const target = matches[matches.length - 1];
-  if (!target) return false;
-  conversationResultFolds.revealTarget(target);
-  target.scrollIntoView({ behavior: "smooth", block: "start" });
-  flashLocated(target);
-  return true;
-}
-
-function planSubstepFromEvent(event) {
-  const substep = event.target.closest(".notebook-step[data-plan-step-id]");
-  if (!substep || !substep.closest(".plan-rail-substeps")) return null;
-  return /\b(succeeded|skipped|failed|review)\b/.test(substep.className) ? substep : null;
-}
-
-function scrollToManualWorkflowSection(stepId) {
-  if (!stepId) return;
-  // Agent mode owns its own scroll behavior (follow-the-stream); reusing
-  // the manual jump there would fight the typewriter auto-scroll.
-  if (selectedTaskIsAgentMode()) return;
-  const step = workflowSteps.find((candidate) => candidate.id === stepId);
-  if (!step?.target) return;
-  // Capture the task id at scheduling time so a deferred-frame scroll does
-  // not jump the panel to the wrong section after the user switched tasks
-  // mid-action.
-  const targetTaskId = taskSession.taskId;
-  window.requestAnimationFrame(() => {
-    if (taskSession.taskId !== targetTaskId) return;
-    scrollStepTarget(step.target);
-  });
-}
-
-function handleWorkflowStepperClick(event) {
-  if (planRailController.handleClick(event)) return;
-  const actionButton = event.target.closest("[data-step-action]");
-  if (actionButton) {
-    event.preventDefault();
-    event.stopPropagation();
-    const actionId = actionButton.dataset.stepAction;
-    const config = workflowActionConfig(actionId);
-    if (config) runAction(config.action, { actionId, busyText: config.busyText });
-    return;
-  }
-  const summary = event.target.closest("[data-validation-stage-expansion] > summary");
-  if (summary) {
-    const details = summary.parentElement;
-    expandedValidationStages.set(details.dataset.validationStageExpansion, !details.open);
-    return;
-  }
-  const substep = planSubstepFromEvent(event);
-  if (substep && locatePlanStepMessage(substep.dataset.planStepId)) return;
-  const step = event.target.closest(".step[data-step-target]");
-  if (step) scrollStepTarget(step.dataset.stepTarget);
-}
-
-function handleWorkflowStepperKeydown(event) {
-  if (event.target.closest("[data-validation-stage-expansion] > summary, [data-plan-phase-expansion] > summary")) return;
-  if (!["Enter", " "].includes(event.key)) return;
-  const substep = planSubstepFromEvent(event);
-  if (substep) {
-    event.preventDefault();
-    locatePlanStepMessage(substep.dataset.planStepId);
-    return;
-  }
-  const step = event.target.closest(".step[data-step-target]");
-  if (!step || event.target.closest("[data-step-action]")) return;
-  event.preventDefault();
-  scrollStepTarget(step.dataset.stepTarget);
-}
-
 $("createTaskOpenButton").onclick = () => openTaskTypeWelcome({ focusComposer: true });
 
 $("collapsedCreateTaskButton").onclick = () => openTaskTypeWelcome({ focusComposer: true });
@@ -5096,9 +4783,6 @@ $("sidebarBrandTrigger").onclick = expandSidebarFromBrand;
 $("sidebarBrandTrigger").onkeydown = handleSidebarBrandKeydown;
 $("createTaskButton").onclick = () =>
   runAction(createTaskFromDialog);
-$("workflowStepper").onclick = handleWorkflowStepperClick;
-$("taskArtifacts").onclick = handleWorkflowStepperClick;
-$("workflowStepper").onkeydown = handleWorkflowStepperKeydown;
 // The editable "编辑参数后重试" form now lives in the middle workspace
 // (#planRetryPanel), not the rail. Route its clicks (submit / schema fields)
 // through the same plan-rail controller handler so retryPlanStep runs.
@@ -5157,25 +4841,8 @@ bindTaskRowPreview({
   status: taskResolvedStatus,
 });
 $("settingsMenu").onchange = handleSettingsMenuChange;
-$("agentMemoryList").addEventListener("click", handleAgentMemoryListClick);
-document.addEventListener("click", handleAgentMemoryInlineInspect);
-$("refreshAgentMemoryButton").onclick = () =>
-  runAction(loadAgentMemoryItems, { actionId: "agentMemory", busyText: "正在读取 Agent 记忆...", taskScoped: false });
-$("draftManageDetails").addEventListener("toggle", (event) => {
-  if (event.target.open && !draftToolsPanel.hasLoaded()) {
-    runAction(loadDraftTools, { actionId: "draftTools", busyText: "正在读取草稿工具...", taskScoped: false });
-  }
-});
-$("draftStatusFilter").onchange = () =>
-  runAction(loadDraftTools, { actionId: "draftTools", busyText: "正在读取草稿工具...", taskScoped: false });
-$("draftToolsList").addEventListener("click", handleDraftToolsListClick);
-$("draftToolsList").addEventListener("keydown", handleDraftToolsListKeydown);
-$("runDraftButton").onclick = () =>
-  runAction(runDraftTool, { actionId: "draftTools", busyText: "正在试运行草稿...", taskScoped: false });
-$("promoteDraftButton").onclick = () =>
-  runAction(promoteDraftTool, { actionId: "draftTools", busyText: "正在转正草稿...", taskScoped: false });
-$("rejectDraftButton").onclick = () =>
-  runAction(rejectDraftTool, { actionId: "draftTools", busyText: "正在拒绝草稿...", taskScoped: false });
+agentMemoryPanel.bind(document);
+draftToolsPanel.bind();
 
 composerPreferenceController.bind();
 $("riskMaterialUploadButton").onclick = () => {

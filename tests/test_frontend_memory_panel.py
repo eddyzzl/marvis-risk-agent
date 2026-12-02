@@ -18,11 +18,12 @@ function element(value = "") {
       contains(name) { return classes.has(name); },
     },
     setAttribute(name, value) { this.attributes[name] = value; },
+    addEventListener(name, callback) { this["on" + name] = callback; },
   };
 }
 const elements = new Map([
   "agentMemoryStatus", "agentMemoryStatusFilter", "agentMemoryList", "agentMemoryDetail",
-  "agentMemorySourceTaskFilterRow", "agentMemoryModelFilterRow",
+  "agentMemorySourceTaskFilterRow", "agentMemoryModelFilterRow", "refreshAgentMemoryButton",
 ].map((id) => [id, element()]));
 elements.get("agentMemoryStatusFilter").value = "active";
 const tabs = ["raw", "distillation"].map((mode) => {
@@ -45,12 +46,14 @@ assert.equal(panel.viewMode(), "distillation");
 assert.equal(tabs[1].attributes["aria-selected"], "true");
 assert.equal(tabs[0].attributes["aria-selected"], "false");
 assert.ok(elements.get("agentMemorySourceTaskFilterRow").classList.contains("agent-memory-filter-hidden"));
-await panel.loadItems();
+panel.bind(element());
+elements.get("refreshAgentMemoryButton").onclick();
+await Promise.all(pending);
 assert.ok(calls[0].startsWith("api/agent-memory/distillations?"));
 assert.ok(panel.hasItems());
 assert.match(elements.get("agentMemoryList").innerHTML, /样本口径/);
 let prevented = false;
-panel.handleListClick({
+elements.get("agentMemoryList").onclick({
   preventDefault() { prevented = true; },
   target: { closest: () => ({ dataset: { agentMemoryAction: "inspect", agentMemoryId: "memory/1" } }) },
 });

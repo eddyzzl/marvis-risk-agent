@@ -87,10 +87,37 @@ def test_forced_renders_keep_identical_steps_titles_and_summaries():
     assert "stepper.replaceChildren(...nextSteps.childNodes)" in stepper
     assert 'setTextIfChanged(railTitle, "验证步骤")' in stepper
     assert 'setHtmlIfChanged($("currentTaskGlyph")' in app_js
-    assert 'setHtmlIfChanged($("scanSummary"), [' in app_js
     view = _read("js/task-workspace-view.js")
     assert "setHtmlIfChanged(snapshot, [" in view
     assert 'setTextIfChanged(title, taskDisplayName?.(selectedTask) || "")' in view
+
+
+def test_identical_scan_preserves_the_material_rows_and_refreshes_field_status():
+    script = """
+import assert from 'node:assert/strict';
+await import('./marvis/static/js/pet_catalog.js');
+const {createValidationScanEvidence}=await import('./marvis/static/js/validation-scan-evidence.js');
+const section={dataset:{}};
+let writes=0,markup='',syncs=0;
+const summary={className:'empty',get innerHTML(){return markup;},set innerHTML(value){writes++;markup=value;}};
+globalThis.document={
+  getElementById:id=>id==='scanSection'?section:summary,
+  createElement:()=>({innerHTML:''}),
+};
+const {renderScanResult}=createValidationScanEvidence({
+  taskSession:{panels:{notebook:{steps:[]}}},workbenchTaskId:()=>'t',renderValidationInputContract(){},
+  scanCheckMessage:check=>check.message,syncScanContractCheck:()=>{syncs++;},
+  updateAgentScanSectionVisibility(){},mergePendingSystemSteps:s=>s,
+  renderReproducibilitySectionVisibility(){},renderMetricSectionVisibility(){},renderWorkflowStepper(){},
+});
+const payload={artifacts:[{role:'notebook'}],checks:[{id:'字段',status:'warning',message:'<待确认>'}]};
+renderScanResult(payload);renderScanResult(payload);
+assert.equal(writes,1);assert.equal(syncs,2);assert.equal(section.dataset.materialCount,'1');
+assert.match(markup,/&lt;待确认&gt;/);
+renderScanResult({...payload,artifacts:[...payload.artifacts,{role:'sample'}]});
+assert.equal(writes,2);assert.equal(section.dataset.materialCount,'2');
+"""
+    subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT, check=True)
 
 
 def test_batch_polls_slowly_while_every_model_waits_on_the_user():

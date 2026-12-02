@@ -516,7 +516,15 @@ export function createAgentMemoryPanelController({
     }, { actionId: "agentMemory", busyText: "正在读取 Agent 记忆...", taskScoped: false });
   }
 
+  function bind(root) {
+    $("agentMemoryList").addEventListener("click", handleListClick);
+    root.addEventListener("click", handleInlineInspect);
+    $("refreshAgentMemoryButton").onclick = () =>
+      runAction(loadItems, { actionId: "agentMemory", busyText: "正在读取 Agent 记忆...", taskScoped: false });
+  }
+
   return {
+    bind,
     disable,
     enable,
     hasItems: () => items.length > 0,

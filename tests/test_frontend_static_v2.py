@@ -383,23 +383,20 @@ def _notebook_step_tones_for(task: dict, notebook_steps: list[dict]) -> list[str
     return json.loads(result.stdout)
 
 def _normalized_notebook_steps_for(notebook_steps: list[dict], notebook_cells: list[dict]) -> list[dict]:
-    app_js = _read_static("app.js")
-    normalize_start = app_js.index("function normalizeNotebookSteps")
-    normalize_end = app_js.index("function renderNotebookSteps", normalize_start)
-    script = "\n".join(
-        [
-            app_js[normalize_start:normalize_end],
-            f"const steps = {json.dumps(notebook_steps, ensure_ascii=False)};",
-            f"const cells = {json.dumps(notebook_cells, ensure_ascii=False)};",
-            "process.stdout.write(JSON.stringify(normalizeNotebookSteps(steps, cells)));",
-        ]
-    )
-    script = session_projection_fixture(script)
+    script = """
+await import('./marvis/static/js/pet_catalog.js');
+const {createValidationScanEvidence} = await import('./marvis/static/js/validation-scan-evidence.js');
+const taskSession={panels:{notebook:{steps:[]}}};
+const {renderNotebookSteps}=createValidationScanEvidence({
+  taskSession,mergePendingSystemSteps:steps=>steps,
+  renderReproducibilitySectionVisibility(){},renderMetricSectionVisibility(){},renderWorkflowStepper(){},
+});
+""" + f"renderNotebookSteps({json.dumps(notebook_steps)}, {json.dumps(notebook_cells)});" + """
+process.stdout.write(JSON.stringify(taskSession.panels.notebook.steps));
+"""
     result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
+        ["node", "--input-type=module", "-e", script], cwd=STATIC_DIR.parents[1],
+        check=True, capture_output=True, text=True,
     )
     return json.loads(result.stdout)
 
@@ -1576,7 +1573,7 @@ console.log(JSON.stringify({failed, running}));
 def test_global_settings_actions_do_not_mark_selected_task_busy():
     app_js = _read_static("app.js")
     set_busy_start = app_js.index("function renderBusyActivity")
-    set_busy_end = app_js.index("function setAgentMemoryStatus", set_busy_start)
+    set_busy_end = app_js.index("function requireTaskId", set_busy_start)
     script = "\n".join(
         [
             "const taskBusyActions = new Map();",
@@ -1589,8 +1586,8 @@ def test_global_settings_actions_do_not_mark_selected_task_busy():
             "function renderPetState() { events.push(['pet']); }",
             "function updateAgentSendDisabled() { events.push(['send']); }",
             "function renderAll() { events.push(['render']); }",
-            "function setAgentMemoryStatus(...args) { events.push(['memory', ...args]); }",
-            "function setDraftToolsStatus(...args) { events.push(['draft', ...args]); }",
+            "const agentMemoryPanel = { setStatus: (...args) => events.push(['memory', ...args]) };",
+            "const draftToolsPanel = { setStatus: (...args) => events.push(['draft', ...args]) };",
             "function renderActionError(...args) { events.push(['action-error', ...args]); }",
             "function setCreateStatus(...args) { events.push(['create', ...args]); }",
             "function actionCancelledStatusTitle(actionId) { return `${actionId} cancelled`; }",

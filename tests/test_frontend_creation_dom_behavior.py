@@ -160,7 +160,8 @@ def test_step_rail_keeps_scroll_and_nodes_while_elapsed_text_updates_in_browser(
             page.set_content("""<style>#workflowStepper{height:120px;overflow:auto}.step{min-height:150px}</style>
                 <aside id="progressRail"><div class="step-rail-head"><h3></h3></div><div id="workflowStepper"></div></aside>""")
             result = page.evaluate("() => {" + functions + """
-                const $=id=>document.getElementById(id), renderSignatures={}, expandedValidationStages=new Map();
+                const $=id=>document.getElementById(id), renderSignatures={};
+                const workflowStepNavigation={stageExpanded:(_key,defaultOpen)=>defaultOpen};
                 let task={id:'a',status:'running'}, now=Date.parse('2026-11-04T00:00:10Z');
                 Date.now=()=>now;
                 const step={id:'cell',title:'用户步骤',status:'running',started_at:'2026-11-04T00:00:00Z',cell_count:2};

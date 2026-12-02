@@ -77,20 +77,28 @@ def test_manual_section_scroll_is_dropped_after_a_task_switch():
     run_node('''
 let agentMode = false;
 const selectedTaskIsAgentMode = () => agentMode;
-const workflowSteps = [{ id: "metrics", target: "metricsSection" }, { id: "scan" }];
-const scrollStepTarget = target => calls.push([target, taskSession.taskId]);
+await import('./marvis/static/js/pet_catalog.js');
+const {createWorkflowStepNavigation}=await import('./marvis/static/js/workflow-step-navigation.js');
+let element;
+globalThis.document={getElementById:id=>element={
+  scrollIntoView(){calls.push([id,taskSession.taskId]);},classList:{add(){},remove(){}}
+}};
+window.setTimeout=()=>1;
+const {scrollToManualWorkflowSection}=createWorkflowStepNavigation({
+  taskSession,selectedTaskIsAgentMode,actions:{},conversationResultFolds:{revealTarget(n){assert.equal(n,element);}}
+});
 taskSession.selectTask({ id: "a" });
 scrollToManualWorkflowSection("metrics");
 flushFrames();
 scrollToManualWorkflowSection("metrics");
 taskSession.selectTask({ id: "b" });
 flushFrames();
-scrollToManualWorkflowSection("scan");
+scrollToManualWorkflowSection("missing");
 agentMode = true;
 scrollToManualWorkflowSection("metrics");
 flushFrames();
-assert.deepEqual(calls, [["metricsSection", "a"]]);
-''', "function scrollToManualWorkflowSection(")
+assert.deepEqual(calls, [["metricSection", "a"]]);
+''')
 
 
 def test_action_status_repaints_when_the_same_copy_belongs_to_another_task():

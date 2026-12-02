@@ -177,17 +177,23 @@ assert.deepEqual(v2WorkflowSubsteps("notebook", "failed").map(step => step.statu
 
 def test_notebook_renderer_stores_every_normalized_step_and_repaints_the_rail():
     run_node('''
-const normalizeNotebookSteps = (steps, cells) => [...steps, ...cells.map(id => ({ id }))];
+await import("./marvis/static/js/pet_catalog.js");
+const {createValidationScanEvidence} = await import("./marvis/static/js/validation-scan-evidence.js");
 const mergePendingSystemSteps = steps => [...steps, { id: "system-pending" }];
 const renderReproducibilitySectionVisibility = () => calls.push("repro");
 const renderMetricSectionVisibility = () => calls.push("metrics");
 const renderWorkflowStepper = () => calls.push(["rail", taskSession.panels.notebook.steps.length]);
 const steps = Array.from({ length: 12 }, (_, index) => ({ id: `cell-${index}` }));
-renderNotebookSteps(steps, ["extra"]);
-// No cap: all 12 cells, the extra cell and the pending system step are kept.
+const {renderNotebookSteps}=createValidationScanEvidence({taskSession, mergePendingSystemSteps,
+  renderReproducibilitySectionVisibility,renderMetricSectionVisibility,renderWorkflowStepper});
+steps.push({id:"system-score",system:true,cell_indexes:[1,2],source_previews:["a","b"]});
+renderNotebookSteps(steps,[{cell_index:1,status:"running"},{cell_index:2,status:"done"}]);
+assert.deepEqual(taskSession.panels.notebook.steps[12].cell_indexes,[2]);
+assert.deepEqual(taskSession.panels.notebook.steps[12].source_previews,["b"]);
+assert.equal(taskSession.panels.notebook.steps[12].status,"done");
 assert.equal(taskSession.panels.notebook.steps.length, 14);
 assert.deepEqual(calls, ["repro", "metrics", ["rail", 14]]);
-''', "function renderNotebookSteps(")
+''')
 
 
 def test_agent_conversation_does_not_jump_while_its_scroll_is_being_restored():

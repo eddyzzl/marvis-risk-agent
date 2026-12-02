@@ -74,15 +74,21 @@ task.status='running';assert.equal(agentMessageValidationArtifactsHtml(message),
 const html=agentMessageValidationArtifactsHtml(message);
 const actionIds=[...html.matchAll(/data-artifact-action="([^"]+)"/g)].map(match=>match[1]);
 assert.deepEqual(actionIds,['previewWordReport','downloadWordReport','downloadExcelAnalysis']);
-let inside=true;const $=()=>({contains:()=>inside});
-const workflowActionConfig=id=>({action:id,busyText:'等待'});
-const runAction=(action,options)=>calls.push([action,options]);
+let inside=true, handleArtifactActionClick;
+globalThis.document={
+  getElementById:id=>id==='resultScrollContent'?{contains:()=>inside}:{},
+  addEventListener:(_type,handler)=>{handleArtifactActionClick=handler;}
+};
+await import('./marvis/static/js/pet_catalog.js');
+const {createWorkflowStepNavigation}=await import('./marvis/static/js/workflow-step-navigation.js');
+const actions=Object.fromEntries(actionIds.map(id=>[id,id]));
+createWorkflowStepNavigation({actions,runAction:(action,options)=>calls.push([action,options])}).bind();
 for(const id of actionIds) handleArtifactActionClick({target:{closest:()=>({dataset:{artifactAction:id}})},preventDefault(){}});
 assert.deepEqual(calls.map(call=>call[1].actionId),actionIds);
 inside=false;handleArtifactActionClick({target:{closest:()=>({dataset:{artifactAction:'downloadWordReport'}})},preventDefault(){throw Error('outside');}});
 assert.equal(calls.length,3);
 ''', 'function completedReportReadyForDownloads(', 'function artifactCardHtml(',
-         'function agentMessageValidationArtifactsHtml(', 'function handleArtifactActionClick(')
+         'function agentMessageValidationArtifactsHtml(')
 
 
 def test_report_readiness_change_rebuilds_the_same_message_with_real_artifact_markup():

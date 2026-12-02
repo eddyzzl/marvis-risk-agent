@@ -35,6 +35,7 @@ def test_draft_tools_panel_controller_wires_api_and_render_state():
             innerHTML: "",
             dataset: {},
             disabled: false,
+            addEventListener(name, callback) { this["on" + name] = callback; },
             classList: {
               add: (name) => classes.add(name),
               remove: (name) => classes.delete(name),
@@ -45,6 +46,7 @@ def test_draft_tools_panel_controller_wires_api_and_render_state():
 
         const elements = new Map();
         const ids = [
+          "draftManageDetails",
           "draftToolsStatus",
           "draftStatusFilter",
           "draftToolsList",
@@ -118,8 +120,9 @@ def test_draft_tools_panel_controller_wires_api_and_render_state():
           },
         });
 
+        controller.bind();
         assert.equal(controller.hasLoaded(), false);
-        await controller.load();
+        await elements.get("draftStatusFilter").onchange();
         assert.equal(controller.hasLoaded(), true);
         assert.ok(elements.get("draftToolsList").innerHTML.includes("calc&lt;script&gt;"));
         assert.equal(elements.get("draftToolsList").innerHTML.includes("calc<script>"), false);
@@ -130,17 +133,17 @@ def test_draft_tools_panel_controller_wires_api_and_render_state():
         assert.ok(elements.get("draftRunHistory").innerHTML.includes("boom &lt;script&gt;"));
 
         elements.get("draftRunInputs").value = '{"revenue": 10}';
-        await controller.run();
+        await elements.get("runDraftButton").onclick();
         const runCall = calls.find(([url]) => url === "/api/drafts/draft-1/run");
         assert.deepEqual(JSON.parse(runCall[1].body), { inputs: { revenue: 10 } });
 
         elements.get("draftPromotionTestCases").value = "[]";
-        await controller.promote();
+        await elements.get("promoteDraftButton").onclick();
         assert.equal(elements.get("draftToolsStatus").textContent, "请填写转正测试用例。");
         assert.equal(confirmed.length, 0);
 
         elements.get("draftPromotionTestCases").value = '[{"inputs":{"revenue":10},"expect":{"margin":7}}]';
-        await controller.promote();
+        await elements.get("promoteDraftButton").onclick();
         const promoteCall = calls.find(([url]) => url === "/api/drafts/draft-1/promote");
         assert.equal(promoteCall[1].headers["X-MARVIS-Plugin-Admin"], "test-admin-token");
         assert.deepEqual(JSON.parse(promoteCall[1].body), {

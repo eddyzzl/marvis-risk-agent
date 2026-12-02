@@ -89,7 +89,7 @@ window.__resultFoldApp = {
   load: loadAgentMessages,
   state: () => ({status:taskResolvedStatus(taskSession.task),
     pendingRestore:taskSession.panels.scroll.pendingRestoreTaskId,
-    saved:resultScrollPositionsByTask.get(taskSession.taskId)}),
+    saved:JSON.parse(localStorage.getItem(resultScrollPositionsStorageKey) || '{}')[taskSession.taskId]}),
   async refreshPlan() {
     planRailController.resetFetchThrottle(taskSession.taskId,{invalidate:false});
     await planRailController.maybeFetchPlan(taskSession.taskId);
@@ -183,6 +183,11 @@ def test_completed_task_lands_on_delivery_and_restores_scroll_folds_and_rail(tmp
         expect(old).to_have_attribute("open", "")
         expect(old).to_be_in_viewport()
         assert old.locator(".result-table-more").evaluate("e=>e.open")
+        old.locator(":scope > summary").click()
+        step.focus()
+        step.press("Enter" if theme == "light" else "Space")
+        expect(old).to_have_attribute("open", "")
+        expect(old).to_be_in_viewport()
 
         old.locator(":scope > summary").click()
         page.locator('[data-thread-filter="results"]').click()

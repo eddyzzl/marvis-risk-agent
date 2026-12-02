@@ -262,7 +262,26 @@ export function createDraftToolsPanelController({
     inspectFromEvent(event);
   }
 
+  function bind() {
+    $("draftManageDetails").addEventListener("toggle", (event) => {
+      if (event.target.open && !loaded) {
+        runAction(load, { actionId: "draftTools", busyText: "正在读取草稿工具...", taskScoped: false });
+      }
+    });
+    $("draftStatusFilter").onchange = () =>
+      runAction(load, { actionId: "draftTools", busyText: "正在读取草稿工具...", taskScoped: false });
+    $("draftToolsList").addEventListener("click", handleListClick);
+    $("draftToolsList").addEventListener("keydown", handleListKeydown);
+    $("runDraftButton").onclick = () =>
+      runAction(run, { actionId: "draftTools", busyText: "正在试运行草稿...", taskScoped: false });
+    $("promoteDraftButton").onclick = () =>
+      runAction(promote, { actionId: "draftTools", busyText: "正在转正草稿...", taskScoped: false });
+    $("rejectDraftButton").onclick = () =>
+      runAction(reject, { actionId: "draftTools", busyText: "正在拒绝草稿...", taskScoped: false });
+  }
+
   return {
+    bind,
     detail: () => selectedDraftToolDetail,
     handleListClick,
     handleListKeydown,
