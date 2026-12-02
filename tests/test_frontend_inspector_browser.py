@@ -30,9 +30,16 @@ def test_inspector_names_single_action_opens_it_and_tracks_visible_actions(tmp_p
                 # Vary applicable panels, preserving the real document and all
                 # event listeners. No operation or approval request is submitted.
                 page.evaluate("""() => {
-                  for (const panel of document.querySelectorAll('[data-inspector-item]')) panel.hidden = true;
+                  for (const panel of document.querySelectorAll('[data-inspector-item]')) {
+                    // Async task refreshes can change panel visibility during a locale switch.
+                    // Register only the actions this fixture makes applicable in each phase.
+                    if (panel.id !== 'operationsExtensionsPanel') panel.removeAttribute('data-inspector-item');
+                    panel.hidden = true;
+                  }
                 }""")
+                visible_actions = page.locator("#taskInspector [data-inspector-item]:not([hidden]):not(.hidden)")
                 toggle = page.locator("#taskInspectorToggle")
+                expect(visible_actions).to_have_count(0)
                 expect(toggle).to_be_hidden()
                 page.evaluate("document.getElementById('operationsExtensionsPanel').hidden=false")
                 expect(toggle).to_have_text("定时分析与反馈处置")
@@ -50,14 +57,8 @@ def test_inspector_names_single_action_opens_it_and_tracks_visible_actions(tmp_p
                     page.evaluate("""async () => {
                       const {setUiLocale} = await import('./static/js/i18n.js'); await setUiLocale('en');
                     }""")
-                page.evaluate("""async () => {
-                  // Let the real locale-triggered HTTP refresh repaint first,
-                  // then vary this fixture's applicable actions again.
-                  await new Promise(requestAnimationFrame);
-                  for (const panel of document.querySelectorAll('[data-inspector-item]')) {
-                    panel.hidden = panel.id !== 'operationsExtensionsPanel';
-                  }
-                }""")
+                expect(visible_actions).to_have_count(1)
+                expect(visible_actions).to_have_attribute("id", "operationsExtensionsPanel")
                 expect(toggle).to_have_text("Scheduled analysis & feedback handling")
                 expect(page.locator("#taskInspector")).to_have_attribute("aria-label", "Scheduled analysis & feedback handling")
                 expect(details).to_have_attribute("open", "")
@@ -67,7 +68,12 @@ def test_inspector_names_single_action_opens_it_and_tracks_visible_actions(tmp_p
                 toggle.click()
                 page.locator("#currentTaskTitle").click()
                 expect(page.locator("#taskInspector")).to_be_hidden()
-                page.evaluate("document.getElementById('businessAcceptancePanel').hidden=false")
+                page.locator("#businessAcceptancePanel").evaluate("""panel => {
+                  panel.hidden = true;
+                  panel.setAttribute('data-inspector-item', '');
+                  panel.hidden = false;
+                }""")
+                expect(visible_actions).to_have_count(2)
                 expect(page.locator("#taskInspectorLabel")).to_have_text("More actions")
                 toggle.click()
                 expect(page.locator("#taskInspectorTitle")).to_have_text("More actions")
@@ -77,10 +83,13 @@ def test_inspector_names_single_action_opens_it_and_tracks_visible_actions(tmp_p
                     page.evaluate("""async () => {
                       const {setUiLocale} = await import('./static/js/i18n.js'); await setUiLocale('zh');
                     }""")
-                page.evaluate("""async () => {
-                  await new Promise(requestAnimationFrame);
-                  for (const panel of document.querySelectorAll('[data-inspector-item]')) panel.hidden=true;
+                page.evaluate("""() => {
+                  for (const panel of document.querySelectorAll('[data-inspector-item]')) {
+                    panel.removeAttribute('data-inspector-item');
+                    panel.hidden = true;
+                  }
                 }""")
+                expect(visible_actions).to_have_count(0)
                 expect(toggle).to_be_hidden()
                 expect(page.locator("#taskInspector")).to_be_hidden()
         finally:
