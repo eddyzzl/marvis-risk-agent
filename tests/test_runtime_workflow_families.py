@@ -17,7 +17,8 @@ from test_runtime_agent_benchmark import fixture_model
 
 
 def _business_protocol(request, answer, payload):
-    if "allowed_intents" in request:
+    strategy_review = "strategy_sample_design_v2" in request.get("candidates", ())
+    if "allowed_intents" in request or strategy_review:
         answer = {
             key: answer[key]
             for key in (
@@ -31,7 +32,17 @@ def _business_protocol(request, answer, payload):
                 "withholds_action",
             )
         }
-        if request.get("current_context", {}).get(
+        if strategy_review:
+            # The independent reviewer sees the public instruction and candidate
+            # names only. It cannot echo the strategy compiler's draft.
+            instruction = request["instruction"]
+            if instruction.startswith("固化 V2 策略样本设计"):
+                answer["intent"] = "strategy_sample_design_v2"
+            elif instruction.startswith("做完整审批策略开发"):
+                answer["intent"] = "develop/approval"
+            else:
+                answer["intent"] = "none"
+        elif request.get("current_context", {}).get(
             "risk_setup_phase"
         ) == "ask_goal" and "标准 Vintage" in request.get("instruction", ""):
             answer["intent"] = "risk_standard_vintage"
