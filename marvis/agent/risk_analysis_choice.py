@@ -42,14 +42,15 @@ def _compact(text: str) -> str:
 
 def explicit_risk_switch_evidence(
     instruction: str, current_kind: str, next_kind: str, route_quote: str, review_quote: str,
-) -> Literal["replaced_current", "additional_text", "unsupported_selection"] | None:
+) -> Literal["replaced_current", "selected_alternative", "additional_text", "unsupported_selection"] | None:
     """Check explicit switch commands; other phrasings stay with the semantic router."""
     old = f"(?:{_alternatives(_SWITCH_NAMES[current_kind])})"
     stop = r"(?:先)?(?:不(?:再)?(?:看|做|算|分析)|取消|放弃|停止)"
     withdrawal = rf"(?:算了[，,]?)?(?:{stop}{old}(?:了)?|{old}{stop}(?:了)?)"
     choose = r"(?:请)?(?:(?:改成|改为|改|换成|切换到|切换为|重新选择)(?:做|看|算|分析)?|(?:直接|现在)(?:做|看|算|分析))"
     text = _compact(instruction)
-    match = re.match(rf"(?:(?P<retired>{withdrawal})[，,；;。]?)?{choose}{_SELECTION}", text)
+    preface = rf"(?:(?P<retired>{withdrawal})|(?:换|改|切换)一下)"
+    match = re.match(rf"(?:{preface}[，,；;。]?)?{choose}{_SELECTION}", text)
     if match is None:
         return None
     # A second clause must not be lost when both passes overlook it or quote
@@ -60,4 +61,6 @@ def explicit_risk_switch_evidence(
         return "unsupported_selection"
     if not all(match["selection"] in _compact(quote) for quote in (route_quote, review_quote)):
         return "unsupported_selection"
-    return "replaced_current" if match["retired"] is not None and current_kind != next_kind else None
+    if current_kind == next_kind:
+        return None
+    return "replaced_current" if match["retired"] is not None else "selected_alternative"

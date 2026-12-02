@@ -185,9 +185,13 @@ def route_semantic_intent(
         switch_evidence = explicit_risk_switch_evidence(
             instruction, context["analysis_kind"], next_kind, first.evidence_quote, second.evidence_quote,
         )
-        if switch_evidence == "replaced_current":
-            passes_safe = all(p.confidence == "high" and not (p.is_question or p.is_conditional)
-                              for p in (first, second))
+        if switch_evidence in {"replaced_current", "selected_alternative"}:
+            # Only an explicit withdrawal of the old analysis can explain a hold.
+            passes_safe = all(
+                p.confidence == "high" and not (p.is_question or p.is_conditional)
+                and (not p.withholds_action or switch_evidence == "replaced_current")
+                for p in (first, second)
+            )
         elif switch_evidence in {"additional_text", "unsupported_selection"}:
             passes_safe = False
     if not passes_safe:

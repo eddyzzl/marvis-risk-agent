@@ -99,6 +99,27 @@ def test_materials_phase_can_switch_to_another_risk_analysis(phase, current, int
     assert len(client.calls) == 2
 
 
+@pytest.mark.parametrize(("instruction", "quote", "review_flags", "accepted"), [
+    ("换一下，直接做终值不良吧", "终值不良", {}, True),
+    ("改成算终值不良率", "终值不良率", {}, True),
+    ("换一下，直接做终值不良吧", "换一下", {}, False),
+    ("换一下，直接做终值不良吧", "终值不良", {"withholds_action": True}, False),
+    ("换一下，直接做终值不良吧", "终值不良", {"is_conditional": True}, False),
+    ("换一下，直接做终值不良吧", "终值不良", {"confidence": "medium"}, False),
+    ("换一下，直接做终值不良并且修改阈值", "终值不良", {}, False),
+])
+def test_change_flag_on_standalone_risk_reselection(instruction, quote, review_flags, accepted):
+    route = _reply(intent=INTENT_RISK_VTG_TERMINAL, quote=instruction, requests_change=True)
+    review = _reply(intent=INTENT_RISK_VTG_TERMINAL, quote=quote, **review_flags)
+    result = route_semantic_intent(
+        FakeClient([route, review]), task_type="vintage", instruction=instruction,
+        context={"risk_setup_phase": "await_materials", "analysis_kind": "standard_vintage"},
+        allowed_intents=(INTENT_RISK_VTG_TERMINAL, INTENT_NONE),
+    )
+    assert result.accepted is accepted
+    assert result.intent == (INTENT_RISK_VTG_TERMINAL if accepted else INTENT_NONE)
+
+
 @pytest.mark.parametrize(("current", "intent", "instruction", "new_quote"), [
     ("standard_vintage", INTENT_RISK_PROFITABILITY, "算了不看账龄了，改成算利润", "改成算利润"),
     ("profitability", INTENT_RISK_VTG_TERMINAL, "收益先不算了，直接做终值不良吧", "终值不良"),

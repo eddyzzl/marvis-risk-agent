@@ -53,6 +53,7 @@ def test_risk_intake_context_projects_only_known_business_choices():
 @pytest.mark.parametrize(("instruction", "intent", "withholds_action", "requests_change", "expected_kind"), [
     ("算了不看账龄了，改成算利润", "risk_profitability", False, False, "profitability"),
     ("算了不看账龄了，改成算利润", "risk_profitability", True, True, "profitability"),
+    ("换一下，直接做终值不良吧", "risk_vtg_terminal", False, True, "vtg_terminal"),
     ("先别改成利润", "risk_profitability", True, False, "standard_vintage"),
     ("暂时不要算利润", "risk_profitability", True, False, "standard_vintage"),
     ("改成算利润，另外阈值改成 30", "risk_profitability", False, True, "standard_vintage"),
