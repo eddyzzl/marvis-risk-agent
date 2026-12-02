@@ -9,6 +9,7 @@ import pandas as pd
 from marvis.data.direction import ScoreDirection, check_score_direction
 from marvis.data.errors import ScoreDirectionConflictError
 from marvis.data.inferred_labels import IS_INFERRED_COL, INFERENCE_EVALUATION_NOTE, inferred_label_mask
+from marvis.modeling_split import SplitConfigurationError, existing_split_values
 from marvis.packs.modeling.errors import ModelingError
 from marvis.validation.binning import assign_bins, equal_frequency_bin_edges
 
@@ -47,6 +48,7 @@ def reject_inference(
     output_weight_col: str = SAMPLE_WEIGHT_COL,
     score_direction: ScoreDirection | None = None,
     confirm_direction_conflict: bool = False,
+    split_col: str | None = None,
 ) -> RejectInferenceResult:
     """Controlled reject-inference MVP.
 
@@ -56,8 +58,9 @@ def reject_inference(
     - ``fuzzy_augmentation``: duplicates each rejected row into a bad and good row with
       fractional sample weights that sum to ``reject_weight``.
 
-    This intentionally records assumptions in diagnostics and output columns; it is not
-    a silent correction for selection bias.
+    With a declared split, fit rate, score direction and fuzzy bins on observed
+    development approvals. Parcel within each original partition. An unpartitioned
+    input retains the legacy assumption that all supplied approvals may be used.
     """
     if target_col not in frame.columns:
         raise ModelingError(f"target column not found: {target_col}")
@@ -76,31 +79,45 @@ def reject_inference(
     accepted_mask, rejected_mask = _decision_masks(frame[decision_col], decision_col=decision_col)
     accepted = frame.loc[accepted_mask].copy()
     rejected = frame.loc[rejected_mask].copy()
+    train_value = None
+    if split_col is not None:
+        if split_col not in frame:
+            raise ModelingError("任务声明的切分列不存在，请核对训练分区后再做拒绝推断。")
+        try:
+            train_value = existing_split_values(frame[split_col].unique(), require_holdout=False)["train"]
+        except SplitConfigurationError as exc:
+            raise ModelingError(str(exc)) from exc
+        if not (accepted_mask | rejected_mask).fillna(False).all():
+            raise ModelingError("切分样本中有未知审批状态，请核对后再做拒绝推断。")
     if accepted.empty:
         raise ModelingError("reject inference requires accepted rows with observed labels")
     if rejected.empty:
         raise ModelingError("reject inference requires rejected rows")
     labels = pd.to_numeric(accepted[target_col], errors="coerce")
+    if split_col is not None and labels.isna().any():
+        raise ModelingError("切分样本中已通过的记录缺少真实标签，请核对后再做拒绝推断。")
     accepted = accepted.loc[labels.notna()].copy()
     labels = pd.to_numeric(accepted[target_col], errors="coerce")
     if accepted.empty:
         raise ModelingError("accepted rows have no observed labels")
     if set(labels.dropna().unique().tolist()) - {0, 1, 0.0, 1.0}:
         raise ModelingError("target must be binary 0/1 for reject inference")
-    accepted_bad_rate = float(labels.mean())
-    inferred_bad_rate = _resolve_reject_bad_rate(accepted_bad_rate, reject_bad_rate)
-
     accepted[output_target_col] = labels.astype(int).to_numpy()
     accepted[output_weight_col] = 1.0
     accepted[SOURCE_COL] = "accepted_observed"
     accepted[METHOD_COL] = method
     accepted[IS_INFERRED_COL] = False
 
+    fit_accepted = accepted if split_col is None else accepted.loc[accepted[split_col].eq(train_value)]
+    if fit_accepted.empty:
+        raise ModelingError("训练分区缺少带真实标签的已批准样本，无法拟合拒绝推断参数。")
+    accepted_bad_rate = float(fit_accepted[output_target_col].mean())
+    inferred_bad_rate = _resolve_reject_bad_rate(accepted_bad_rate, reject_bad_rate)
     effective_direction = score_direction or _DEFAULT_REJECT_INFERENCE_DIRECTION
     direction_diagnostics = None
     if score_col:
         direction_diagnostics = _direction_self_check(
-            accepted,
+            fit_accepted,
             score_col=score_col,
             output_target_col=output_target_col,
             declared_direction=effective_direction,
@@ -116,6 +133,9 @@ def reject_inference(
                 n_labeled=direction_diagnostics.n,
             )
 
+    # A zero observed bad rate cannot scale empirical bins to a positive external rate.
+    flat_external_rate = (method == "fuzzy_augmentation" and split_col is not None and score_col is not None
+                          and accepted_bad_rate == 0 and inferred_bad_rate > 0)
     if method == "parceling":
         inferred = _parcel_rejected(
             rejected,
@@ -125,6 +145,7 @@ def reject_inference(
             output_target_col=output_target_col,
             output_weight_col=output_weight_col,
             score_direction=effective_direction,
+            split_col=split_col,
         )
     else:
         inferred = _fuzzy_augment_rejected(
@@ -134,7 +155,7 @@ def reject_inference(
             output_target_col=output_target_col,
             output_weight_col=output_weight_col,
             score_col=score_col,
-            accepted=accepted,
+            accepted=None if flat_external_rate else fit_accepted,
             accepted_target_col=output_target_col,
             accepted_bad_rate=accepted_bad_rate,
         )
@@ -160,6 +181,15 @@ def reject_inference(
             "use sensitivity analysis before business sign-off."
         ),
     }
+    if split_col is not None:
+        diagnostics["parameter_fit"] = {
+            "schema_version": "reject-inference.training-partition.v1",
+            "split_col": split_col,
+            "train_value": train_value,
+            "observed_approved_rows": len(fit_accepted),
+        }
+    if flat_external_rate:
+        diagnostics["fuzzy_rate_fallback"] = "external_rate_without_observed_training_bads"
     if direction_diagnostics is not None:
         diagnostics["direction_diagnostics"] = {
             "status": direction_diagnostics.status,
@@ -207,13 +237,17 @@ def _parcel_rejected(
     output_target_col: str,
     output_weight_col: str,
     score_direction: ScoreDirection | None = None,
+    split_col: str | None = None,
 ) -> pd.DataFrame:
     out = frame.copy()
-    order = _risk_order(out, score_col, score_direction)
-    bad_count = int(round(out.shape[0] * bad_rate))
-    labels = np.zeros(out.shape[0], dtype=int)
-    if bad_count > 0:
-        labels[order[:bad_count]] = 1
+    labels = np.zeros(len(out), dtype=int)
+    groups = (out.groupby(split_col, sort=False, observed=True).indices.values()
+              if split_col is not None else [np.arange(len(out))])
+    for positions in groups:
+        # Holdout scores and counts must not change development assignments.
+        order = _risk_order(out.iloc[positions], score_col, score_direction)
+        bad_count = round(len(positions) * bad_rate)
+        labels[positions[order[:bad_count]]] = 1
     out[output_target_col] = labels
     out[output_weight_col] = float(weight)
     out[SOURCE_COL] = "rejected_inferred"

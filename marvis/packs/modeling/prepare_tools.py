@@ -4,13 +4,14 @@ import pandas as pd
 import uuid
 from marvis.artifacts import ArtifactUnitOfWork
 from marvis.data.direction import normalize_score_direction
-from marvis.packs.modeling.prepare import prepare_modeling_frame
+from marvis.packs.modeling.prepare import SPLIT_COLUMN, prepare_modeling_frame
 from marvis.modeling_split import effective_split_column, existing_split_values, validate_split_configuration
 from marvis.packs.modeling.readiness import check_data_quality, modeling_readiness
 from marvis.packs.modeling.reject_inference import reject_inference
 from marvis.packs.modeling.reject_inference_review import SOURCE_ROW_COL, infer_reviewed_frame, validate_reject_inference_review
 from marvis.data.preprocessing_evidence import load_preprocessing_state, register_preprocessing_evidence
 from marvis.feature.preprocessing import sidecar_path, write_preprocessing_chain
+from marvis.repositories.tasks import TaskRepository
 from marvis.settings import build_settings
 
 from marvis.packs.modeling._common import _effective_seed, _json_safe, _jsonable, _optional_float, _optional_str
@@ -59,8 +60,13 @@ def tool_reject_inference(inputs: dict, ctx) -> dict:
         result = infer_reviewed_frame(frame, request)
     else:
         frame = runtime.backend.read_frame(runtime.registry.resolve_path(dataset.id))
+        split_col = TaskRepository(runtime.settings.db_path).get_task(ctx.task_id).split_col or SPLIT_COLUMN
+        # Older tasks default to 'split' even for genuinely unpartitioned inputs.
+        if split_col == SPLIT_COLUMN and split_col not in frame:
+            split_col = None
         result = reject_inference(
             frame,
+            split_col=split_col,
             target_col=str(inputs["target_col"]),
             decision_col=str(inputs["decision_col"]),
             method=str(inputs.get("method") or "parceling"),
@@ -90,6 +96,8 @@ def tool_reject_inference(inputs: dict, ctx) -> dict:
                     "target_col": str(inputs["target_col"]),
                     "decision_col": str(inputs["decision_col"]),
                     "sample_weight_col": result.sample_weight_col,
+                    **({"parameter_fit": result.diagnostics["parameter_fit"]}
+                       if "parameter_fit" in result.diagnostics else {}),
                     **({"review": review} if review is not None else {}),
                 },
             }

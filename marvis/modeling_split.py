@@ -117,7 +117,7 @@ def validate_split_configuration(value, *, columns=None, split_col=None, require
     return config
 
 
-def existing_split_values(values):
+def existing_split_values(values, *, require_holdout=True):
     """Authenticate every present label, preserving original membership literals.
 
     These are the established sample-setup aliases. Multiple literals for one
@@ -131,7 +131,9 @@ def existing_split_values(values):
         if role is None or (role in mapping and mapping[role] != value):
             raise SplitConfigurationError("现有切分包含未知或同角色重复成员标签，请确认后再建模。")
         mapping[role] = value
-    if "train" not in mapping or not ({"test", "oot"} & mapping.keys()):
+    if not require_holdout and "train" not in mapping:
+        raise SplitConfigurationError("现有切分缺少训练成员，请确认后再建模。")
+    if require_holdout and ("train" not in mapping or not ({"test", "oot"} & mapping.keys())):
         raise SplitConfigurationError("现有切分必须包含 train 和 test/OOT 成员，请确认后再建模。")
     return mapping
 
