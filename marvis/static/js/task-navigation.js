@@ -10,13 +10,14 @@
  *     selectTask(id: string): Promise<unknown>, requestNavigation(navigate: () => unknown): Promise<unknown>},
  *   blindCustodyOnlyTask: (task: Task | null) => boolean, setActionStatus: (summary: string, kind?: string, detail?: string) => void,
  *   selectTask: (task: Task, options: NavigationOptions) => void, deselectCurrentTask: (options: NavigationOptions) => void,
+ *   findTaskInCache: (id: string) => Task | null,
  *   rememberSelectedTaskId: (id: string | null, options: NavigationOptions) => void,
  *   closeTaskDialog: () => void, homeComposer: {focusInput(): void}, renderCurrentTask: (options: object) => void, renderTaskList: () => void,
  * }} options
  */
 export function createTaskNavigation({
   $, taskSession, showPlatformConfirm, dataWorkspacePanel, blindCustodyOnlyTask, setActionStatus,
-  selectTask, deselectCurrentTask, rememberSelectedTaskId, closeTaskDialog, homeComposer, renderCurrentTask, renderTaskList,
+  selectTask, deselectCurrentTask, findTaskInCache, rememberSelectedTaskId, closeTaskDialog, homeComposer, renderCurrentTask, renderTaskList,
 }) {
   /** @param {NavigationOptions} options */
   async function openTaskTypeWelcome({ historyMode = "push", isCurrent = () => true, focusComposer = false } = {}) {
@@ -125,5 +126,17 @@ export function createTaskNavigation({
     return applied;
   }
 
-  return { openTaskTypeWelcome, requestTaskSelection, reloadDataWorkspace, reportDataWorkspaceError, resolveDataWorkspaceNavigationChoice };
+  /** @param {string} taskId @param {NavigationOptions} options */
+  async function openCachedTask(taskId, options = {}) {
+    const task = findTaskInCache(taskId);
+    return task ? requestTaskSelection(task, options) : false;
+  }
+
+  /** @param {{taskId: string, itemId: string}} selection @param {{isCurrent: () => boolean}} options */
+  function navigateHistorySelection({ taskId, itemId }, { isCurrent }) {
+    if (!taskId) return openTaskTypeWelcome({ historyMode: "replace", isCurrent });
+    return openCachedTask(taskId, { historyMode: "replace", itemId, isCurrent });
+  }
+
+  return { openCachedTask, navigateHistorySelection, openTaskTypeWelcome, requestTaskSelection, reloadDataWorkspace, reportDataWorkspaceError, resolveDataWorkspaceNavigationChoice };
 }

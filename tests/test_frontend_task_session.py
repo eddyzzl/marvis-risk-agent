@@ -73,6 +73,7 @@ assert.equal(session.planIdentity,null);assert.equal(session.plan,null);
 
 PLAN_HARNESS = '''
 session.selectTask({id:"a",task_type:"modeling"});
+const {createWorkflowPlanProjection}=await import("./marvis/static/js/workflow-inspectors.js");
 const calls=[], statuses=[], timers=[], projections=[];
 const elements=new Map();
 const element=()=>({innerHTML:"",dataset:{},classList:{add(){},remove(){}},setAttribute(){}});
@@ -83,7 +84,7 @@ const controller=createPlanRailController({
  $:id=>elements.get(id),getSelectedTask:()=>session.task,getSelectedTaskId:()=>session.taskId,
  getAgentMessages:()=>session.messages,isAgentMode:()=>true,
  requestOwner:session.requests,captureView:()=>session.requests.capture(),isCurrentView:session.requests.current,
- onPlanProjection:(view,id,plan)=>{const accepted=session.acceptPlan(view,id,plan);if(accepted)projections.push(plan);return accepted;},
+ onPlanProjection:createWorkflowPlanProjection(session,{acceptPlan:plan=>projections.push(plan)}),
  beginActivity:(operation,id)=>session.activities.claim(id,"driver_execute",operation),endActivity:session.activities.release,
  setActionStatus:(...args)=>statuses.push(args),listPluginToolsClient:async()=>({tools:[]}),
  apiClient:(url,options)=>new Promise((resolve,reject)=>calls.push({url,options,resolve,reject})),

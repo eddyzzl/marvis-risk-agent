@@ -245,7 +245,7 @@ def test_shared_driver_gate_api_claims_before_request_and_keeps_accepted_gate_di
         """
         import assert from "node:assert/strict";
         import {
-          createDriverGateApi,
+          createDriverGateApi, createWorkbenchDriverGateApi,
           driverGateActionable,
           reconcileDriverGateSubmissions,
         } from "./marvis/static/js/v2/driver_gate_confirm.js";
@@ -291,6 +291,25 @@ def test_shared_driver_gate_api_claims_before_request_and_keeps_accepted_gate_di
         assert.equal(driverGateActionable(gate), false);
         assert.deepEqual(busy, [[true, "task-1"], [false, "task-1"]]);
         assert.deepEqual(states, [["step-1", "submitting"], ["step-1", "accepted"], ["step-1", "settled"]]);
+
+        const selected = {taskId: "task-3"};
+        const refreshed = [];
+        let complete;
+        const scopedApi = createWorkbenchDriverGateApi({
+          api: () => new Promise(resolve => { complete = resolve; }),
+          taskSession: selected,
+          taskActivities: {action: () => "", channel: () => () => {}},
+          renderAgentConversation: () => refreshed.push("conversation"),
+          renderWorkflowStepper: options => refreshed.push(options),
+        });
+        const switching = scopedApi("/api/tasks/task-3/agent/messages", {
+          method: "POST", body: {ui_action: "confirm_gate", expected_plan_id: "plan-3", ...snapshot},
+        });
+        assert.deepEqual(refreshed, ["conversation", {force: true}]);
+        selected.taskId = "other-task";
+        complete({});
+        await switching;
+        assert.deepEqual(refreshed, ["conversation", {force: true}]);
 
         const activeApi = createDriverGateApi({
           api: async () => { throw Object.assign(new Error("该任务正在执行上一步，请等待完成"), { status: 409 }); },

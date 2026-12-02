@@ -164,3 +164,24 @@ export function createBusinessAcceptanceController({
   }
   return Object.freeze({ handleClick });
 }
+
+/** Connect business contract saves to the active task and its workbench views. */
+export function createWorkbenchBusinessAcceptance({
+  taskSession, claimBusy, releaseBusy, renderAll, refreshTasks, ...options
+}) {
+  const { requests } = taskSession;
+  return createBusinessAcceptanceController({
+    ...options,
+    getTask: () => taskSession.task,
+    getPlan: () => taskSession.plan,
+    captureView: () => requests.capture(),
+    isCurrentView: view => requests.current(view),
+    beginActivity: (operation, id) => claimBusy("business_objective", "正在保存业务合同…", id, operation),
+    endActivity: releaseBusy,
+    async onSaved(task, view) {
+      if (!requests.current(view) || !taskSession.refreshTask(task)) return;
+      renderAll();
+      await refreshTasks();
+    },
+  });
+}

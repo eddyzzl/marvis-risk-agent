@@ -20,7 +20,13 @@ globalThis.fetch=async(url,options={})=>{
   }
   return reply({required:true,confirmed,notebook_sha256:'a'.repeat(64),message:'请人工确认；自动审查不能代为确认。'});
 };
-const panel=createNotebookTrustController({container:root,onConfirmed:async()=>resumed++,onVisibilityChange:()=>visibility.push(root.hidden)});
+let selected='task-one';const starts=[],statuses=[];
+const panel=createNotebookTrustController({
+  container:root, onVisibilityChange:()=>visibility.push(root.hidden),isWorkbenchTaskId:id=>id===selected,
+  runAction:async action=>{resumed++;await action();},
+  startAgentValidation:async()=>starts.push('agent'),validateCurrentTask:async()=>starts.push('manual'),
+  setActionStatus:(...args)=>statuses.push(args),
+});
 const task={id:'task-one',task_type:'validation',validation_workflow_version:1,status:'scanned'};
 await panel.refresh(task);
 assert.equal(wire.filter(call=>call.options.method==='POST').length,0);
@@ -31,6 +37,15 @@ field('approved').checked=true;await field('approved').emit('change');assert.equ
 await action('confirm').emit('click');assert.equal(confirmed,true);assert.equal(resumed,1);
 assert.equal(root.hidden,true);
 assert.equal(visibility.at(-1),true);
+assert.deepEqual(starts,['manual']);
+async function trustAgain(overrides) {
+  confirmed=false;await panel.refresh({...task,...overrides},{force:true});
+  field('approved').checked=true;await field('approved').emit('change');await action('confirm').emit('click');
+}
+await trustAgain({run_mode:'agent'});assert.deepEqual(starts,['manual','agent']);
+await trustAgain({status:'created'});assert.deepEqual(statuses,[['Notebook 信任已确认。','success']]);
+selected='different-task';await trustAgain({run_mode:'agent'});
+assert.deepEqual(starts,['manual','agent']);assert.equal(resumed,2);
 await panel.refresh({...task,id:'static-task',validation_workflow_version:2});assert.equal(root.hidden,true);
 await refreshNotebookCapabilityNotice(root,true);assert.match(root.textContent,/当前平台不隔离 Notebook/);
 assert.match(root.textContent,/不隔离文件系统/);

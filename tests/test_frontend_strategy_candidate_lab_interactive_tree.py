@@ -1086,13 +1086,5 @@ def test_successful_tree_submit_reloads_once_only_from_external_settle():
           "the app settle hook owns exactly one post-settle reload",
         );
 
-        const appJs = readFileSync("./marvis/static/app.js", "utf8");
-        assert.ok(appJs.includes("settleCandidateLabSubmission:"));
-        const wiring = appJs.slice(
-          appJs.indexOf("settleCandidateLabSubmission:"),
-          appJs.indexOf("settleCandidateLabSubmission:") + 500,
-        );
-        assert.ok(wiring.includes("pollValidationProgress("));
-        assert.ok(wiring.includes("settleWhenServerIdle: true"));
         """
     )

@@ -2605,7 +2605,7 @@ const deleteTask = createTaskDeletionController({
   taskBusyAction, taskServerBusyAction,
   setActionStatus: (message, kind) => statuses.push({message, kind}),
   api: (...args) => apiCalls.push(args),
-  afterDelete: () => { refreshed = true; },
+  refreshTasks: () => { refreshed = true; },
 });
 const lease = taskSession.activities.claim(task.id, "agent");
 await deleteTask(task);
@@ -3478,12 +3478,12 @@ def test_validation_evidence_sections_reveal_only_after_their_stage_completes():
     script = "\n".join([
         "let selectedTaskId = 'task';",
         "let selectedTask = null;",
-        workbench_status_fixture("notebookReproducibilityComplete, metricOverviewComplete"),
+        workbench_status_fixture("notebookReproducibilityComplete, metricOverviewComplete, usesPmmlScoringWorkflow"),
         "const {createValidationEvidencePresenter}=await import('./marvis/static/js/validation-evidence.js');",
         "const shown={},$=id=>({classList:{toggle:(_name,hide)=>{shown[id]=!hide;}}});",
         "const {renderReproducibilitySectionVisibility,renderMetricSectionVisibility}=createValidationEvidencePresenter({",
         "  $,taskSession,workbenchTask:()=>selectedTask,workbenchTaskId:()=>selectedTaskId,taskUsesPlanRail:()=>false,",
-        "  syncScoringSectionCopy:()=>{},notebookReproducibilityComplete,metricOverviewComplete});",
+        "  usesPmmlScoringWorkflow,notebookReproducibilityComplete,metricOverviewComplete});",
         "function visible(task) {",
         "  selectedTask = task; selectedTaskId = task.id;",
         "  renderReproducibilitySectionVisibility();renderMetricSectionVisibility();",

@@ -13,7 +13,6 @@ from pathlib import Path
 
 from tests.frontend_workbench_status import workbench_status_fixture
 from tests.javascript_source import session_projection_fixture
-from tests.javascript_source import slice_function
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "marvis" / "static"
@@ -359,7 +358,6 @@ process.stdout.write(JSON.stringify({
 # ---------- Acceptance: one state, four surfaces, one word ----------
 
 def _surface_harness() -> str:
-    app_js = (STATIC / "app.js").read_text(encoding="utf-8")
     return "\n".join(
         [
             'import { normalizeValidationBatchPayload, renderValidationBatchSwitcher, usesAgentValidationWorkbench } from "./marvis/static/js/validation-batch.js";',
@@ -389,17 +387,16 @@ def _surface_harness() -> str:
             "function taskDisplayName(task) { return task?.name || ''; }",
             "function taskTypeDefinition() { return { validatorLabel: '负责人' }; }",
             "function formatDate() { return ''; }",
-            slice_function(app_js, "function latestOpenGateMessage("),
             workbench_status_fixture(
                 "taskStopped, taskActionStatusSnapshot, taskPlanWorkflowStatusSnapshot, taskResolvedStatus, "
                 "taskStatusContext, taskStatusLabel, taskStatusTone, taskStatusDot, usesPmmlScoringWorkflow, "
                 "notebookStepsForRail, metricStepsForRail, notebookStepTone, taskFailureActionStatusMessage, "
                 "taskFailureActionStatusTitle, taskStoppedActionStatusMessage, taskStoppedActionStatusTitle",
                 options="workbenchTask, planStatusSnapshot:id=>planRailController.statusSnapshot(id), "
-                "batchPayloadForTask:id=>validationBatchPanelController.batchPayload(id), latestOpenGateMessage",
+                "batchPayloadForTask:id=>validationBatchPanelController.batchPayload(id)",
             ),
             "const {createActionFeedbackFixture}=await import('./tests/js/action-feedback-fixture.mjs');",
-            "const feedback=await createActionFeedbackFixture(taskSession,{statusOptions:{workbenchTask,planStatusSnapshot:id=>planRailController.statusSnapshot(id),batchPayloadForTask:id=>validationBatchPanelController.batchPayload(id),latestOpenGateMessage}});",
+            "const feedback=await createActionFeedbackFixture(taskSession,{statusOptions:{workbenchTask,planStatusSnapshot:id=>planRailController.statusSnapshot(id),batchPayloadForTask:id=>validationBatchPanelController.batchPayload(id)}});",
             "const {createTaskListFixture} = await import('./tests/js/task-list-fixture.mjs');",
             "const sidebar = await createTaskListFixture(taskSession, {status:{taskStatusContext, taskStatusLabel, taskStatusTone, taskStatusDot}});",
             "const {createValidationStepRail}=await import('./marvis/static/js/validation-step-rail.js');",

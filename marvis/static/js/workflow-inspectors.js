@@ -1,6 +1,9 @@
 // @ts-check
+import { createLabelingSetupPanel } from "./v2/labeling_setup_panel.js";
+import { createPortfolioSetupPanel } from "./v2/portfolio_setup_panel.js";
 import { $ } from "./ui-utils.js";
 import { api } from "./api.js";
+import { listDatasets } from "./v2/api_v2.js";
 import { createModelMonitoringPanel } from "./v2/model_monitoring_panel.js";
 import { createModelDiagnosticPanel } from "./v2/model_diagnostic_panel.js";
 import { createPreprocessingInspector } from "./v2/feature_preprocessing_panel.js";
@@ -19,13 +22,26 @@ import { createFeatureFactoryPanel } from "./v2/feature_factory_panel.js";
 /** @typedef {ReturnType<TaskSession['activities']['claim']>} Lease */
 
 /**
+ * @param {TaskSession} taskSession
+ * @param {{acceptPlan: (plan: unknown) => void}} inspectors
+ */
+export function createWorkflowPlanProjection(taskSession, inspectors) {
+  /** @param {View} view @param {string} taskId @param {object | null} plan */
+  return (view, taskId, plan) => {
+    if (!taskSession.acceptPlan(view, taskId, plan)) return false;
+    inspectors.acceptPlan(plan);
+    return true;
+  };
+}
+
+/**
  * Connect reviewed workflow panels to the current task, busy indicator and plan updates.
  * @param {{
  *   taskSession: TaskSession, workspaceController: ReturnType<typeof import('./v2/data_workspace_controller.js').createDataWorkspaceController>,
  *   claimBusy: (action: string, text: string, id: string, operation: string) => Lease,
  *   releaseBusy: (lease: Lease) => void, renderAll: () => void, openWorkspace: () => void,
  *   reloadDataWorkspace: (id: string | null, options: {silent: boolean}) => Promise<unknown>,
- *   setActionStatus: (text: string, kind: string) => void
+ *   setActionStatus: (text: string, kind: string, detail?: string) => void
  * }} options
  */
 export function createWorkflowInspectors({
@@ -77,6 +93,28 @@ export function createWorkflowInspectors({
     };
   }
 
+  /** @param {unknown} error */
+  function setupErrorDetail(error) {
+    const detail = /** @type {{message?:unknown} | null} */ (error);
+    return String(detail?.message || error || "");
+  }
+  const setupOptions = {
+    ...bindings("正在提交口径…"),
+    getAgentMessages: () => taskSession.messages,
+  };
+  const labelingSetupPanel = createLabelingSetupPanel({
+    ...setupOptions,
+    onSubmitted: afterSubmission({ success: "标签构造口径已更新。", reload: true }),
+    /** @param {Error | string} error */
+    onError: error => setActionStatus("标签构造口径处理失败。", "error", setupErrorDetail(error)),
+  });
+  const portfolioSetupPanel = createPortfolioSetupPanel({
+    ...setupOptions,
+    listDatasets,
+    onSubmitted: afterSubmission({ success: "组合口径已校验，请确认逾期桶由好到坏的顺序。", reload: true }),
+    /** @param {Error | string} error */
+    onError: error => setActionStatus("组合分析口径提交失败。", "error", setupErrorDetail(error)),
+  });
   const modelMonitoring = createModelMonitoringPanel({
     ...bindings("正在生成监控计划…"),
     onSubmitted: afterSubmission({ success: "监控计划已生成，请在对话中确认。", reload: true }),
@@ -141,6 +179,8 @@ export function createWorkflowInspectors({
     dataCleanup, postLoan, businessContext,
   ];
   return {
+    labelingSetupPanel,
+    portfolioSetupPanel,
     renderAvailability() {
       for (const panel of panels) panel.renderAvailability();
     },

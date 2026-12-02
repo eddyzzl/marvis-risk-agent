@@ -21,10 +21,27 @@ export function stepFingerprint(steps) {
     : [];
 }
 
+// VD-5: V2 driver (plan-rail) tasks never reach the V1-only "review_required"
+// task status while a gate sits open awaiting confirmation - the task record
+// itself typically stays at "running", so without this the mascot kept
+// spinning its busy mood while the system was actually idle, waiting on the
+// human. This is a pure read of already-polled state (agentMessages / the
+// gate's own red-flag metadata) - no new backend calls, upholding INV-4.
+function latestAssistantGate(messages = []) {
+  for (let index = messages.length - 1; index >= 0; index--) {
+    const message = messages[index];
+    if (message?.role !== "assistant") continue;
+    const meta = message?.metadata || {};
+    if (meta.kind === "gate" || meta.join_c1) return message;
+    return null;
+  }
+  return null;
+}
+
 /** Interprets live task, activity, plan, batch and evidence state for workbench views. */
 export function createWorkbenchStatus({
   taskSession, workbenchTask,
-  planStatusSnapshot, batchPayloadForTask, latestOpenGateMessage,
+  planStatusSnapshot, batchPayloadForTask, latestOpenGateMessage = () => latestAssistantGate(taskSession.messages),
 }) {
   const taskActivities = taskSession.activities;
 
@@ -592,6 +609,7 @@ export function createWorkbenchStatus({
   }
 
   return {
+    latestOpenGateMessage,
     usesPmmlScoringWorkflow,
     stepWorkflowStage,
     notebookStepsForRail,

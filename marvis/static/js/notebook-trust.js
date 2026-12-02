@@ -24,7 +24,10 @@ export async function refreshNotebookCapabilityNotice(element, enabled, request 
   }
 }
 
-export function createNotebookTrustController({ container, request = defaultApi, onConfirmed = async () => {}, onVisibilityChange = () => {} } = {}) {
+export function createNotebookTrustController({
+  container, request = defaultApi, onVisibilityChange = () => {},
+  isWorkbenchTaskId, runAction, startAgentValidation, validateCurrentTask, setActionStatus,
+} = {}) {
   let signature = "";
   let sequence = 0;
   const document = container?.ownerDocument;
@@ -74,7 +77,12 @@ export function createNotebookTrustController({ container, request = defaultApi,
           if (current !== sequence) return;
           container.hidden = true;
           onVisibilityChange();
-          await onConfirmed(task, { continueRun });
+          if (!isWorkbenchTaskId(task.id)) return;
+          if (continueRun) {
+            await runAction(task.run_mode === "agent" ? startAgentValidation : validateCurrentTask);
+          } else {
+            setActionStatus("Notebook 信任已确认。", "success");
+          }
         } catch (error) {
           if (current !== sequence) return;
           approved.checked = false;

@@ -129,5 +129,10 @@ export function createValidationProgress({
     return promise;
   }
 
-  return { ensureActiveTaskProgressPolling, pollValidationProgress };
+  /** @param {string} taskId */
+  function settleCandidateLabSubmission(taskId) {
+    return pollValidationProgress(terminalTaskStatuses, taskId, { settleWhenServerIdle: true });
+  }
+
+  return { ensureActiveTaskProgressPolling, pollValidationProgress, settleCandidateLabSubmission };
 }

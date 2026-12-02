@@ -102,7 +102,7 @@ export function createAgentMemoryPanelController({
   runAction,
   showPlatformConfirm,
   openMemorySettings,
-  openMemoryDetails,
+  openMemoryDetails = () => $("memoryManageSection")?.scrollIntoView({ block: "nearest" }),
 } = {}) {
   let items = [];
   let viewMode = "raw";

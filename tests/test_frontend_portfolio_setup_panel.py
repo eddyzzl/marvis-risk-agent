@@ -230,9 +230,14 @@ def test_portfolio_columns_prefill_from_the_uploaded_table():
     module = (root / "marvis/static/js/v2/portfolio_setup_panel.js").as_uri()
     script = "\n".join([
         f"const m = await import({json.dumps(module)});",
-        "const panel = m.portfolioColumnSuggestions([",
-        "  { name: 'loan_id' }, { name: 'snapshot_month' }, { name: 'bucket' }, { name: 'balance' }, { name: 'segment' }, { name: 'score' },",
-        "]);",
+        "const {listDatasets} = await import('./marvis/static/js/v2/api_v2.js');",
+        "const assert = (await import('node:assert/strict')).default;",
+        "globalThis.fetch = async (url, options) => {",
+        "  assert.ok(String(url).endsWith('api/tasks/portfolio%2Fcase/datasets')); assert.equal(options.method, 'GET');",
+        "  return Response.json({datasets:[{columns:['loan_id','snapshot_month','bucket','balance','segment','score']}]});",
+        "};",
+        "const payload = await listDatasets('portfolio/case');",
+        "const panel = m.portfolioColumnSuggestions(payload.datasets[0].columns);",
         "const ambiguous = m.portfolioColumnSuggestions(['loan_id', 'segment', 'channel', 'balance', 'EAD']);",
         "process.stdout.write(JSON.stringify({ panel, ambiguous }));",
     ])
@@ -249,5 +254,3 @@ def test_portfolio_columns_prefill_from_the_uploaded_table():
     assert data["ambiguous"] == {"id_col": "loan_id"}
     html = (root / "marvis/static/index.html").read_text(encoding="utf-8")
     assert 'id="portfolioIdCol" autocomplete="off" placeholder="例如 loan_id"' in html
-    app_js = (root / "marvis/static/app.js").read_text(encoding="utf-8")
-    assert "listDatasets: (taskId) => api(`/api/tasks/${encodeURIComponent(taskId)}/datasets`)," in app_js

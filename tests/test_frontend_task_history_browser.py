@@ -18,6 +18,7 @@ def navigation_page(request):
     base = _real_modeling_task()
     tasks = [{**base, "id": key, "model_name": f"导航任务 {key}", "task_type": kind}
              for key, kind in [("a", "modeling"), ("b", "modeling"), ("v", "validation")]]
+    tasks[1]["updated_at"] = "2026-07-02T00:00:00Z"
     tasks.append({**base, "id": "batch", "model_name": "模型验证批次 (2个模型)",
                   "task_type": "validation_batch", "run_mode": "agent", "item_count": 2})
     errors = []
@@ -95,7 +96,11 @@ def _cancel_draft_navigation(page):
 def test_real_app_home_tasks_back_forward_and_reload(navigation_page):
     page, errors, _ = navigation_page
     original_length = page.evaluate("history.length")
-    _select(page, "a")
+    recent = page.locator("#homeContinueList [data-home-open-task]")
+    recent.first.wait_for()
+    assert recent.first.get_attribute("data-home-open-task") == "b"
+    page.locator('[data-home-open-task="a"]').click()
+    _selected(page, "a")
     _select(page, "a")
     assert page.evaluate("history.length") == original_length + 1
     _select(page, "b")

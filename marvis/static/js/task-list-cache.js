@@ -33,6 +33,12 @@ export function createTaskListCache({
     renderTaskList();
   }
 
+  function recentlyUpdatedTasks() {
+    return [...taskCache].sort((left, right) => (
+      String(right.updated_at || right.created_at || "").localeCompare(String(left.updated_at || left.created_at || ""))
+    ));
+  }
+
   async function refreshTasks() {
     const request = taskRequests.begin("task-list", { includeSelection: false });
     try {
@@ -51,5 +57,5 @@ export function createTaskListCache({
     }
   }
 
-  return { getTasks: () => taskCache, refreshTasks, stampValidationBatchItemCount };
+  return { getTasks: () => taskCache, recentlyUpdatedTasks, refreshTasks, stampValidationBatchItemCount };
 }

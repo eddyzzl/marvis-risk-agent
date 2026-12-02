@@ -53,7 +53,7 @@ def test_blind_mutations_send_json_over_actual_http_wire():
     subprocess.run(['node','--input-type=module','-e', '''
         import assert from 'node:assert/strict';
         import http from 'node:http';
-        import { createBlindOotController } from './marvis/static/js/blind-oot-controller.js';
+        import { createWorkbenchBlindOotController } from './marvis/static/js/blind-oot-controller.js';
         const posts = [], listeners = new Map();
         let view = 'develop', state = 'sealed';
         const server = http.createServer(async (req,res) => {
@@ -73,7 +73,18 @@ def test_blind_mutations_send_json_over_actual_http_wire():
         const NativeFormData=global.FormData;
         global.FormData=class extends NativeFormData { constructor(form) { super(); for(const [k,v] of Object.entries(form?.values||{})) this.append(k,v); } };
         const root={hidden:false,innerHTML:'',addEventListener:(type,handler)=>listeners.set(type,handler)};
-        const controller=createBlindOotController({root,getTask:()=>({id:'task',task_type:'modeling'}),openIdentity:()=>{}});
+        const {createTaskSession}=await import('./marvis/static/js/task-session.js');
+        const taskSession=createTaskSession(), updates=[];
+        taskSession.selectTask({id:'task',task_type:'modeling'});
+        let navigateDuringRefresh=false;
+        const controller=createWorkbenchBlindOotController({
+          root, taskSession, openIdentity:()=>{},
+          refreshTasks:async()=>{ if(navigateDuringRefresh) taskSession.selectTask({id:'other',task_type:'modeling'}); },
+          blindCustodyOnlyTask:()=>view!=='develop',
+          dataWorkspacePanel:{clear:()=>updates.push('clear')},
+          reloadDataWorkspace:async(id,options)=>updates.push([id,options]),
+          renderAll:()=>updates.push('render'),
+        });
         const wait=async n=>{for(let i=0;i<100&&posts.length<n;i++) await new Promise(resolve=>setTimeout(resolve,10)); assert.equal(posts.length,n); await new Promise(resolve=>setTimeout(resolve,30));};
         try {
           await controller.refresh();
@@ -83,9 +94,12 @@ def test_blind_mutations_send_json_over_actual_http_wire():
           view='evaluate'; state='frozen'; await controller.refresh({force:true});
           listeners.get('click')({target:{closest:()=>({dataset:{blindAction:'evaluate'}})}});
           await wait(2); assert.equal(posts[1].body.freeze_hash,'0'.repeat(64));
+          assert.deepEqual(updates,[['task',{silent:true}],'render','clear','render']);
+          navigateDuringRefresh=true;
           view='custody'; state='uncertain'; await controller.refresh({force:true});
           const recovery={dataset:{blindForm:'recover'},reportValidity:()=>true,values:{mode:'resume_before_read',reason:'Synthetic safe recovery'}};
           listeners.get('submit')({preventDefault(){},target:{closest:()=>recovery}});
           await wait(3); assert.equal(posts[2].body.mode,'resume_before_read');
+          assert.equal(updates.length,4,'a previous task cannot clear or reload the selected workspace');
         } finally { await new Promise(resolve=>server.close(resolve)); }
     '''],cwd=ROOT,capture_output=True,text=True,check=True,timeout=20)

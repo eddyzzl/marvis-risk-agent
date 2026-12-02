@@ -86,3 +86,29 @@ allow=false;await history.go(-1);
 assert.equal(position,2);assert.match(location.search,/task=b/);
 assert.match(entries[1].url,/task=removed/);
 ''')
+
+
+def test_superseded_history_selection_cannot_apply_after_workspace_navigation_resumes():
+    _history(r"""
+import {createTaskNavigation} from './marvis/static/js/task-navigation.js';
+const settled=[];
+let approve;
+const nav=createTaskNavigation({
+  $:()=>null, taskSession:{taskId:'active',task:{id:'active'}},
+  dataWorkspacePanel:{requestNavigation:callback=>new Promise(resolve=>{
+    approve=async()=>{await callback();resolve();};
+  }),clear(){}}, blindCustodyOnlyTask:()=>false, findTaskInCache:id=>id==='a'?{id}:null,
+  selectTask:(task,options)=>settled.push([task.id,options]),
+  deselectCurrentTask:options=>settled.push(['home',options]), setActionStatus(){},
+});
+for(const taskId of ['a','']){
+  let isCurrent=true;
+  const moving=nav.navigateHistorySelection({taskId,itemId:'model-2'},{isCurrent:()=>isCurrent});
+  isCurrent=false;await approve();assert.equal(await moving,false);
+}
+assert.deepEqual(settled,[]);
+assert.equal(await nav.navigateHistorySelection({taskId:'removed',itemId:''},{isCurrent:()=>true}),false);
+const moving=nav.navigateHistorySelection({taskId:'a',itemId:'model-2'},{isCurrent:()=>true});
+await approve();assert.equal(await moving,true);
+assert.deepEqual(settled,[['a',{historyMode:'replace',itemId:'model-2'}]]);
+""")

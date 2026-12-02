@@ -299,6 +299,21 @@ export function driverGateActionable({
     && !pending;
 }
 
+export function createWorkbenchDriverGateApi({
+  api, taskSession, taskActivities, renderBusyActivity, renderAgentConversation, renderWorkflowStepper,
+}) {
+  return createDriverGateApi({
+    api,
+    getLocalBusyAction: taskId => taskActivities.action(taskId) || "",
+    setDriverExecutionBusy: taskActivities.channel("driver_execute", renderBusyActivity),
+    onSubmissionStateChange(binding) {
+      if (taskSession.taskId !== binding.taskId) return;
+      renderAgentConversation();
+      renderWorkflowStepper({ force: true });
+    },
+  });
+}
+
 // All typed confirmation widgets use this one API wrapper in app.js. It owns
 // the task+plan+step claim before the network call starts, so a DOM rebuild or
 // a second widget for the same gate cannot revive the action while the first

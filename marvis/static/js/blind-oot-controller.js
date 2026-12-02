@@ -45,6 +45,21 @@ export function blindOotHtml({ summary, principal, participants = [], candidates
   const facts = summary?.time_contract && !result ? timeFactsHtml(summary.time_contract.facts) : "";
   return `<header class="blind-oot-header"><div><strong>盲 OOT</strong><p class="production-state">${esc(summary ? states[summary.state] || summary.state : "可选 · 开发前启用")}</p></div><button type="button" data-blind-action="refresh" class="button compact secondary"${disabled}>刷新状态</button></header><p class="production-error" role="alert">${esc(error)}</p>${evidence}${body}${facts}<p class="production-boundary">保管入口仅为防重复封存核对材料身份，样本不进入 Agent、普通数据登记或 Notebook；每个独立批次只允许一次评估。macOS 上封存文件只在系统隔离的评估进程内读取，仅本机网络 Notebook 和隔离插件被拒绝读取封存目录；其他系统由平台服务进程读取。可信本地运行的 Notebook、插件及同一系统账号的其他进程仍能直接读取磁盘上的封存文件。历史可用性及外部身份核验仍未知。当前封存支持 64 MiB 文件、128 MiB 解码大小、100 万行、128 列。</p>`;
 }
+export function createWorkbenchBlindOotController({
+  root, taskSession, openIdentity, refreshTasks, blindCustodyOnlyTask, dataWorkspacePanel, reloadDataWorkspace, renderAll,
+}) {
+  return createBlindOotController({
+    root, getTask: () => taskSession.task, openIdentity,
+    async onStateChange(taskId) {
+      await refreshTasks();
+      if (taskSession.taskId !== taskId) return;
+      if (blindCustodyOnlyTask()) dataWorkspacePanel.clear();
+      else await reloadDataWorkspace(taskId, { silent: true });
+      renderAll();
+    },
+  });
+}
+
 export function createBlindOotController({ root, getTask, openIdentity, onStateChange = async () => {} }) {
   let epoch = 0, data = {}, busy = false, taskId = "", refreshedAt = 0;
   const endpoint = (suffix = "") => `/api/tasks/${encodeURIComponent(taskId)}/blind-oot${suffix}`;

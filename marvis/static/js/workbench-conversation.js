@@ -204,5 +204,10 @@ export function createWorkbenchConversation({
     if (layout) lastAgentStructuralSignature = null;
   }
 
-  return { render: renderAgentConversation, invalidate };
+  function renderChangedMessages() {
+    invalidate();
+    renderAgentConversation();
+  }
+
+  return { render: renderAgentConversation, invalidate, renderChangedMessages };
 }

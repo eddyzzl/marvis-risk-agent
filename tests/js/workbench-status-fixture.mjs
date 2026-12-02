@@ -4,7 +4,7 @@ export async function createWorkbenchStatusFixture(taskSession, {
   workbenchTask = () => taskSession.model || taskSession.task,
   planStatusSnapshot = () => null,
   batchPayloadForTask = () => null,
-  latestOpenGateMessage = () => null,
+  latestOpenGateMessage,
 } = {}) {
   await import('../../marvis/static/js/pet_catalog.js');
   const { createWorkbenchStatus } = await import('../../marvis/static/js/workbench-status.js');

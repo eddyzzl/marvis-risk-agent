@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PRELUDE = r'''
 import assert from "node:assert/strict";
 import {businessObjectiveError, businessObjectiveFormHtml, collectBusinessObjective, handleBusinessObjectiveEvent} from "./marvis/static/js/business-objective.js";
-import {businessAcceptanceProjection, businessAcceptanceHtml, createBusinessAcceptanceController} from "./marvis/static/js/business-acceptance.js";
+import {businessAcceptanceProjection, businessAcceptanceHtml, createWorkbenchBusinessAcceptance} from "./marvis/static/js/business-acceptance.js";
 import {createTaskSession} from "./marvis/static/js/task-session.js";
 const objective = {
  schema_version:"business-objective.v1", business_line:"cash", decision_node:"approval",
@@ -98,13 +98,12 @@ const session=createTaskSession();session.selectTask({id:"a",task_type:"strategy
 const editor={hidden:true,innerHTML:"",querySelector:()=>({open:false})}, error={textContent:""};
 const panel={contains:()=>true,querySelector:selector=>selector.includes("action-error")?error:selector.includes(" [data-business-objective]")?form(objective):editor};
 const requests=[],saved=[],statuses=[],downloads=[];
-const controller=createBusinessAcceptanceController({
- getElement:()=>panel,getTask:()=>session.task,getPlan:()=>session.plan,
- captureView:()=>session.requests.capture(),isCurrentView:view=>session.requests.current(view),
+const controller=createWorkbenchBusinessAcceptance({
+ taskSession:session,getElement:()=>panel,
  apiClient:(url,options)=>new Promise((resolve,reject)=>requests.push({url,options,resolve,reject})),
- onSaved:(task,view)=>{saved.push(task);if(session.requests.current(view))session.refreshTask(task);},
+ renderAll:()=>saved.push(["render",session.task.id]),refreshTasks:async()=>saved.push(["refresh",session.task.id]),
  setActionStatus:(...args)=>statuses.push(args),downloadBlob:(...args)=>downloads.push(args),
- beginActivity:(operation,id)=>session.activities.claim(id,"business_objective",operation),endActivity:session.activities.release,
+ claimBusy:(kind,_message,id,operation)=>session.activities.claim(id,kind,operation),releaseBusy:session.activities.release,
 });
 function click(action,dataset={}) {
  const button={disabled:false,dataset,hasAttribute:name=>name===`data-business-${action}`};
@@ -123,6 +122,10 @@ session.selectTask({id:"b"});session.selectTask({id:"a",business_objective_locke
 requests[0].resolve({task:{id:"a",business_objective:objective}});await tick();
 assert.deepEqual(saved,[]);assert.deepEqual(statuses,[]);assert.equal(session.task.business_objective,undefined);
 assert.equal(session.activities.action("a"),null);
+session.selectTask({id:"a",task_type:"strategy",business_objective_locked:false});
+click("save");requests[1].resolve({task:{id:"a",business_objective:objective}});await tick();
+assert.deepEqual(session.task.business_objective,objective);
+assert.deepEqual(saved,[["render","a"],["refresh","a"]]);assert.equal(statuses.at(-1)[1],"success");
 ''')
 
 

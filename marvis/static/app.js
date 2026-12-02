@@ -1,3 +1,4 @@
+import { createOperationsWorkspaces } from "./js/operations-workspaces.js";
 import { createEmptyConversationControls, createValidationResultFolds } from "./js/validation-conversation-controls.js";
 import { createValidationBatchWorkbench } from "./js/validation-batch-workbench.js";
 import { createValidationMaterialScan } from "./js/validation-material-scan.js";
@@ -22,7 +23,7 @@ import { createAgentGateBodyRenderer, driverGateRedFlags } from "./js/agent-gate
 import { createAgentMessageLabels } from "./js/agent-message-labels.js";
 import { createValidationScanEvidence } from "./js/validation-scan-evidence.js";
 import { createReportDraftWorkspace } from "./js/report-draft-workspace.js";
-import { createWorkflowInspectors } from "./js/workflow-inspectors.js";
+import { createWorkflowInspectors, createWorkflowPlanProjection } from "./js/workflow-inspectors.js";
 import { createGovernanceSettings } from "./js/governance-settings.js";
 import { bindConversationInteractions, createConversationGateContexts } from "./js/conversation-interactions.js";
 import { createResultScrollController } from "./js/result-scroll.js";
@@ -43,16 +44,11 @@ import { mountComposerControls } from "./js/composer-controls.js";
 import { createAgentMessageDisplay } from "./js/agent-message-display.js";
 import { createAgentEvidenceTimeline } from "./js/agent-evidence-timeline.js";
 import { createAgentValidationConversation } from "./js/agent-validation-conversation.js";
-import { createBlindOotController } from "./js/blind-oot-controller.js";
-import { createCollectionWorkspaceController } from "./js/collection-workspace-controller.js";
-import { createBusinessAcceptanceController } from "./js/business-acceptance.js";
+import { createWorkbenchBlindOotController } from "./js/blind-oot-controller.js";
+import { createWorkbenchBusinessAcceptance } from "./js/business-acceptance.js";
 import { createOperationsController } from "./js/operations-controller.js";
-import { createOperationsExtensionsPanel } from "./js/operations-extensions-panel.js";
-import { createHistoricalReplayController } from "./js/historical-replay-controller.js";
 import { createWorkerIsolationPanel } from "./js/worker_isolation_panel.js";
 import { createNotebookTrustController } from "./js/notebook-trust.js";
-import { createRiskContextPanel } from "./js/risk-context-panel.js";
-import { createInstitutionAdapterPanel } from "./js/institution-adapter-panel.js";
 import { createWorkbenchActivity, createWorkbenchActionRunner, requireTaskId } from "./js/workbench-actions.js";
 import { api } from "./js/api.js";
 import { installUiFeedback, reportUiError } from "./js/ui-feedback.js";
@@ -112,27 +108,20 @@ import { selectedTierStorageKey } from "./js/v2/capability.js";
 import { createDataWorkspaceController } from "./js/v2/data_workspace_controller.js";
 import { createDataWorkspacePanel } from "./js/v2/data_workspace_panel.js";
 import { createSqlImportPanel } from "./js/v2/sql_import_panel.js";
-import { createStrategyHistoryMappingPanel } from "./js/v2/strategy_history_mapping_panel.js";
-import {
-  createLabelingSetupPanel,
-} from "./js/v2/labeling_setup_panel.js";
-import {
-  createPortfolioSetupPanel,
-} from "./js/v2/portfolio_setup_panel.js";
 import { uploadDataset } from "./js/v2/api_v2.js";
 import { createValidationContractActions } from "./js/validation-contract-actions.js";
 import { createValidationContractPanel } from "./js/validation-contract-panel.js";
 import { createConversationResultFolds } from "./js/conversation-result-folds.js";
 import { createLazyRefreshPanel } from "./js/lazy-panel.js";
 import {
-  createDriverGateApi,
+  createWorkbenchDriverGateApi,
   reconcileDriverGateSubmissions,
 } from "./js/v2/driver_gate_confirm.js";
 import {
   createPlanRailController,
   taskUsesPlanRail,
 } from "./js/v2/plan_rail_controller.js";
-import { createStrategyCandidateLabController } from "./js/v2/strategy_candidate_lab_controller.js";
+import { createWorkbenchStrategyPanels } from "./js/workbench-strategy-panels.js";
 import { getSelectedTier, onSelectedTierChange } from "./js/v2/state_v2.js";
 import {
   createRenderSignatures,
@@ -152,13 +141,12 @@ const taskSession = createTaskSession();
 const { selectTask: setSelectedTask } = taskSession;
 const { workbenchTask, workbenchTaskId, isWorkbenchTaskId } = createWorkbenchTaskView(taskSession, usesAgentValidationWorkbench);
 const workbenchStatus = createWorkbenchStatus({
-  taskSession, workbenchTask, latestOpenGateMessage,
+  taskSession, workbenchTask,
   planStatusSnapshot: (taskId) => planRailController.statusSnapshot(taskId),
   batchPayloadForTask: (taskId) => validationBatchPanelController.batchPayload(taskId),
 });
 const {
   usesPmmlScoringWorkflow,
-  stepWorkflowStage,
   notebookStepsForRail,
   metricStepsForRail,
   taskStopped,
@@ -170,7 +158,6 @@ const {
   actionFailureStatusTitle,
   actionCancelledStatusTitle,
   taskActionStatusSnapshot,
-  taskPlanWorkflowStatusSnapshot,
   taskResolvedStatus,
   taskStatusLabel,
   taskStatusTone,
@@ -185,6 +172,7 @@ const {
   canRunStepAction,
   notebookStepTone,
   notebookStepToneForRail,
+  latestOpenGateMessage,
 } = workbenchStatus;
 const {
   blindCustodyOnlyTask, selectedTaskIsAgentMode, selectedTaskIsValidationBatch, selectedTaskIsRiskAnalysisAgent,
@@ -198,7 +186,6 @@ const resultScroll = createResultScrollController({
 });
 const {
   loadResultScrollPositions,
-  persistResultScrollPositions,
   syncTaskHeroGlassLayout,
   syncAgentComposerClearance,
   prepareResultScrollRestoreForTask,
@@ -221,7 +208,7 @@ const taskRequests = taskSession.requests;
 const { renderTables: agentMessageTablesHtml, handleToggle: handleResultTableToggle } = createDriverResultTables({
   getTaskId: workbenchTaskId,
 });
-const { getTasks, refreshTasks, stampValidationBatchItemCount } = createTaskListCache({
+const { getTasks, recentlyUpdatedTasks, refreshTasks, stampValidationBatchItemCount } = createTaskListCache({
   taskSession, api, taskDisplayName, selectedTaskIsValidationBatch, reconcileDriverGateSubmissions,
   syncSelectedTaskFromCache: () => syncSelectedTaskFromCache(), renderCurrentTask: () => renderCurrentTask(),
   renderTaskList: () => renderTaskList(), ensureActiveTaskProgressPolling: () => ensureActiveTaskProgressPolling(),
@@ -229,12 +216,7 @@ const { getTasks, refreshTasks, stampValidationBatchItemCount } = createTaskList
 const initialTaskDeepLink = parseTaskDeepLink(window.location.search);
 const taskHistory = createTaskHistoryController({
   windowLike: window,
-  navigate: async ({ taskId, itemId }, { isCurrent }) => {
-    if (!taskId) return openTaskTypeWelcome({ historyMode: "replace", isCurrent });
-    const task = findTaskInCache(taskId);
-    if (!task) return false;
-    return requestTaskSelection(task, { historyMode: "replace", itemId, isCurrent });
-  },
+  navigate: (selection, options) => taskNavigation.navigateHistorySelection(selection, options),
 });
 const {
   rememberSelectedTaskId, storedSelectedTaskId, restoreSelectedTaskPlaceholder, syncSelectedTaskFromCache, findTaskInCache,
@@ -320,10 +302,7 @@ const {
 });
 const agentTyping = createAgentTyping({
   taskSession,
-  onTick: () => {
-    conversationView.invalidate();
-    renderAgentConversation();
-  },
+  onTick: () => conversationView.renderChangedMessages(),
 });
 const { resetAgentTypingState, agentVisibleContent } = agentTyping;
 const taskInitialRerunIds = new Map();
@@ -392,17 +371,8 @@ const { taskTypeLabel, restoreTaskListSettings } = taskListModel;
 const deleteTask = createTaskDeletionController({
   api, taskBusyAction, taskServerBusyAction, taskDisplayName, setActionStatus,
   showPlatformConfirm, claimBusy, releaseBusy, renderAll: () => renderAll(),
-  async afterDelete(taskId) {
-    if (taskSession.taskId === taskId) {
-      setSelectedTask(null);
-      rememberSelectedTaskId(null);
-    }
-    resultScroll.forgetPosition(taskId);
-    persistResultScrollPositions();
-    await refreshTasks();
-    renderStoredStateSummaries();
-    await loadReportFields();
-  },
+  taskSession, rememberSelectedTaskId, resultScroll, refreshTasks,
+  renderStoredStateSummaries: () => renderStoredStateSummaries(), loadReportFields: () => loadReportFields(),
 });
 const taskListController = createTaskListController({
   $, taskSession, getTasks, status: workbenchStatus, model: taskListModel,
@@ -414,14 +384,8 @@ const materialBindingDialog = createMaterialBindingDialogController({ $, api });
 const notebookTrustController = createNotebookTrustController({
   container: $("notebookTrustPanel"), request: api,
   onVisibilityChange: () => updateAgentScanSectionVisibility(),
-  onConfirmed: async (task, { continueRun }) => {
-    if (!isWorkbenchTaskId(task.id)) return;
-    if (continueRun) {
-      await runAction(() => task.run_mode === "agent" ? startAgentValidation() : validateCurrentTask());
-    } else {
-      setActionStatus("Notebook 信任已确认。", "success");
-    }
-  },
+  isWorkbenchTaskId, runAction, setActionStatus,
+  startAgentValidation: () => startAgentValidation(), validateCurrentTask: () => validateCurrentTask(),
 });
 // Batch 5 (2026-10-14 redesign, D7 + 5B): the home page creates tasks from one
 // sentence through the same create dialog (contract unchanged).
@@ -431,17 +395,12 @@ const homeComposer = createHomeComposer({
   taskTypeDefinitions,
   taskTypeDisplayOrder,
   hasEnabledAgent: () => Boolean(llmSettingsController.settings.enabled_models?.length),
-  getTasks: () => [...getTasks()].sort((left, right) => (
-    String(right.updated_at || right.created_at || "").localeCompare(String(left.updated_at || left.created_at || ""))
-  )),
+  getTasks: recentlyUpdatedTasks,
   statusOf: (task) => taskResolvedStatus(task),
   taskName: (task) => taskDisplayName(task),
   currentStepOf: homeTaskCurrentStep,
   kindIconHtml: (task) => taskKindIconHtml(task),
-  openTask: (taskId) => {
-    const task = getTasks().find((item) => String(item.id) === String(taskId));
-    if (task) void requestTaskSelection(task);
-  },
+  openTask: (id) => taskNavigation.openCachedTask(id),
   onCreate: (draft) => homeTaskLaunch.createTaskFromHome(draft),
   onAdvanced: (draft) => homeTaskLaunch.openHomeAdvancedSettings(draft),
   onError: (error) => setActionStatus("任务已创建，但后续步骤失败。", "error", error?.message || "操作失败"),
@@ -493,7 +452,7 @@ const taskNavigation = createTaskNavigation({
   $, taskSession, showPlatformConfirm, dataWorkspacePanel, blindCustodyOnlyTask, setActionStatus,
   selectTask: (task, options) => workbenchSelection.selectTask(task, options),
   deselectCurrentTask: (options) => workbenchSelection.deselectCurrentTask(options),
-  rememberSelectedTaskId, closeTaskDialog, homeComposer, renderCurrentTask, renderTaskList,
+  findTaskInCache, rememberSelectedTaskId, closeTaskDialog, homeComposer, renderCurrentTask, renderTaskList,
 });
 const { openTaskTypeWelcome, requestTaskSelection, reloadDataWorkspace } = taskNavigation;
 createSqlImportPanel({
@@ -501,72 +460,18 @@ createSqlImportPanel({
   controller: dataWorkspaceController,
   onImported: async () => { await refreshTasks(); },
 });
-const labelingSetupPanel = createLabelingSetupPanel({
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在提交口径…", taskId, operation),
-  endActivity: releaseBusy,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: (view) => taskRequests.current(view),
-  getElementById: $,
-  api,
-  workspaceController: dataWorkspaceController,
-  getSelectedTask: () => taskSession.task,
-  getAgentMessages: () => taskSession.messages,
-  onMessages: (messages, view) => {
-    taskSession.replaceMessages(view, messages);
-  },
-  onSubmitted: async (_result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (!taskRequests.current(view)) return;
-    setActionStatus("标签构造口径已更新。", "success");
-  },
-  onError: (error) => {
-    setActionStatus("标签构造口径处理失败。", "error", String(error?.message || error || ""));
-  },
-});
-const portfolioSetupPanel = createPortfolioSetupPanel({
-  beginActivity: (operation, taskId) => claimBusy("driver_execute", "正在提交口径…", taskId, operation),
-  endActivity: releaseBusy,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: (view) => taskRequests.current(view),
-  getElementById: $,
-  api,
-  // Column boxes are prefilled from the uploaded table (eval S9).
-  listDatasets: (taskId) => api(`/api/tasks/${encodeURIComponent(taskId)}/datasets`),
-  getSelectedTask: () => taskSession.task,
-  getAgentMessages: () => taskSession.messages,
-  onMessages: (messages, view) => {
-    taskSession.replaceMessages(view, messages);
-  },
-  onSubmitted: async (_result, view) => {
-    if (!taskRequests.current(view)) return;
-    renderAll();
-    await reloadDataWorkspace(taskSession.taskId, { silent: true });
-    if (!taskRequests.current(view)) return;
-    setActionStatus("组合口径已校验，请确认逾期桶由好到坏的顺序。", "success");
-  },
-  onError: (error) => {
-    setActionStatus("组合分析口径提交失败。", "error", String(error?.message || error || ""));
-  },
-});
 const workflowInspectors = createWorkflowInspectors({
   taskSession, workspaceController: dataWorkspaceController, claimBusy, releaseBusy,
   renderAll: () => renderAll(), reloadDataWorkspace, setActionStatus,
   openWorkspace: () => workbenchChrome.openInspectorItem("dataWorkspacePanel"),
 });
+const { labelingSetupPanel, portfolioSetupPanel } = workflowInspectors;
 const agentMemoryPanel = createAgentMemoryPanelController({
   $,
   api,
   runAction,
   showPlatformConfirm,
   openMemorySettings: (navKey, options) => governanceSettings.open(navKey, options),
-  openMemoryDetails: () => {
-    // The management workspace is always visible now (no longer a fold), so
-    // "查看记忆" just scrolls it into view within the 记忆 panel.
-    const section = $("memoryManageSection");
-    if (section) section.scrollIntoView({ block: "nearest" });
-  },
 });
 const draftToolsPanel = createDraftToolsPanelController({
   $,
@@ -579,11 +484,7 @@ const planRailController = createPlanRailController({
   waitForPoll: () => pollScheduler.hidden() ? pollScheduler.wait(0) : Promise.resolve(),
   $,
   requestOwner: taskRequests,
-  onPlanProjection: (view, taskId, plan) => {
-    if (!taskSession.acceptPlan(view, taskId, plan)) return false;
-    workflowInspectors.acceptPlan(plan);
-    return true;
-  },
+  onPlanProjection: createWorkflowPlanProjection(taskSession, workflowInspectors),
   captureView: () => taskRequests.capture(),
   isCurrentView: (view) => taskRequests.current(view),
   beginActivity: (operation, taskId, message) => claimBusy(
@@ -637,147 +538,37 @@ const workbenchTaskPulse = createWorkbenchTaskPulse({
   selectedTaskIsAgentMode, taskUsesPlanRail, renderChangedValidationViews: () => renderChangedValidationViews(), reloadDataWorkspace,
 });
 const { refreshTaskPulse, pulseDelayForTask, pollAgentMessagesUntilSettled } = workbenchTaskPulse;
-const businessAcceptanceController = createBusinessAcceptanceController({
-  getElement: () => $("businessAcceptancePanel"),
-  getTask: () => taskSession.task,
-  getPlan: () => taskSession.plan,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: (view) => taskRequests.current(view),
-  beginActivity: (operation, taskId) => claimBusy("business_objective", "正在保存业务合同…", taskId, operation),
-  endActivity: releaseBusy,
-  onSaved: async (task, view) => {
-    if (!taskRequests.current(view) || !taskSession.refreshTask(task)) return;
-    renderAll();
-    await refreshTasks();
-  },
-  setActionStatus,
+const businessAcceptanceController = createWorkbenchBusinessAcceptance({
+  taskSession, claimBusy, releaseBusy, renderAll: () => renderAll(), refreshTasks, setActionStatus,
 });
-const historicalReplayController = createHistoricalReplayController({
-  getElement: () => $("historicalReplayPanel"),
-  getTask: () => taskSession.task,
-  getPlan: () => taskSession.plan,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: (view) => taskRequests.current(view),
-  isBusy: selectedTaskIsBusy,
-  beginActivity: (operation, taskId) => claimBusy("historical_replay", "正在提交历史回放…", taskId, operation),
-  endActivity: releaseBusy,
-  openIdentity: () => $("operationsOpenButton")?.click(),
-  onPlanCreated: async (plan, view) => {
-    if (!taskRequests.current(view)) return;
-    taskSession.acceptPlan(view, taskSession.taskId, plan);
-    await refreshDriverGateState(taskSession.taskId);
-    renderAll();
-  },
-  refreshPlan: (id) => refreshDriverGateState(id),
-});
-const collectionWorkspaceController = createCollectionWorkspaceController({
-  getElement: () => $("collectionWorkspacePanel"),
-  getTask: () => taskSession.task,
-  getPlan: () => taskSession.plan,
-  captureView: () => taskRequests.capture(),
-  isCurrentView: (view) => taskRequests.current(view),
-  isBusy: selectedTaskIsBusy,
-  beginActivity: (operation, taskId) => claimBusy("collection_workspace", "正在提交催收参考操作…", taskId, operation),
-  endActivity: releaseBusy,
-  openIdentity: () => $("operationsOpenButton")?.click(),
-  onPlanCreated: async (plan, view) => {
-    if (!taskRequests.current(view)) return;
-    taskSession.acceptPlan(view, taskSession.taskId, plan);
-    await refreshDriverGateState(taskSession.taskId);
-    renderAll();
-  },
-  refreshPlan: (id) => refreshDriverGateState(id),
-});
-const riskContextPanel = createRiskContextPanel({
-  getElement: () => $("riskContextPanel"), getTask: () => taskSession.task, getPlan: () => taskSession.plan,
-  captureView: () => taskRequests.capture(), isCurrentView: (view) => taskRequests.current(view),
-  isBusy: selectedTaskIsBusy, openIdentity: () => $("operationsOpenButton")?.click(),
-  refreshPlan: (id) => refreshDriverGateState(id),
-  onPlanCreated: async (plan, view) => {
-    if (!taskRequests.current(view)) return;
-    taskSession.acceptPlan(view, taskSession.taskId, plan);
-    await refreshDriverGateState(taskSession.taskId);
-    renderAll();
-  },
-});
-const institutionAdapterPanel = createInstitutionAdapterPanel({
-  getElement: () => $("institutionAdapterPanel"), getTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(), isCurrentView: (view) => taskRequests.current(view),
-  openIdentity: () => $("operationsOpenButton")?.click(), isBusy: selectedTaskIsBusy,
-});
-const operationsExtensionsPanel = createOperationsExtensionsPanel({
-  getElement: () => $("operationsExtensionsPanel"), getTask: () => taskSession.task,
-  captureView: () => taskRequests.capture(), isCurrentView: (view) => taskRequests.current(view),
+const {
+  historicalReplayController, collectionWorkspaceController, riskContextPanel, institutionAdapterPanel, operationsExtensionsPanel,
+} = createOperationsWorkspaces({
+  $, taskSession, isBusy: selectedTaskIsBusy, claimBusy, releaseBusy,
+  refreshPlan: (id) => refreshDriverGateState(id), renderAll: () => renderAll(),
 });
 
-const blindOotController = createBlindOotController({
-  root: $("blindOotPanel"), getTask: () => taskSession.task,
-  openIdentity: () => $("operationsOpenButton").click(),
-  onStateChange: async (taskId) => {
-    await refreshTasks();
-    if (taskSession.taskId !== taskId) return;
-    if (blindCustodyOnlyTask()) dataWorkspacePanel.clear();
-    else await reloadDataWorkspace(taskId, { silent: true });
-    renderAll();
-  },
+const blindOotController = createWorkbenchBlindOotController({
+  root: $("blindOotPanel"), taskSession, refreshTasks, blindCustodyOnlyTask, dataWorkspacePanel, reloadDataWorkspace,
+  openIdentity: () => $("operationsOpenButton").click(), renderAll: () => renderAll(),
 });
-const driverGateApi = createDriverGateApi({
-  api,
-  getLocalBusyAction: (taskId) => taskActivities.action(taskId) || "",
-  setDriverExecutionBusy: taskActivities.channel("driver_execute", renderBusyActivity),
-  onSubmissionStateChange: (binding) => {
-    if (taskSession.taskId !== binding.taskId) return;
-    renderAgentConversation();
-    renderWorkflowStepper({ force: true });
-  },
+const driverGateApi = createWorkbenchDriverGateApi({
+  api, taskSession, taskActivities, renderBusyActivity,
+  renderAgentConversation: () => renderAgentConversation(),
+  renderWorkflowStepper: options => renderWorkflowStepper(options),
 });
-const strategyCandidateLabController = createStrategyCandidateLabController({
-  captureView: () => taskRequests.capture(),
-  isCurrentView: (view) => taskRequests.current(view),
-  $,
-  getSelectedTask: () => taskSession.task,
-  getSelectedTaskId: () => taskSession.taskId,
-  getBlockedReason: () => {
-    if (latestOpenGateMessage()) return "open_gate";
-    if (taskSession.task?.task_type === "strategy" && selectedTaskIsBusy()) return "active_plan";
-    return "";
-  },
-  setActionStatus,
-  setAgentMessages: (messages, view) => {
-    taskSession.replaceMessages(view, messages);
-  },
-  renderAgentConversation,
-  pollAgentMessagesUntilSettled,
-  settleCandidateLabSubmission: (taskId) => pollValidationProgress(
-    terminalTaskStatuses,
-    taskId,
-    { settleWhenServerIdle: true },
-  ),
-  refreshAgentMessages: loadAgentMessages,
-  resetPlanFetchThrottle: (taskId) => planRailController.resetFetchThrottle(taskId),
-  renderWorkflowStepper: (options) => renderWorkflowStepper(options),
+const { strategyCandidateLabController, strategyHistoryMappingPanel, dataHistoryMappingPanel } = createWorkbenchStrategyPanels({
+  $, taskSession, latestOpenGateMessage: () => latestOpenGateMessage(), selectedTaskIsBusy, setActionStatus,
+  renderAgentConversation: () => renderAgentConversation(), pollAgentMessagesUntilSettled,
+  settleCandidateLabSubmission: taskId => settleCandidateLabSubmission(taskId), refreshAgentMessages: loadAgentMessages,
+  resetPlanFetchThrottle: id => planRailController.resetFetchThrottle(id),
+  renderWorkflowStepper: options => renderWorkflowStepper(options),
 });
-const { ensureActiveTaskProgressPolling, pollValidationProgress } = createValidationProgress({
+const { ensureActiveTaskProgressPolling, pollValidationProgress, settleCandidateLabSubmission } = createValidationProgress({
   taskSession, progressPolls: createProgressPollRegistry(), terminalTaskStatuses, taskServerBusyAction,
   isWorkbenchTaskId, pollScheduler, pulseDelayForTask, refreshTaskPulse, setActionStatus,
   setTaskFailureActionStatus, strategyCandidateLabController,
 });
-let strategyHistoryMappingView = null;
-const strategyHistoryMappingPanel = {
-  selectTask(task) {
-    if (!strategyHistoryMappingView) {
-      if (task?.task_type !== "strategy") return Promise.resolve();
-      // Candidate Lab mounts its template synchronously before this selection.
-      strategyHistoryMappingView = createStrategyHistoryMappingPanel({ root: $("strategyHistoryMappingPanel") });
-    }
-    return strategyHistoryMappingView.selectTask(task);
-  },
-};
-// V3 5.7: data processing tasks map historical materials in their Inspector.
-const dataHistoryMappingPanel = createStrategyHistoryMappingPanel({
-  root: $("dataHistoryMappingPanel"), taskTypes: ["data_join"], registerSources: true, hideOutsideTaskTypes: true,
-});
-
 const workerIsolationPanel = createLazyRefreshPanel(() => createWorkerIsolationPanel({ container: $("workerIsolationPanel"), onSettings: (settings) => {
   executionEnvironmentController.mergeSettings(settings);
 }, getPendingSettings: executionEnvironmentController.getSettings }));
@@ -819,33 +610,11 @@ const petCatalog = globalThis.MarvisPetCatalog;
 // via GET api/branding. Empty by default so real names never ship in this bundle.
 const { loadBranding, getValidatorAliases } = createWorkbenchBranding(api);
 
-function syncScoringSectionCopy(task = taskSession.task) {
-  const title = $("scoringSectionTitle");
-  if (title) title.textContent = usesPmmlScoringWorkflow(task) ? "PMML打分测试" : "分数一致性";
-}
-
 const governanceSettings = createGovernanceSettings({
   $, getTaskId: () => taskSession.taskId, runAction, showPlatformConfirm,
   agentMemoryPanel, executionEnvironmentController, llmSettingsController, workerIsolationPanel,
 });
 
-
-// VD-5: V2 driver (plan-rail) tasks never reach the V1-only "review_required"
-// task status while a gate sits open awaiting confirmation - the task record
-// itself typically stays at "running", so without this the mascot kept
-// spinning its busy mood while the system was actually idle, waiting on the
-// human. This is a pure read of already-polled state (agentMessages / the
-// gate's own red-flag metadata) - no new backend calls, upholding INV-4.
-function latestOpenGateMessage() {
-  for (let index = taskSession.messages.length - 1; index >= 0; index--) {
-    const message = taskSession.messages[index];
-    if (message?.role !== "assistant") continue;
-    const meta = message?.metadata || {};
-    if (meta.kind === "gate" || meta.join_c1) return message;
-    return null;
-  }
-  return null;
-}
 
 const { renderSettingsState, handleSettingsMenuChange } = createSidebarDisplaySettings({
   $, taskListModel, themeController, petCompanion, renderTaskList, renderExecutionEnvironmentSummary, renderLLMSettingsSummary,
@@ -914,13 +683,10 @@ const {
   updateAgentReportSectionVisibility,
 } = createValidationEvidencePresenter({
   $, taskSession, workbenchTaskId, workbenchTask, taskUsesPlanRail, selectedTaskIsAgentMode,
-  usesPmmlScoringWorkflow, notebookReproducibilityComplete, metricOverviewComplete, syncScoringSectionCopy,
+  usesPmmlScoringWorkflow, notebookReproducibilityComplete, metricOverviewComplete,
   setActionStatus, renderScoringEvidenceEmpty, renderMetricPreviewEmpty, resetReproducibilityRenderSignatures,
   renderWorkflowStepper, renderScanResult, renderNotebookSteps, renderPmmlScoringEvidence, renderReproducibilityEvidence,
-  renderValidationInputContract, renderTaskSnapshot, onEvidenceChanged: () => {
-    conversationView.invalidate();
-    renderAgentConversation();
-  },
+  renderValidationInputContract, renderTaskSnapshot, onEvidenceChanged: () => conversationView.renderChangedMessages(),
 });
 const loadTaskEvidence = createTaskEvidenceReader({
   api, taskSession, workbenchTaskId, workbenchTask, isWorkbenchTaskId, blindCustodyOnlyTask,
@@ -1050,10 +816,7 @@ const {
   selectedTaskIsRiskAnalysisAgent, selectedTaskNeedsManualRiskIntake, selectedTaskNeedsDeterministicPortfolioTurn,
   agentModelUnavailableMessage, agentModelConfigurationErrorMessage, showAgentModelGuidance, claimBusy, releaseBusy, taskBusyAction,
   agentSendIsStopMode, autoGrowComposerInput, updateAgentSendDisabled, runAction, setActionStatus,
-  onOptimisticMessagesChanged: () => {
-    conversationView.invalidate();
-    renderAgentConversation();
-  },
+  onOptimisticMessagesChanged: () => conversationView.renderChangedMessages(),
   setAgentComposerNotice, agentEffort, agentAcceptanceModeValue, pollAgentMessagesUntilSettled,
   renderAgentConversation, uploadDataset, requireTaskId, invalidateAgentBatchAutoRun, agentComposerStopIntent,
   pollValidationProgress: (states, id, options) => pollValidationProgress(states, id, options), setTaskFailureActionStatus,

@@ -252,7 +252,7 @@ const renderAgentConversation=()=>record('conversation');
 const {createValidationEvidencePresenter}=await import('./marvis/static/js/validation-evidence.js');
 const {renderEvidence}=createValidationEvidencePresenter({$,taskSession,taskUsesPlanRail:()=>false,
   workbenchTaskId:()=>'a',workbenchTask:()=>taskSession.task,notebookReproducibilityComplete:()=>false,
-  syncScoringSectionCopy:()=>{},renderScanResult,renderNotebookSteps,usesPmmlScoringWorkflow,
+  renderScanResult,renderNotebookSteps,usesPmmlScoringWorkflow,
   selectedTaskIsAgentMode,renderPmmlScoringEvidence,renderReproducibilityEvidence,
   onEvidenceChanged:()=>{lastAgentRenderSignature=null;renderAgentConversation();}});
 renderEvidence({scan:{files:['user.csv']},notebook_cells:[{id:1}],pmml_scoring:{rows:3}});

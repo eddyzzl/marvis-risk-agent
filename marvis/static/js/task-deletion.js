@@ -107,13 +107,17 @@ async function reconcileTaskBeforeDelete(task) {
  *   showPlatformConfirm: (options: Record<string, unknown>) => Promise<boolean>,
  *   claimBusy: (action: string, message: string, id: string) => unknown,
  *   releaseBusy: (lease: unknown) => void, renderAll: () => void,
- *   afterDelete: (id: string) => Promise<void>
+ *   taskSession: {taskId: string | null, selectTask: (task: null) => void},
+ *   rememberSelectedTaskId: (id: null) => void,
+ *   resultScroll: {forgetPosition(id: string): unknown, persistResultScrollPositions(): void},
+ *   refreshTasks: () => Promise<void>, renderStoredStateSummaries: () => void, loadReportFields: () => Promise<unknown>,
  * }} options
  * @returns {(task: Task | null) => Promise<void>}
  */
 export function createTaskDeletionController({
   api, taskBusyAction, taskServerBusyAction, taskDisplayName, setActionStatus,
-  showPlatformConfirm, claimBusy, releaseBusy, renderAll, afterDelete,
+  showPlatformConfirm, claimBusy, releaseBusy, renderAll,
+  taskSession, rememberSelectedTaskId, resultScroll, refreshTasks, renderStoredStateSummaries, loadReportFields,
 }) {
   return async function deleteTask(task) {
     if (!task) return;
@@ -178,7 +182,15 @@ export function createTaskDeletionController({
       setActionStatus("正在删除任务...", "busy");
       renderAll();
       await api(taskPurgeApiBase(targetTask), { method: "DELETE" });
-      await afterDelete(targetTask.id);
+      if (taskSession.taskId === targetTask.id) {
+        taskSession.selectTask(null);
+        rememberSelectedTaskId(null);
+      }
+      resultScroll.forgetPosition(targetTask.id);
+      resultScroll.persistResultScrollPositions();
+      await refreshTasks();
+      renderStoredStateSummaries();
+      await loadReportFields();
       setActionStatus("任务已删除。", "success");
     } catch (error) {
       setActionStatus(/** @type {{message?: string}} */ (error).message || "删除任务失败。", "error");

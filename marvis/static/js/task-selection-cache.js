@@ -80,7 +80,7 @@ export function createTaskSelectionCache({
 
   /** @param {string} taskId */
   function findTaskInCache(taskId) {
-    return getTasks().find((task) => task.id === taskId) || null;
+    return getTasks().find((task) => String(task.id) === String(taskId)) || null;
   }
 
   return { rememberSelectedTaskId, storedSelectedTaskId, restoreSelectedTaskPlaceholder, syncSelectedTaskFromCache, findTaskInCache };

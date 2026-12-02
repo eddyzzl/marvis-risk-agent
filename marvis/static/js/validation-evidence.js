@@ -8,8 +8,8 @@ import { escapeHtml } from "./ui-utils.js";
  * @param {{
  *   $:(id:string)=>HTMLElement, taskSession:TaskSession, workbenchTaskId:()=>string | null, workbenchTask:()=>object | null,
  *   taskUsesPlanRail:(task:object | null)=>boolean, selectedTaskIsAgentMode:(task?:object | null)=>boolean,
- *   usesPmmlScoringWorkflow:()=>boolean, notebookReproducibilityComplete:(task:object | null)=>boolean,
- *   metricOverviewComplete:(task:object | null)=>boolean, syncScoringSectionCopy:(task:object | null)=>void,
+ *   usesPmmlScoringWorkflow:(task?: object | null)=>boolean, notebookReproducibilityComplete:(task:object | null)=>boolean,
+ *   metricOverviewComplete:(task:object | null)=>boolean,
  *   setActionStatus:(text:string,tone:string)=>void, renderScoringEvidenceEmpty:()=>void, renderMetricPreviewEmpty:()=>void,
  *   resetReproducibilityRenderSignatures:()=>void, renderWorkflowStepper:()=>void,
  *   renderScanResult:(result:object,cells:object[])=>void, renderNotebookSteps:(steps:object[],cells:object[])=>void,
@@ -20,7 +20,7 @@ import { escapeHtml } from "./ui-utils.js";
  */
 export function createValidationEvidencePresenter({
   $, taskSession, workbenchTaskId, workbenchTask, taskUsesPlanRail, selectedTaskIsAgentMode,
-  usesPmmlScoringWorkflow, notebookReproducibilityComplete, metricOverviewComplete, syncScoringSectionCopy,
+  usesPmmlScoringWorkflow, notebookReproducibilityComplete, metricOverviewComplete,
   setActionStatus, renderScoringEvidenceEmpty, renderMetricPreviewEmpty, resetReproducibilityRenderSignatures,
   renderWorkflowStepper, renderScanResult, renderNotebookSteps, renderPmmlScoringEvidence, renderReproducibilityEvidence,
   renderValidationInputContract, renderTaskSnapshot, onEvidenceChanged,
@@ -36,7 +36,8 @@ export function createValidationEvidencePresenter({
       $("notebookSection")?.classList.add("hidden");
       return;
     }
-    syncScoringSectionCopy(workbenchTask());
+    const title = $("scoringSectionTitle");
+    if (title) title.textContent = usesPmmlScoringWorkflow(workbenchTask()) ? "PMML打分测试" : "分数一致性";
     $("notebookSection")?.classList.toggle("hidden", !shouldShowReproducibilitySection());
   }
 

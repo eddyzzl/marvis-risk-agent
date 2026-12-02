@@ -202,7 +202,9 @@ const deleted=[];
 const {createTaskDeletionController} = await import("./marvis/static/js/task-deletion.js");
 const deleteTask = createTaskDeletionController({
   api, taskBusyAction, taskServerBusyAction, taskDisplayName, setActionStatus,
-  showPlatformConfirm, claimBusy, releaseBusy, renderAll, afterDelete: async id => deleted.push(id),
+  showPlatformConfirm, claimBusy, releaseBusy, renderAll, taskSession,
+  rememberSelectedTaskId() {}, resultScroll: { forgetPosition: id => deleted.push(id), persistResultScrollPositions() {} },
+  refreshTasks: async () => {}, renderStoredStateSummaries() {}, loadReportFields: async () => {},
 });
 await deleteTask({id:'batch',task_type:'validation_batch'});
 assert.deepEqual(calls,[['api/validation-batches/batch/purge-preview','GET'],['api/validation-batches/batch','DELETE']]);
@@ -218,7 +220,6 @@ assert.deepEqual(deleted,['batch','single']);
 
 
 def test_app_candidate_submit_callback_settles_real_poller_and_refreshes_exactly_once():
-    callback = _callback('settleCandidateLabSubmission: ', ',\n  refreshAgentMessages:')
     _run(r'''
 import {claimProgressPoll,releaseProgressPoll} from './marvis/static/js/polling.js';
 taskSession.selectTask({id:'strategy',task_type:'strategy'});const taskRequests=taskSession.requests;
@@ -233,11 +234,11 @@ const strategyCandidateLabController={refresh:async(id,options)=>calls.push([id,
 const pollScheduler={wait:async()=>{}},pulseDelayForTask=()=>1000;
 const refreshTaskPulse=async()=>{await refreshTasks();return findTaskInCache();};
 const {createValidationProgress}=await import('./marvis/static/js/validation-progress.js');
-const {pollValidationProgress}=createValidationProgress({taskSession,progressPolls,terminalTaskStatuses,taskServerBusyAction,isWorkbenchTaskId,pollScheduler,pulseDelayForTask,refreshTaskPulse,strategyCandidateLabController});
+const {settleCandidateLabSubmission:settle}=createValidationProgress({taskSession,progressPolls,terminalTaskStatuses,taskServerBusyAction,isWorkbenchTaskId,pollScheduler,pulseDelayForTask,refreshTaskPulse,strategyCandidateLabController});
 const final=await settle('strategy');assert.equal(final.status,'created');
 assert.equal(polls,2,'app wiring must settle when the server is idle even before terminal status');
 assert.deepEqual(calls,[['strategy',{silent:true}]]);assert.equal(progressPolls.size,0);
-''', declarations=f"const settle={callback};\n")
+''')
 
 
 def test_agent_batch_creation_enters_selected_workbench_then_dispatches_continuation():
