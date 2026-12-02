@@ -4187,6 +4187,28 @@ def test_agent_semantic_authorization_confirms_current_report_draft(
     assert llm_callers == ["router", "semantic_authorization_reviewer"]
 
 
+@pytest.mark.parametrize("question", ["确认？", "重新生成报告？"])
+def test_pending_report_questions_preserve_the_draft_and_never_start_a_job(tmp_path, monkeypatch, question):
+    client = _client(tmp_path)
+    _configure_llm(client)
+    task_id = _create_task(client, tmp_path)
+    repo = TaskRepository(tmp_path / "marvis.sqlite")
+    _advance_to_writing_artifacts(repo, task_id)
+    report_values = repo.get_report_values(task_id)
+    draft = repo.add_agent_message(task_id, role="assistant", stage="word_conclusion_draft",
+                                 content="当前合成草稿。", metadata={"draft_values":REQUIRED_AGENT_CONCLUSIONS,
+                                                                     "report_revision":0})
+    monkeypatch.setattr("marvis.routers.validation_agent.answer_chat_message", lambda **kwargs: ("当前草稿可供审阅。", {}))
+    monkeypatch.setattr("marvis.agent.validation_app_service.run_report_stage", lambda **kwargs: pytest.fail("unexpected write"))
+    monkeypatch.setattr("marvis.agent.validation_app_service.run_agent_validation_job", lambda *a, **kw: pytest.fail("unexpected job"))
+    response = client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": question, "model_id":"m1"})
+    assert response.status_code == 202, response.text
+    assert response.json()["status"] == "message_saved"
+    drafts = [m for m in repo.list_agent_messages(task_id) if m["stage"] == "word_conclusion_draft"]
+    assert [m["id"] for m in drafts] == [draft["id"]]
+    assert repo.get_report_values(task_id) == report_values
+
+
 def test_agent_chat_confirm_report_draft_does_not_need_enabled_llm(tmp_path, monkeypatch):
     report_calls: list[str] = []
 
