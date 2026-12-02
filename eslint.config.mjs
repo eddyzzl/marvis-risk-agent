@@ -15,8 +15,7 @@ export default defineConfig([
   },
   {
     name: "marvis/browser-modules",
-    // app.js joins this gate after its M7 module migration.
-    files: ["marvis/static/js/**/*.js"],
+    files: ["marvis/static/app.js", "marvis/static/js/**/*.js"],
     languageOptions: {
       ecmaVersion: "latest",
       sourceType: "module",

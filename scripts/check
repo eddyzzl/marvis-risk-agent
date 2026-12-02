@@ -270,8 +270,8 @@ if [[ "$RUN_NODE" -eq 1 ]]; then
     echo "error: JavaScript development tools are missing; run npm ci" >&2
     exit 1
   fi
-  echo "==> eslint (browser modules and HTML guard)"
-  "$NODE_BIN" node_modules/eslint/bin/eslint.js marvis/static/js scripts/check_html_interpolation.mjs scripts/html-interpolation/*.mjs --max-warnings 0
+  echo "==> eslint (workbench entry, browser modules and HTML guard)"
+  "$NODE_BIN" node_modules/eslint/bin/eslint.js marvis/static/app.js marvis/static/js scripts/check_html_interpolation.mjs scripts/html-interpolation/*.mjs --max-warnings 0
   echo "==> TypeScript (opt-in @ts-check modules)"
   "$NODE_BIN" node_modules/typescript/bin/tsc --project jsconfig.json --noEmit
   echo "==> HTML interpolation boundaries (exact source reviews)"

@@ -10,20 +10,22 @@ const root = fileURLToPath(new URL("../../", import.meta.url));
 const eslint = path.join(root, "node_modules/eslint/bin/eslint.js");
 const tsc = path.join(root, "node_modules/typescript/bin/tsc");
 
-function lint(source) {
+function lint(source, filename = "marvis/static/js/__guard_probe__.js") {
   const result = spawnSync(process.execPath, [
-    eslint, "--stdin", "--stdin-filename", "marvis/static/js/__guard_probe__.js", "--format", "json",
+    eslint, "--stdin", "--stdin-filename", filename, "--format", "json",
   ], { cwd: root, input: source, encoding: "utf8" });
   assert.equal(result.signal, null, result.stderr);
   assert.ok([0, 1].includes(result.status), result.stderr);
   return { status: result.status, messages: JSON.parse(result.stdout)[0].messages };
 }
 
-test("browser globals are accepted and an undefined module variable fails", () => {
-  assert.deepEqual(lint("export const title = document.title;\n").messages, []);
-  const result = lint("export const title = marvisUndefinedGuardProbe;\n");
-  assert.equal(result.status, 1);
-  assert.deepEqual(result.messages.map((message) => message.ruleId), ["no-undef"]);
+test("browser globals are accepted and undefined variables fail in the entry and modules", () => {
+  for (const filename of ["marvis/static/app.js", "marvis/static/js/__guard_probe__.js"]) {
+    assert.deepEqual(lint("export const title = document.title;\n", filename).messages, []);
+    const result = lint("export const title = marvisUndefinedGuardProbe;\n", filename);
+    assert.equal(result.status, 1, filename);
+    assert.deepEqual(result.messages.map((message) => message.ruleId), ["no-undef"], filename);
+  }
 });
 
 test("unused locals, duplicate keys and unreachable statements fail", () => {
