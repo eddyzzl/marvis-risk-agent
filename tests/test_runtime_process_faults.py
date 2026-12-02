@@ -22,11 +22,11 @@ from test_data_ops_pack import _runtime, _register_csv
 
 
 def _job(tmp_path):
-    runner, registry, repository = _runtime(tmp_path)
-    source = _register_csv(registry, tmp_path, "raw", pd.DataFrame({"name": [" A ", " B "]}), role="sample")
+    runner, registry, repository, task_id = _runtime(tmp_path)
+    source = _register_csv(registry, task_id, tmp_path, "raw", pd.DataFrame({"name": [" A ", " B "]}), role="sample")
     job = {"protocol_version": PROTOCOL_VERSION, "builtin": True,
            "module": "marvis.packs.data_ops.tools", "entrypoint": "tool_clean_format",
-           "task_id": "task-1", "workspace": str(tmp_path / "workspace"),
+           "task_id": task_id, "workspace": str(tmp_path / "workspace"),
            "datasets_root": str(tmp_path / "workspace/datasets"),
            "inputs": {"dataset_id": source.id, "ops": [{"col": "name", "op": "strip"}]},
            "side_effects": ["workspace:write"], "seed": 1}
@@ -46,7 +46,7 @@ def test_actual_worker_is_killed_after_native_dataset_commit_without_claiming_re
 
     monkeypatch.setattr(runner_module, "_run_worker_process", injected)
     with ThreadPoolExecutor() as pool:
-        result = pool.submit(runner.invoke, ToolRef("data_ops", "clean_format"), job["inputs"], task_id="task-1")
+        result = pool.submit(runner.invoke, ToolRef("data_ops", "clean_format"), job["inputs"], task_id=job["task_id"])
         launch = launches.get(timeout=5)
         ready = launch.ready()
         signal_record = launch.kill_worker(ready)

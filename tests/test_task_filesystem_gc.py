@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import stat
 import threading
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -732,19 +733,17 @@ def test_task_id_reuse_cancels_stale_directory_cleanup(tmp_path):
         old.id,
         task_fs_targets=(TaskFilesystemGcTarget("task_dir", old.id),),
     )
-    replacement = repo.create_task(
-        TaskCreate(
-            model_name="replacement",
-            model_version="v2",
-            validator="qa",
-            source_dir=str(workspace),
+    with patch("marvis.repositories.tasks.uuid") as task_uuids:
+        task_uuids.uuid4.return_value.hex = old.id
+        replacement = repo.create_task(
+            TaskCreate(
+                model_name="replacement",
+                model_version="v2",
+                validator="qa",
+                source_dir=str(workspace),
+            )
         )
-    )
-    with connect(db_path) as conn:
-        conn.execute(
-            "UPDATE tasks SET id = ? WHERE id = ?",
-            (old.id, replacement.id),
-        )
+    assert replacement.id == old.id
 
     report = TaskFilesystemGarbageCollector(
         db_path,
