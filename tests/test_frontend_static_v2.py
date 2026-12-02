@@ -88,8 +88,9 @@ const {claimBusy, releaseBusy, renderBusyActivity} = createWorkbenchActivity({
     for name in ("workbenchTask", "workbenchTaskId", "isWorkbenchTaskId"):
         if not re.search(rf"\b(?:function|const|let|var)\s+{name}\b", script):
             prefix.append(f"const {name}=(...args)=>createWorkbenchTaskView(taskSession,usesAgentValidationWorkbench).{name}(...args);")
+    if not re.search(r"\b(?:function|const|let)\s+setSelectedTask\b", script):
+        prefix.append("const setSelectedTask=(...args)=>taskSession.selectTask(...args);")
     for source, names in (
-        (app_js, ("setSelectedTask",)),
         (batch_js, ("textValue", "isValidationBatchTask", "usesAgentValidationWorkbench")),
     ):
         for name in names:
@@ -361,14 +362,12 @@ def _agent_report_download_html(reports: list[dict]) -> str:
 
 
 def _workflow_step_statuses_for(task: dict, notebook_steps: list[dict]) -> list[str]:
-    app_js = _read_static("app.js")
     script = "\n".join([
         "const selectedTaskId = 'task-1';",
         f"const selectedTask = {json.dumps(task, ensure_ascii=False)};",
         f"taskSession.panels.notebook.steps = {json.dumps(notebook_steps, ensure_ascii=False)};",
         "const workflowSteps = [{id:'scan'}, {id:'notebook'}, {id:'metrics'}, {id:'report'}];",
-        workbench_status_fixture("taskStopped, taskServerBusyAction, workflowIndex, taskFailureStepId, taskRunningStepId, taskFailureWasRestartReclaim, taskResolvedStatus, workflowStageCompleteFromEvidence"),
-        _slice_function(app_js, "function workflowStepStatus("),
+        workbench_status_fixture("workflowIndex, workflowStepStatus"),
         "const statuses = workflowSteps.map((_, index) => workflowStepStatus(index, workflowIndex(selectedTask.status)));",
         "process.stdout.write(JSON.stringify(statuses));",
     ])
@@ -949,7 +948,8 @@ def test_report_download_readiness_requires_generated_report_flag():
         [
             "let selectedTaskId = 'task-1';",
             workbench_status_fixture("taskBusyAction", options="activities: taskActivities"),
-            _slice_function(app_js, "function completedReportReadyForDownloads("),
+            "import {createValidationStepActions} from './marvis/static/js/validation-step-actions.js';",
+            "const {completedReportReadyForDownloads}=createValidationStepActions({workbenchTask,taskBusyAction});",
             "const step = { action: 'report' };",
             "selectedTask = { id: 'task-1', status: 'review_required', report_available: false, active_job_kind: null };",
             "const withoutReport = completedReportReadyForDownloads(step);",
@@ -1082,12 +1082,11 @@ process.stdout.write("ok");
 
 
 def test_initialization_failure_shows_service_connection_error():
-    app_js = _read_static("app.js")
-    init_body = _slice_function(app_js, "async function initializeApp")
-
     script = r'''
 import assert from 'node:assert/strict';
-const taskSession = { taskId: null, task: null };
+import {initializeApp} from './marvis/static/js/workbench-startup.js';
+import {createTaskSession} from './marvis/static/js/task-session.js';
+const taskSession = createTaskSession();
 let failure;
 const statuses = [], createStatuses = [], finished = [];
 const uiLanguageReady = Promise.resolve(), brandingReady = Promise.resolve();
@@ -1099,13 +1098,14 @@ const restoreResultScrollPositionAfterRender = async () => finished.push('restor
 const validationBatchPanelController = { focusRequestedItem: () => finished.push('focus') };
 const finishAppBoot = () => finished.push('boot');
 const maybeResumeAgentValidationBatch = () => { throw Error('failed initialization cannot resume'); };
-''' + init_body + r'''
+const options = {uiLanguageReady,brandingReady,taskSession,refreshTasks,renderAll,setActionStatus,setCreateStatus,
+  restoreResultScrollPositionAfterRender,validationBatchPanelController,finishAppBoot,maybeResumeAgentValidationBatch};
 failure = new Error('backend unreachable');
-await initializeApp();
+await initializeApp(options);
 assert.deepEqual(statuses[0], ['服务连接失败，请检查后端是否运行。', 'error', 'backend unreachable']);
 assert.deepEqual(createStatuses[0], ['backend unreachable', 'error']);
 failure = Object.assign(new Error('login required'), { status: 401 });
-await initializeApp();
+await initializeApp(options);
 assert.deepEqual(statuses[1], ['请在设置中的机构身份页面登录，登录后读取已授权任务。', 'info', '']);
 assert.deepEqual(createStatuses[1], [statuses[1][0], 'info']);
 assert.deepEqual(finished, ['render', 'restore', 'focus', 'boot', 'render', 'restore', 'focus', 'boot']);
@@ -1251,15 +1251,16 @@ def test_validation_input_candidates_use_native_tables_with_legacy_row_styling()
 
 
 def test_manual_risk_analysis_intake_exposes_deterministic_composer_without_llm():
-    app_js = _read_static("app.js")
 
-    helper_start = app_js.index("function latestRiskAnalysisIntakePhase")
-    helper_end = app_js.index("function syncRiskMaterialUploadControl", helper_start)
-    helper_body = app_js[helper_start:helper_end]
+    module_url = (STATIC_DIR / "js/current-task-context.js").as_uri()
+    helper_body = (
+        f"import {{createCurrentTaskContext}} from {json.dumps(module_url)};\n"
+        "const {selectedTaskNeedsManualRiskIntake}=createCurrentTaskContext({taskSession});"
+    )
     script = f"let selectedTask = {{ id: 'risk-1', task_type: 'vintage', run_mode: 'manual' }};\nlet agentMessages = [{{ role: 'assistant', metadata: {{ risk_analysis_intake: {{ phase: 'ask_goal' }} }} }}];\n{helper_body}\nconst phases = [];\nphases.push(selectedTaskNeedsManualRiskIntake());\nagentMessages = [{{ role: 'assistant', metadata: {{ risk_analysis_intake: {{ phase: 'request_materials' }} }} }}];\nphases.push(selectedTaskNeedsManualRiskIntake());\nagentMessages = [{{ role: 'assistant', metadata: {{ risk_analysis_intake: {{ phase: 'ready' }} }} }}];\nphases.push(selectedTaskNeedsManualRiskIntake());\nselectedTask = {{ id: 'risk-2', task_type: 'vintage', run_mode: 'agent' }};\nagentMessages = [{{ role: 'assistant', metadata: {{ risk_analysis_intake: {{ phase: 'ask_goal' }} }} }}];\nphases.push(selectedTaskNeedsManualRiskIntake());\nprocess.stdout.write(JSON.stringify(phases));"
     script = session_projection_fixture(script)
     result = subprocess.run(
-        ["node", "-e", script],
+        ["node", "--input-type=module", "-e", script],
         check=True,
         capture_output=True,
         text=True,
@@ -1291,12 +1292,11 @@ assert.deepEqual([path,body],['/api/tasks/risk-1/agent/messages',{content:'标�
 
 def test_manual_vintage_material_upload_control_runs_deterministic_intake():
     app_js = _read_static("app.js")
-    helpers_start = app_js.index("function selectedTaskIsRiskAnalysisAgent")
-    helpers_end = app_js.index("function updateWorkspaceGreeting", helpers_start)
-    helpers_body = app_js[helpers_start:helpers_end]
-    handlers_start = app_js.index('$("riskMaterialUploadButton").onclick')
-    handlers_end = app_js.index('taskComposer.bind(document)', handlers_start)
-    handlers_body = app_js[handlers_start:handlers_end]
+    helpers_body = """
+const {createCurrentTaskContext}=await import('./marvis/static/js/current-task-context.js');
+const {selectedTaskIsRiskAnalysisAgent,selectedTaskNeedsManualRiskIntake,selectedTaskNeedsDeterministicPortfolioTurn,
+  syncRiskMaterialUploadControl}=createCurrentTaskContext({taskSession,$,taskBusyAction});
+"""
     script = "\n".join(
         [
             'import assert from "node:assert/strict";',
@@ -1334,12 +1334,12 @@ def test_manual_vintage_material_upload_control_runs_deterministic_intake():
             "function runAction(action) { pendingAction = action(); return pendingAction; }",
             helpers_body,
             "const {validationConversationFixture}=await import('./tests/js/agent-validation-fixture.mjs');",
-            "const {controller:{uploadRiskAnalysisMaterials}}=validationConversationFixture({$,api,taskSession,taskRequests,",
+            "const {controller:{bindMaterialUpload}}=validationConversationFixture({$,api,taskSession,taskRequests,runAction,taskBusyAction,",
             "workbenchTaskId,requireTaskId,selectedTaskIsRiskAnalysisAgent,selectedTaskNeedsManualRiskIntake,",
             "selectedTaskNeedsDeterministicPortfolioTurn,uploadDataset,reloadDataWorkspace,setAgentComposerNotice,",
             "agentModelUnavailableMessage,showAgentModelGuidance,agentEffort,agentAcceptanceModeValue,claimBusy,releaseBusy,",
             "autoGrowComposerInput,updateAgentSendDisabled,renderAgentConversation,pollAgentMessagesUntilSettled});",
-            handlers_body,
+            "bindMaterialUpload();",
             "syncRiskMaterialUploadControl();",
             "assert.equal(button.hidden, false);",
             "assert.equal(button.disabled, false);",
@@ -4265,7 +4265,7 @@ def test_agent_mode_latest_gate_keeps_typed_controls_interactive_with_chat():
             f"const messages = {json.dumps(messages)};",
             "taskSession.selectTask(null, 'task-gate');",
             "taskSession.selectTask({ id: 'task-gate', task_type: 'modeling', run_mode: 'agent', active_job_kind: null });",
-            "taskCache = [taskSession.task];",
+            "getTasks().push(taskSession.task);",
             "globalThis.fetch = async (url) => ({ ok: true, json: async () => ({ plans: [{",
             "  id: 'plan-new', task_id: 'task-gate', status: 'awaiting_confirm', steps: [{",
             "    id: 'gate-new', status: 'awaiting_confirm',",
@@ -5809,14 +5809,14 @@ function mk(u) { return [
   { id: "t1", model_name: "模型A", task_type: "modeling", status: "running", validator: "张三", updated_at: u },
   { id: "t2", model_name: "模型B", task_type: "validation", status: "scanned", validator: "李四", updated_at: u },
 ]; }
-taskCache = mk("2026-07-05T10:00:00Z");
+getTasks().splice(0,getTasks().length,...mk("2026-07-05T10:00:00Z"));
 renderTaskList(undefined, { force: true });
 const shellsA = globalThis.__taskList.querySelectorAll(".task-row-shell");
 const firstShellA = shellsA[0];
 const firstRowA = firstShellA.querySelector(".task-row");
 // Second render: identical shape, only the churny updated_at differs (same
 // minute -> even the formatted date text is unchanged).
-taskCache = mk("2026-07-05T10:00:30Z");
+getTasks().splice(0,getTasks().length,...mk("2026-07-05T10:00:30Z"));
 renderTaskList(undefined, { force: true });
 const shellsB = globalThis.__taskList.querySelectorAll(".task-row-shell");
 const firstShellB = shellsB[0];

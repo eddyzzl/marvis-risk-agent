@@ -123,6 +123,9 @@ const {render:renderAgentConversation}=conversationViewFixture(taskSession,{
 
 def test_manual_risk_intake_composer_is_visible_until_materials_are_ready():
     _node(CONVERSATION_BOUNDARIES + r'''
+const {createCurrentTaskContext}=await import('./marvis/static/js/current-task-context.js');
+const {selectedTaskNeedsManualRiskIntake}=createCurrentTaskContext({taskSession});
+
 taskSession.selectTask({id:'risk',task_type:'vintage',run_mode:'manual'});
 for(const phase of ['ask_goal','request_materials','ready']) {
   taskSession.replaceMessages(taskRequests.capture(),[{role:'assistant',metadata:{risk_analysis_intake:{phase}}}]);
@@ -133,12 +136,13 @@ for(const phase of ['ask_goal','request_materials','ready']) {
   assert.equal(elements.agentComposer.attrs['aria-hidden'],needed?'false':'true');
   assert.equal(elements.resultWorkspace.classes.has('agent-composer-active'),needed);
 }
-''', 'function latestRiskAnalysisIntakePhase(',
-          'function selectedTaskNeedsManualRiskIntake(')
+''')
 
 
 def test_recovered_step_status_rebuilds_timeline_without_stale_failure():
     _node(CONVERSATION_BOUNDARIES + r'''
+import {createValidationStepActions} from './marvis/static/js/validation-step-actions.js';
+const {completedReportReadyForDownloads}=createValidationStepActions({workbenchTask,taskBusyAction});
 const selectedTaskNeedsManualRiskIntake=()=>false;
 taskSession.selectTask({id:'model',task_type:'modeling',run_mode:'agent'});
 const failure={id:'failure',role:'assistant',metadata:{error:true,step_id:'step-1'}};
@@ -149,7 +153,7 @@ stepStatus='done';renderAgentConversation();
 assert.deepEqual(rendered,[['failure','done'],['done']]);assert.equal(rails,2);
 stepStatus='failed';renderAgentConversation();
 assert.deepEqual(rendered.at(-1),['failure','done']);assert.equal(rails,3);
-''', 'function completedReportReadyForDownloads(')
+''')
 
 
 def test_error_status_updates_accessibility_and_clears_prior_content():
@@ -234,9 +238,8 @@ taskSession.replaceMessages(taskRequests.capture(),messages);
 // The real Agent timeline selects conversationOnly, retaining evidence while
 // the manual workspace keeps the latest form actionable.
 const agent=messages.map(message=>agentMessageHtml(message,undefined,{conversationOnly:true}));
-const manual=driverManualAnalysisHtml(messages,{
-  renderAgentMarkdown:value=>value,renderStrategyClarification:agentMessageStrategyClarificationHtml,
-});
+driverAnalysis.renderDriverManualAnalysis(messages);
+const manual=$("agentMessages").innerHTML;
 process.stdout.write(JSON.stringify({agent,manual}));
 ''')
     assert all('strategy-clarification-card' in html for html in result['agent'])

@@ -1,6 +1,6 @@
 import { resolveTaskStatus } from "./task-status.js";
 import { taskUsesPlanRail, workflowStatusSnapshot } from "./v2/plan_rail_controller.js";
-import { metricOverviewCompleteStatuses, notebookReproducibilityCompleteStatuses } from "./state.js";
+import { metricOverviewCompleteStatuses, notebookReproducibilityCompleteStatuses, workflowSteps } from "./state.js";
 
 /** Interprets live task, activity, plan, batch and evidence state for workbench views. */
 export function createWorkbenchStatus({
@@ -474,6 +474,47 @@ export function createWorkbenchStatus({
     return Number(task?.validation_workflow_version) === 2;
   }
 
+  function workflowStepStatus(index, activeIndex, task = taskSession.task) {
+    if (!taskSession.taskId && !task?.id) return "pending";
+    const status = task?.status || "";
+    const step = workflowSteps[index];
+    const runningStepId = taskRunningStepId(status, task?.id);
+    if (runningStepId && step.id === runningStepId) return "running";
+    if (taskFailureWasRestartReclaim(task) && workflowStageCompleteFromEvidence(step.id)) return "succeeded";
+    const failedStepId = taskFailureStepId(task);
+    if (failedStepId) {
+      const failedIndex = workflowSteps.findIndex((candidate) => candidate.id === failedStepId);
+      if (step.id === failedStepId) return "failed";
+      if (failedIndex >= 0) return index < failedIndex ? "succeeded" : "pending";
+    }
+    // A user-stopped task parks the step it stopped on (D16: 已停止 on the rail
+    // as in the title), instead of showing it as an untouched pending step.
+    if (index === activeIndex && taskStopped(task)) return "stopped";
+    // D6: the step the platform waits for the user to start (待继续) carries the
+    // review state, so the rail shows the 等你 face on it as the title does.
+    const waitsOnUser = taskResolvedStatus(task)?.key === "awaiting_next";
+    const nextOrPending = (nextIndex) => (index === nextIndex && waitsOnUser ? "review" : "pending");
+    if (status === "created") return "pending";
+    if (status === "scanned" || status === "configured") {
+      return index < 1 ? "succeeded" : nextOrPending(1);
+    }
+    if (status === "running") {
+      return index < 1 ? "succeeded" : index === 1 ? "running" : "pending";
+    }
+    if (status === "executed") {
+      return index < 2 ? "succeeded" : nextOrPending(2);
+    }
+    if (status === "computing_metrics") {
+      return index < 2 ? "succeeded" : index === 2 ? "running" : "pending";
+    }
+    if (status === "writing_artifacts") {
+      return index < 3 ? "succeeded" : index === 3 && taskServerBusyAction(task) === "report" ? "running" : nextOrPending(3);
+    }
+    if (status === "review_required") return "succeeded";
+    if (status === "succeeded") return "succeeded";
+    return "pending";
+  }
+
   return {
     usesPmmlScoringWorkflow,
     stepWorkflowStage,
@@ -501,6 +542,7 @@ export function createWorkbenchStatus({
     taskStatusDot,
     notebookReproducibilityComplete,
     metricOverviewComplete,
+    workflowStepStatus,
     workflowIndex,
     taskFailureStepId,
     taskRunningStepId,

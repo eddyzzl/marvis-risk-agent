@@ -271,13 +271,6 @@ def test_validation_rail_marks_the_step_waiting_on_the_user():
     import json
     import subprocess
 
-    app_js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    def slice_fn(name):
-        start = app_js.index(f"function {name}(")
-        end = app_js.index("\n}\n", start) + 3
-        return app_js[start:end]
-
     cases = {
         "scanned": ["succeeded", "review", "pending", "pending"],
         "executed": ["succeeded", "succeeded", "review", "pending"],
@@ -290,15 +283,10 @@ def test_validation_rail_marks_the_step_waiting_on_the_user():
             "const taskSession = { taskId: 'task-1' };",
             f"const task = {{ id: 'task-1', task_type: 'validation', status: '{status}' }};",
             "const workflowSteps = [{id:'scan'}, {id:'notebook'}, {id:'metrics'}, {id:'report'}];",
-            "function taskRunningStepId() { return ''; }",
-            "function taskFailureWasRestartReclaim() { return false; }",
-            "function taskFailureStepId() { return ''; }",
-            "function taskStopped() { return false; }",
-            "function taskServerBusyAction() { return null; }",
-            "function taskResolvedStatus(t) { return { key: ({ scanned: 'awaiting_next', executed: 'awaiting_next', writing_artifacts: 'awaiting_next', review_required: 'needs_review' })[t.status] }; }",
-            slice_fn("workflowStepStatus"),
+            "const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');",
+            "const {workflowStepStatus}=await createWorkbenchStatusFixture(taskSession);",
             "process.stdout.write(JSON.stringify(workflowSteps.map((_, i) => workflowStepStatus(i, -1, task))));",
         ])
-        out = subprocess.run(["node", "-e", script], capture_output=True, text=True, check=True)
+        out = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
         results[status] = json.loads(out.stdout)
     assert results == cases

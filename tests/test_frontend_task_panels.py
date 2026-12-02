@@ -119,6 +119,8 @@ const contract = taskSession.panels.contract;
 
 def test_pmml_run_waits_only_for_the_current_models_unconfirmed_contract():
     run_node(CONTRACT_DOUBLES + '''
+import {createValidationStepActions} from './marvis/static/js/validation-step-actions.js';
+const {stepActionBlockedReason}=createValidationStepActions({taskSession,workbenchTaskId,usesPmmlScoringWorkflow});
 const WAIT = "请先确认上面的验证字段";
 assert.equal(stepActionBlockedReason("notebook"), "");
 contract.value = { status: "pending_confirmation" };
@@ -132,7 +134,7 @@ assert.equal(stepActionBlockedReason("notebook"), "");
 pmml = true;
 contract.value = { status: "ready" };
 assert.equal(stepActionBlockedReason("notebook"), "");
-''', "function stepActionBlockedReason(")
+''')
 
 
 def test_workflow_rail_signature_follows_the_current_contract_status():

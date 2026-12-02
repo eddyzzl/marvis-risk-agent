@@ -111,12 +111,14 @@ const selectedTaskIsValidationBatch=()=>true;
 const renderCurrentTask=()=>{},renderTaskList=()=>{};
 taskSession.selectTask({id:'batch',task_type:'validation_batch',created_at:'2026-11-04',
   model_name:'2026-11-04 模型验证批次 (1个模型) · 2',item_count:1});
-let taskCache=[taskSession.task];
+const {createTaskListCache}=await import('./marvis/static/js/task-list-cache.js');
+const {stampValidationBatchItemCount,getTasks}=createTaskListCache({taskSession,taskDisplayName,selectedTaskIsValidationBatch,renderCurrentTask,renderTaskList});
+getTasks().push(taskSession.task);
 stampValidationBatchItemCount(3);
 assert.equal(taskSession.task.model_name,'2026-11-04 模型验证批次 (3个模型) · 2');
-assert.equal(taskCache[0].model_name,taskSession.task.model_name);
-assert.equal(taskDisplayName(taskCache[0]),taskSession.task.model_name);
-''', 'function stampValidationBatchItemCount(')
+assert.equal(getTasks()[0].model_name,taskSession.task.model_name);
+assert.equal(taskDisplayName(getTasks()[0]),taskSession.task.model_name);
+''')
 
 
 def test_pet_reaction_expiry_cannot_reset_a_newer_task_reaction():
@@ -231,10 +233,15 @@ const loadTaskEvidence=async()=>calls.push('evidence'),loadAgentMessages=async(i
 const renderAll=()=>calls.push('render'),restoreResultScrollPositionAfterRender=async id=>calls.push(['scroll',id]);
 const finishAppBoot=()=>calls.push('boot'),maybeResumeAgentValidationBatch=()=>calls.push('resume');
 const setActionStatus=()=>{throw new Error('unexpected initialization error');},setCreateStatus=()=>{};
-await initializeApp();assert.equal(calls[0],'refresh');assert.deepEqual(calls.filter(x=>Array.isArray(x)&&x[0]==='lab'),[['lab','saved']]);
+const {initializeApp}=await import('./marvis/static/js/workbench-startup.js');
+await initializeApp({uiLanguageReady,brandingReady,taskSession,refreshTasks,renderAll,reloadDataWorkspace,
+  validationBatchPanelController,strategyCandidateLabController,strategyHistoryMappingPanel,
+  dataHistoryMappingPanel:{selectTask:async()=>{}},renderStoredStateSummaries,loadReportFields,loadTaskEvidence,loadAgentMessages,
+  restoreResultScrollPositionAfterRender,finishAppBoot,maybeResumeAgentValidationBatch});
+assert.equal(calls[0],'refresh');assert.deepEqual(calls.filter(x=>Array.isArray(x)&&x[0]==='lab'),[['lab','saved']]);
 assert.ok(calls.indexOf('render')<calls.indexOf('evidence'));assert.ok(calls.indexOf('boot')<calls.indexOf('evidence'));
 assert.ok(calls.indexOf('evidence')<calls.indexOf('messages'));assert.ok(calls.indexOf('messages')<calls.lastIndexOf('render'));assert.equal(calls.at(-1),'resume');
-''','async function initializeApp(')
+''')
 
 
 def test_selection_restore_uses_saved_identity_and_same_task_keeps_live_state():

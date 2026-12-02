@@ -8,7 +8,6 @@ import subprocess
 
 import pytest
 
-from tests.javascript_source import slice_function
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,20 +67,21 @@ console.log(JSON.stringify({html,unchanged:before===JSON.stringify(values)}));
 
 
 def test_manual_default_and_actual_app_markdown_injection_escape_message_content():
-    app = (ROOT / "marvis/static/app.js").read_text(encoding="utf-8")
-    wrapper = slice_function(app, "function driverManualAnalysisHtml(")
     result = node("""
 import {driverManualAnalysisHtml as driverManualAnalysisHtmlController}
   from './marvis/static/js/v2/driver_manual_analysis.js';
 import {renderAgentMarkdown} from './marvis/static/js/render-agent.js';
-const empty=()=>'';
-const agentMessageC1FormHtml=empty,agentMessageDedupPickerHtml=empty,agentMessageJoinKeyPickerHtml=empty;
-const agentMessageModelingSetupHtml=empty,agentMessageScreenTableHtml=empty,agentMessageTablesHtml=empty;
-const agentMessageModelDeliveryHtml=empty,agentMessageResultDatasetHtml=empty,agentMessageReportDownloadHtml=empty;
-const agentMessageAdoptionGateHtml=empty,agentMessageFeatureBinningHtml=empty,agentMessageSpecialValuesHtml=empty;
-const agentMessageStrategyClarificationHtml=empty,agentMessageGateButtonHtml=empty;
-const driverManualMessageStepStatus=()=>'',driverGateMessageIsActionable=()=>true;
-""" + wrapper + """
+import {createDriverAnalysis} from './marvis/static/js/driver-analysis.js';
+const noop=()=>{},empty=()=>'';
+const panel={classList:{remove:noop,add:noop},setAttribute:noop};
+const container={innerHTML:'',querySelectorAll:()=>[]};
+globalThis.document={getElementById:id=>({agentConversationPanel:panel,agentMessages:container})[id]||null};
+const driverView=createDriverAnalysis({
+  taskSession:{taskId:'t',activities:{action:empty}},planRailController:{planId:empty,planStep:()=>null},
+  findTaskInCache:()=>null,agentMessageTablesHtml:empty,
+  conversationArtifacts:{agentMessageReportDownloadHtml:empty,agentMessageResultDatasetHtml:empty},
+  removeAgentTimelineBuckets:noop,resetAgentTypingState:noop,syncConversationResultFolds:noop,
+});
 const text='**已完成** 用户字段 <原始名称>\\n<img data-injected src=x onerror="injected()">'
   +'\\n<script>injected()</script>\\n[说明](/api/tasks/task/reports/report/download)'
   +'\\n[危险](javascript:injected())';
@@ -89,7 +89,8 @@ const messages=[{id:'ordinary',role:'assistant',content:text,metadata:{}},
   {id:'legacy-error',role:'assistant',content:text,metadata:{error:true}}];
 const before=JSON.stringify(messages);
 const fallback=driverManualAnalysisHtmlController(messages);
-const injected=driverManualAnalysisHtml(messages);
+driverView.renderDriverManualAnalysis(messages);
+const injected=container.innerHTML;
 const custom=driverManualAnalysisHtmlController(messages,{renderAgentMarkdown:value=>
   '<aside data-custom-renderer="true">'+renderAgentMarkdown(value)+'</aside>'});
 console.log(JSON.stringify({fallback,injected,custom,unchanged:before===JSON.stringify(messages)}));

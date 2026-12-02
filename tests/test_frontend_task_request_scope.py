@@ -24,6 +24,9 @@ const taskRequests = taskSession.requests;
 const usesAgentValidationWorkbench = task => task?.task_type === "validation_batch";
 const {createWorkbenchTaskView,createProjectedValidationChildLoader}=await import('./marvis/static/js/workbench-task-projection.js');
 const {workbenchTask,workbenchTaskId,isWorkbenchTaskId}=createWorkbenchTaskView(taskSession,usesAgentValidationWorkbench);
+const {createCurrentTaskContext}=await import('./marvis/static/js/current-task-context.js');
+const {blindCustodyOnlyTask}=createCurrentTaskContext({taskSession});
+const {selectTask:setSelectedTask}=taskSession;
 const pending = [];
 const painted = [];
 function api(path, options = {}) {
@@ -35,11 +38,6 @@ function api(path, options = {}) {
         cwd=ROOT, capture_output=True, text=True, timeout=20,
     )
     assert result.returncode == 0, result.stderr
-
-
-IDENTITY = (
-    "function setSelectedTask(", "function blindCustodyOnlyTask(",
-)
 
 
 def test_scope_invalidates_visits_and_only_finishes_its_own_request():
@@ -71,7 +69,7 @@ assert.equal(taskRequests.accepts(third), false);
 
 @pytest.mark.parametrize("loader", ["loadTaskEvidence", "loadReportFields", "loadAgentMessages"])
 def test_projection_rejects_reordered_reads_and_previous_visit(loader):
-    app_functions = list(IDENTITY)
+    app_functions = []
     setup = ""
     if loader == "loadReportFields":
         setup = """
@@ -173,7 +171,7 @@ pending[3].resolve({ id: "m1", marker: "new-visit" });
 assert.equal(await current, true);
 assert.equal(taskSession.model.marker, "new-visit");
 assert.deepEqual(painted, ["m2", "m1"]);
-''', *IDENTITY)
+''')
 
 
 def test_placeholder_restoration_invalidates_previous_visit():
@@ -192,7 +190,7 @@ assert.equal(taskRequests.accepts(old), false);
 stored = "b";
 restoreSelectedTaskPlaceholder();
 assert.equal(taskSession.taskId, "a");
-''', *IDENTITY)
+''')
 
 
 def test_contract_read_cannot_reopen_a_previous_model_visit():
@@ -218,7 +216,7 @@ pending[1].resolve({ id: "current-contract" });
 await current;
 assert.deepEqual(painted, ["current-contract"]);
 assert.equal(taskSession.panels.contract.loadVersion, 2);
-''', *IDENTITY)
+''')
 
 
 def test_action_failure_and_finally_cannot_repaint_a_later_visit():
@@ -244,15 +242,16 @@ assert.deepEqual(painted, []);
 assert.deepEqual(busy, [["metrics", "a"], [null, "a"]]);
 await runAction(async () => {});
 assert.deepEqual(painted, ["render"]);
-''', *IDENTITY)
+''')
 
 
 def test_task_list_is_global_but_only_latest_response_updates_cache():
     run_node('''
-let taskCache=[];
-const syncSelectedTaskFromCache=()=>painted.push(taskCache[0].id);
+const {createTaskListCache}=await import('./marvis/static/js/task-list-cache.js');
+const syncSelectedTaskFromCache=()=>painted.push(getTasks()[0].id);
 const reconciled=[];const reconcileDriverGateSubmissions=(id,state)=>reconciled.push([id,state]);
 const ensureActiveTaskProgressPolling=()=>{};
+const {getTasks,refreshTasks}=createTaskListCache({taskSession,api,syncSelectedTaskFromCache,reconcileDriverGateSubmissions,ensureActiveTaskProgressPolling});
 setSelectedTask({id:"a"});
 const old=refreshTasks();
 setSelectedTask({id:"b"});
@@ -260,10 +259,10 @@ assert.equal(pending[0].options.signal.aborted,false);
 const fresh=refreshTasks();
 pending[1].resolve([{id:"latest"}]); await fresh;
 pending[0].resolve([{id:"stale"}]); await old;
-assert.deepEqual(taskCache,[{id:"latest"}]);
+assert.deepEqual(getTasks(),[{id:"latest"}]);
 assert.deepEqual(reconciled,[["latest",{serverBusy:false}]]);
 assert.deepEqual(painted,["latest"]);
-''', *IDENTITY, "async function refreshTasks(")
+''')
 
 
 @pytest.mark.parametrize("wait_at", ["evidence", "messages", "fields", "frame"])

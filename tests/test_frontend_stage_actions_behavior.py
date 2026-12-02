@@ -186,7 +186,11 @@ const workbenchTask=()=>taskSession.task;
 const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
 const {taskBusyAction,taskServerBusyAction,selectedTaskIsBusy,recommendedAction,canRunStepAction}=await createWorkbenchStatusFixture(taskSession);
 let agent=false;const selectedTaskIsAgentMode=()=>agent;
-const completedReportReadyForDownloads=()=>false,stepActionBlockedReason=()=>'';
+import {createValidationStepActions} from './marvis/static/js/validation-step-actions.js';
+const {stepActionButtonHtml}=createValidationStepActions({
+  taskSession,workbenchTask,workbenchTaskId:()=>taskSession.taskId,taskBusyAction,taskServerBusyAction,
+  selectedTaskIsBusy,selectedTaskIsAgentMode,recommendedAction,canRunStepAction,usesPmmlScoringWorkflow:()=>false,
+});
 const actions=['scan','notebook','metrics','report'];
 for(const [status,expected,next] of [
   ['created',[true,false,false,false],'scan'],['scanned',[true,true,false,false],'notebook'],
@@ -209,7 +213,7 @@ for(const [status,action,job,cancel] of [['running','notebook','notebook','cance
   assert.equal(html.includes(' disabled'),false);assert.ok(html.includes('停止'));
 }
 agent=true;assert.equal(stepActionButtonHtml({action:'notebook'}),'');
-''', 'function stepStopAction(', 'function stepActionButtonHtml(')
+''')
 
 
 def test_evidence_renderer_dispatches_retained_scan_or_notebook_and_pmml_by_workflow():

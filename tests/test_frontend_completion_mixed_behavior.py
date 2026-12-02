@@ -64,12 +64,13 @@ assert.deepEqual(calls.at(-1),['pick','portfolio']);
 
 def test_greeting_app_delegation_observes_all_hour_boundaries():
     _run(r'''
-import {updateWorkspaceGreeting as updateWorkspaceGreetingView} from './marvis/static/js/task-workspace-view.js';
+const {createCurrentTaskRenderer}=await import('./marvis/static/js/current-task-context.js');
 const node={textContent:''};const $=()=>node;
+const {updateWorkspaceGreeting}=createCurrentTaskRenderer({$});
 for(const [hour,expected]of [[4,'晚上好'],[5,'早上好'],[8,'早上好'],[9,'上午好'],[11,'上午好'],[12,'下午好'],[17,'下午好'],[18,'晚上好']]){
  updateWorkspaceGreeting(new Date(2026,10,4,hour));assert.equal(node.textContent,expected);
 }
-''', 'function updateWorkspaceGreeting(')
+''')
 
 
 def test_report_draft_confirmation_posts_current_payload_and_ignores_wrong_task():
@@ -215,7 +216,8 @@ assert.ok(progress);assert.match(html,new RegExp('title="用户名称 · v1：'+
 
 def test_app_portfolio_route_delegates_current_task_and_messages_to_real_gate_classifier():
     _run(r'''
-import {portfolioTurnUsesDeterministicRoute} from './marvis/static/js/v2/portfolio_setup_panel.js';
+const {createCurrentTaskContext}=await import('./marvis/static/js/current-task-context.js');
+const {selectedTaskNeedsDeterministicPortfolioTurn}=createCurrentTaskContext({taskSession});
 for(const mode of ['manual','agent']){
  const task={id:'portfolio',task_type:'portfolio',run_mode:mode};
  for(const [messages,expected]of [[[],false],[[{role:'assistant',metadata:{kind:'portfolio_setup_required'}}],true],[[{role:'assistant',metadata:{kind:'gate'}}],true],[[{role:'assistant',metadata:{kind:'result'}}],false]]){
@@ -223,7 +225,7 @@ for(const mode of ['manual','agent']){
  }
 }
 assert.equal(selectedTaskNeedsDeterministicPortfolioTurn({task_type:'modeling'},[]),false);
-''', 'function selectedTaskNeedsDeterministicPortfolioTurn(')
+''')
 
 
 def test_real_api_attaches_current_ui_language_to_json_and_multipart_requests():

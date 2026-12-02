@@ -4,7 +4,7 @@ import { sendAgentMessage, agentMessageTimeoutMs } from "./agent-message-submiss
 
 /** @typedef {{id:string, status?:string, stopped?:boolean, run_mode?:string}} Task */
 /** @typedef {ReturnType<typeof import('./task-session.js').createTaskSession>} TaskSession */
-/** @typedef {Pick<HTMLInputElement, 'value' | 'disabled'>} Control */
+/** @typedef {HTMLInputElement | HTMLButtonElement | HTMLTextAreaElement} Control */
 /**
  * Runs user and platform validation requests against their captured workbench selection.
  * @param {{
@@ -21,7 +21,7 @@ import { sendAgentMessage, agentMessageTimeoutMs } from "./agent-message-submiss
  *   agentModelConfigurationErrorMessage:(error:unknown)=>string, showAgentModelGuidance:(message:string)=>boolean, claimBusy:(action:string,message:string,id:string,operation:string)=>unknown,
  *   releaseBusy:(claim:unknown)=>void, taskBusyAction:(id:string)=>unknown, agentSendIsStopMode:()=>boolean,
  *   autoGrowComposerInput:()=>void, updateAgentSendDisabled:()=>void,
- *   runAction:(action:()=>Promise<unknown>, options:{actionId:string,busyText:string,taskId:string})=>unknown,
+ *   runAction:(action:()=>Promise<unknown>, options:{actionId:string,busyText:string,taskId?:string})=>unknown,
  *   setActionStatus:(message:string,tone:string,detail?:string)=>void, setAgentComposerNotice:(message:string,tone?:string)=>void,
  *   onOptimisticMessagesChanged:()=>void,
  *   agentEffort:()=>string, agentAcceptanceModeValue:()=>string,
@@ -414,8 +414,29 @@ export function createAgentValidationConversation({
     return ["scanned", "executed", "writing_artifacts", "review_required"].includes(status);
   }
 
+  function bindMaterialUpload() {
+    $("riskMaterialUploadButton").onclick = () => {
+      if (
+        (
+          !selectedTaskIsRiskAnalysisAgent()
+          && !selectedTaskNeedsManualRiskIntake()
+        )
+        || taskBusyAction(taskSession.taskId) === "agent"
+      ) return;
+      $("riskMaterialUploadInput")?.click();
+    };
+    $("riskMaterialUploadInput").addEventListener("change", (event) => {
+      const files = (/** @type {HTMLInputElement} */ (event.currentTarget)).files;
+      if (!files?.length) return;
+      runAction(
+        () => uploadRiskAnalysisMaterials(files),
+        { actionId: "agent", busyText: "正在上传并校验风险分析材料..." },
+      );
+    });
+  }
+
   return {
-    handleAgentMaterialSelectionRequest, startAgentValidation, uploadRiskAnalysisMaterials,
+    bindMaterialUpload, handleAgentMaterialSelectionRequest, startAgentValidation, uploadRiskAnalysisMaterials,
     dispatchAgentValidation, stopAgentValidation, stopAgentValidationByMessage, waitForAgentValidation,
   };
 }

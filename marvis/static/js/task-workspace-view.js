@@ -18,6 +18,7 @@ function requestLayoutSync(callback, requestFrame = globalThis.requestAnimationF
   }
 }
 
+/** @param {{now?: Date, getElementById?: (id: string) => HTMLElement|null}} [options] */
 export function updateWorkspaceGreeting({ now = new Date(), getElementById } = {}) {
   const get = getElementById || elementGetter();
   const greeting = workspaceGreetingForHour(now.getHours());
@@ -86,6 +87,10 @@ export function bindTaskSnapshotActions({ getElementById, getTask, revealDirecto
   });
 }
 
+/**
+ * @param {{selectedTask?: Record<string, any>|null, getElementById?: (id: string) => HTMLElement|null,
+ *   taskTypeLabel?: (type: string) => string, taskKindIconHtml?: (task: any) => string, runModeLabel?: (mode: string) => string}} [options]
+ */
 export function renderTaskSnapshot({
   selectedTask = null,
   getElementById,
@@ -119,6 +124,12 @@ export function renderTaskSnapshot({
   ].join(""));
 }
 
+/**
+ * @param {{selectedTask?: Record<string, any>|null, selectedTaskId?: string|null, getElementById?: (id: string) => HTMLElement|null,
+ *   taskDisplayName?: Function, renderTaskSnapshot?: Function, setActionStatus?: Function, updateGreeting?: Function,
+ *   statusOverride?: Record<string, any>|null, setTaskFailureActionStatus?: Function, taskActionStatusSnapshot?: Function,
+ *   syncTaskHeroGlassLayout?: Function, requestFrame?: Function}} [options]
+ */
 export function renderCurrentTaskWorkspace({
   selectedTask = null,
   selectedTaskId = "",

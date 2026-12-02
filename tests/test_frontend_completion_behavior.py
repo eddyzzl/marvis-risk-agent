@@ -65,6 +65,8 @@ def test_report_message_actions_follow_actual_readiness_and_scoped_click_dispatc
     _run(r'''
 let busy='';const task={id:'child',status:'succeeded',report_available:true};
 const workbenchTask=()=>task;const taskBusyAction=()=>busy;
+import {createValidationStepActions} from './marvis/static/js/validation-step-actions.js';
+const {completedReportReadyForDownloads}=createValidationStepActions({workbenchTask,taskBusyAction});
 import {createConversationArtifacts} from './marvis/static/js/conversation-artifacts.js';
 const {agentMessageValidationArtifactsHtml}=createConversationArtifacts({taskSession,completedReportReadyForDownloads});
 const message={stage:'word_report_ready',metadata:{report_ready:true}};
@@ -89,7 +91,7 @@ for(const id of actionIds) handleArtifactActionClick({target:{closest:()=>({data
 assert.deepEqual(calls.map(call=>call[1].actionId),actionIds);
 inside=false;handleArtifactActionClick({target:{closest:()=>({dataset:{artifactAction:'downloadWordReport'}})},preventDefault(){throw Error('outside');}});
 assert.equal(calls.length,3);
-''', 'function completedReportReadyForDownloads(')
+''')
 
 
 def test_report_readiness_change_rebuilds_the_same_message_with_real_artifact_markup():
@@ -102,6 +104,8 @@ const task={id:'single',task_type:'validation',run_mode:'agent',status:'succeede
 taskSession.selectTask(task);taskSession.replaceMessages(taskSession.requests.capture(),[
  {id:'ready-message',role:'assistant',stage:'word_report_ready',metadata:{report_ready:true},content:'完成'}]);
 const workbenchTask=()=>task,taskBusyAction=()=>'';
+import {createValidationStepActions} from './marvis/static/js/validation-step-actions.js';
+const {completedReportReadyForDownloads}=createValidationStepActions({workbenchTask,taskBusyAction});
 const conversationArtifacts=createConversationArtifacts({taskSession,completedReportReadyForDownloads});
 const agentMessageDisplay=createAgentMessageDisplay();
 const agentMessageHtml=createMessageRendererFixture(taskSession,{agentMessageDisplay,conversationArtifacts});
@@ -125,7 +129,7 @@ const draft={id:'draft',role:'assistant',stage:'word_conclusion_draft',metadata:
 assert.match(agentMessageHtml(draft,undefined,{isLatestReportDraft:false}),/这一版报告草稿已被后面的新版本取代/);
 assert.doesNotMatch(agentMessageHtml(draft,undefined,{isLatestReportDraft:false}),/data-report-draft-slot/);
 assert.match(agentMessageHtml(draft,undefined,{isLatestReportDraft:true}),/data-report-draft-slot/);
-''', 'function completedReportReadyForDownloads(')
+''')
 
 
 def test_app_table_consumers_use_presented_cells_and_field_lists_without_relabeling_raw_names():

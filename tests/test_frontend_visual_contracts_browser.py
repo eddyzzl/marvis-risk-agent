@@ -867,3 +867,24 @@ def test_create_scorecard_posts_sampling_only_when_explicit(visual_browser):
                 assert payload["woe_weight_mode"] == "sampling"
             else:
                 assert "woe_weight_mode" not in payload
+
+
+def test_desktop_search_shortcut_and_copy_preserve_the_raw_material_path(visual_browser):
+    from playwright.sync_api import expect
+
+    raw_path = "/tmp/MARVIS 合成材料/<验证 02>"
+    with visual_page(visual_browser, task={"task_type": "validation", "source_dir": raw_path}) as page:
+        search = page.locator("#taskSearchInput")
+        mac = page.evaluate("() => /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)")
+        page.keyboard.press("Meta+k" if mac else "Control+k")
+        expect(search).to_be_focused()
+        search.fill("合成检索")
+        search.press("Escape")
+        expect(search).to_have_value("")
+        expect(page.locator("#taskSearchToggle")).to_be_focused()
+        copy = page.locator("#taskSnapshot [data-copy]")
+        if not copy.is_visible():
+            page.locator("#taskHeroToggle").click()
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+        copy.click()
+        assert page.evaluate("() => navigator.clipboard.readText()") == raw_path

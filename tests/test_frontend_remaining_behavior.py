@@ -136,9 +136,12 @@ def test_manual_step_button_blocks_unconfirmed_contract_and_labels_finished_step
     app_node('''
 const taskSession={taskId:'t',panels:{contract:{taskId:'t',value:{status:'pending_confirmation'}}}};
 let runnable=true;
-const selectedTaskIsAgentMode=()=>false,completedReportReadyForDownloads=()=>false;
-const selectedTaskIsBusy=()=>false,stepStopAction=()=>null,canRunStepAction=()=>runnable;
-const recommendedAction=()=>'',usesPmmlScoringWorkflow=()=>true,workbenchTaskId=()=> 't';
+import {createValidationStepActions} from './marvis/static/js/validation-step-actions.js';
+const {stepActionButtonHtml}=createValidationStepActions({
+  taskSession,workbenchTask:()=>({id:'t'}),workbenchTaskId:()=> 't',taskBusyAction:()=>null,taskServerBusyAction:()=>null,
+  selectedTaskIsBusy:()=>false,selectedTaskIsAgentMode:()=>false,canRunStepAction:()=>runnable,
+  recommendedAction:()=>null,usesPmmlScoringWorkflow:()=>true,
+});
 ''', '''
 let html=stepActionButtonHtml({action:'notebook'});
 assert.match(html,/ disabled/);assert.match(html,/请先确认上面的验证字段/);
@@ -147,7 +150,7 @@ assert.doesNotMatch(stepActionButtonHtml({action:'notebook'}),/ disabled/);
 runnable=false;
 assert.match(stepActionButtonHtml({action:'notebook'},'succeeded'),/这一步已完成/);
 assert.match(stepActionButtonHtml({action:'notebook'},'pending'),/请先完成上一步/);
-''', 'function stepActionBlockedReason(', 'function stepActionButtonHtml(')
+''')
 
 
 def test_failed_manual_action_toasts_reason_and_always_releases_busy():
