@@ -40,6 +40,7 @@ def _gate(kind="screen", revision=1):
         metadata["modeling_setup"] = {
             "target_type": "binary", "recipe": "lgb", "recipes": ["lgb"],
             "eligible_algorithms": ["lgb"], "n_trials": 12, "feature_count": 60,
+            "sample_weight_candidates": ["sample_w"],
             "split_summary": {"split_col": "split", "split_counts": {"train": 80, "test": 20}},
         }
     message = {
@@ -175,4 +176,18 @@ def test_app_gate_conflict_loads_new_message_and_plan_before_reenabling_actions(
     }[kind]
     page.locator(selector).first.wait_for()
     assert state['plan_reads'] > before['plan_reads']
+    assert errors == []
+
+def test_modeling_gate_posts_sampling_mode_with_its_weight_column(gate_page):
+    page, state, errors, open_gate = gate_page
+    open_gate("modeling")
+    page.locator('[data-modeling-step-jump="tuning"]').click()
+    mode = page.locator(".modeling-woe-weight-mode")
+    assert mode.is_disabled() and mode.input_value() == "frequency"
+    page.locator('.modeling-weight-pick[value="sample_w"]').check()
+    mode.select_option("sampling")
+    page.locator('[data-modeling-step-jump="review"]').click()
+    page.locator("[data-modeling-weight-adjust]").click()
+    page.get_by_text("待确认版本 2", exact=True).wait_for()
+    assert state["posts"][0]["adjust_params"] == {"sample_weight_col": "sample_w", "woe_weight_mode": "sampling"}
     assert errors == []

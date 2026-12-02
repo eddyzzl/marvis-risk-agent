@@ -20,6 +20,7 @@ export function renderModelingSetupPanel(message, options = {}) {
     : [];
   const selected = String(setup.sample_weight_col || "");
   const currentTargetType = String(setup.target_type || "binary");
+  const sampling = setup.woe_weight_mode === "sampling";
   const interactive = options.interactive !== false;
   const disabledAttr = interactive ? "" : " disabled aria-disabled=\"true\"";
   const uniqueCandidates = [...new Set(selected ? [selected, ...candidates] : candidates)];
@@ -253,6 +254,12 @@ export function renderModelingSetupPanel(message, options = {}) {
     <div class="modeling-weight-control">
       <span>样本权重</span>
       <div class="modeling-weight-options" role="radiogroup" aria-label="样本权重列">${optionRows}</div>
+      <label>WOE 权重口径
+        <select class="modeling-woe-weight-mode" data-current-mode="${sampling ? "sampling" : "frequency"}"${interactive && selected && currentTargetType === "binary" ? "" : " disabled"}>
+          <option value="frequency">频数权重（默认）</option>
+          <option value="sampling"${sampling ? " selected" : ""}>抽样权重（按相对比例）</option>
+        </select>
+      </label>
     </div>
   </div>`;
   const diagnostics = Array.isArray(setup.sample_weight_diagnostics)
@@ -473,6 +480,11 @@ function collectModelingSetupAdjustParams(form) {
   const sampleWeightCol = picked ? String(picked.value || "").trim() : "";
   const currentWeight = String(form.dataset.modelingCurrentWeight || "").trim();
   if (sampleWeightCol !== currentWeight) params.sample_weight_col = sampleWeightCol;
+  const mode = form.querySelector(".modeling-woe-weight-mode");
+  if (mode) {
+    const value = sampleWeightCol && !mode.disabled ? mode.value : "frequency";
+    if (value !== mode.dataset.currentMode) params.woe_weight_mode = value;
+  }
   return params;
 }
 
@@ -735,6 +747,14 @@ export function activateModelingJourneyStep(form, requestedStep) {
 export function handleModelingSetupInteraction(event) {
   const form = event.target?.closest?.(".modeling-setup-panel");
   if (!form || form.dataset.modelingReadonly === "true") return;
+  if (event.type === "input" && event.target?.matches?.(".modeling-weight-pick, .modeling-target-select")) {
+    const mode = form.querySelector(".modeling-woe-weight-mode");
+    if (mode) {
+      const binary = form.querySelector(".modeling-target-select")?.value === "binary";
+      mode.disabled = !binary || !form.querySelector(".modeling-weight-pick:checked")?.value;
+      if (mode.disabled) mode.value = "frequency";
+    }
+  }
   if (event.type === "input" && event.target?.matches?.(".modeling-n-trials-input")) {
     const value = String(event.target.value || "-");
     const liveValue = form.querySelector('[data-modeling-live-value="trials"]');

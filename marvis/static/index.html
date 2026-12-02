@@ -394,6 +394,7 @@
               <select id="modelSampleWeightPolicy" aria-label="样本权重策略">
                 <option value="none">不使用样本权重</option>
                 <option value="explicit">指定权重列</option>
+                <option id="modelSamplingWeightOption" value="sampling" disabled>指定权重列（WOE 抽样权重）</option>
               </select>
               <input
                 id="modelSampleWeightCol"
@@ -3615,6 +3616,13 @@
                             data-candidate-lab-field="scorecard_model_sample_weight_col"
                             placeholder="可选；不能与建模特征重复"
                           >
+                        </label>
+                        <label class="candidate-lab-field">
+                          <span>WOE 权重口径</span>
+                          <select data-candidate-lab-field="scorecard_model_woe_weight_mode">
+                            <option value="frequency">频数权重（默认）</option>
+                            <option value="sampling">抽样权重（按相对比例）</option>
+                          </select>
                         </label>
                         <div class="candidate-lab-field-grid">
                           <label class="candidate-lab-field">
