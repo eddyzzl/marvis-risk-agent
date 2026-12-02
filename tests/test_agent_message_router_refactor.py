@@ -98,12 +98,12 @@ CASES = [
     Scenario("materials", behavior={"materials": True}),
     Scenario("materials_active", behavior={"materials": True, "active_job": True}),
     Scenario("exact_report_no_model", behavior={"pending": True, "exact_report": True}),
-    Scenario("rerun_scan_continue", behavior={"rerun_stage": "scan", "continue": True}),
+    Scenario("rerun_scan_continue", payload={"content": "重新扫描材料并继续验证"}, behavior={"rerun_stage": "scan", "continue": True}),
     Scenario("rerun_report_regenerate", behavior={"rerun_stage": "word_conclusion_draft", "regenerate": True}),
-    Scenario("rerun_report_generic", behavior={"rerun_stage": "word_conclusion_draft"}),
+    Scenario("rerun_report_generic", payload={"content": "重新写报告"}, behavior={"rerun_stage": "word_conclusion_draft"}),
     Scenario("rerun_report_revision", behavior={"rerun_stage": "word_conclusion_draft", "revision": True}),
     Scenario("revision_clarifies_without_reset", behavior={"rerun_stage": "word_conclusion_draft", "revision": True, "revision_clarification": ("ambiguous field", "invalid_field")}),
-    Scenario("rerun_active", behavior={"rerun_stage": "metrics", "active_job": True}),
+    Scenario("rerun_active", payload={"content": "重跑第三步"}, behavior={"rerun_stage": "metrics", "active_job": True}),
     Scenario("pending_regenerate", behavior={"pending": True, "regenerate": True}),
     Scenario("pending_semantic_confirm_empty", behavior={"pending": True, "semantic": {}}),
     Scenario("pending_semantic_declined_chat", behavior={"pending": True}),
@@ -248,13 +248,13 @@ def _run(monkeypatch, scenario, *, original):
         "looks_like_accept_suggested_contracts": "batch_confirm", "confirmation_is_explicitly_withheld": "withheld",
         "is_labeling_deterministic_turn": "labeling", "is_portfolio_deterministic_turn": "portfolio",
         "is_agent_material_reselection_intent": "materials", "is_agent_report_confirm_intent": "exact_report",
-        "is_continue_validation_intent": "continue", "is_agent_report_regenerate_intent": "regenerate",
+        "text_may_request_stop": "stop", "is_agent_report_regenerate_intent": "regenerate",
         "is_agent_report_revision_intent": "revision", "is_agent_advance_intent": "advance", "is_confirm": "confirm",
     }
     with monkeypatch.context() as patch:
         for name, key in predicates.items():
             patch.setattr(router, name, fixed(name, behavior.get(key, False)))
-        for name in ("require_agent_task", "require_wired_agent_task_type", "_validate_confirmation_snapshot", "_validate_ui_action_contract", "_domain_strategy_input"):
+        for name in ("require_agent_task", "require_wired_agent_task_type", "_validate_confirmation_snapshot", "_validate_ui_action_contract", "_domain_strategy_input", "is_exact_rerun", "is_rerun_and_continue"):
             patch.setattr(router, name, traced(name, getattr(router, name)))
         for name, dto in ((name, getattr(payload, name)) for name in DTOS):
             if dto is not None:
@@ -297,6 +297,7 @@ def _run(monkeypatch, scenario, *, original):
         before_task = vars(task).copy()
         if original:
             namespace = vars(router).copy()
+            namespace["is_continue_validation_intent"] = fixed("is_continue_validation_intent", behavior.get("continue", False))
             exec(compile((BASELINE / "post_agent_message_once.py.txt").read_text(), "frozen_m6_http", "exec"), namespace)
             operation = namespace["_post_agent_message_once"]
         else:
@@ -321,11 +322,40 @@ def test_frozen_http_baseline_is_pinned():
     assert hashlib.sha256((BASELINE / "post_agent_message_once.py.txt").read_bytes()).hexdigest() == manifest["function_sha256"]
 
 
+def _expected_current_trace(baseline, scenario):
+    """Apply only M5's declared predicate changes to the frozen execution trace."""
+    events = []
+    # A conflicting structured instruction can veto execution. Only a direct stop
+    # command later in the route can actually cancel the task.
+    first_stop_is_veto = bool(scenario.payload.keys() & {
+        "ui_action", "business_objective", "strategy_input", *DTOS,
+    })
+    extra_rerun_checks = {
+        "rerun_report_regenerate": ["is_agent_report_regenerate_intent"],
+        "rerun_report_revision": ["is_agent_report_regenerate_intent", "is_agent_report_revision_intent"],
+        "revision_clarifies_without_reset": ["is_agent_report_regenerate_intent", "is_agent_report_revision_intent"],
+    }
+    for event in baseline["events"]:
+        name = event["name"]
+        if name == "is_stop_validation_intent" and first_stop_is_veto:
+            event = {**event, "name": "text_may_request_stop"}
+            first_stop_is_veto = False
+        elif name == "is_continue_validation_intent":
+            event = {**event, "name": "is_rerun_and_continue"}
+        events.append(event)
+        if name == "rerun_stage" and scenario.behavior.get("rerun_stage"):
+            # Exact commands short circuit. Report generation and revision use
+            # their own predicates before any semantic review or state change.
+            for check in ["is_exact_rerun", *extra_rerun_checks.get(scenario.name, [])]:
+                events.append({**event, "name": check})
+    return {**baseline, "events": events}
+
+
 @pytest.mark.parametrize("scenario", CASES, ids=lambda scenario: scenario.name)
 def test_http_entry_matches_frozen_outcome_events_and_mutations(monkeypatch, scenario):
     before = _run(monkeypatch, scenario, original=True)
     after = _run(monkeypatch, scenario, original=False)
-    assert after == before
+    assert after == _expected_current_trace(before, scenario)
     assert after["payload_after"] == after["payload_before"]
     expected_errors = {
         "objective_ui_conflict": 422, "objective_stop_empty_order": 422,
@@ -384,7 +414,37 @@ def test_http_entry_preserves_exception_status_detail_cause_and_prior_effects(mo
     scenario = Scenario(base.name, base.task_type, base.payload, base.behavior, base.run_mode, event)
     before = _run(monkeypatch, scenario, original=True)
     after = _run(monkeypatch, scenario, original=False)
-    assert after == before
+    assert after == _expected_current_trace(before, scenario)
     assert after["error"]["status"] == 418
     assert after["error"]["detail"] == {"event": event, "reason": "fixed failure"}
     assert after["error"]["cause"]["message"] == "fixed dependency cause"
+
+
+@pytest.mark.parametrize("authorized", [False, True])
+def test_free_text_rerun_reviews_the_target_before_any_reset(monkeypatch, authorized):
+    evidence = {"authorized": True, "stage": "metrics"} if authorized else None
+    scenario = Scenario("free_text_rerun", payload={"content": "这批数据的指标需要再算一次"},
+                        behavior={"rerun_stage": "metrics", "semantic": evidence})
+    result = _run(monkeypatch, scenario, original=False)
+    names = [event["name"] for event in result["events"]]
+    start = names.index("rerun_stage")
+    assert names[start:start + 5] == [
+        "rerun_stage", "is_exact_rerun", "is_agent_report_regenerate_intent",
+        "is_agent_report_revision_intent", "semantic_review",
+    ]
+    assert result["events"][start + 4]["kwargs"] == {
+        "instruction": scenario.payload["content"], "model_id": None, "effort": None,
+        "target_stage": "metrics", "rerun": True,
+    }
+    assert result["payload_after"] == result["payload_before"]
+    if authorized:
+        assert names[start + 5:start + 8] == ["active_guard", "require_reached", "is_rerun_and_continue"]
+        assert names[-2:] == ["reset", "validation_dispatch"]
+        assert result["response"]["status"] == "validation_dispatch"
+        assert result["messages"][-1]["metadata"]["semantic_authorization"] == evidence
+        assert result["task_after"]["revision"] == result["task_before"]["revision"] + 1
+    else:
+        assert all(name not in names for name in ("active_guard", "require_reached", "reset", "validation_dispatch"))
+        assert result["response"]["status"] == "message_saved"
+        assert "chat_answer" in names
+        assert result["task_after"] == result["task_before"]
