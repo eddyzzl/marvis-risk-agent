@@ -397,6 +397,9 @@ def _ground_refinement_request(
         isinstance(draft, _contracts.StandardWorkflowRequestDraft)
         and draft.workflow == "strategy_project_context"
     ):
+        if draft is None:
+            # A validated clarification proposes no workflow to reject.
+            return result
         return _contracts._clarification(
             "原话明确要求整理当前项目现状或历史策略，只能编译为 "
             "strategy_project_context；不能改路由到样本、候选分析、报告或通用策略生命周期。",

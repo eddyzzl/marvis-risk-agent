@@ -380,3 +380,32 @@ def test_pending_context_unavailable_answer_is_null_and_ambiguous_answer_clarifi
         "status_fields"
     ]
     assert all(field["value"] is None for field in status_fields.values())
+
+
+def test_project_context_asks_for_cutoff_before_binding_corrected_message(tmp_path, monkeypatch):
+    client = TestClient(create_app(tmp_path / "workspace"))
+    task_id, _ = _create_task(client, tmp_path)
+    messages_url = f"/api/tasks/{task_id}/agent/messages"
+    plan_url = f"/api/tasks/{task_id}/plans"
+    question = "请补充本次整理的截止日期（YYYY-MM-DD）。"
+    draft = _ProjectContextLLM({
+        "as_of": "2026-06-30", "scope": "合成测试项目", "business_context": {},
+        "explicit_unavailable": [], "external_report_filenames": [],
+    })
+    clients = iter((SimpleNamespace(complete=lambda **kwargs: json.dumps({"clarification": question})), draft))
+    monkeypatch.setattr("marvis.agent.validation_app_service.driver_llm_client", lambda request, task: next(clients))
+    incomplete = "请整理策略项目现状，范围是合成测试项目。"
+    first = client.post(messages_url, json={"content": incomplete})
+    assert first.status_code == 202
+    assert first.json()["status"] == "clarification_required"
+    assert first.json()["messages"][-1]["content"] == question
+    assert client.get(plan_url).json()["plans"] == []
+
+    corrected = "请整理策略项目现状，截止 2026-06-30，范围是合成测试项目。"
+    second = client.post(messages_url, json={"content": corrected})
+    assert second.status_code == 202
+    plan_item, = client.get(plan_url).json()["plans"]
+    plan = client.app.state.plan_repo.load_plan(plan_item["id"])
+    assert plan.template_id == "strategy_project_context"
+    assert plan.steps[0].inputs["as_of"] == "2026-06-30"
+    assert plan.steps[0].inputs["user_message_ref"]["content_hash"] == hashlib.sha256(corrected.encode()).hexdigest()

@@ -174,9 +174,21 @@ def test_project_context_grounding_rejects_a_hallucinated_parent_directory() -> 
     )
 
 
-def test_project_context_subject_cannot_be_misrouted_by_the_llm() -> None:
+@pytest.mark.parametrize(("utterance", "question"), [
+    ("请梳理当前策略项目现状。", "请说明本次整理的截止日期（YYYY-MM-DD）。"),
+    ("请梳理当前策略项目现状，截止 2026-06-30。", "请明确本次限定的项目范围。"),
+])
+def test_project_context_preserves_an_actual_clarification(utterance, question):
+    result = compile_strategy_request(utterance, allowed_columns=(), llm=_FakeLLM({"clarification": question}))
+
+    assert result.draft is None
+    assert result.clarification == question
+
+
+@pytest.mark.parametrize("utterance", ["整理当前项目现状。", "整理当前项目现状，截止 2026-06-30。"])
+def test_project_context_subject_cannot_be_misrouted_by_the_llm(utterance: str) -> None:
     result = compile_strategy_request(
-        "整理当前项目现状，截止 2026-06-30。",
+        utterance,
         allowed_columns=(),
         llm=_FakeLLM(
             {
