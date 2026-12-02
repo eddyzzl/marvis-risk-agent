@@ -111,3 +111,10 @@ def workflow_intent_prompt(goal, task_context, candidates):
         "goal": str(user_instruction(goal)), "task_context": structural_summary(task_context),
         "candidates": list(candidates),
     })
+
+
+def strategy_operation_prompt(instruction):
+    from marvis.strategy_workflow_ids import strategy_operation_candidates
+
+    return _mint_prompt({"instruction": str(user_instruction(instruction)),
+                         "candidates": list(strategy_operation_candidates())})

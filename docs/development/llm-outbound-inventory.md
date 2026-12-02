@@ -30,7 +30,7 @@
 | `marvis/agent/instruction_router.py` | `_recover_declared_selection_decision` | `router` | `llm_outbound.gate_review_prompt` |
 | `marvis/agent/llm_turn_budget.py` | `complete` | 由上游原样传入 | 不生成或修改提示词：非原生客户端的单轮预算包装，先计数并检查截止时间，再原样转发调用方已生成的请求；原生客户端在 `llm_client.complete` 内读取同一预算 |
 | `marvis/agent/semantic_authorization.py` | `review_semantic_authorization` | `semantic_authorization_reviewer` | `llm_outbound.gate_instruction_prompt` |
-| `marvis/intent_routing.py` | `_invoke_and_parse` | 由参数传入 | `llm_outbound_intent.semantic_intent_prompt`、`workflow_intent_prompt` |
+| `marvis/intent_routing.py` | `_invoke_and_parse` | 由参数传入 | `llm_outbound_intent.semantic_intent_prompt`、`workflow_intent_prompt`、`strategy_operation_prompt` |
 | `marvis/intent_routing.py` | `_invoke_and_parse` | `<caller>_repair` | `llm_outbound_intent.semantic_intent_repair_prompt` |
 | `marvis/agent/service.py` | `_summarize_stage` | `validation_stage_<stage>` | 按 stage/version 使用 `llm_outbound_scan.scan_prompt`、`llm_outbound_validation.pmml_scoring_prompt` / `reproducibility_prompt` / `validation_metrics_summary_prompt`；只发送类型化检查状态或聚合指标 |
 | `marvis/agent/service.py` | `_summarize_stage` | `validation_stage_<stage>_repair` | `llm_outbound_validation.validation_metrics_summary_prompt`：沿用聚合投影，只追加固定缺失章节与经过历史上下文适配器的摘要 |

@@ -1390,3 +1390,28 @@ def test_candidate_json_schema_is_closed_and_prompt_forbids_generated_results() 
     assert "禁止输出 strategy_spec" in system_prompt
     prompt = llm.calls[0]["user_prompt"]
     assert "禁止输出 strategy_spec、规则、动作、默认动作、推荐值或计算指标" in prompt
+
+
+@pytest.mark.parametrize("raw", [
+    '{"operation":"backtest","operation":"report","strategy_type":"approval"}',
+    '{"operation":"backtest","strategy_type":"approval"} {"operation":"report","strategy_type":"approval"}',
+    '{"operation":"analyze","strategy_type":"approval","max_bad_rate":1e999}',
+])
+def test_ambiguous_wire_decisions_cannot_become_a_strategy_after_repair(raw):
+    llm = _SequencedLLM(raw, {"operation": "report", "strategy_type": "approval"})
+    result = compile_strategy_request("回测审批策略", allowed_columns=[], llm=llm)
+    assert result.draft is None and result.clarification_code == "strategy_operation_ambiguous"
+    assert len(llm.calls) == 1
+
+
+@pytest.mark.parametrize("first,second", [
+    ({"operation": "backtest", "strategy_type": "approval", "ks": 0.5},
+     {"operation": "report", "strategy_type": "approval"}),
+    ({"operation": "backtest", "strategy_type": "approval", "ks": 0.5},
+     {"operation": "backtest", "strategy_type": "segmentation"}),
+])
+def test_generic_format_repair_must_keep_recognized_strategy_identity(first, second):
+    llm = _SequencedLLM(first, second)
+    result = compile_strategy_request("回测审批策略", allowed_columns=[], llm=llm)
+    assert result.draft is None and result.clarification_code == "strategy_operation_ambiguous"
+    assert len(llm.calls) == 2

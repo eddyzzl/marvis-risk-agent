@@ -691,6 +691,35 @@ def _handle_structured_strategy_request_turn(
     )
 
 
+def _unconfirmed_strategy_operation(repo, task):
+    return responses_lane._strategy_request_clarification_response(
+        repo, task, code="strategy_operation_not_confirmed",
+        message="独立复核未确认同一策略操作及类型，请明确需要执行的操作。",
+    )
+
+
+def _review_strategy_operation(runtime, repo, task, text):
+    from marvis.intent_routing import review_compiled_intent
+    from marvis.llm_outbound import application_schema
+    from marvis.llm_outbound_intent import strategy_operation_prompt
+    from marvis.llm_prompts import STRATEGY_OPERATION_REVIEW_SYS
+    from marvis.strategy_workflow_ids import strategy_operation_candidates
+
+    try:
+        before = semantic_lane._semantic_intent_state_snapshot(runtime, repo, task)
+        operation = review_compiled_intent(
+            runtime.llm_client, prompt_spec=STRATEGY_OPERATION_REVIEW_SYS,
+            caller="strategy_operation_reviewer", user_prompt=strategy_operation_prompt(text),
+            schema=application_schema("strategy_operation_intent"), instruction=text,
+            allowed=strategy_operation_candidates(),
+        )
+        if before == semantic_lane._semantic_intent_state_snapshot(runtime, repo, task):
+            return operation
+    except Exception:
+        pass
+    return "none"
+
+
 def _maybe_handle_strategy_request_turn(
     runtime: contracts_lane.DriverTurnRuntime,
     repo: TaskRepository,
@@ -748,7 +777,7 @@ def _maybe_handle_strategy_request_turn(
         return _run_confirmed_strategy_request(runtime, repo, task, pending)
     if (
         pending is not None
-        and strategy_contracts_lane._STRATEGY_REQUEST_CANCEL_RE.search(text)
+        and strategy_contracts_lane._STRATEGY_REQUEST_CANCEL_RE.fullmatch(text.rstrip("。.!！").strip())
     ):
         repo.add_agent_message(
             task.id,
@@ -792,7 +821,7 @@ def _maybe_handle_strategy_request_turn(
         conversation
     )
     if nan_confirmation is not None:
-        if strategy_contracts_lane._STRATEGY_DROP_NAN_CANCEL_RE.search(text):
+        if strategy_contracts_lane._STRATEGY_DROP_NAN_CANCEL_RE.fullmatch(text.rstrip("。.!！").strip()):
             repo.add_agent_message(
                 task.id,
                 role="user",
@@ -812,7 +841,7 @@ def _maybe_handle_strategy_request_turn(
                 },
             )
             return responses_lane.join_turn_response(repo, task.id)
-        if strategy_contracts_lane._STRATEGY_DROP_NAN_CONFIRM_RE.search(text):
+        if text.rstrip("。.!！").strip() == strategy_sample_lane._nan_label_command(nan_confirmation):
             repo.add_agent_message(
                 task.id,
                 role="user",
@@ -826,7 +855,7 @@ def _maybe_handle_strategy_request_turn(
                 task,
                 nan_confirmation,
             )
-        if is_confirm(text):
+        if is_confirm(text) or not _is_strategy_request_intent(text):
             repo.add_agent_message(
                 task.id,
                 role="user",
@@ -1002,20 +1031,23 @@ def _maybe_handle_strategy_request_turn(
             field_directions=None if preview is None else getattr(preview, "field_directions", None),
             llm=runtime.llm_client,
         )
+    review_operation = force_intent and runtime.require_semantic_text_authorization
     if compilation.draft is None:
-        if is_strategy_development_request(text):
+        if compilation.clarification_code != "strategy_operation_ambiguous" and is_strategy_development_request(text):
             # A development request needs only business slots; read them from
             # the user's own words and the task contract instead of looping on
             # a compiler clarification the user cannot answer precisely.
+            slots = merge_development_slots(_task_contract_development_slots(task), parse_development_slots(text))
+            strategy_type = slots.get("strategy_type")
+            if (review_operation and strategy_type and
+                    _review_strategy_operation(runtime, repo, task, text) != f"develop/{strategy_type}"):
+                return _unconfirmed_strategy_operation(repo, task)
             return _continue_strategy_development(
                 runtime,
                 repo,
                 task,
                 request_text=text,
-                slots=merge_development_slots(
-                    _task_contract_development_slots(task),
-                    parse_development_slots(text),
-                ),
+                slots=slots,
                 compiled=None,
                 source_message=source_message,
                 preview=preview,
@@ -1031,6 +1063,11 @@ def _maybe_handle_strategy_request_turn(
             fields=compilation.clarification_fields,
         )
     draft = compilation.draft
+    if review_operation:
+        proposed = (draft.workflow if isinstance(draft, StandardWorkflowRequestDraft)
+                    else f"{draft.operation}/{draft.strategy_type}")
+        if _review_strategy_operation(runtime, repo, task, text) != proposed:
+            return _unconfirmed_strategy_operation(repo, task)
     if isinstance(draft, StandardWorkflowRequestDraft) and draft.workflow in {
         "strategy_sample_design",
         "strategy_sample_design_v2",

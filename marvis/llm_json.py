@@ -88,6 +88,37 @@ def decode_decision_json(text):
         raise ValueError("decision JSON exceeds nesting limit") from exc
 
 
+class AmbiguousDecisionObject(ValueError):
+    """A completion could select multiple operations or contains invalid decision values."""
+
+
+def decode_single_decision_object(raw):
+    """Accept one JSON object, including the established single-object model wrapper."""
+    if isinstance(raw, dict):
+        # Local structured providers can already return a decoded object.
+        return raw
+    if not isinstance(raw, str):
+        raise ValueError("decision is not text")
+    text = strip_thinking(raw).strip()
+    try:
+        try:
+            data = decode_decision_json(text)
+        except json.JSONDecodeError:
+            objects = _top_level_objects(text)
+            if objects and len(objects) > 1:
+                raise AmbiguousDecisionObject("multiple decision objects") from None
+            if not objects or text.startswith(("{", "[")) or objects[0] == text:
+                raise
+            data = decode_decision_json(objects[0])
+    except json.JSONDecodeError:
+        raise
+    except ValueError as exc:
+        raise AmbiguousDecisionObject("invalid or ambiguous decision") from exc
+    if not isinstance(data, dict):
+        raise ValueError("decision is not an object")
+    return data
+
+
 def load_json_object(raw: Any) -> tuple[dict[str, Any] | None, str | None]:
     """Load a JSON object from a strict or lightly wrapped LLM reply."""
     if isinstance(raw, dict):

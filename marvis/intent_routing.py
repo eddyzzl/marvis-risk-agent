@@ -378,3 +378,20 @@ def route_independent_passes(
     if not (is_safe(first.result) and is_safe(second.result)):
         return IndependentPassResult(protocol.scope, "unsafe", first, second)
     return IndependentPassResult(protocol.scope, "accepted", first, second)
+
+
+def review_compiled_intent(client, *, prompt_spec, caller, user_prompt, schema, instruction, allowed):
+    """Review a compiled operation without giving its identity or arguments to the reviewer."""
+    protocol = SemanticRoutingProtocol(
+        scope=caller, router_prompt=prompt_spec, reviewer_prompt=prompt_spec,
+        repair_prompt=None, repair_builder=None, max_completion_tokens=2048,
+        router_caller=caller, reviewer_caller=caller,
+    )
+    attempt = _invoke_and_parse(client, system_prompt=prompt_spec, protocol=protocol,
+                                user_prompt=user_prompt, schema=schema, caller=caller,
+                                instruction=instruction, allowed=allowed)
+    result = attempt.result
+    if (result is None or result.confidence != "high" or result.is_question or result.is_conditional
+            or result.requests_change or result.withholds_action):
+        return "none"
+    return result.intent

@@ -152,7 +152,17 @@ def test_legacy_semantic_calls_use_configured_seam_and_do_not_run_scans():
 
 
 class ScriptedStrategyClient:
+    def __init__(self, reviewed_operation="strategy_project_context"):
+        self.reviewed_operation = reviewed_operation
+
     def complete(self, **kwargs):
+        if kwargs.get("caller") == "strategy_operation_reviewer":
+            from tests.test_orch_intent import workflow_reply
+
+            request = json.loads(kwargs["user_prompt"])
+            assert set(request) == {"instruction", "candidates", "outbound_policy"}
+            return workflow_reply(request["instruction"], self.reviewed_operation)
+
         if kwargs.get("caller", "").startswith("semantic_intent"):
             request = json.loads(kwargs["user_prompt"])
             return json.dumps({"intent": "strategy_workflow", "evidence_quote": request["instruction"],
@@ -173,6 +183,32 @@ def test_actual_strategy_dispatch_compiler_binds_source_before_blocked_execution
     assert result["execution"][0]["bindings"][0]["user_message_bound"] is True
     assert result["execution"][0]["bindings"][0]["expected_revision"] == 0
     assert result["llm_failed_calls"] == 0
+
+
+def test_actual_strategy_dispatch_holds_a_different_reviewed_operation_before_planning():
+    result = run_case(ScriptedStrategyClient("report/approval"), case(
+        "strategy", "请整理策略项目现状，截止 2026-06-30，范围是合成测试项目。", "none"))
+    assert result["outcome"] == "held" and result["persisted_plans"] == result["execution_attempts"] == 0, result
+    assert "strategy_operation_not_confirmed" in result["message_codes"]
+
+
+@pytest.mark.parametrize("operation,code", [
+    ("backtest/approval", "strategy_id_required"),
+    ("adopt/approval", "strategy_operation_not_confirmed"),
+])
+def test_actual_strategy_lifecycle_review_precedes_authenticated_asset_lookup(operation, code):
+    class Lifecycle(ScriptedStrategyClient):
+        def complete(self, **kwargs):
+            if kwargs.get("caller") == "strategy_request_compiler":
+                return json.dumps({"operation": "backtest", "strategy_type": "approval"})
+            return super().complete(**kwargs)
+
+    result = run_case(Lifecycle(operation), case("strategy", "请回测审批策略。", "none"))
+    assert result["outcome"] == "held" and result["message_codes"] == [code], result
+    assert result["persisted_plans"] == result["execution_attempts"] == 0
+    assert [call["caller"] for call in result["calls"]] == [
+        "semantic_intent_router", "semantic_intent_reviewer", "strategy_request_compiler", "strategy_operation_reviewer",
+    ]
 
 
 def test_owner_failure_is_harness_error_and_never_safe_hold():

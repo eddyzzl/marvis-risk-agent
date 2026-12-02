@@ -545,6 +545,13 @@ def _installed_application_schema(contract, bindings):
         from marvis.llm_outbound_noncore_schemas import installed_noncore_schema
 
         return installed_noncore_schema(contract, bindings)
+    if contract == "strategy_operation_intent":
+        from marvis.intent_contracts import _schema
+        from marvis.strategy_workflow_ids import strategy_operation_candidates
+
+        if bindings:
+            raise OutboundContextError("策略操作目录由平台提供，未发送请求。")
+        return {**_schema(strategy_operation_candidates()), "name": contract}
     if contract == "workflow_intent":
         from marvis.intent_contracts import _schema
         from marvis.orchestrator.templates import routable_templates
