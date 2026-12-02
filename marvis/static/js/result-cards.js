@@ -6,13 +6,14 @@
 // (column_specs), so KS and AUC, which carry none, get no verdict.
 // Pure module: no DOM access at import time.
 import { escapeHtml } from "./ui-utils.js";
+import { tableCellSpec } from "./typed-result-cells.js";
 import { parseNumeric, psiTier } from "./render-metrics.js";
 
 const SPLIT_LABELS = { train: "训练", test: "测试", oot: "OOT" };
 const SPLIT_ORDER = ["train", "test", "oot"];
 const PSI_TIER_WORDS = { stable: "稳定", warn: "可接受", critical: "漂移显著" };
 const PSI_TIER_TONES = { stable: "good", warn: "warn", critical: "bad" };
-const DELTA_TIER_WORDS = { stable: "KS 变化小", warn: "KS 变化中", critical: "KS 变化大" };
+const DELTA_TIER_WORDS = { stable: "低风险", warn: "中风险", critical: "高风险" };
 // The platform's own result enums (marvis/validation/results.py): PMML scoring
 // is pass | failed; Notebook-vs-PMML consistency is pass | review | fail.
 const PMML_STATUS = { pass: { word: "通过", tone: "good" }, failed: { word: "未通过", tone: "bad" } };
@@ -149,29 +150,33 @@ function monthlyModel(trend) {
   };
 }
 
+function stressTier(table, row, column) {
+  const spec = tableCellSpec(table, row, column);
+  if (spec?.type !== "status") return "";
+  if (spec.tone === "bad") return "critical";
+  if (spec.tone === "warn") return "warn";
+  return spec.tone === "good" ? "stable" : "";
+}
+
 function stressModel(stress) {
   if (!stress) return null;
   const rows = Array.isArray(stress.rows) ? stress.rows : [];
   const baseIndex = headerIndex(stress, (header) => /baseline/i.test(header) && /^KS/i.test(header));
   const afterIndex = headerIndex(stress, (header) => /after/i.test(header));
   const deltaIndex = headerIndex(stress, (header) => /delta/i.test(header));
-  const psiIndex = (stress.headers || []).findIndex((header, index) => /^PSI/i.test(String(header || "")) && isPsiColumn(stress, index));
+  const psiIndex = headerIndex(stress, (header) => /^PSI/i.test(header));
   if (!rows.length || afterIndex < 0 || deltaIndex < 0) return null;
-  const deltaThresholds = specThresholds(stress, deltaIndex);
-  const psiThresholds = psiIndex >= 0 ? specThresholds(stress, psiIndex) : null;
-  const items = rows.map((row) => {
+  const items = rows.map((row, index) => {
     const delta = parseNumeric(cell(row, deltaIndex));
-    const psi = psiIndex >= 0 ? parseNumeric(cell(row, psiIndex)) : null;
-    const deltaTier = deltaThresholds && delta !== null ? psiTier(delta, deltaThresholds) : "";
     return {
       name: String(row?.[0] ?? ""),
       base: String(cell(row, baseIndex) ?? ""),
       after: String(cell(row, afterIndex) ?? ""),
       delta: String(cell(row, deltaIndex) ?? ""),
       deltaNumeric: delta,
-      deltaTier,
+      deltaTier: stressTier(stress, index, deltaIndex),
       psi: psiIndex >= 0 ? String(cell(row, psiIndex) ?? "") : "",
-      psiTier: psiThresholds && psi !== null ? psiTier(psi, psiThresholds) : "",
+      psiTier: stressTier(stress, index, psiIndex),
     };
   });
   const drops = items.filter((item) => item.deltaNumeric !== null && item.deltaNumeric < 0);

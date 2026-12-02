@@ -6,6 +6,7 @@ from marvis.formatting import period_text as _period_text
 from marvis.formatting import psi_reference_month_text as _psi_reference_month_text
 from marvis.formatting import ratio as _ratio
 from marvis.formatting import score_interval as _score_interval
+from marvis.validation.stress_risk import stress_ks_risk, stress_psi_risk
 
 LAYOUT_BY_KEY = {
     "IMAGE:overall_model_effect": "kpi_cards",
@@ -52,12 +53,10 @@ COLUMN_SPEC_BY_HEADER = {
     "PSI(环比)":      {"kind": "psi", "thresholds": PSI_THRESHOLDS},
     "PSI(较上一有样本月)": {"kind": "psi", "thresholds": PSI_THRESHOLDS},
     "PSI参考月":      {"kind": "text"},
-    "PSI vs baseline":{"kind": "psi", "thresholds": PSI_THRESHOLDS},
     # stress
     "类别":           {"kind": "text"},
     "KS_baseline":    {"kind": "text"},
     "KS_after":       {"kind": "databar", "color": "accent"},
-    "KS_delta":       {"kind": "psi", "thresholds": [0.01, 0.03]},
     # feature
     "排名":           {"kind": "text"},
     "特征":           {"kind": "text"},
@@ -214,12 +213,7 @@ def metric_table_sections_from_payload(payload: dict[str, Any]) -> list[dict[str
         {
             "title": "压力测试",
             "tables": [
-                _table(
-                    "IMAGE:pressure_ks_table",
-                    "压力测试",
-                    ["类别", "状态", "KS_baseline", "KS_after", "KS_delta", "PSI vs baseline"],
-                    _pressure_test_rows(_as_dict(stress_test.get("baseline")), per_category),
-                ),
+                _pressure_test_table(_as_dict(stress_test.get("baseline")), per_category),
                 _table(
                     "TEXT:stress_category_coverage",
                     "压力测试分类覆盖",
@@ -449,6 +443,31 @@ def _ranking_rows(rows: list[Any]) -> list[list[Any]]:
             _decimal(row.get("ks"), digits=4),
         ])
     return formatted_rows
+
+
+def _pressure_test_table(baseline: dict[str, Any], rows: list[Any]) -> dict[str, Any]:
+    categories = [row for row in rows if isinstance(row, dict)]
+    table = _table(
+        "IMAGE:pressure_ks_table", "压力测试",
+        ["类别", "状态", "KS_baseline", "KS_after", "KS_delta", "PSI vs baseline"],
+        _pressure_test_rows(baseline, categories),
+    )
+    # Use the unrounded recorded values. A category's two metric grades do not
+    # establish the overall model grade, which also requires complete coverage.
+    base_ks = _to_float(baseline.get("ks"))
+    cells = []
+    tones = {"low": "good", "medium": "warn", "high": "bad"}
+    for row in categories:
+        ks_risk = psi_risk = None
+        if row.get("status", "completed") == "completed" and row.get("error") is None:
+            after = _to_float(row.get("ks_after"))
+            if base_ks is not None and after is not None:
+                ks_risk = stress_ks_risk(base_ks, after)
+            psi_risk = stress_psi_risk(_to_float(row.get("psi_vs_baseline")))
+        grades = [{"type": "status", "tone": tones[risk]} if risk else {} for risk in (ks_risk, psi_risk)]
+        cells.append([None, None, None, None, *grades])
+    table["presentation"] = {"version": 1, "cells": cells}
+    return table
 
 
 def _pressure_test_rows(baseline: dict[str, Any], rows: list[Any]) -> list[list[Any]]:

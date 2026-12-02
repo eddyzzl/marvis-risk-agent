@@ -68,7 +68,10 @@ SECTIONS = [
             "title": "压力测试",
             "layout": "table",
             "headers": ["类别", "状态", "KS_baseline", "KS_after", "KS_delta", "PSI vs baseline"],
-            "column_specs": [{"kind": "text"}, {"kind": "text"}, {"kind": "text"}, {"kind": "databar"}, {"kind": "psi", "thresholds": [0.01, 0.03]}, {"kind": "psi", "thresholds": [0.02, 0.1]}],
+            "presentation": {"version": 1, "cells": [
+                [None]*4 + [{"type":"status", "tone":ks}, {"type":"status", "tone":psi}]
+                for ks, psi in [("bad", "bad"), ("good", "warn"), ("good","good")]
+            ]},
             "rows": [
                 ["内部特征", "完成", "0.3539", "0.2740", "-0.0799", "4.9903"],
                 ["睿智", "完成", "0.3539", "0.3797", "0.0258", "0.2150"],
@@ -124,7 +127,7 @@ def test_monthly_and_stress_rows_follow_the_payload_thresholds():
     assert stress["largestDrop"]["name"] == "内部特征"
     assert [(item["name"], item["deltaTier"], item["psiTier"]) for item in stress["items"]] == [
         ("内部特征", "critical", "critical"),
-        ("睿智", "warn", "critical"),
+        ("睿智", "stable", "warn"),
         ("腾讯云", "stable", "stable"),
     ]
 

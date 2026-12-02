@@ -72,3 +72,40 @@ def test_chart_readouts_and_distinct_token_labels():
                 expect(identity.locator("input")).to_have_attribute("type", "text")
         finally:
             browser.close()
+
+
+def test_stress_card_uses_recorded_risk_grades_and_leaves_ungraded_snapshots_neutral():
+    from marvis.metric_tables import metric_table_sections_from_payload
+    from playwright.sync_api import sync_playwright
+
+    sections = metric_table_sections_from_payload({"stress_test": {
+        "baseline": {"ks": .5}, "per_category": [
+            {"category": "a", "ks_after": .6, "ks_delta": .1, "psi_vs_baseline": .12},
+            {"category": "b", "ks_after": .400001, "ks_delta": -.099999, "psi_vs_baseline": .249999},
+            {"category": "c", "ks_after": .4, "ks_delta": -.1, "psi_vs_baseline": .25},
+        ],
+    }})
+    stress = next(section for section in sections if section["title"] == "压力测试")
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            with visual_page(browser, reduced_motion="reduce") as page:
+                statuses = page.evaluate("""async section => {
+                    const cards = await import('./static/js/result-cards.js');
+                    const host = document.createElement('div');
+                    document.body.append(host);
+                    const render = () => {
+                      host.innerHTML = cards.validationMetricCardHtml(cards.validationMetricCardModel([section]));
+                      return [...host.querySelectorAll('.result-row')].map(row => {
+                        const ks = row.querySelector('.result-status');
+                        const psi = row.querySelector('.result-row-value[data-tone]');
+                        return [ks?.dataset.tone || '', psi?.dataset.tone || ''];
+                      });
+                    };
+                    const current = render();
+                    delete section.tables[0].presentation;
+                    return [current, render()];
+                }""", stress)
+                assert statuses == [[["good", "warn"], ["warn", "warn"], ["bad", "bad"]], [["", ""]] * 3]
+        finally:
+            browser.close()
