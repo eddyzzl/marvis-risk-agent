@@ -356,9 +356,11 @@ const order=agentPersistentTimelineElementIds();assert.ok(order.indexOf('agentCo
 def test_agent_dispatch_requires_task_identity_before_request_or_busy_claim():
     run_node(r'''
 const claimBusy=()=>{throw new Error('must not claim without a task');};
+const {createAgentValidationConversation}=await import('./marvis/static/js/agent-validation-conversation.js');
+const {dispatchAgentValidation}=createAgentValidationConversation({taskSession,claimBusy,requireTaskId});
 await assert.rejects(dispatchAgentValidation('  '),/Agent 初始化缺少任务 ID/);
 assert.equal(requireTaskId(' task '),'task');
-''','async function dispatchAgentValidation(','function requireTaskId(')
+''','function requireTaskId(')
 
 
 def test_agent_wait_keeps_busy_lease_until_job_and_message_stream_settle():
@@ -370,10 +372,13 @@ let finish;const completion=new Promise(resolve=>{finish=resolve;});
 const pollValidationProgress=(statuses,id,options)=>{assert.equal(id,'a');assert.ok(statuses.has('executed'));assert.deepEqual(options,{stopping:true,settleWhenServerIdle:true});return completion;};
 const pollAgentMessagesUntilSettled=async(_id,promise)=>{await promise;calls.push('stream');};
 const loadAgentMessages=async()=>calls.push('messages'),loadReportFields=async()=>calls.push('fields');
+const {createAgentValidationConversation}=await import('./marvis/static/js/agent-validation-conversation.js');
+const {waitForAgentValidation}=createAgentValidationConversation({taskSession,taskRequests,claimBusy,releaseBusy,
+ isWorkbenchTaskId,setActionStatus,pollValidationProgress,pollAgentMessagesUntilSettled,loadAgentMessages,loadReportFields});
 const wait=waitForAgentValidation('a',{stopping:true});await Promise.resolve();assert.ok(!calls.includes('release'));
 finish({id:'a',status:'executed',active_job_kind:null});await wait;
 assert.equal(calls.at(-1),'release');assert.ok(calls.indexOf('stream')<calls.indexOf('messages'));assert.ok(calls.some(item=>Array.isArray(item)&&item[2]==='stopped'));
-''','async function waitForAgentValidation(')
+''')
 
 
 def test_scan_and_report_visibility_follow_current_workflow_and_real_evidence():

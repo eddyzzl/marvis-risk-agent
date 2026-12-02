@@ -1,3 +1,5 @@
+import { createValidationStepRail } from "./js/validation-step-rail.js";
+import { createValidationStepModel } from "./js/validation-step-model.js";
 import { createAgentMessageRenderer } from "./js/agent-message-renderer.js";
 import { createManualValidationActions } from "./js/manual-validation-actions.js";
 import { createReportDraftConfirmation } from "./js/report-draft-confirmation.js";
@@ -26,7 +28,7 @@ import { mountComposerControls } from "./js/composer-controls.js";
 import { renderAgentMemoryReferences as agentMemoryReferencesHtml, memoryCitationContent } from "./js/agent-memory-references.js";
 import { createAgentMessageDisplay } from "./js/agent-message-display.js";
 import { createFrozenEvidenceCard as createAgentFrozenSnapshotElement, syncAgentEvidenceCards } from "./js/agent-evidence-presentation.js";
-import { sendAgentMessage, agentMessageTimeoutMs } from "./js/agent-message-submission.js";
+import { createAgentValidationConversation } from "./js/agent-validation-conversation.js";
 import { createBlindOotController } from "./js/blind-oot-controller.js";
 import { createCollectionWorkspaceController } from "./js/collection-workspace-controller.js";
 import { createBusinessAcceptanceController } from "./js/business-acceptance.js";
@@ -55,7 +57,6 @@ import {
 } from "./js/agent-memory-panel.js";
 import { createDraftToolsPanelController } from "./js/draft-tools-panel.js";
 import {
-  agentMessageIsAdvanceIntent,
   agentFrozenSnapshotsByTriggerId,
   agentReportMessagesForDisplay,
   agentRerunMessageFingerprint,
@@ -539,7 +540,8 @@ const validationBatchPanelController = createValidationBatchPanelController({
 const validationBatchAutoRun = createValidationBatchAutoRun({
   taskSession, api, composerPreferences, renderAgentAcceptanceModePreference, validationBatchPanelController,
   llmSettingsController, loadLLMSettings, setActionStatus, applyProjectedValidationChild,
-  waitForAgentValidation, dispatchAgentValidation, renderEmptyConversationAction,
+  waitForAgentValidation: (id) => waitForAgentValidation(id),
+  dispatchAgentValidation: (id) => dispatchAgentValidation(id), renderEmptyConversationAction,
 });
 const { invalidateAgentBatchAutoRun, maybeResumeAgentValidationBatch, continueAgentValidationBatch } = validationBatchAutoRun;
 const dataWorkspaceController = createDataWorkspaceController();
@@ -650,7 +652,7 @@ const planRailController = createPlanRailController({
   setDriverExecutionBusy: taskActivities.channel("driver_execute", renderBusyActivity),
   getAgentMessages: () => taskSession.messages,
   isAgentMode: selectedTaskIsAgentMode,
-  renderWorkflowStepper,
+  renderWorkflowStepper: (options) => renderWorkflowStepper(options),
   setActionStatus,
   refreshTasks,
   loadAgentMessages,
@@ -663,7 +665,7 @@ const {
 } = createManualValidationActions({
   $, api, taskSession, workbenchTaskId, isWorkbenchTaskId, blindCustodyOnlyTask, usesAgentValidationWorkbench,
   terminalTaskStatuses, pollValidationProgress, resetReproducibilityRenderSignatures, renderValidationResult,
-  appendPendingSystemSteps, renderMetricPreview, loadTaskEvidence,
+  appendPendingSystemSteps: () => appendPendingSystemSteps(), renderMetricPreview, loadTaskEvidence,
   setTaskFailureActionStatus, setActionStatus, openWordPreviewDialog,
   scrollToManualWorkflowSection: (stage) => workflowStepNavigation.scrollToManualWorkflowSection(stage),
 });
@@ -800,7 +802,7 @@ const strategyCandidateLabController = createStrategyCandidateLabController({
   ),
   refreshAgentMessages: loadAgentMessages,
   resetPlanFetchThrottle: (taskId) => planRailController.resetFetchThrottle(taskId),
-  renderWorkflowStepper,
+  renderWorkflowStepper: (options) => renderWorkflowStepper(options),
 });
 let strategyHistoryMappingView = null;
 const strategyHistoryMappingPanel = {
@@ -1584,450 +1586,16 @@ function stepActionButtonHtml(step, stepStatus = "") {
   ].join("");
 }
 
-const v2WorkflowSubstepPlans = {
-  scan: [
-    { id: "v2-scan-materials", title: "材料文件识别" },
-    { id: "v2-scan-metadata", title: "数据字典与特征元数据" },
-    { id: "v2-scan-contract", title: "验证输入契约" },
-  ],
-  notebook: [
-    { id: "system-repro-parse", title: "PMML 解析" },
-    { id: "system-repro-pmml", title: "PMML 全量评分" },
-    { id: "system-repro-validate", title: "评分结果校验" },
-  ],
-  metrics: [
-    { id: "system-metrics-prepare", title: "指标数据准备" },
-    { id: "system-metrics-effectiveness", title: "模型效果计算" },
-    { id: "system-metrics-stability", title: "稳定性分析" },
-    { id: "system-metrics-stress", title: "模型压力测试" },
-    { id: "system-metrics-summary", title: "总体判断" },
-  ],
-  report: [
-    { id: "v2-report-conclusion", title: "最终结论" },
-    { id: "v2-report-word", title: "Word 报告" },
-    { id: "v2-report-excel", title: "Excel 分析" },
-  ],
-};
+const { v2WorkflowSubsteps, mergePendingSystemSteps, appendPendingSystemSteps } = createValidationStepModel({
+  taskSession, taskBusyAction, notebookStepTone, usesPmmlScoringWorkflow, renderWorkflowStepper: () => renderWorkflowStepper(),
+});
 
-function v2WorkflowSubsteps(stageId, parentStatus = "pending") {
-  const plannedSteps = v2WorkflowSubstepPlans[stageId] || [];
-  return plannedSteps.map((plannedStep, index) => {
-    const existingStep = taskSession.panels.notebook.steps.find((step) => step?.id === plannedStep.id) || null;
-    const step = {
-      ...(existingStep || {}),
-      ...plannedStep,
-      system: true,
-    };
-    if (parentStatus === "succeeded" || parentStatus === "review") {
-      return { ...step, status: "succeeded" };
-    }
-    if (parentStatus === "pending") {
-      return { ...step, status: "pending" };
-    }
-    if (parentStatus === "stopped") {
-      const evidenceTone = notebookStepTone(existingStep?.status);
-      return { ...step, status: evidenceTone === "succeeded" ? "succeeded" : "stopped" };
-    }
-    if (parentStatus === "failed") {
-      const evidenceTone = notebookStepTone(existingStep?.status);
-      if (evidenceTone === "succeeded" || evidenceTone === "failed") {
-        return { ...step, status: evidenceTone };
-      }
-      return { ...step, status: index === 0 ? "failed" : "pending" };
-    }
-    return { ...step, status: existingStep?.status || "pending" };
-  });
-}
-
-function plannedReproducibilitySteps() {
-  if (usesPmmlScoringWorkflow()) {
-    return [
-      {
-        id: "system-repro-pmml",
-        title: "PMML 全量评分",
-        status: "pending",
-        cell_count: 0,
-        cell_indexes: [],
-        source_previews: [],
-        system: true,
-      },
-    ];
-  }
-  return [
-    {
-      id: "system-repro-pmml",
-      title: "PMML 打分",
-      status: "pending",
-      cell_count: 1,
-      cell_indexes: [],
-      source_previews: [],
-      system: true,
-    },
-    {
-      id: "system-repro-compare",
-      title: "分数一致性对比",
-      status: "pending",
-      cell_count: 1,
-      cell_indexes: [],
-      source_previews: [],
-      system: true,
-    },
-  ];
-}
-
-function plannedMetricSteps() {
-  if (usesPmmlScoringWorkflow()) {
-    return [
-      {
-        id: "system-metrics-prepare",
-        title: "指标数据准备",
-        status: "pending",
-        cell_count: 0,
-        cell_indexes: [],
-        source_previews: [],
-        system: true,
-      },
-      {
-        id: "system-metrics-effectiveness",
-        title: "效果与稳定性计算",
-        status: "pending",
-        cell_count: 0,
-        cell_indexes: [],
-        source_previews: [],
-        system: true,
-      },
-      {
-        id: "system-metrics-stress",
-        title: "模型压力测试",
-        status: "pending",
-        cell_count: 0,
-        cell_indexes: [],
-        source_previews: [],
-        system: true,
-      },
-    ];
-  }
-  return [
-    {
-      id: "system-metrics-prepare",
-      title: "指标数据准备",
-      status: "pending",
-      cell_count: 1,
-      cell_indexes: [],
-      source_previews: [],
-      system: true,
-    },
-    {
-      id: "system-metrics-score",
-      title: "RMC_SCORE_FN 全量打分",
-      status: "pending",
-      cell_count: 1,
-      cell_indexes: [],
-      source_previews: [],
-      system: true,
-    },
-    {
-      id: "system-metrics-basic",
-      title: "样本与变量概览",
-      status: "pending",
-      cell_count: 1,
-      cell_indexes: [],
-      source_previews: [],
-      system: true,
-    },
-    {
-      id: "system-metrics-ks",
-      title: "KS 计算",
-      status: "pending",
-      cell_count: 1,
-      cell_indexes: [],
-      source_previews: [],
-      system: true,
-    },
-    {
-      id: "system-metrics-psi",
-      title: "PSI 计算",
-      status: "pending",
-      cell_count: 1,
-      cell_indexes: [],
-      source_previews: [],
-      system: true,
-    },
-    {
-      id: "system-metrics-binning",
-      title: "分箱计算",
-      status: "pending",
-      cell_count: 1,
-      cell_indexes: [],
-      source_previews: [],
-      system: true,
-    },
-    {
-      id: "system-metrics-stress",
-      title: "压力测试",
-      status: "pending",
-      cell_count: 1,
-      cell_indexes: [],
-      source_previews: [],
-      system: true,
-    },
-    {
-      id: "system-metrics-output",
-      title: "写入指标产物",
-      status: "pending",
-      cell_count: 1,
-      cell_indexes: [],
-      source_previews: [],
-      system: true,
-    },
-  ];
-}
-
-function shouldPrimeReproducibilitySteps() {
-  return taskBusyAction() === "notebook" || taskSession.task?.status === "running";
-}
-
-function shouldPrimeMetricSteps() {
-  return taskBusyAction() === "metrics" || taskSession.task?.status === "computing_metrics";
-}
-
-function mergePendingSystemSteps(notebookSteps = []) {
-  const steps = Array.isArray(notebookSteps) ? [...notebookSteps] : [];
-  const existingIds = new Set(steps.map((step) => step?.id).filter(Boolean));
-  const plannedSteps = [
-    ...(shouldPrimeReproducibilitySteps() ? plannedReproducibilitySteps() : []),
-    ...(shouldPrimeMetricSteps() ? plannedMetricSteps() : []),
-  ];
-  plannedSteps.forEach((step) => {
-    if (!existingIds.has(step.id)) steps.push(step);
-  });
-  return steps;
-}
-
-function appendPendingSystemSteps() {
-  taskSession.panels.notebook.steps = mergePendingSystemSteps(taskSession.panels.notebook.steps);
-  renderWorkflowStepper();
-}
-
-function stepElapsedSeconds(step, nextStep = null) {
-  const startedAt = Date.parse(step?.started_at || "");
-  if (step?.status !== "running" && Number.isFinite(step?.elapsed_seconds)) {
-    const elapsed = Number(step.elapsed_seconds);
-    const nextStartedAt = Date.parse(nextStep?.started_at || "");
-    if (
-      elapsed < 1 &&
-      Number.isFinite(startedAt) &&
-      Number.isFinite(nextStartedAt) &&
-      nextStartedAt > startedAt
-    ) {
-      return Math.max(elapsed, (nextStartedAt - startedAt) / 1000);
-    }
-    return elapsed;
-  }
-  if (!Number.isFinite(startedAt)) return null;
-  const endedAt = Date.parse(step?.ended_at || "");
-  const endMs = Number.isFinite(endedAt) ? endedAt : Date.now();
-  return Math.max(0, (endMs - startedAt) / 1000);
-}
-
-function formatStepElapsed(step, nextStep = null) {
-  const seconds = stepElapsedSeconds(step, nextStep);
-  if (!Number.isFinite(seconds)) return "";
-  const totalSeconds = Math.max(0, Math.round(seconds));
-  if (totalSeconds === 0 && seconds >= 0 && step?.status !== "pending" && step?.started_at) return "0s";
-  const minutes = Math.floor(totalSeconds / 60);
-  const remainder = totalSeconds % 60;
-  if (minutes <= 0) return `${remainder}s`;
-  return `${minutes}m ${String(remainder).padStart(2, "0")}s`;
-}
-
-function stepAfterInLatestNotebookSteps(step) {
-  if (!step || !Array.isArray(taskSession.panels.notebook.steps)) return null;
-  const index = taskSession.panels.notebook.steps.findIndex((candidate) => (
-    candidate === step || (step.id && candidate.id === step.id)
-  ));
-  return index >= 0 ? taskSession.panels.notebook.steps[index + 1] || null : null;
-}
-
-function renderNotebookStepRail(
-  notebookSteps = taskSession.panels.notebook.steps,
-  title = "分段进度",
-  parentNumber = "",
-  parentStatus = "",
-  stageId = "",
-) {
-  if (!Array.isArray(notebookSteps) || notebookSteps.length === 0) {
-    return "";
-  }
-  const tones = notebookSteps.map((step, index) => (
-    notebookStepToneForRail(step, parentStatus, notebookSteps[index + 1] || null)
-  ));
-  // When the parent stage is running but the backend has not flagged a specific
-  // sub-step as running yet, spin the first unfinished sub-step so it stays in
-  // sync with the parent's spinner instead of sitting on a hollow circle.
-  const hasRunning = tones.includes("running");
-  const activeIndex = parentStatus === "running" && !hasRunning
-    ? tones.findIndex((tone) => tone !== "succeeded" && tone !== "failed")
-    : -1;
-  return [
-    `<section class="notebook-step-group" aria-label="${escapeHtml(title)}">`,
-    ...notebookSteps.map((step, index) => {
-      const title = step.title || step.heading || step.name || `步骤 ${step.step_order ?? index + 1}`;
-      const tone = index === activeIndex ? "running" : tones[index];
-      const cells = Number.isFinite(step.cell_count) ? `${step.cell_count} 格` : "";
-      const elapsed = formatStepElapsed(step, notebookSteps[index + 1] || stepAfterInLatestNotebookSteps(step));
-      const number = parentNumber ? `${parentNumber}.${index + 1}` : `${index + 1}`;
-      // Two separate spans so the per-second elapsed updater can rewrite just
-      // the elapsed text without touching the rest of the substep DOM.
-      const cellsHtml = cells ? `<span class="step-cells">${escapeHtml(cells)}</span>` : "";
-      const elapsedKey = stageId && step?.id ? `${stageId}:${step.id}` : "";
-      const elapsedHtml = elapsedKey
-        ? `<span class="step-elapsed" data-step-elapsed-key="${escapeHtml(elapsedKey)}">${escapeHtml(elapsed)}</span>`
-        : (elapsed ? `<span class="step-elapsed">${escapeHtml(elapsed)}</span>` : "");
-      const metaHtml = cellsHtml || elapsedHtml ? `<small class="step-meta">${cellsHtml}${elapsedHtml}</small>` : "";
-      return [
-        `<div class="notebook-step ${tone}">`,
-        stepCheckerHtml(tone),
-        `<span class="notebook-step-no">${escapeHtml(number)}</span>`,
-        `<strong title="${escapeHtml(title)}">`,
-        escapeHtml(title),
-        "</strong>",
-        metaHtml,
-        "</div>",
-      ].join("");
-    }),
-    "</section>",
-  ].join("");
-}
-
-function refreshWorkflowStepperElapsedTimes() {
-  const stepper = $("workflowStepper");
-  if (!stepper) return;
-  const notebookSteps = notebookStepsForRail();
-  const metricSteps = metricStepsForRail();
-  const lookup = new Map();
-  const fillLookup = (stageId, steps) => {
-    steps.forEach((step, index, arr) => {
-      if (!step?.id) return;
-      lookup.set(`${stageId}:${step.id}`, {
-        step,
-        next: arr[index + 1] || stepAfterInLatestNotebookSteps(step),
-      });
-    });
-  };
-  fillLookup("notebook", notebookSteps);
-  fillLookup("metrics", metricSteps);
-  stepper.querySelectorAll("[data-step-elapsed-key]").forEach((node) => {
-    const entry = lookup.get(node.dataset.stepElapsedKey || "");
-    if (!entry) return;
-    const elapsed = formatStepElapsed(entry.step, entry.next);
-    if (node.textContent !== elapsed) node.textContent = elapsed;
-  });
-}
-
-// D16 (batch 4): the collapsed rail capsule reads the rail record's resolved
-// status from this attribute (js/workbench-chrome.js); step classes only give
-// the position.
-function syncRailStatus() {
-  const stepper = $("workflowStepper");
-  if (!stepper?.dataset) return;
-  const task = workbenchTask();
-  const key = task ? taskResolvedStatus(task).key : "";
-  if ((stepper.dataset.railStatus || "") !== key) stepper.dataset.railStatus = key;
-}
-
-function renderWorkflowStepper({ force = false } = {}) {
-  renderTaskArtifacts();
-  const progressRail = $("progressRail");
-  const railTitle = document.querySelector("#progressRail .step-rail-head h3");
-  progressRail?.classList.remove("hidden");
-  if (planRailController.render({ force, renderSignatures })) {
-    syncRailStatus();
-    return;
-  }
-  syncRailStatus();
-  if (progressRail && progressRail.getAttribute("aria-label") !== "验证步骤") {
-    progressRail.setAttribute("aria-label", "验证步骤");
-  }
-  planRailController.clearRetryPanel();
-  planRailController.clearDriverActionsPanel();
-  setTextIfChanged(railTitle, "验证步骤");
-  const task = workbenchTask();
-  const nextSignature = workflowStepperSignature(task);
-  if (!force && renderSignatures.workflowStepper === nextSignature) {
-    // Structure unchanged; still tick elapsed-seconds spans so running steps
-    // do not freeze at the value captured during the last structural render.
-    refreshWorkflowStepperElapsedTimes();
-    return;
-  }
-  renderSignatures.workflowStepper = nextSignature;
-
-  const stepper = $("workflowStepper");
-  const activeIndex = workflowIndex(task?.status, task);
-  const stepActionIds = ["scan", "notebook", "metrics", "report"];
-  const renderTaskId = workbenchTaskId() || "";
-  const previousScrollTop = stepper.dataset.taskId === renderTaskId ? stepper.scrollTop : 0;
-  // Built off-screen and swapped in only when it differs: forced renders
-  // (renderAll on every poll) otherwise rebuilt identical steps each second.
-  const nextSteps = document.createElement("div");
-  workflowSteps.forEach((step, index) => {
-    if (step.action && !stepActionIds.includes(step.action)) return;
-    const displayStep = workflowStepForTask(step, task);
-    const classes = ["step"];
-    const stepStatus = workflowStepStatus(index, activeIndex, task);
-    const childSteps = usesPmmlScoringWorkflow(task)
-      ? v2WorkflowSubsteps(step.id, stepStatus)
-      : step.id === "notebook" ? notebookStepsForRail()
-        : step.id === "metrics" ? metricStepsForRail() : [];
-    const hasChildren = childSteps.length > 0;
-    const item = document.createElement(hasChildren ? "details" : "div");
-    if (stepStatus === "succeeded") {
-      classes.push("succeeded");
-    } else if (stepStatus === "running") {
-      classes.push("running");
-    } else if (stepStatus === "failed") {
-      classes.push("failed");
-    } else if (stepStatus === "stopped") {
-      classes.push("stopped");
-    } else if (stepStatus === "review") {
-      classes.push("review");
-    } else {
-      classes.push("pending");
-    }
-    item.className = classes.join(" ");
-    item.dataset.stepTarget = displayStep.target;
-    item.setAttribute("role", "group");
-    if (hasChildren) {
-      const expansionKey = `${renderTaskId}:${step.id}`;
-      item.dataset.validationStageExpansion = expansionKey;
-      item.open = workflowStepNavigation.stageExpanded(expansionKey, stepStatus !== "succeeded");
-    } else {
-      item.tabIndex = 0;
-    }
-    item.innerHTML = [
-      hasChildren ? '<summary class="step-head">' : '<div class="step-head">',
-      // The step waiting on the user shows the amber 等你 mark; the rail carries
-      // no mascot (2026-10-19 user feedback).
-      stepCheckerHtml(stepStatus),
-      `<span class="step-number">${index + 1}</span>`,
-      '<span class="step-copy">',
-      `<strong class="step-title" title="${escapeHtml(displayStep.title)}">${escapeHtml(displayStep.title)}</strong>`,
-      !hasChildren && stepStatus !== "succeeded" ? `<small class="step-hint">${escapeHtml(displayStep.hint)}</small>` : "",
-      "</span>",
-      stepActionButtonHtml(displayStep, stepStatus),
-      hasChildren ? "</summary>" : "</div>",
-      hasChildren ? renderNotebookStepRail(childSteps, displayStep.title, index + 1, stepStatus, step.id) : "",
-    ].join("");
-    nextSteps.appendChild(item);
-  });
-  if (stepper.dataset.taskId !== renderTaskId || (nextSteps.innerHTML !== stepper.innerHTML
-    && localizeHtml(nextSteps.innerHTML, { context: stepper }) !== stepper.innerHTML)) {
-    stepper.replaceChildren(...nextSteps.childNodes);
-  }
-  if (stepper.dataset.taskId !== renderTaskId) stepper.dataset.taskId = renderTaskId;
-  if (stepper.scrollTop !== previousScrollTop) stepper.scrollTop = previousScrollTop;
-  refreshWorkflowStepperElapsedTimes();
-}
+const renderWorkflowStepper = createValidationStepRail({
+  $, taskSession, workflowSteps, workflowStepNavigation, renderSignatures, planRailController, workbenchTask,
+  workbenchTaskId, taskResolvedStatus, renderTaskArtifacts, workflowStepperSignature, workflowIndex,
+  workflowStepForTask, workflowStepStatus, usesPmmlScoringWorkflow, v2WorkflowSubsteps, notebookStepsForRail,
+  metricStepsForRail, notebookStepToneForRail, stepActionButtonHtml,
+});
 
 function renderTaskSnapshot() {
   renderTaskSnapshotView({
@@ -2212,7 +1780,7 @@ const { renderValidationInputContract, scanCheckMessage, syncScanContractCheck }
 const validationContractActions = createValidationContractActions({
   $, api, taskSession, workbenchTaskId, usesPmmlScoringWorkflow, isWorkbenchTaskId,
   selectedTaskIsValidationBatch, selectedTaskIsAgentMode, validationBatchPanelController,
-  renderValidationInputContract, continueAgentValidationBatch, startAgentValidation,
+  renderValidationInputContract, continueAgentValidationBatch, startAgentValidation: () => startAgentValidation(),
   refreshTasks, setActionStatus, loadAgentMessages, runAction,
 });
 const { renderScanResult, renderNotebookSteps } = createValidationScanEvidence({
@@ -2810,48 +2378,6 @@ function restoreResultScrollDefaultOrder() {
   });
 }
 
-function appendOptimisticAgentUserMessage(content, modelId = "") {
-  const metadata = { optimistic: true };
-  if (modelId) metadata.model_id = modelId;
-  if (agentMessageIsAdvanceIntent({ role: "user", stage: "chat", content, metadata })) {
-    metadata.intent = "advance";
-  }
-  const message = {
-    id: `optimistic-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    role: "user",
-    stage: "chat",
-    content,
-    metadata,
-  };
-  taskSession.appendMessages(taskRequests.capture(), [message]);
-  lastAgentRenderSignature = null;
-  renderAgentConversation();
-  return message;
-}
-
-function appendOptimisticAgentThinkingMessage(modelId = "") {
-  const metadata = { optimistic: true, streaming: true };
-  if (modelId) metadata.model_id = modelId;
-  const message = {
-    id: `optimistic-thinking-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-    role: "assistant",
-    stage: "chat",
-    content: "",
-    metadata,
-  };
-  taskSession.appendMessages(taskRequests.capture(), [message]);
-  lastAgentRenderSignature = null;
-  renderAgentConversation();
-  return message;
-}
-
-function removeOptimisticAgentMessage(messageId) {
-  if (!messageId) return;
-  taskSession.removeMessage(taskRequests.capture(), messageId);
-  lastAgentRenderSignature = null;
-  renderAgentConversation();
-}
-
 function clearAgentStageMessages() {
   const stageMessageIds = [
     "agentScanLeadMessages",
@@ -3143,323 +2669,24 @@ const agentMessageHtml = createAgentMessageRenderer({
 // (tables, downloads, model delivery, a report draft). Read from metadata only.
 workbenchTaskPulse.bindVisibility(document);
 
-async function handleAgentMaterialSelectionRequest(taskId) {
-  const selection = taskRequests.capture();
-  const task = findTaskInCache(taskId) || (taskSession.taskId === taskId ? taskSession.task : null);
-  if (!task) {
-    setActionStatus("无法打开材料选择。", "error", "请刷新任务后重试。");
-    return false;
-  }
-  const selectedMaterialsTask = await materialBindingDialog.ensureMaterialSelection(task, { force: true });
-  if (!taskRequests.current(selection)) return false;
-  if (!selectedMaterialsTask) {
-    setActionStatus("等待选择验证材料。", "info", "完成材料选择后请重新扫描材料。");
-    return false;
-  }
-  setSelectedTask(selectedMaterialsTask);
-  rememberSelectedTaskId(selectedMaterialsTask.id);
-  await refreshTasks();
-  await reloadDataWorkspace(taskId, { silent: true });
-  if (taskSession.taskId === taskId) {
-    if ((selectedMaterialsTask.run_mode || task.run_mode) === "agent") {
-      setActionStatus("材料选择已保存，正在重新扫描。", "info");
-      continueAgentAfterMaterialSelection(taskId);
-    } else {
-      setActionStatus("材料选择已保存。", "success", "下一步：请重新扫描材料。");
-    }
-  }
-  return true;
-}
-
-// Saving new materials is the go-ahead to rescan (eval round 1: the Agent
-// said "保存后再重新扫描", then nothing happened until the user typed 继续).
-// Sent like a quick reply once the Agent request that opened the dialog has
-// released its busy claim.
-function continueAgentAfterMaterialSelection(taskId, attempt = 0) {
-  setTimeout(() => {
-    if (taskSession.taskId !== taskId) return;
-    if (taskBusyAction(taskId) || agentSendIsStopMode()) {
-      if (attempt < 50) continueAgentAfterMaterialSelection(taskId, attempt + 1);
-      return;
-    }
-    const input = $("agentComposerInput");
-    if (!input) return;
-    input.value = "继续验证";
-    autoGrowComposerInput();
-    updateAgentSendDisabled();
-    runAction(startAgentValidation, {
-      actionId: "agent",
-      busyText: "Agent 正在处理...",
-      taskId: workbenchTaskId(),
-    });
-  }, attempt ? 120 : 0);
-}
-
-async function startAgentValidation() {
-  const taskId = workbenchTaskId();
-  if (!taskId) return;
-  const input = $("agentComposerInput");
-  const originalValue = input.value;
-  const content = input.value.trim();
-  if (!content) {
-    setActionStatus("请输入要交给 Agent 的任务。", "error");
-    return;
-  }
-  // Agent mode is manual operation delegated to an LLM and therefore requires a
-  // configured model. Manual risk intake is the one deterministic exception: the
-  // existing risk state machine parses the operator's explicit analysis type and
-  // material contract without invoking an LLM.
-  const deterministicRiskIntake = selectedTaskNeedsManualRiskIntake();
-  const deterministicPortfolioTurn = deterministicRiskIntake
-    ? false
-    : selectedTaskNeedsDeterministicPortfolioTurn();
-  const deterministicTurn = deterministicRiskIntake || deterministicPortfolioTurn;
-  if (!deterministicTurn) {
-    const unavailableModelMessage = agentModelUnavailableMessage();
-    if (showAgentModelGuidance(unavailableModelMessage)) return;
-  }
-  const busy = claimBusy("agent", "Agent 正在处理...", taskId, "agent:request");
-  if (!busy) return;
-  try {
-    const selection = taskRequests.advance("agent");
-    taskRequests.advance("plan");
-    setAgentComposerNotice("");
-    const modelId = deterministicTurn ? "" : ($("agentModelSelect")?.value || "");
-    input.value = "";
-    autoGrowComposerInput();
-    updateAgentSendDisabled();
-    const optimisticMessage = appendOptimisticAgentUserMessage(content, modelId);
-    const optimisticThinkingMessage = appendOptimisticAgentThinkingMessage(modelId);
-    const request = taskSession.beginAgentRequest(taskId);
-    const requestBody = { content };
-    if (!deterministicTurn) {
-      requestBody.model_id = modelId || null;
-      requestBody.effort = agentEffort();
-      requestBody.acceptance_mode = agentAcceptanceModeValue();
-    }
-    let result;
-    try {
-      // A revision or chat confirmation must see the latest local edits, even
-      // when sent before the autosave delay or after a previous save failed.
-      if (reportDraftState.get(taskId)) await reportDraftState.save(taskId);
-      const requestPromise = sendAgentMessage(api, taskId, requestBody, { signal: request.signal, timeoutMs: agentMessageTimeoutMs(llmSettingsController.settings, requestBody) });
-      const streamPollPromise = pollAgentMessagesUntilSettled(taskId, requestPromise, { preserveOptimistic: true });
-      result = await requestPromise;
-      await streamPollPromise;
-    } catch (error) {
-      if (!taskRequests.current(selection)) return;
-      removeOptimisticAgentMessage(optimisticMessage.id);
-      removeOptimisticAgentMessage(optimisticThinkingMessage.id);
-      if (error?.name === "AbortError") {
-        autoGrowComposerInput();
-        updateAgentSendDisabled();
-        setActionStatus("已停止当前动作，请问有什么指示？", "stopped");
-        return;
-      }
-      input.value = originalValue;
-      autoGrowComposerInput();
-      updateAgentSendDisabled();
-      if (showAgentModelGuidance(agentModelConfigurationErrorMessage(error))) return;
-      throw error;
-    } finally {
-      taskSession.finishAgentRequest(request);
-    }
-    if (!taskRequests.current(selection)) return result;
-    taskRequests.advance("plan");
-    taskSession.replaceMessages(selection, result.messages, taskId);
+const {
+  handleAgentMaterialSelectionRequest, startAgentValidation, uploadRiskAnalysisMaterials,
+  dispatchAgentValidation, stopAgentValidation, stopAgentValidationByMessage, waitForAgentValidation,
+} = createAgentValidationConversation({
+  $, api, taskSession, taskRequests, llmSettingsController, reportDraftState, materialBindingDialog,
+  findTaskInCache, workbenchTask, workbenchTaskId, isWorkbenchTaskId, setSelectedTask,
+  rememberSelectedTaskId, refreshTasks, reloadDataWorkspace, loadReportFields, loadAgentMessages,
+  selectedTaskIsRiskAnalysisAgent, selectedTaskNeedsManualRiskIntake, selectedTaskNeedsDeterministicPortfolioTurn,
+  agentModelUnavailableMessage, agentModelConfigurationErrorMessage, showAgentModelGuidance, claimBusy, releaseBusy, taskBusyAction,
+  agentSendIsStopMode, autoGrowComposerInput, updateAgentSendDisabled, runAction, setActionStatus,
+  onOptimisticMessagesChanged: () => {
+    lastAgentRenderSignature = null;
     renderAgentConversation();
-    if (result.status === "cancel_requested") {
-      await waitForAgentValidation(taskId, { stopping: true });
-      return;
-    }
-    if (
-      result.status === "awaiting_material_selection"
-      || result.ui_action?.type === "select_validation_materials"
-    ) {
-      await handleAgentMaterialSelectionRequest(taskId);
-      return;
-    }
-    if (result.status !== "accepted") return;
-    await waitForAgentValidation(taskId);
-  } finally {
-    releaseBusy(busy);
-  }
-}
-
-async function uploadRiskAnalysisMaterials(files) {
-  const taskId = requireTaskId(taskSession.taskId, "上传风险分析材料");
-  const selection = taskRequests.capture();
-  if (
-    !selectedTaskIsRiskAnalysisAgent()
-    && !selectedTaskNeedsManualRiskIntake()
-  ) {
-    throw new Error("当前任务不支持风险分析材料上传。");
-  }
-  const selectedFiles = Array.from(files || []);
-  if (!selectedFiles.length) return;
-  const uploadButton = $("riskMaterialUploadButton");
-  if (uploadButton) uploadButton.disabled = true;
-  setAgentComposerNotice(`正在上传 ${selectedFiles.length} 个材料文件...`);
-  try {
-    for (const file of selectedFiles) {
-      await uploadDataset(taskId, file, { role: "sample" });
-    }
-    await reloadDataWorkspace(taskId, { silent: true });
-    if (!taskRequests.current(selection)) return;
-    const names = selectedFiles.map((file) => file.name).join("、");
-    const input = $("agentComposerInput");
-    input.value = `已上传材料：${names}。请检查表结构和字段是否满足要求，并继续分析。`;
-    autoGrowComposerInput();
-    updateAgentSendDisabled();
-    setAgentComposerNotice(`已上传 ${selectedFiles.length} 个文件，正在校验字段...`);
-    await startAgentValidation();
-  } finally {
-    if (taskRequests.current(selection)) {
-      if (uploadButton) uploadButton.disabled = false;
-      const picker = $("riskMaterialUploadInput");
-      if (picker) picker.value = "";
-    }
-  }
-}
-
-async function dispatchAgentValidation(taskId = taskSession.taskId) {
-  const normalizedTaskId = requireTaskId(taskId || taskSession.taskId, "Agent 初始化");
-  const busy = claimBusy("agent", "Agent 正在初始化...", normalizedTaskId, "agent:request");
-  if (!busy) return;
-  try {
-    const selection = taskRequests.advance("agent");
-    taskRequests.advance("plan");
-    const modelId = $("agentModelSelect").value || "";
-    const result = await api(`/api/tasks/${normalizedTaskId}/agent/start`, {
-      method: "POST",
-      body: JSON.stringify({
-        model_id: modelId || null,
-        effort: agentEffort(),
-        acceptance_mode: agentAcceptanceModeValue(),
-      }),
-    });
-    if (!taskRequests.current(selection) || !isWorkbenchTaskId(normalizedTaskId)) return result;
-    taskRequests.advance("plan");
-    taskSession.replaceMessages(selection, result.messages, taskId);
-    renderAgentConversation();
-    if (result.status !== "accepted") return result;
-    await waitForAgentValidation(normalizedTaskId);
-    return result;
-  } finally {
-    releaseBusy(busy);
-  }
-}
-
-async function stopAgentValidation(taskId = workbenchTaskId()) {
-  invalidateAgentBatchAutoRun();
-  const normalizedTaskId = requireTaskId(taskId || taskSession.taskId, "Agent 停止");
-  const busy = claimBusy("agent", "Agent 正在停止...", normalizedTaskId, "agent:stop-request");
-  if (!busy) return;
-  try {
-    const selection = taskRequests.advance("agent");
-    taskRequests.advance("plan");
-    setAgentComposerNotice("");
-    taskSession.abortAgentRequest(normalizedTaskId);
-    const result = await api(`api/tasks/${normalizedTaskId}/agent/stop`, {
-      method: "POST",
-    });
-    if (!taskRequests.current(selection) || !isWorkbenchTaskId(normalizedTaskId)) return result;
-    taskRequests.advance("plan");
-    taskSession.replaceMessages(selection, result.messages, taskId);
-    renderAgentConversation();
-    updateAgentSendDisabled();
-    if (result.status === "cancel_requested") {
-      await waitForAgentValidation(normalizedTaskId, { stopping: true });
-      return;
-    }
-    setActionStatus(result.message || "已停止当前动作，请问有什么指示？", "stopped");
-  } finally {
-    releaseBusy(busy);
-  }
-}
-
-async function stopAgentValidationByMessage(content, taskId = workbenchTaskId()) {
-  invalidateAgentBatchAutoRun();
-  const normalizedTaskId = requireTaskId(taskId || taskSession.taskId, "Agent 停止");
-  const busy = claimBusy("agent", "Agent 正在停止...", normalizedTaskId, "agent:stop-request");
-  if (!busy) return;
-  try {
-    const selection = taskRequests.advance("agent");
-    taskRequests.advance("plan");
-    const text = String(content || "").trim();
-    if (!agentComposerStopIntent(text)) {
-      setAgentComposerNotice("请输入明确的停止指令，例如“停止当前动作”。", "info");
-      return;
-    }
-    const input = $("agentComposerInput");
-    if (input) {
-      input.value = "";
-      autoGrowComposerInput();
-      updateAgentSendDisabled();
-    }
-    const result = await sendAgentMessage(api, normalizedTaskId, { content: text }, { timeoutMs: agentMessageTimeoutMs(llmSettingsController.settings) });
-    if (!taskRequests.current(selection) || !isWorkbenchTaskId(normalizedTaskId)) return result;
-    taskRequests.advance("plan");
-    taskSession.replaceMessages(selection, result.messages, taskId);
-    renderAgentConversation();
-    updateAgentSendDisabled();
-    if (result.status === "cancel_requested") {
-      await waitForAgentValidation(normalizedTaskId, { stopping: true });
-      return;
-    }
-    setActionStatus(result.message || "当前没有可停止的 Agent 动作。", "info");
-  } finally {
-    releaseBusy(busy);
-  }
-}
-
-async function waitForAgentValidation(taskId, { stopping = false } = {}) {
-  const selection = taskRequests.capture({ operation: "agent" });
-  const busyText = stopping ? "Agent 正在停止..." : "Agent 正在执行验证...";
-  const busy = claimBusy("agent", busyText, taskId, stopping ? "agent:stop-poll" : "agent:poll");
-  if (isWorkbenchTaskId(taskId)) setActionStatus(busyText, "busy");
-  try {
-    const progressPromise = pollValidationProgress(
-      new Set(["scanned", "executed", "writing_artifacts", "failed", "succeeded", "review_required"]),
-      taskId,
-      { stopping, settleWhenServerIdle: true },
-    );
-    const streamPollPromise = pollAgentMessagesUntilSettled(taskId, progressPromise);
-    const finalTask = await progressPromise;
-    await streamPollPromise;
-    if (taskRequests.current(selection) && isWorkbenchTaskId(taskId)) {
-      await loadAgentMessages(taskId);
-      if (!taskRequests.current(selection)) return finalTask;
-      await loadReportFields(taskId);
-      if (!taskRequests.current(selection)) return finalTask;
-      if (stopping || agentValidationStopped(finalTask || workbenchTask())) {
-        setActionStatus("Agent 已停止，可根据当前阶段结果重新发起或继续下一步。", "stopped");
-        return finalTask;
-      }
-      if (agentValidationPaused(finalTask || workbenchTask())) {
-        setActionStatus("当前阶段已完成，等待你的下一步指令。", "success");
-        return finalTask;
-      }
-      if (finalTask?.status === "failed" || taskSession.task?.status === "failed") {
-        setTaskFailureActionStatus(finalTask || taskSession.task);
-      } else {
-        setActionStatus("Agent 已完成当前处理。", "success");
-      }
-    }
-    return finalTask;
-  } finally {
-    releaseBusy(busy);
-  }
-}
-
-function agentValidationStopped(task) {
-  return task?.stopped === true;
-}
-
-function agentValidationPaused(task) {
-  const status = task?.status || "";
-  return ["scanned", "executed", "writing_artifacts", "review_required"].includes(status);
-}
+  },
+  setAgentComposerNotice, agentEffort, agentAcceptanceModeValue, pollAgentMessagesUntilSettled,
+  renderAgentConversation, uploadDataset, requireTaskId, invalidateAgentBatchAutoRun, agentComposerStopIntent,
+  pollValidationProgress: (states, id, options) => pollValidationProgress(states, id, options), setTaskFailureActionStatus,
+});
 
 // UX-5: "发消息介入" on a plan-rail no_progress event — focuses the composer
 // without overwriting anything the user may already be drafting there.

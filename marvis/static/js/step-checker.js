@@ -1,7 +1,13 @@
 // Status checker shown before every step / sub-step: a hollow ring (pending),
 // a spinning arc (running), a filled green tick (succeeded), or a red cross
 // (failed). SVG marks use currentColor so CSS controls the glyph color.
-export function stepCheckerHtml(state) {
+/** @param {number} nowMs */
+export function runningStepAnimationStyle(nowMs = Date.now()) {
+  return `animation-delay: -${nowMs % 800}ms`;
+}
+
+/** @param {string} state @param {number} [nowMs] */
+export function stepCheckerHtml(state, nowMs) {
   if (state === "succeeded") {
     return (
       '<span class="check-icon succeeded" aria-hidden="true">' +
@@ -40,7 +46,7 @@ export function stepCheckerHtml(state) {
   if (state === "running") {
     // Sync the spin phase to a global clock so the ring keeps rotating smoothly
     // even though the stepper is rebuilt from scratch on every poll tick.
-    return `<span class="check-icon running" aria-hidden="true" style="animation-delay: -${Date.now() % 800}ms"></span>`;
+    return `<span class="check-icon running" aria-hidden="true" style="${runningStepAnimationStyle(nowMs)}"></span>`;
   }
   return '<span class="check-icon pending" aria-hidden="true"></span>';
 }

@@ -485,6 +485,7 @@ let inertDocument = null;
 // What `html` looks like once rendered in the current locale inside `context`.
 // Diff-before-write helpers compare against this, so English mode does not
 // re-render unchanged markup on every poll.
+/** @param {string} html @param {{context?: Element | null}} options */
 export function localizeHtml(html, { context = null } = {}) {
   const markup = String(html ?? "");
   if (currentLocale !== "en" || !CJK_RE.test(markup)) return markup;

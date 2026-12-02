@@ -274,7 +274,7 @@ taskSession.selectModel('child');taskSession.projectModel(taskSession.requests.c
 const usesAgentValidationWorkbench=task=>task?.task_type==='validation_batch';
 const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
 const {usesPmmlScoringWorkflow}=await createWorkbenchStatusFixture(taskSession);
-const element=()=>({dataset:{},childNodes:[],scrollTop:0,innerHTML:'',classList:{remove(){}},
+const element=()=>({dataset:{},childNodes:[],scrollTop:0,innerHTML:'',classList:{remove(){}},querySelectorAll:()=>[],
  setAttribute(){},getAttribute(){return '验证步骤';},appendChild(node){this.childNodes.push(node);this.innerHTML+=node.innerHTML;},
  replaceChildren(...nodes){this.childNodes=nodes;this.innerHTML=nodes.map(node=>node.innerHTML).join('');}});
 const nodes=new Map(['progressRail','workflowStepper','wordPreviewFrame','wordPreviewTitle','wordPreviewDialog'].map(id=>[id,element()]));
@@ -287,7 +287,12 @@ const workflowIndex=(status,task)=>{assert.equal(task.id,'child');assert.equal(s
 const workflowStepStatus=(_index,_active,task)=>{assert.equal(task.id,'child');return 'succeeded';};
 const workflowSteps=[{id:'notebook',action:'notebook',title:'Notebook',hint:'执行',target:'notebook'}];
 const v2WorkflowSubsteps=()=>[];const stepCheckerHtml=()=>'';const stepActionButtonHtml=()=>'';
-const renderNotebookStepRail=()=>'';const localizeHtml=value=>value;const refreshWorkflowStepperElapsedTimes=()=>{};
+const {createValidationStepRail}=await import('./marvis/static/js/validation-step-rail.js');
+const renderWorkflowStepper=createValidationStepRail({
+  $,taskSession,workflowSteps,renderSignatures,planRailController,workbenchTask,workbenchTaskId,taskResolvedStatus:()=>({key:'succeeded'}),
+  renderTaskArtifacts,workflowStepperSignature,workflowIndex,workflowStepForTask,workflowStepStatus,usesPmmlScoringWorkflow,
+  v2WorkflowSubsteps,notebookStepsForRail:()=>[],metricStepsForRail:()=>[],stepActionButtonHtml,
+});
 renderWorkflowStepper();assert.equal(nodes.get('workflowStepper').dataset.taskId,'child');
 assert.match(nodes.get('workflowStepper').innerHTML,/PMML打分测试/);
 const {createManualValidationActions}=await import('./marvis/static/js/manual-validation-actions.js');
@@ -302,7 +307,7 @@ nodes.get('wordPreviewDialog').showModal=()=>{opened=true;};previewWordReport();
 assert.equal(opened,true);assert.match(nodes.get('wordPreviewFrame').src,/api\/tasks\/child\/report\/preview/);
 assert.match(nodes.get('wordPreviewTitle').textContent,/子模型/);
 ''', 'function workbenchTask(', 'function workbenchTaskId(',
-         'function workflowStepForTask(', 'function renderWorkflowStepper(', 'function openWordPreviewDialog(')
+         'function workflowStepForTask(', 'function openWordPreviewDialog(')
 
 
 def test_primary_creation_classifies_own_uploads_and_returns_parent_identity_or_single_task():

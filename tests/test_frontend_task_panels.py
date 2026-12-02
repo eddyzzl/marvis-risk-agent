@@ -152,27 +152,26 @@ assert.equal(workflowStepperSignature(task), before);
 
 
 NOTEBOOK_DOUBLES = '''
-const v2WorkflowSubstepPlans = {
-  notebook: [{ id: "system-score", title: "PMML 打分" }, { id: "system-check", title: "一致性" }],
-};
+import {createValidationStepModel} from "./marvis/static/js/validation-step-model.js";
 const notebookStepTone = status => status === "ok" ? "succeeded" : (status === "error" ? "failed" : "pending");
+const {v2WorkflowSubsteps}=createValidationStepModel({taskSession,notebookStepTone});
 '''
 
 
 def test_logical_substeps_read_evidence_from_the_sessions_notebook_steps():
     run_node(NOTEBOOK_DOUBLES + '''
-taskSession.panels.notebook.steps = [{ id: "system-score", status: "ok", detail: "kept" }];
+taskSession.panels.notebook.steps = [{ id: "system-repro-parse", status: "ok", detail: "kept" }];
 const running = v2WorkflowSubsteps("notebook", "running");
 assert.deepEqual(running.map(step => [step.id, step.status]),
-  [["system-score", "ok"], ["system-check", "pending"]]);
+  [["system-repro-parse", "ok"], ["system-repro-pmml", "pending"], ["system-repro-validate", "pending"]]);
 assert.equal(running[0].detail, "kept");
 assert.equal(running[0].system, true);
-assert.deepEqual(v2WorkflowSubsteps("notebook", "failed").map(step => step.status), ["succeeded", "pending"]);
-assert.deepEqual(v2WorkflowSubsteps("notebook", "succeeded").map(step => step.status), ["succeeded", "succeeded"]);
-assert.deepEqual(v2WorkflowSubsteps("notebook", "stopped").map(step => step.status), ["succeeded", "stopped"]);
+assert.deepEqual(v2WorkflowSubsteps("notebook", "failed").map(step => step.status), ["succeeded", "pending", "pending"]);
+assert.deepEqual(v2WorkflowSubsteps("notebook", "succeeded").map(step => step.status), ["succeeded", "succeeded", "succeeded"]);
+assert.deepEqual(v2WorkflowSubsteps("notebook", "stopped").map(step => step.status), ["succeeded", "stopped", "stopped"]);
 taskSession.panels.notebook.steps = [];
-assert.deepEqual(v2WorkflowSubsteps("notebook", "failed").map(step => step.status), ["failed", "pending"]);
-''', "function v2WorkflowSubsteps(")
+assert.deepEqual(v2WorkflowSubsteps("notebook", "failed").map(step => step.status), ["failed", "pending", "pending"]);
+''')
 
 
 def test_notebook_renderer_stores_every_normalized_step_and_repaints_the_rail():
@@ -186,7 +185,7 @@ const renderWorkflowStepper = () => calls.push(["rail", taskSession.panels.noteb
 const steps = Array.from({ length: 12 }, (_, index) => ({ id: `cell-${index}` }));
 const {renderNotebookSteps}=createValidationScanEvidence({taskSession, mergePendingSystemSteps,
   renderReproducibilitySectionVisibility,renderMetricSectionVisibility,renderWorkflowStepper});
-steps.push({id:"system-score",system:true,cell_indexes:[1,2],source_previews:["a","b"]});
+steps.push({id:"system-repro-parse",system:true,cell_indexes:[1,2],source_previews:["a","b"]});
 renderNotebookSteps(steps,[{cell_index:1,status:"running"},{cell_index:2,status:"done"}]);
 assert.deepEqual(taskSession.panels.notebook.steps[12].cell_indexes,[2]);
 assert.deepEqual(taskSession.panels.notebook.steps[12].source_previews,["b"]);

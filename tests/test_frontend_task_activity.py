@@ -113,28 +113,16 @@ assert.equal(taskRequests.current(stop),false);
 
 def test_real_start_and_stop_adapters_do_not_accept_late_start_messages():
     run_node('''
+const renderAgentConversation=()=>{};
 const composer={value:"original instruction"};
 const $=id => id==="agentComposerInput" ? composer : {value:"model"};
 const workbenchTaskId=()=>taskSession.taskId;
-const requireTaskId=id=>id;
-const selectedTaskNeedsManualRiskIntake=()=>false;
-const selectedTaskNeedsDeterministicPortfolioTurn=()=>false;
-const agentModelUnavailableMessage=()=>"";
-const showAgentModelGuidance=()=>false;
-const setAgentComposerNotice=()=>{};
-const autoGrowComposerInput=()=>{};
-const appendOptimisticAgentUserMessage=()=>({id:"user"});
-const appendOptimisticAgentThinkingMessage=()=>({id:"thinking"});
-const agentRequestAbortControllers=new Map();
-const agentEffort=()=>"high";
-const agentAcceptanceModeValue=()=>"normal";
-const reportDraftState={get:()=>null};
-const pollAgentMessagesUntilSettled=async()=>{};
-const invalidateAgentBatchAutoRun=()=>{};
-
-const renderAgentConversation=()=>{};
 const requests=[];
 const api=(path,options)=>new Promise(resolve=>requests.push({path,options,resolve}));
+const {validationConversationFixture}=await import('./tests/js/agent-validation-fixture.mjs');
+const {controller:{startAgentValidation,stopAgentValidation}}=validationConversationFixture({
+  $,api,taskSession,taskRequests,claimBusy,releaseBusy,workbenchTaskId,isWorkbenchTaskId
+});
 const start=startAgentValidation();
 composer.value="should not submit twice";
 await startAgentValidation();
@@ -147,7 +135,7 @@ requests[0].resolve({messages:[{id:"late-start"}],status:"done"}); await start;
 assert.deepEqual(taskSession.messages,[{id:"stop"}]);
 assert.equal(taskActivities.action("a"),null);
 assert.equal(composer.value,"should not submit twice");
-''', *BUSY, "async function startAgentValidation(", "async function stopAgentValidation(")
+''', *BUSY)
 
 
 def test_deterministic_manual_intake_exposes_stop_while_its_request_is_pending():

@@ -8,31 +8,24 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_agent_message_waits_for_draft_save_and_retains_prompt_on_failure():
     script = r'''
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { sendAgentMessage, agentMessageTimeoutMs } from './marvis/static/js/agent-message-submission.js';
-import { createTaskActivityOwner } from './marvis/static/js/task-activity.js';
-import { createTaskSession } from './marvis/static/js/task-session.js';
+import { validationConversationFixture } from './tests/js/agent-validation-fixture.mjs';
 import { createLLMSettingsFixture } from './tests/js/llm-settings-fixture.mjs';
-const app=fs.readFileSync('./marvis/static/app.js','utf8');
-const source=app.slice(app.indexOf('async function startAgentValidation()'),app.indexOf('async function uploadRiskAnalysisMaterials('));
 async function setup(save) {
-  const input={value:'请只修订结论'};
   const calls=[];
-  const activity=createTaskActivityOwner();
-  const taskSession=createTaskSession(); taskSession.selectTask({id:'a'});
-  const taskRequests=taskSession.requests;
+  let effort='high';
   const llmSettingsController=createLLMSettingsFixture({settings:{enabled_models:[{model_id:"model",turn_max_seconds:1800}]}}).controller;
   await llmSettingsController.loadLLMSettings();
-  const context={sendAgentMessage,agentMessageTimeoutMs,llmSettingsController,taskSession,taskRequests,claimBusy:(action,_message,taskId,operation)=>activity.claim(taskId,action,operation),releaseBusy:activity.release,workbenchTaskId:()=> 'a',$:(id)=>id==='agentComposerInput'?input:{value:'model'},
-    selectedTaskNeedsManualRiskIntake:()=>false,selectedTaskNeedsDeterministicPortfolioTurn:()=>false,
-    agentModelUnavailableMessage:()=>'',showAgentModelGuidance:()=>false,setAgentComposerNotice:()=>{},
-    autoGrowComposerInput:()=>{},updateAgentSendDisabled:()=>{},appendOptimisticAgentUserMessage:()=>({id:'user'}),
-    appendOptimisticAgentThinkingMessage:()=>({id:'thinking'}),agentRequestAbortControllers:new Map(),AbortController,
-    reportDraftState:{get:()=>({dirty:true}),save},agentEffort:()=> 'high',agentAcceptanceModeValue:()=> 'auto_accept',
-    api:async(url,options)=>{calls.push([url,JSON.parse(options.body),options.timeoutMs]);return {messages:[],status:'done'};},
-    pollAgentMessagesUntilSettled:async()=>{},removeOptimisticAgentMessage:()=>{},agentModelConfigurationErrorMessage:()=>'',
-    renderAgentConversation:()=>{},setActionStatus:()=>{}};
-  return {input,calls,context,start:new Function('ctx',`with(ctx){${source};return startAgentValidation;}`)(context)};
+  const f=validationConversationFixture({
+    llmSettingsController, reportDraftState:{get:()=>({dirty:true}),save},
+    agentModelConfigurationErrorMessage:()=>'', agentEffort:()=>effort,
+    api:async(url,options)=>{
+      calls.push([url,JSON.parse(options.body),options.timeoutMs]);
+      return {messages:[{id:'old-task-response'}],status:'done'};
+    },
+  });
+  f.taskSession.selectTask({id:'a'});
+  f.input.value='请只修订结论';
+  return {...f,calls,start:f.controller.startAgentValidation,setEffort:value=>{effort=value;}};
 }
 let finishSave;
 const success=await setup(()=>new Promise(resolve=>{finishSave=resolve;}));
@@ -50,18 +43,14 @@ assert.equal(failure.input.value,'请只修订结论');
 let finishOldSave;
 const changed=await setup(()=>new Promise(resolve=>{finishOldSave=resolve;}));
 const oldRequest=changed.start();
-changed.context.taskRequests.select('b');
+changed.taskSession.selectTask({id:'b'});
 changed.input.value='新任务指令';
-changed.context.agentEffort=()=> 'low';
-changed.context.api=async(url,options)=>{
-  changed.calls.push([url,JSON.parse(options.body)]);
-  return {messages:[{id:'old-task-response'}],status:'done'};
-};
+changed.setEffort('low');
 finishOldSave();await oldRequest;
 assert.equal(changed.calls[0][0],'/api/tasks/a/agent/messages');
 assert.equal(changed.calls[0][1].effort,'high');
 assert.equal(changed.input.value,'新任务指令');
-assert.deepEqual(changed.context.taskSession.messages,[]);
+assert.deepEqual(changed.taskSession.messages,[]);
 '''
     result = subprocess.run(
         ["node", "--input-type=module", "-e", script], cwd=ROOT,

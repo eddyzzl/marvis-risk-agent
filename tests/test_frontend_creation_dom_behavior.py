@@ -5,12 +5,10 @@ checks establish frontend behavior, not successful backend task execution.
 """
 
 import os
-from pathlib import Path
 from urllib.parse import urlparse
 
 import pytest
 
-from tests.javascript_source import slice_function
 from tests.test_frontend_playwright_smoke import _serve_smoke_page, _smoke_html
 
 pytestmark = [
@@ -148,34 +146,35 @@ def test_frozen_snapshot_sanitizer_uses_real_dom_and_keeps_safe_content():
 
 def test_step_rail_keeps_scroll_and_nodes_while_elapsed_text_updates_in_browser():
     playwright = pytest.importorskip("playwright.sync_api")
-    app = (Path(__file__).resolve().parents[1] / "marvis/static/app.js").read_text()
-    functions = "\n".join(slice_function(app, signature) for signature in (
-        "function renderWorkflowStepper(", "function renderNotebookStepRail(",
-        "function refreshWorkflowStepperElapsedTimes(", "function stepElapsedSeconds(", "function formatStepElapsed(",
-    ))
-    with playwright.sync_playwright() as pw:
+    with _serve_smoke_page("") as address, playwright.sync_playwright() as pw:
         browser = pw.chromium.launch()
         try:
             page = browser.new_page(viewport={"width": 1600, "height": 1000})
+            page.goto(address.rsplit("/", 1)[0] + "/static/js/step-checker.js")
             page.set_content("""<style>#workflowStepper{height:120px;overflow:auto}.step{min-height:150px}</style>
                 <aside id="progressRail"><div class="step-rail-head"><h3></h3></div><div id="workflowStepper"></div></aside>""")
-            result = page.evaluate("() => {" + functions + """
+            result = page.evaluate("""async () => {
+                const {createValidationStepRail}=await import('/static/js/validation-step-rail.js');
                 const $=id=>document.getElementById(id), renderSignatures={};
                 const workflowStepNavigation={stageExpanded:(_key,defaultOpen)=>defaultOpen};
                 let task={id:'a',status:'running'}, now=Date.parse('2026-11-04T00:00:10Z');
                 Date.now=()=>now;
                 const step={id:'cell',title:'用户步骤',status:'running',started_at:'2026-11-04T00:00:00Z',cell_count:2};
                 const workflowSteps=['scan','notebook','metrics','report'].map(id=>({id,title:id,hint:id,target:id,action:id}));
-                const renderTaskArtifacts=()=>{},syncRailStatus=()=>{},workflowIndex=()=>1;
+                const renderTaskArtifacts=()=>{},workflowIndex=()=>1;
                 const workbenchTask=()=>task,workbenchTaskId=()=>task.id,workflowStepperSignature=()=>task.id;
                 const planRailController={render:()=>false,clearRetryPanel(){},clearDriverActionsPanel(){}};
-                const setTextIfChanged=(element,text)=>element.textContent=text;
                 const workflowStepForTask=value=>value,workflowStepStatus=i=>i===1?'running':'pending';
-                const stepCheckerHtml=tone=>'<i data-tone="'+tone+'"></i>',stepActionButtonHtml=()=>'';
-                const usesPmmlScoringWorkflow=()=>false,localizeHtml=value=>value;
+                const stepActionButtonHtml=()=>'';
+                const usesPmmlScoringWorkflow=()=>false;
                 const notebookStepsForRail=()=>[step],metricStepsForRail=()=>[];
-                const notebookStepToneForRail=value=>value.status,stepAfterInLatestNotebookSteps=()=>null;
-                const escapeHtml=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;');
+                const renderWorkflowStepper=createValidationStepRail({
+                  $, taskSession:{panels:{notebook:{steps:[step]}}}, workbenchTask, workbenchTaskId, workflowSteps,
+                  workflowStepNavigation, renderSignatures, planRailController, taskResolvedStatus: task=>({key:task.status}),
+                  renderTaskArtifacts, workflowStepperSignature, workflowIndex, workflowStepForTask, workflowStepStatus,
+                  usesPmmlScoringWorkflow, notebookStepsForRail, metricStepsForRail,
+                  notebookStepToneForRail:value=>value.status, stepActionButtonHtml,
+                });
                 renderWorkflowStepper();
                 const rail=$('workflowStepper'), old=rail.firstElementChild, elapsed=rail.querySelector('[data-step-elapsed-key]');
                 const first=elapsed.textContent;rail.scrollTop=80;
@@ -183,13 +182,18 @@ def test_step_rail_keeps_scroll_and_nodes_while_elapsed_text_updates_in_browser(
                 const second=elapsed.textContent, same=rail.firstElementChild===old, scroll=rail.scrollTop;
                 renderWorkflowStepper({force:true});
                 const forcedSame=rail.firstElementChild===old;
+                const initialDelay=rail.querySelector('.check-icon.running').style.animationDelay;
+                step.title='已更新步骤';renderWorkflowStepper({force:true});
+                const changed=rail.firstElementChild!==old&&rail.textContent.includes('已更新步骤');
+                const newDelay=rail.querySelector('.check-icon.running').style.animationDelay;
                 task={id:'b',status:'running'};renderWorkflowStepper();
-                return {first,second,same,scroll,forcedSame,newScroll:rail.scrollTop,task:rail.dataset.taskId,
+                return {first,second,same,scroll,forcedSame,changed,phaseUpdated:initialDelay!==newDelay,newScroll:rail.scrollTop,task:rail.dataset.taskId,
                   spans:rail.querySelectorAll('[data-step-elapsed-key="notebook:cell"]').length,
-                  cells:rail.querySelector('.step-cells').textContent};
+                  cells:rail.querySelector('.step-cells').textContent, checker:!!rail.querySelector('.check-icon.running'),
+                  mascot:!!rail.querySelector('.agent-face'), title:document.querySelector('.step-rail-head h3').textContent};
             }""")
             assert result == {"first": "10s", "second": "15s", "same": True, "scroll": 80,
-                              "forcedSame": True, "newScroll": 0, "task": "b", "spans": 1, "cells": "2 格"}
+                              "forcedSame": True, "changed": True, "phaseUpdated": True, "newScroll": 0, "task": "b", "spans": 1, "cells": "2 格", "checker": True, "mascot": False, "title": "验证步骤"}
         finally:
             browser.close()
 

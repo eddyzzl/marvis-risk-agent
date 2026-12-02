@@ -11,7 +11,6 @@ import json
 import subprocess
 from pathlib import Path
 
-from tests.javascript_source import slice_function
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = ROOT / "marvis" / "static"
@@ -79,13 +78,8 @@ def test_unchanged_markup_is_not_written_again():
     }
 
 
-def test_forced_renders_keep_identical_steps_titles_and_summaries():
+def test_forced_renders_keep_identical_task_titles_and_summaries():
     app_js = _read("app.js")
-    stepper = slice_function(app_js, "function renderWorkflowStepper(")
-    assert 'stepper.innerHTML = ""' not in stepper
-    assert "nextSteps.innerHTML !== stepper.innerHTML" in stepper
-    assert "stepper.replaceChildren(...nextSteps.childNodes)" in stepper
-    assert 'setTextIfChanged(railTitle, "验证步骤")' in stepper
     assert 'setHtmlIfChanged($("currentTaskGlyph")' in app_js
     view = _read("js/task-workspace-view.js")
     assert "setHtmlIfChanged(snapshot, [" in view

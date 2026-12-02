@@ -11,7 +11,6 @@ import re
 import subprocess
 from pathlib import Path
 
-from tests.javascript_source import slice_function
 from tests.test_frontend_static_v2 import _BROWSER_STUBS
 from tests.test_frontend_static_v2 import _MINI_DOM_JS
 from tests.test_frontend_static_v2 import _prepare_app_module_for_node
@@ -234,10 +233,6 @@ def test_waiting_rail_steps_show_the_review_mark_and_keep_the_review_class():
     ], data
     assert "check-icon review" in data["substepCheckers"], data
 
-    app_js = (STATIC / "app.js").read_text(encoding="utf-8")
-    stepper = slice_function(app_js, "function renderWorkflowStepper(")
-    assert "agentFaceHtml" not in stepper
-    assert "stepCheckerHtml(stepStatus)," in stepper
     # The shared review glyph stays for substeps and other callers.
     assert "check-icon review" in (STATIC / "js" / "step-checker.js").read_text(encoding="utf-8")
 

@@ -226,10 +226,14 @@ const pollAgentMessagesUntilSettled=async(_id,pending)=>await pending;
 const agentValidationStopped=()=>false,agentValidationPaused=()=>false;
 const pollScheduler={wait:async()=>{}},pulseDelayForTask=()=>1000;
 const refreshTaskPulse=async()=>{await refreshTasks();return taskSession.task;};
+const {createAgentValidationConversation}=await import('./marvis/static/js/agent-validation-conversation.js');
+const {waitForAgentValidation}=createAgentValidationConversation({taskSession,taskRequests,claimBusy,releaseBusy,
+ workbenchTask,isWorkbenchTaskId,setActionStatus,pollValidationProgress,pollAgentMessagesUntilSettled,loadAgentMessages,
+ loadReportFields,setTaskFailureActionStatus});
 const result=await waitForAgentValidation('task-1');
 assert.equal(result.status,'created');assert.equal(refreshed,1);assert.equal(released,1);
 assert.equal(progressPolls.size,0);assert.equal(statuses.at(-1)[1],'success');
-''', 'async function waitForAgentValidation(', 'async function pollValidationProgress(',
+''', 'async function pollValidationProgress(',
           'async function refreshStrategyCandidateLabAfterSettled(')
 
 

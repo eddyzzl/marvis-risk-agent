@@ -1255,28 +1255,26 @@ def test_manual_risk_analysis_intake_exposes_deterministic_composer_without_llm(
     assert json.loads(result.stdout) == [True, True, False, False]
 
 
+def _validation_turn(body):
+    module = (STATIC_DIR.parents[1] / "tests/js/agent-validation-fixture.mjs").as_uri()
+    script = f'import {{validationConversationFixture as fixture}} from {json.dumps(module)};\n' + body
+    completed = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
+                               check=False, timeout=15)
+    assert completed.returncode == 0, completed.stderr
+
+
 def test_manual_risk_analysis_intake_posts_content_without_model_configuration():
-    app_js = _read_static("app.js")
-    send_start = app_js.index("async function startAgentValidation")
-    send_end = app_js.index("async function dispatchAgentValidation", send_start)
-    send_body = app_js[send_start:send_end]
-    script = f"let selectedTaskId = 'risk-1';\nlet selectedTask = {{ id: 'risk-1', task_type: 'vintage', run_mode: 'manual' }};\nlet agentMessages = [];\nconst agentRequestAbortControllers = new Map();\nconst input = {{ value: '标准 Vintage', style: {{}} }};\nconst posted = [];\nfunction $(id) {{ if (id === 'agentComposerInput') return input; if (id === 'agentModelSelect') return {{ value: '' }}; return null; }}\nfunction selectedTaskNeedsManualRiskIntake() {{ return true; }}\nfunction agentModelUnavailableMessage() {{ throw new Error('manual intake must not require an LLM'); }}\nfunction showAgentModelGuidance() {{ throw new Error('manual intake must not show LLM guidance'); }}\nfunction setAgentComposerNotice() {{}}\nfunction autoGrowComposerInput() {{}}\nfunction updateAgentSendDisabled() {{}}\nfunction appendOptimisticAgentUserMessage() {{ return {{ id: 'optimistic-user' }}; }}\nfunction appendOptimisticAgentThinkingMessage() {{ return {{ id: 'optimistic-thinking' }}; }}\nfunction removeOptimisticAgentMessage() {{}}\nfunction agentEffort() {{ throw new Error('manual intake must not send effort'); }}\nfunction agentAcceptanceModeValue() {{ throw new Error('manual intake must not send acceptance mode'); }}\nasync function api(url, options) {{ posted.push({{ url, body: JSON.parse(options.body) }}); return {{ messages: [], status: 'ok' }}; }}\nasync function pollAgentMessagesUntilSettled(_taskId, pending) {{ await pending; }}\nfunction renderAgentConversation() {{}}\nasync function waitForAgentValidation() {{}}\nasync function handleAgentMaterialSelectionRequest() {{}}\nfunction setActionStatus() {{}}\n{send_body}\nawait startAgentValidation();\nprocess.stdout.write(JSON.stringify(posted));"
-    script = _with_workbench_context(script, app_js)
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "--input-type=module", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    posts = json.loads(result.stdout)
-    assert re.fullmatch(r"[A-Za-z0-9-]{8,64}", posts[0]["body"].pop("client_message_id"))
-    assert posts == [
-        {
-            "url": "/api/tasks/risk-1/agent/messages",
-            "body": {"content": "标准 Vintage"},
-        }
-    ]
+    _validation_turn('''
+import assert from 'node:assert/strict';
+const fail=()=>{throw new Error("deterministic intake must not ask for a model");};
+const f=fixture({selectedTaskNeedsManualRiskIntake:()=>true, agentModelUnavailableMessage:fail,
+  agentEffort:fail,agentAcceptanceModeValue:fail});
+f.taskSession.selectTask({id:'risk-1',task_type:'vintage',run_mode:'manual'});f.input.value='标准 Vintage';
+await f.controller.startAgentValidation();
+assert.equal(f.posts.length,1);
+const [path,body]=f.posts[0];assert.ok(body.client_message_id);delete body.client_message_id;
+assert.deepEqual([path,body],['/api/tasks/risk-1/agent/messages',{content:'标准 Vintage'}]);
+''')
 
 
 def test_manual_vintage_material_upload_control_runs_deterministic_intake():
@@ -1284,12 +1282,6 @@ def test_manual_vintage_material_upload_control_runs_deterministic_intake():
     helpers_start = app_js.index("function selectedTaskIsRiskAnalysisAgent")
     helpers_end = app_js.index("function updateWorkspaceGreeting", helpers_start)
     helpers_body = app_js[helpers_start:helpers_end]
-    send_start = app_js.index("async function startAgentValidation")
-    send_end = app_js.index("async function uploadRiskAnalysisMaterials", send_start)
-    send_body = app_js[send_start:send_end]
-    upload_start = send_end
-    upload_end = app_js.index("async function dispatchAgentValidation", upload_start)
-    upload_body = app_js[upload_start:upload_end]
     handlers_start = app_js.index('$("riskMaterialUploadButton").onclick')
     handlers_end = app_js.index('$("sendAgentMessageButton").onclick', handlers_start)
     handlers_body = app_js[handlers_start:handlers_end]
@@ -1299,7 +1291,6 @@ def test_manual_vintage_material_upload_control_runs_deterministic_intake():
             "let selectedTaskId = 'risk-manual';",
             "let selectedTask = { id: 'risk-manual', task_type: 'vintage', run_mode: 'manual' };",
             "let agentMessages = [{ role: 'assistant', metadata: { risk_analysis_intake: { phase: 'request_materials' } } }];",
-            "const agentRequestAbortControllers = new Map();",
             "const uploads = [];",
             "const posts = [];",
             "let pendingAction = null;",
@@ -1320,24 +1311,22 @@ def test_manual_vintage_material_upload_control_runs_deterministic_intake():
             "function setAgentComposerNotice() {}",
             "function autoGrowComposerInput() {}",
             "function updateAgentSendDisabled() {}",
-            "function appendOptimisticAgentUserMessage() { return { id: 'optimistic-user' }; }",
-            "function appendOptimisticAgentThinkingMessage() { return { id: 'optimistic-thinking' }; }",
-            "function removeOptimisticAgentMessage() {}",
             "function agentModelUnavailableMessage() { throw new Error('manual intake must not require an LLM'); }",
             "function showAgentModelGuidance() { throw new Error('manual intake must not show LLM guidance'); }",
-            "function agentModelConfigurationErrorMessage(error) { return error.message; }",
             "function agentEffort() { throw new Error('manual intake must not send effort'); }",
             "function agentAcceptanceModeValue() { throw new Error('manual intake must not send acceptance mode'); }",
             "async function api(url, options) { posts.push({ url, body: JSON.parse(options.body) }); return { messages: [], status: 'ok' }; }",
             "async function pollAgentMessagesUntilSettled(_taskId, pending) { await pending; }",
             "function renderAgentConversation() {}",
-            "async function waitForAgentValidation() {}",
-            "async function handleAgentMaterialSelectionRequest() {}",
             "function setActionStatus() {}",
             "function runAction(action) { pendingAction = action(); return pendingAction; }",
             helpers_body,
-            send_body,
-            upload_body,
+            "const {validationConversationFixture}=await import('./tests/js/agent-validation-fixture.mjs');",
+            "const {controller:{uploadRiskAnalysisMaterials}}=validationConversationFixture({$,api,taskSession,taskRequests,",
+            "workbenchTaskId,requireTaskId,selectedTaskIsRiskAnalysisAgent,selectedTaskNeedsManualRiskIntake,",
+            "selectedTaskNeedsDeterministicPortfolioTurn,uploadDataset,reloadDataWorkspace,setAgentComposerNotice,",
+            "agentModelUnavailableMessage,showAgentModelGuidance,agentEffort,agentAcceptanceModeValue,claimBusy,releaseBusy,",
+            "autoGrowComposerInput,updateAgentSendDisabled,renderAgentConversation,pollAgentMessagesUntilSettled});",
             handlers_body,
             "syncRiskMaterialUploadControl();",
             "assert.equal(button.hidden, false);",
@@ -3147,8 +3136,6 @@ def test_agent_label_uses_validator_aliases_from_workspace_config():
 def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task_type):
     app_js = _read_static("app.js")
 
-    send_start = app_js.index("async function startAgentValidation")
-    send_end = app_js.index("async function dispatchAgentValidation", send_start)
     script = "\n".join(
         [
             "let selectedTaskId = 'task-1';",
@@ -3179,7 +3166,10 @@ def test_agent_send_without_enabled_model_shows_inline_guidance_before_post(task
             "const {createComposerPreferences}=await import('./marvis/static/js/composer-preferences.js');",
             "const {createComposerPreferencesController}=await import('./marvis/static/js/composer-preferences-controller.js');",
             "const {setAgentComposerNotice,agentModelUnavailableMessage,showAgentModelGuidance}=createComposerPreferencesController({$ ,taskSession, preferences:createComposerPreferences({taskSession,findTaskInCache:()=>null}),getLLMSettings:()=>llmSettingsController.settings,feedback:{setActionStatusOverride,clearActionStatusOverride},showPlatformConfirm:async()=>false,onClearance:syncAgentComposerClearance});",
-            app_js[send_start:send_end],
+            "const {createAgentValidationConversation}=await import('./marvis/static/js/agent-validation-conversation.js');",
+            "const {startAgentValidation}=createAgentValidationConversation({$,api,workbenchTaskId,",
+            "selectedTaskNeedsManualRiskIntake,selectedTaskNeedsDeterministicPortfolioTurn,",
+            "showAgentModelGuidance,agentModelUnavailableMessage,autoGrowComposerInput,updateAgentSendDisabled,setActionStatus});",
             "await startAgentValidation();",
             "process.stdout.write(JSON.stringify({ apiCalls, focusedModel, focusedConfiguration, inputValue: input.value, noticeText: notice.textContent, noticeClass: notice.className, status: statuses[statuses.length - 1] }));",
         ]
@@ -3221,226 +3211,57 @@ def test_agent_running_composer_only_submits_explicit_stop_intent():
 
 
 def test_agent_send_shows_thinking_message_before_network_wait():
-    app_js = _read_static("app.js")
-    module_url = (STATIC_DIR / "js" / "agent-conversation-view.js").as_uri()
-    helpers_start = app_js.index("function appendOptimisticAgentUserMessage")
-    helpers_end = app_js.index("function renderAgentTimeline", helpers_start)
-    send_start = app_js.index("async function startAgentValidation")
-    send_end = app_js.index("async function dispatchAgentValidation", send_start)
-    script = "\n".join(
-        [
-            f"import {{ agentMessageIsAdvanceIntent }} from {json.dumps(module_url)};",
-            "let selectedTaskId = 'task-1';",
-            "let selectedTask = { task_type: 'validation' };",
-            "function taskUsesPlanRail(t) { const type = t && t.task_type; return Boolean(type) && type !== 'validation'; }",
-            "function selectedTaskNeedsManualRiskIntake() { return false; }",
-            "function selectedTaskNeedsDeterministicPortfolioTurn() { return false; }",
-            "let agentMessages = [];",
-            "let lastAgentRenderSignature = null;",
-            "const agentRequestAbortControllers = new Map();",
-            "const input = { value: '开始', style: {}, classList: { toggle() {} } };",
-            "const modelSelect = { value: 'model-1' };",
-            "const renderSnapshots = [];",
-            "function $(id) { return id === 'agentComposerInput' ? input : modelSelect; }",
-            "function autoGrowComposerInput() {}",
-            "function updateAgentSendDisabled() {}",
-            "function setActionStatus() {}",
-            "function renderAgentConversation() { renderSnapshots.push(agentMessages.map((message) => ({ role: message.role, content: message.content, metadata: message.metadata || {} }))); }",
-            "function agentModelUnavailableMessage() { return ''; }",
-            "function showAgentModelGuidance() { return false; }",
-            "function setAgentComposerNotice() {}",
-            "function agentModelConfigurationErrorMessage() { return ''; }",
-            "function agentEffort() { return 'high'; }",
-            "function agentAcceptanceModeValue() { return 'normal'; }",
-            "function pollAgentMessagesUntilSettled() { return Promise.resolve(); }",
-            "let resolveApi;",
-            "async function api() { return await new Promise((resolve) => { resolveApi = resolve; }); }",
-            app_js[helpers_start:helpers_end],
-            app_js[send_start:send_end],
-            "const sendPromise = startAgentValidation();",
-            "await new Promise((resolve) => setTimeout(resolve, 0));",
-            "const pendingMessages = agentMessages.map((message) => ({ role: message.role, content: message.content, metadata: message.metadata || {} }));",
-            "const pendingInputValue = input.value;",
-            "resolveApi({ status: 'message_saved', messages: [{ role: 'user', stage: 'chat', content: '开始', metadata: {} }, { role: 'assistant', stage: 'chat', content: '收到。', metadata: { streaming: false } }] });",
-            "await sendPromise;",
-            "process.stdout.write(JSON.stringify({ inputValue: input.value, pendingInputValue, pendingMessages, finalMessages: agentMessages, renderSnapshots }));",
-        ]
-    )
-    script = _with_workbench_context(script, app_js)
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "--input-type=module", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    payload = json.loads(result.stdout)
-
-    assert payload["inputValue"] == ""
-    assert payload["pendingInputValue"] == ""
-    assert payload["pendingMessages"][0]["role"] == "user"
-    assert payload["pendingMessages"][0]["content"] == "开始"
-    assert payload["pendingMessages"][1]["role"] == "assistant"
-    assert payload["pendingMessages"][1]["content"] == ""
-    assert payload["pendingMessages"][1]["metadata"]["streaming"] is True
-    assert payload["pendingMessages"][1]["metadata"]["optimistic"] is True
-    assert payload["finalMessages"][-1]["content"] == "收到。"
+    _validation_turn('''
+import assert from 'node:assert/strict';
+let complete;
+const f=fixture({api:()=>new Promise(r=>{complete=r;})});
+const waiting=f.controller.startAgentValidation();assert.equal(f.input.value,'');
+const [user,thinking]=f.taskSession.messages;
+assert.equal(user.role,'user');assert.equal(user.content,'开始');
+assert.equal(thinking.role,'assistant');assert.equal(thinking.content,'');
+assert.equal(thinking.metadata.streaming,true);assert.equal(thinking.metadata.optimistic,true);
+complete({status:'done',messages:[{id:'final',content:'收到。'}]});
+await waiting;assert.equal(f.taskSession.messages.at(-1).content,'收到。');
+''')
 
 
 def test_agent_send_polls_streaming_messages_before_network_response_finishes():
-    app_js = _read_static("app.js")
-    module_url = (STATIC_DIR / "js" / "agent-conversation-view.js").as_uri()
-    helpers_start = app_js.index("async function handleAgentMaterialSelectionRequest")
-    helpers_end = app_js.index("async function startAgentValidation", helpers_start)
-    pulse_url = (STATIC_DIR / "js/workbench-task-pulse.js").as_uri()
-    message_helpers_start = app_js.index("function appendOptimisticAgentUserMessage")
-    message_helpers_end = app_js.index("function renderAgentTimeline", message_helpers_start)
-    send_start = app_js.index("async function startAgentValidation")
-    send_end = app_js.index("async function dispatchAgentValidation", send_start)
-    script = "\n".join(
-        [
-            f"import {{ agentMessageIsAdvanceIntent }} from {json.dumps(module_url)};",
-            "const pollScheduler={hidden:()=>false,wait:()=>new Promise(resolve=>setTimeout(resolve,0))};",
-            f"import {{createWorkbenchTaskPulse}} from {json.dumps(pulse_url)};",
-            "let selectedTaskId = 'task-1';",
-            "let selectedTask = { task_type: 'validation' };",
-            "function taskUsesPlanRail(t) { const type = t && t.task_type; return Boolean(type) && type !== 'validation'; }",
-            "function selectedTaskNeedsManualRiskIntake() { return false; }",
-            "function selectedTaskNeedsDeterministicPortfolioTurn() { return false; }",
-            "let agentMessages = [];",
-            "let lastAgentRenderSignature = null;",
-            "const agentRequestAbortControllers = new Map();",
-            "let pollCount = 0;",
-            "let firstPollOptions = null;",
-            "const input = { value: '解释一下', style: {}, classList: { toggle() {} } };",
-            "const modelSelect = { value: 'model-1' };",
-            "function $(id) { return id === 'agentComposerInput' ? input : modelSelect; }",
-            "function autoGrowComposerInput() {}",
-            "function updateAgentSendDisabled() {}",
-            "function setActionStatus() {}",
-            "function renderAgentConversation() {}",
-            "function agentModelUnavailableMessage() { return ''; }",
-            "function showAgentModelGuidance() { return false; }",
-            "function setAgentComposerNotice() {}",
-            "function agentModelConfigurationErrorMessage() { return ''; }",
-            "function agentEffort() { return 'high'; }",
-            "function agentAcceptanceModeValue() { return 'normal'; }",
-            "function sleep() { return new Promise((resolve) => setTimeout(resolve, 0)); }",
-            "async function loadAgentMessages(_taskId, options = {}) { pollCount += 1; firstPollOptions ||= options; }",
-            "async function reloadDataWorkspace() {}",
-            "let resolveApi;",
-            "async function api() { return await new Promise((resolve) => { resolveApi = resolve; }); }",
-            app_js[message_helpers_start:message_helpers_end],
-            app_js[helpers_start:helpers_end],
-            app_js[send_start:send_end],
-            "taskSession.requests=taskRequests;",
-            "const {pollAgentMessagesUntilSettled}=createWorkbenchTaskPulse({taskSession,pollScheduler,",
-            "workbenchTaskId,isWorkbenchTaskId,workbenchTask,findTaskInCache:()=>taskSession.task,",
-            "selectedTaskIsAgentMode:()=>true,loadAgentMessages,renderChangedValidationViews:()=>{},reloadDataWorkspace,",
-            "api:async()=>({task_id:'task-1',resource_task_id:'task-1',versions:{messages:'1'}})});",
-
-            "const sendPromise = startAgentValidation();",
-            "await new Promise((resolve) => setTimeout(resolve, 10));",
-            "const polledBeforeResponse = pollCount > 0;",
-            "resolveApi({ status: 'message_saved', messages: [{ role: 'user', stage: 'chat', content: '解释一下', metadata: {} }, { role: 'assistant', stage: 'chat', content: '收到。', metadata: { streaming: false } }] });",
-            "await sendPromise;",
-            "process.stdout.write(JSON.stringify({ polledBeforeResponse, pollCount, firstPollOptions }));",
-        ]
-    )
-    script = _with_workbench_context(script, app_js)
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "--input-type=module", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    payload = json.loads(result.stdout)
-
-    assert payload["polledBeforeResponse"] is True
-    assert payload["pollCount"] >= 1
-    assert payload["firstPollOptions"] == {"preserveOptimistic": True}
+    _validation_turn('''
+import assert from 'node:assert/strict';
+import {createWorkbenchTaskPulse} from './marvis/static/js/workbench-task-pulse.js';
+let finish, pollStarted, observed;
+const firstMessageRead = new Promise(r=>{pollStarted=r;});
+const f=fixture({api:()=>new Promise(r=>{finish=r;}),
+  pollAgentMessagesUntilSettled:(...args)=>pulse.pollAgentMessagesUntilSettled(...args)});
+const s=f.taskSession;
+const pulse=createWorkbenchTaskPulse({taskSession:s,workbenchTaskId:()=>s.taskId,
+  workbenchTask:()=>s.task,isWorkbenchTaskId:id=>id===s.taskId,findTaskInCache:()=>s.task,
+  pollScheduler:{hidden:()=>false,wait:()=>new Promise(r=>setTimeout(r,0))},
+  selectedTaskIsAgentMode:()=>true,renderChangedValidationViews(){},reloadDataWorkspace:async()=>{},
+  loadAgentMessages:async(id,options)=>{observed=[id,options];pollStarted();},
+  api:async()=>({task_id:s.taskId,resource_task_id:s.taskId,versions:{messages:'1'}})});
+const waiting=f.controller.startAgentValidation();
+await firstMessageRead;assert.deepEqual(observed,[s.taskId,{preserveOptimistic:true}]);
+finish({status:'done',messages:[]});await waiting;
+''')
 
 
 def test_agent_stop_aborts_in_flight_message_request_and_clears_optimistic_state():
-    app_js = _read_static("app.js")
-    message_helpers_start = app_js.index("function appendOptimisticAgentUserMessage")
-    message_helpers_end = app_js.index("function clearAgentStageMessages", message_helpers_start)
-    send_start = app_js.index("async function startAgentValidation")
-    send_end = app_js.index("async function dispatchAgentValidation", send_start)
-    stop_start = app_js.index("async function stopAgentValidation")
-    stop_end = app_js.index("async function waitForAgentValidation", stop_start)
-    script = "\n".join(
-        [
-            "let selectedTaskId = 'task-1';",
-            "let agentMessages = [];",
-            "let lastAgentRenderSignature = null;",
-            "const agentRequestAbortControllers = new Map();",
-            "const statuses = [];",
-            "let messageSignal = null;",
-            "let stopCalled = false;",
-            "function selectedTaskNeedsManualRiskIntake() { return false; }",
-            "function selectedTaskNeedsDeterministicPortfolioTurn() { return false; }",
-            "const input = { value: '开始', style: {}, classList: { toggle() {} } };",
-            "const modelSelect = { value: 'model-1' };",
-            "function $(id) { return id === 'agentComposerInput' ? input : modelSelect; }",
-            "function autoGrowComposerInput() {}",
-            "function updateAgentSendDisabled() {}",
-            "function setActionStatus(message, kind = '') { statuses.push({ message, kind }); }",
-            "function renderAgentConversation() {}",
-            "function agentMessageIsAdvanceIntent() { return false; }",
-            "function agentModelUnavailableMessage() { return ''; }",
-            "function showAgentModelGuidance() { return false; }",
-            "function setAgentComposerNotice() {}",
-            "function agentModelConfigurationErrorMessage() { return ''; }",
-            "function agentEffort() { return 'high'; }",
-            "function agentAcceptanceModeValue() { return 'normal'; }",
-            "function pollAgentMessagesUntilSettled(_taskId, pendingPromise) { return pendingPromise.catch(() => {}); }",
-            "function requireTaskId(taskId) { return taskId; }",
-            "async function waitForAgentValidation() { throw new Error('wait should not run'); }",
-            "async function api(endpoint, options = {}) {",
-            "  if (endpoint === '/api/tasks/task-1/agent/messages') {",
-            "    messageSignal = options.signal;",
-            "    return await new Promise((_resolve, reject) => {",
-            "      options.signal.addEventListener('abort', () => {",
-            "        const error = new Error('aborted');",
-            "        error.name = 'AbortError';",
-            "        reject(error);",
-            "      });",
-            "    });",
-            "  }",
-            "  if (endpoint === 'api/tasks/task-1/agent/stop') {",
-            "    stopCalled = true;",
-            "    return { status: 'message_saved', message: '已停止当前动作，请问有什么指示？', messages: [] };",
-            "  }",
-            "  throw new Error(`unexpected ${endpoint}`);",
-            "}",
-            app_js[message_helpers_start:message_helpers_end],
-            app_js[send_start:send_end],
-            app_js[stop_start:stop_end],
-            "const sendPromise = startAgentValidation();",
-            "await new Promise((resolve) => setTimeout(resolve, 0));",
-            "const optimisticCount = agentMessages.length;",
-            "await Promise.all([sendPromise, stopAgentValidation()]);",
-            "process.stdout.write(JSON.stringify({ stopCalled, signalAborted: messageSignal?.aborted === true, optimisticCount, finalMessages: agentMessages.length, hasController: agentRequestAbortControllers.has('task-1'), statuses }));",
-        ]
-    )
-    script = _with_workbench_context(script, app_js)
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "--input-type=module", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    payload = json.loads(result.stdout)
-
-    assert payload["stopCalled"] is True
-    assert payload["signalAborted"] is True
-    assert payload["optimisticCount"] == 2
-    assert payload["finalMessages"] == 0
-    assert payload["hasController"] is False
-    assert payload["statuses"][-1]["message"] == "已停止当前动作，请问有什么指示？"
+    _validation_turn('''
+import assert from 'node:assert/strict';
+let signal, stops=0;
+const f=fixture({api:(url,options)=>{
+ if(url.endsWith('/stop')){stops++;return Promise.resolve({status:'stopped',messages:[]});}
+ signal=options.signal;
+ return new Promise((_resolve,reject)=>signal.addEventListener('abort',()=>reject(new DOMException('aborted','AbortError'))));
+}});
+const send=f.controller.startAgentValidation();
+assert.equal(f.taskSession.messages.filter(m=>m.metadata?.optimistic).length,2);
+await Promise.all([send,f.controller.stopAgentValidation()]);
+assert.equal(stops,1);assert.equal(signal.aborted,true);assert.equal(f.taskSession.messages.length,0);
+assert.equal(f.taskSession.activities.action('task'),null);
+assert.equal(f.statuses.at(-1)[0],'已停止当前动作，请问有什么指示？');
+''')
 
 
 def test_agent_markdown_rejects_browser_normalization_origin_bypasses():
@@ -3615,7 +3436,8 @@ def _prepare_app_module_for_node(app_js: str) -> str:
     # These Node harnesses stop before late event binding. Keep the actual
     # composer callbacks registered by the earlier task-creation controllers.
     full_app = _read_static("app.js")
-    for signature in ("function autoGrowComposerInput(", "function updateAgentSendDisabled("):
+    for signature in ("function autoGrowComposerInput(", "function updateAgentSendDisabled(",
+                      "function agentSendIsStopMode(", "function agentComposerStopIntent("):
         if signature not in app_js:
             app_js += "\n" + _slice_function(full_app, signature)
     rewritten = app_js.replace('from "./js/', 'from "./marvis/static/js/')

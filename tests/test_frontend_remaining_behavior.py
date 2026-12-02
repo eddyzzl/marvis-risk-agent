@@ -279,27 +279,36 @@ assert.deepEqual(calls,[['prevent'],['open','collectionWorkspacePanel']]);
 def test_material_selection_resumes_agent_only_after_busy_claim_and_keeps_task_scope():
     app_node('''
 const calls=[],timers=[];let busy=true;const input={value:''};
-const taskSession={taskId:'t',task:{id:'t',run_mode:'agent'}};
-const taskRequests={capture:()=>1,current:()=>true};
+const {createTaskSession}=await import('./marvis/static/js/task-session.js');
+const taskSession=createTaskSession(), taskRequests=taskSession.requests;
+const task={id:'t',run_mode:'agent'};taskSession.selectTask(task);
 const findTaskInCache=()=>taskSession.task;
 const materialBindingDialog={ensureMaterialSelection:async task=>task};
 const setSelectedTask=()=>{},rememberSelectedTaskId=()=>{},refreshTasks=async()=>{},reloadDataWorkspace=async()=>{};
 const setActionStatus=()=>{},workbenchTaskId=()=>taskSession.taskId;
-const setTimeout=(callback,delay)=>timers.push([callback,delay]);
+globalThis.setTimeout=(callback,delay)=>timers.push([callback,delay]);
 const taskBusyAction=()=>busy,agentSendIsStopMode=()=>false,$=()=>input;
 const autoGrowComposerInput=()=>{},updateAgentSendDisabled=()=>{};
-const startAgentValidation=()=>{};
 const runAction=(action,options)=>calls.push({action,options,value:input.value});
+const {createAgentValidationConversation}=await import('./marvis/static/js/agent-validation-conversation.js');
+const {startAgentValidation,handleAgentMaterialSelectionRequest}=createAgentValidationConversation({
+ taskSession,taskRequests,findTaskInCache,materialBindingDialog,setSelectedTask,rememberSelectedTaskId,refreshTasks,
+ reloadDataWorkspace,setActionStatus,workbenchTaskId,taskBusyAction,agentSendIsStopMode,$,autoGrowComposerInput,
+ updateAgentSendDisabled,runAction});
 ''', '''
 assert.equal(await handleAgentMaterialSelectionRequest('t'),true);
 assert.equal(timers.length,1);timers.shift()[0]();assert.equal(calls.length,0);
 assert.equal(timers[0][1],120);busy=false;timers.shift()[0]();
 assert.equal(calls.length,1);assert.equal(calls[0].action,startAgentValidation);
 assert.equal(calls[0].value,'继续验证');assert.equal(calls[0].options.taskId,'t');
-continueAgentAfterMaterialSelection('t');taskSession.taskId='other';timers.shift()[0]();assert.equal(calls.length,1);
-taskSession.taskId='t';taskSession.task.run_mode='manual';
+await handleAgentMaterialSelectionRequest('t');
+taskSession.selectTask({id:'other'});taskSession.selectTask(task);
+timers.shift()[0]();assert.equal(calls.length,1);
+await handleAgentMaterialSelectionRequest('t');
+taskRequests.advance('agent');timers.shift()[0]();assert.equal(calls.length,1);
+taskSession.selectTask({...task,run_mode:'manual'});
 await handleAgentMaterialSelectionRequest('t');assert.equal(timers.length,0);
-''', 'async function handleAgentMaterialSelectionRequest(', 'function continueAgentAfterMaterialSelection(')
+''')
 
 
 def test_feature_binning_click_posts_selected_fields_and_snapshot():

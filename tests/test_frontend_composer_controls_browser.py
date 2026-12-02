@@ -149,3 +149,52 @@ def test_examples_fit_whole_and_toolbar_survives_resize_and_locale(tmp_path, the
                 page.screenshot(path=str(artifacts / f"task-controls-en-{theme}.png"))
         finally:
             browser.close()
+
+
+def test_stop_pending_validation_turn_then_send_a_new_instruction():
+    from playwright.sync_api import expect, sync_playwright
+
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            with visual_page(browser, task={"task_type": "validation"}, task_messages=[]) as page:
+                requests = []
+                stops = []
+                final_answer = {"id": "next-answer", "task_id": "visual-task", "role": "assistant",
+                                "stage": "chat", "content": "收到新的验证指令。"}
+
+                def messages(route):
+                    if route.request.method != "POST":
+                        route.fulfill(json={"messages": []})
+                        return
+                    requests.append(route.request.post_data_json)
+                    # Keep the first response pending while the user stops the turn.
+                    if len(requests) == 2:
+                        route.fulfill(json={"status": "done", "messages": [final_answer]})
+
+                def stop(route):
+                    stops.append(route.request.method)
+                    route.fulfill(json={"status": "stopped", "messages": []})
+
+                page.route("**/api/tasks/visual-task/agent/messages", messages)
+                page.route("**/api/tasks/visual-task/agent/stop", stop)
+                composer = page.locator("#agentComposerInput")
+                send = page.locator("#sendAgentMessageButton")
+                composer.fill("开始验证样本")
+                with page.expect_request(lambda r: r.method == "POST" and r.url.endswith("/agent/messages")):
+                    send.click()
+                expect(send).to_have_attribute("data-agent-send-state", "stop")
+                expect(page.get_by_text("开始验证样本", exact=True)).to_be_visible()
+                with page.expect_response("**/api/tasks/visual-task/agent/stop"):
+                    send.click()
+                expect(send).to_have_attribute("data-agent-send-state", "send")
+                expect(page.get_by_text("开始验证样本", exact=True)).to_have_count(0)
+                composer.fill("请解释最新验证结果")
+                composer.press("Enter")
+                expect(page.get_by_text("收到新的验证指令。", exact=True)).to_be_visible()
+                assert stops == ["POST"]
+                assert [r["content"] for r in requests] == ["开始验证样本", "请解释最新验证结果"]
+                assert all(r["client_message_id"] for r in requests)
+                assert requests[0]["client_message_id"] != requests[1]["client_message_id"]
+        finally:
+            browser.close()
