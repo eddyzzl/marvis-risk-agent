@@ -18,16 +18,15 @@ from pathlib import Path
 import re
 
 from marvis.agent.quick_replies import quick_reply, with_quick_replies
+from marvis.agent.risk_analysis_choice import (
+    PROFITABILITY, STANDARD_VINTAGE, VTG_TERMINAL, analysis_kind_in_text,
+)
 from marvis.agent.vintage_setup import VintageSetupError, build_vintage_proposal
 from marvis.domain import FileRole
 from marvis.files import scan_source_dir
 
 
 RISK_ANALYSIS_INTAKE_META_KEY = "risk_analysis_intake"
-
-VTG_TERMINAL = "vtg_terminal"
-PROFITABILITY = "profitability"
-STANDARD_VINTAGE = "standard_vintage"
 
 _REPORT_TEMPLATE_ID = "risk_analysis_report"
 
@@ -455,35 +454,7 @@ def latest_risk_analysis_intake(conversation: Sequence[dict]) -> dict | None:
 
 
 def parse_analysis_kind(user_text: str | None) -> str | None:
-    text = _normalize_text(user_text)
-    if not text:
-        return None
-    # Specific terminal/annualized requests must win over the generic
-    # ``vintage`` token.
-    if (
-        "vtg终值" in text
-        or "终值与年化不良" in text
-        or ("终值" in text and "年化不良" in text)
-        or "vtgterminal" in text
-    ):
-        return VTG_TERMINAL
-    if any(
-        token in text
-        for token in ("收益测算", "盈利测算", "利润测算", "profitability", "economics")
-    ):
-        return PROFITABILITY
-    if any(
-        token in text
-        for token in (
-            "标准vintage",
-            "vintage分析",
-            "标准账龄",
-            "账龄曲线",
-            "standardvintage",
-        )
-    ):
-        return STANDARD_VINTAGE
-    return None
+    return analysis_kind_in_text(_normalize_text(user_text))
 
 
 def _parse_explicit_analysis_switch(user_text: str | None) -> str | None:

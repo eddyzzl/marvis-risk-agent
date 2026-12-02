@@ -10,6 +10,9 @@ from dataclasses import dataclass, field as dataclass_field
 import json
 from typing import Mapping, Sequence
 
+from marvis.agent.risk_analysis_choice import (
+    PROFITABILITY, STANDARD_VINTAGE, VTG_TERMINAL, explicit_risk_switch_evidence,
+)
 from marvis.llm_json import extract_sole_json_object
 from marvis.agent.semantic_diagnostics import (
     decision_fields,
@@ -181,9 +184,9 @@ _QUESTION_SAFE_INTENTS = frozenset(
     {INTENT_ADHOC_QUERY, INTENT_DATASET_ANALYSIS, INTENT_SQL_QUERY, INTENT_MONITORING_SCHEDULE}
 )
 _RISK_ANALYSIS_KINDS = {
-    INTENT_RISK_PROFITABILITY: "profitability",
-    INTENT_RISK_VTG_TERMINAL: "vtg_terminal",
-    INTENT_RISK_STANDARD_VINTAGE: "standard_vintage",
+    INTENT_RISK_PROFITABILITY: PROFITABILITY,
+    INTENT_RISK_VTG_TERMINAL: VTG_TERMINAL,
+    INTENT_RISK_STANDARD_VINTAGE: STANDARD_VINTAGE,
 }
 # DeepSeek V4 can consume completion budget as hidden reasoning even when the
 # saved profile disables visible thinking.  Production evidence includes a
@@ -354,12 +357,23 @@ def route_semantic_intent(
                 passes=[first_attempt.diagnostics, second_attempt.diagnostics],
             ),
         )
-    if not (_pass_is_safe(first) and _pass_is_safe(second)):
+    passes_safe = _pass_is_safe(first) and _pass_is_safe(second)
+    next_kind = _RISK_ANALYSIS_KINDS.get(first.intent)
+    switching = risk_intake and next_kind is not None and next_kind != context["analysis_kind"]
+    switch_evidence = None
+    if risk_intake and next_kind:
+        switch_evidence = explicit_risk_switch_evidence(
+            instruction, context["analysis_kind"], next_kind, first.evidence_quote, second.evidence_quote,
+        )
+        if switch_evidence == "replaced_current":
+            passes_safe = all(p.confidence == "high" and not (p.is_question or p.is_conditional)
+                              for p in (first, second))
+        elif switch_evidence in {"additional_text", "unsupported_selection"}:
+            passes_safe = False
+    if not passes_safe:
         code = "semantic_intent_unsafe_decision"
         reason = "当前表达仍有疑问、条件、修改或保留，未执行任何动作。"
-        next_kind = _RISK_ANALYSIS_KINDS.get(first.intent)
-        if (risk_intake and next_kind and next_kind != context["analysis_kind"]
-                and (first.requests_change or second.requests_change)
+        if (switching and (switch_evidence == "additional_text" or first.requests_change or second.requests_change)
                 and all(p.confidence == "high" and not (p.withholds_action or p.is_question or p.is_conditional)
                         for p in (first, second))):
             code = "semantic_intent_switch_with_changes"
