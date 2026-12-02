@@ -181,15 +181,24 @@ def test_field_confirmation_refreshes_header_before_next_step_and_ignores_switch
 const calls=[];let selected='t';let switchOnRefresh=false;
 const taskSession={taskId:'t',panels:{contract:{taskId:'t',value:{status:'pending_confirmation',revision:7,contract:{}}}}};
 const isWorkbenchTaskId=id=>id===selected,workbenchTaskId=()=>selected;
-const validationContractCandidateValue=(_form,_contract,key)=>({target_col:'bad',split_col:'split',time_col:'date',pmml_output_field:'p',model_params:{},feature_metadata_selection:{feature_col:'feature'}}[key]);
-const validationContractScalar=value=>value;
+const choices = {target_col:'bad', split_col:'split', time_col:'date', pmml_output_field:'p',
+  model_params:{}, feature_metadata_selection:{feature_col:'feature'}};
+taskSession.panels.contract.value.contract.candidates = Object.fromEntries(
+  Object.entries(choices).map(([field, value]) => [field, [{value}]]),
+);
 const button={disabled:false},status={textContent:''};
 const form={dataset:{validationContractTaskId:'t'},querySelector:s=>s.includes('submit')?button:status,elements:Object.fromEntries(['positive_label','negative_label','split_train','split_test','split_oot','time_granularity'].map(key=>[key,{value:key}]))};
+form.elements.namedItem = field => field in choices ? {value:'0'} : null;
 const api=async(url,options)=>{calls.push(['put',url,JSON.parse(options.body)]);return {status:'ready'};};
 const renderValidationInputContract=record=>calls.push(['contract',record.status]);
 const refreshTasks=async()=>{calls.push(['refresh']);if(switchOnRefresh)selected='other';};
 const selectedTaskIsAgentMode=()=>false,setActionStatus=(...args)=>calls.push(['status',...args]);
 ''', '''
+const {createValidationContractActions} = await import('./marvis/static/js/validation-contract-actions.js');
+const {submitValidationInputContract} = createValidationContractActions({
+  api, taskSession, workbenchTaskId, isWorkbenchTaskId, selectedTaskIsAgentMode,
+  renderValidationInputContract, setActionStatus, refreshTasks,
+});
 await submitValidationInputContract(form);
 assert.equal(calls[0][0],'put');assert.equal(calls[0][1],'/api/tasks/t/validation-input-contract');
 assert.equal(calls[0][2].revision,7);assert.equal(calls[0][2].target_col,'bad');
@@ -197,7 +206,7 @@ assert.deepEqual(calls.slice(1,3),[['contract','ready'],['refresh']]);
 assert.match(calls[3][1],/下一步点右侧「运行」做 PMML 打分测试。/);
 calls.length=0;switchOnRefresh=true;await submitValidationInputContract(form);
 assert.deepEqual(calls.map(row=>row[0]),['put','contract','refresh']);
-''', 'async function submitValidationInputContract(')
+''')
 
 
 def test_reply_hint_is_escaped_assistant_metadata_and_hidden_during_thinking():

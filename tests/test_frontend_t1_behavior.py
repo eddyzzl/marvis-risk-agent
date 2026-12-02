@@ -139,7 +139,7 @@ const workbenchChrome={setThreadFilterAvailable(){}};
 const requestAnimationFrame=()=>{},syncAgentComposerClearance=()=>{};
 const renderDriverManualAnalysis=()=>{},renderWorkflowStepper=()=>{rails++;};
 let rails=0,lastDriverManualAnalysisSignature=null,lastAgentRenderSignature=null,lastAgentStructuralSignature=null;
-let lastAgentTimelineMessages=[];const agentTypingState=new Map();
+let lastAgentTimelineMessages=[];const agentTyping={signature:()=>[]};
 const appendAgentTimelineDom=()=>false,agentTimelineDependencies=()=>({});
 const changedAgentMessageContents=messages=>messages;
 let stepStatus='failed';const rendered=[];

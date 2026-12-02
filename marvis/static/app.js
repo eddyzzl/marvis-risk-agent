@@ -78,18 +78,13 @@ import { createWorkbenchChrome } from "./js/workbench-chrome.js";
 import { createWorkbenchViewport } from "./js/workbench-viewport.js";
 import { bindSuggestionAccept, latestSuggestedReply, suggestionFromPlaceholder } from "./js/composer-suggestion.js";
 import { createHomeComposer } from "./js/home-composer.js";
-import {
-  attachResultCardInteractions,
-  scoreEvidenceTile,
-  validationMetricCardHtml,
-  validationMetricCardModel,
-} from "./js/result-cards.js";
+import { createValidationMetricPreview } from "./js/validation-metric-preview.js";
 import {
   agentQuickReplies,
   agentQuickRepliesHtml,
-  quickReplyBubbleText,
   quickReplyLabelsByCommand,
 } from "./js/agent-quick-replies.js";
+import { agentMessageIsStreaming, agentMessageIsThinking, createAgentTyping } from "./js/agent-typing.js";
 import { agentFaceHtml } from "./js/agent-face.js";
 import { createPlatformConfirmController } from "./js/platform-confirm.js";
 import { claimProgressPoll, createProgressPollRegistry, releaseProgressPoll, createVisiblePollScheduler, createTaskPulseController } from "./js/polling.js";
@@ -102,12 +97,7 @@ import {
 import { renderReportDownloadCard } from "./js/report-download-card.js";
 import { bindTaskRowPreview } from "./js/task-row-preview.js";
 import { safeSameOriginApiHref } from "./js/url-safety.js";
-import {
-  attachCalibrationInteractions,
-  attachMetricTooltip,
-  attachRocInteractions,
-  renderMetricTableSection,
-} from "./js/metric-tables.js";
+import { attachCalibrationInteractions } from "./js/metric-tables.js";
 import { createValidationScoringEvidence } from "./js/validation-scoring-evidence.js";
 import { stepCheckerHtml } from "./js/step-checker.js";
 import {
@@ -162,7 +152,8 @@ import {
   conversationActionCardHtml,
   settledConversationActionIds,
 } from "./js/conversation-action-cards.js";
-import { createValidationContractPanel, validationContractCandidateValue, validationContractScalar } from "./js/validation-contract-panel.js";
+import { createValidationContractActions } from "./js/validation-contract-actions.js";
+import { createValidationContractPanel } from "./js/validation-contract-panel.js";
 import { createConversationResultFolds } from "./js/conversation-result-folds.js";
 import { createLazyRefreshPanel } from "./js/lazy-panel.js";
 import {
@@ -358,6 +349,10 @@ let lastDriverManualAnalysisSignature = null;
 // rewriting DOM regions whose visible inputs have not changed. Reset only
 // when task selection, validation run, or filter/sort/search state changes.
 const renderSignatures = createRenderSignatures();
+const { rememberScoreEvidence, renderMetricPreview, renderMetricPreviewEmpty } = createValidationMetricPreview({
+  taskSession, renderSignatures, workbenchTask, workbenchTaskId, renderMetricSectionVisibility,
+  taskFailureStage, usesPmmlScoringWorkflow,
+});
 const {
   resetReproducibilityRenderSignatures, renderScoringEvidenceEmpty,
   renderPmmlScoringEvidence, renderReproducibilityEvidence,
@@ -365,12 +360,14 @@ const {
   taskSession, workbenchTaskId, rememberScoreEvidence, usesPmmlScoringWorkflow,
   taskFailureStage, taskFailedDuringNotebook,
 });
-const agentTypingState = new Map();
-// messageId -> content as it appeared when the typewriter caught up and the
-// server stopped streaming. Lets a later streaming-resumed render seed
-// visible with the bytes the user already saw, instead of replaying from 0.
-const agentTypingCompleted = new Map();
-let agentTypingTimer = null;
+const agentTyping = createAgentTyping({
+  taskSession,
+  onTick: () => {
+    lastAgentRenderSignature = null;
+    renderAgentConversation();
+  },
+});
+const { resetAgentTypingState, agentVisibleContent } = agentTyping;
 // taskId -> [{triggerMessageId, stage, sectionId, headingHtml, label,
 //             contentClassName, contentHtml}, ...]
 // One entry per rerun event: the previous live section's preview is frozen
@@ -822,14 +819,6 @@ const closeTaskSearch = taskSearchController.closeTaskSearch;
 const toggleTaskSearch = taskSearchController.toggleTaskSearch;
 const taskSearchIsActive = taskSearchController.isActive;
 
-const AGENT_TYPEWRITER_INTERVAL_MS = 12;
-const AGENT_TYPEWRITER_CHARS_PER_TICK = 2;
-// When the typewriter falls far behind a streamed message, drain the backlog
-// across at most this many ticks so big late chunks still feel like a reveal
-// instead of a dump, but finish in well under a second.
-const AGENT_TYPEWRITER_CATCHUP_TICKS = 15;
-
-
 const layoutResizeController = createLayoutResizeController({
   body: document.body,
   clamp,
@@ -963,15 +952,6 @@ function workflowStepperSignature(task) {
     stepFingerprint(metricStepsForRail()),
     // The PMML run button waits for confirmed fields (stepActionBlockedReason).
     taskSession.panels.contract.taskId === task.id ? taskSession.panels.contract.value?.status || "" : "",
-  ]);
-}
-
-function metricPreviewSignature(taskId, metricValues, tableSections, emptyMessage = "") {
-  return signatureFromParts([
-    taskId || "",
-    emptyMessage || "",
-    metricValues || {},
-    tableSections || [],
   ]);
 }
 
@@ -2264,106 +2244,6 @@ function deselectCurrentTask({ historyMode = "replace" } = {}) {
   renderAll();
 }
 
-function renderMetricPreview(
-  metricValues = taskSession.panels.metrics.values,
-  workbookSource = null,
-  sections = taskSession.panels.metrics.tableSections,
-) {
-  const metrics = taskSession.panels.metrics;
-  renderMetricSectionVisibility();
-  metrics.values = metricValues || {};
-  metrics.valuesTaskId = taskSession.taskId || null;
-  metrics.tableSections = Array.isArray(sections) ? sections : [];
-
-  // Identical metric payloads (same taskId + same values + same sections) must
-  // leave the existing DOM intact so charts and KPI cards do not replay their
-  // animations or drop hover state during the per-second polling loop.
-  const previewTaskId = metrics.valuesTaskId || "";
-  const emptyMessage = metricPreviewEmptyMessage();
-  const scoreTile = metrics.scoreEvidence && metrics.scoreEvidence.taskId === workbenchTaskId()
-    ? scoreEvidenceTile(metrics.scoreEvidence)
-    : null;
-  const cardTitle = String(workbenchTask()?.model_name || "");
-  const nextSignature = metricPreviewSignature(
-    previewTaskId,
-    metrics.values,
-    [metrics.tableSections, scoreTile, cardTitle],
-    emptyMessage,
-  );
-  if (
-    renderSignatures.metricPreviewTaskId === previewTaskId
-    && renderSignatures.metricPreview === nextSignature
-  ) {
-    return;
-  }
-  renderSignatures.metricPreviewTaskId = previewTaskId;
-  renderSignatures.metricPreview = nextSignature;
-
-  // VD-9: play the databar/KPI-bar entry animation only on the first
-  // populated metric render for this task - later rebuilds triggered by
-  // real data drift (polling) still rebuild the DOM but skip the replay,
-  // mirroring the reproducibility precision-bar animation policy above.
-  const shouldAnimateMetricBars = renderSignatures.metricPreviewAnimatedTaskId !== previewTaskId;
-
-  // Extract the standalone ROC&KS section so each curve can sit beneath
-  // its matching KPI card. The original section is dropped from the
-  // visible list (we render 6 sections, not 7).
-  let rocCurves = null;
-  const visibleSections = metrics.tableSections.filter((section) => {
-    const tables = Array.isArray(section && section.tables) ? section.tables : [];
-    const isRocSection =
-      (tables[0] && tables[0].layout === "roc_ks_curve")
-      || (section && section.title === "ROC&KS 曲线");
-    if (isRocSection) {
-      rocCurves = (tables[0] && tables[0].curves) || null;
-      return false;
-    }
-    return true;
-  });
-
-  if (visibleSections.length === 0) {
-    renderMetricPreviewEmpty(emptyMessage);
-    return;
-  }
-  // D12 (batch 6a) + 2026-10-19 user feedback: one result card in the
-  // conversation, everything open and nothing twice. The card's summary
-  // already shows the overall KPIs, the monthly trend and the stress test, so
-  // only the other sections follow it (the stress section keeps its coverage
-  // table; the ROC/KS curves stand on their own).
-  const summarizedLayouts = new Set(["kpi_cards", "trend_table"]);
-  const detailSections = metrics.tableSections
-    .map((section) => {
-      const tables = Array.isArray(section?.tables) ? section.tables : [];
-      if (tables.some((table) => summarizedLayouts.has(table?.layout))) return null;
-      if (String(section?.title || "").includes("压力测试")) {
-        const coverage = tables.filter((table) => !(table?.headers || []).some((header) => /delta/i.test(String(header))));
-        return coverage.length
-          ? { ...section, title: coverage.length === 1 ? (coverage[0].title || section.title) : section.title, tables: coverage }
-          : null;
-      }
-      return section;
-    })
-    .filter(Boolean);
-  const sectionHtml = detailSections
-    .map((section, index) => renderMetricTableSection(section, index, { rocCurves, animate: shouldAnimateMetricBars }))
-    .join("");
-  $("metricPreview").innerHTML = validationMetricCardHtml(
-    validationMetricCardModel(metrics.tableSections),
-    { title: cardTitle, scoreTile, detailsHtml: sectionHtml },
-  );
-  attachRocInteractions($("metricPreview"));
-  attachMetricTooltip($("metricPreview"));
-  attachResultCardInteractions($("resultScrollContent"));
-  if (shouldAnimateMetricBars) {
-    renderSignatures.metricPreviewAnimatedTaskId = previewTaskId;
-  }
-}
-
-function currentMetricPreviewHasValues(taskId = taskSession.taskId) {
-  const metrics = taskSession.panels.metrics;
-  return metrics.valuesTaskId === taskId && metrics.tableSections.length > 0;
-}
-
 function roleCounts(artifacts) {
   return artifacts.reduce((counts, artifact) => {
     counts[artifact.role] = (counts[artifact.role] || 0) + 1;
@@ -2450,190 +2330,14 @@ const { renderValidationInputContract, scanCheckMessage, syncScanContractCheck }
   selectedTaskIsValidationBatch, renderWorkflowStepper, validationBatchPanelController,
 });
 
-async function loadValidationInputContract(taskId = workbenchTaskId(), options = {}) {
-  const parentTaskId = String(options.parentTaskId || "");
-  const batchMode = Boolean(parentTaskId);
-  if (!taskId || (!batchMode && !usesPmmlScoringWorkflow())) return null;
-  const loadVersion = ++taskSession.panels.contract.loadVersion;
-  const request = taskRequests.begin("validation-contract");
-  const renderOptions = { ...options, taskId, parentTaskId };
-  if (batchMode && taskSession.taskId === parentTaskId) {
-    const panel = $("batchValidationContractPanel");
-    panel?.classList.remove("hidden");
-    if (panel) {
-      panel.innerHTML = '<div class="validation-batch-loading" role="status">正在读取此模型的验证字段合同…</div>';
-      delete panel.dataset.renderSignature;
-      delete panel.dataset.renderSource;
-    }
-  }
-  try {
-    const record = await api(`/api/tasks/${encodeURIComponent(taskId)}/validation-input-contract`, { signal: request.signal });
-    if (!taskRequests.accepts(request) || loadVersion !== taskSession.panels.contract.loadVersion) return null;
-    if (batchMode) {
-      if (taskSession.taskId !== parentTaskId || !selectedTaskIsValidationBatch()) return null;
-      renderValidationInputContract(record, renderOptions);
-    } else if (isWorkbenchTaskId(taskId)) {
-      renderValidationInputContract(record, renderOptions);
-    }
-    return record;
-  } catch (error) {
-    if (!taskRequests.accepts(request) || loadVersion !== taskSession.panels.contract.loadVersion) return null;
-    if (batchMode && taskSession.taskId === parentTaskId) {
-      const panel = $("batchValidationContractPanel");
-      panel?.classList.remove("hidden");
-      if (panel) {
-        panel.innerHTML = `<div class="validation-batch-load-error" role="alert"><strong>验证字段合同读取失败</strong><span>${escapeHtml(error?.message || "请稍后重试。")}</span></div>`;
-        delete panel.dataset.renderSignature;
-        delete panel.dataset.renderSource;
-      }
-    }
-    if (options.throwOnError) throw error;
-    // The scan result remains the fallback until a contract record exists.
-    return null;
-  } finally {
-    taskRequests.finish(request);
-  }
-}
-
-async function submitValidationInputContract(form) {
-  const record = taskSession.panels.contract.value;
-  const taskId = form.dataset.validationContractTaskId || workbenchTaskId() || taskSession.taskId;
-  const parentTaskId = form.dataset.validationContractParentTaskId || "";
-  const context = taskSession.panels.contract.context || {};
-  if (
-    !record
-    || !taskId
-    || taskSession.panels.contract.taskId !== taskId
-    || record.status !== "pending_confirmation"
-  ) return;
-  if (parentTaskId) {
-    if (taskSession.taskId !== parentTaskId || !selectedTaskIsValidationBatch()) return;
-  } else if (!isWorkbenchTaskId(taskId)) {
-    return;
-  }
-  const contract = record.contract || {};
-  const status = form.querySelector("[data-validation-contract-status]");
-  const button = form.querySelector("[data-validation-contract-submit]");
-  const candidateKeys = [
-    "target_col",
-    "split_col",
-    "time_col",
-    "pmml_output_field",
-    "model_params",
-    "feature_metadata_selection",
-  ];
-  const selectedCandidates = Object.fromEntries(
-    candidateKeys.map((key) => [key, validationContractCandidateValue(form, contract, key)]),
-  );
-  if (
-    parentTaskId
-    && (
-      candidateKeys.some((key) => selectedCandidates[key] === undefined)
-      || !form.elements.time_granularity.value
-    )
-  ) {
-    if (status) status.textContent = "请逐项选择所有候选字段和时间粒度。";
-    return;
-  }
-  const metadata = selectedCandidates.feature_metadata_selection || {};
-  button.disabled = true;
-  if (status) status.textContent = "正在校验字段…";
-  try {
-    const confirmed = await api(`/api/tasks/${encodeURIComponent(taskId)}/validation-input-contract`, {
-      method: "PUT",
-      body: JSON.stringify({
-        revision: record.revision,
-        target_col: selectedCandidates.target_col,
-        positive_label: validationContractScalar(form.elements.positive_label.value),
-        negative_label: validationContractScalar(form.elements.negative_label.value),
-        split_col: selectedCandidates.split_col,
-        split_value_mapping: {
-          train: validationContractScalar(form.elements.split_train.value),
-          test: validationContractScalar(form.elements.split_test.value),
-          oot: validationContractScalar(form.elements.split_oot.value),
-        },
-        time_col: selectedCandidates.time_col,
-        time_granularity: form.elements.time_granularity.value,
-        pmml_output_field: selectedCandidates.pmml_output_field,
-        model_params: selectedCandidates.model_params || {},
-        metadata_sheet: metadata.metadata_sheet ?? null,
-        feature_col: metadata.feature_col,
-        category_col: metadata.category_col,
-        importance_col: metadata.importance_col,
-        transformations: contract.transformations || [],
-      }),
-    });
-    if (parentTaskId) {
-      if (taskSession.taskId !== parentTaskId) return;
-      await validationBatchPanelController.selectTask(taskSession.task, { force: true });
-      if (taskSession.taskId !== parentTaskId || !selectedTaskIsValidationBatch()) return;
-      const remaining = validationBatchPanelController.markContractConfirmed(taskId);
-      if (taskSession.panels.contract.taskId === taskId) {
-        renderValidationInputContract(confirmed, context);
-      }
-      const modelLabel = [context.item?.modelName, context.item?.modelVersion]
-        .filter(Boolean)
-        .join(" · ");
-      setActionStatus(
-        remaining > 0
-          ? `${modelLabel || "当前模型"}字段已确认，正在继续自动审查。`
-          : "字段已确认，正在继续自动审查。",
-        "success",
-      );
-      await continueAgentValidationBatch({ resumeChildId: taskId });
-      return;
-    }
-    if (!isWorkbenchTaskId(taskId)) return;
-    renderValidationInputContract(confirmed, { taskId });
-    // The header reads 待确认 from the task record; reload it (eval S10).
-    try {
-      await refreshTasks();
-    } catch (_) {
-      // The confirmation stands; the next poll refreshes the header.
-    }
-    if (!isWorkbenchTaskId(taskId)) return;
-    setActionStatus(
-      selectedTaskIsAgentMode()
-        ? "验证字段已确认，正在继续 PMML 打分测试。"
-        : "验证字段已确认，下一步点右侧「运行」做 PMML 打分测试。",
-      "success",
-    );
-    if (selectedTaskIsAgentMode()) {
-      const input = $("agentComposerInput");
-      input.value = "继续";
-      await startAgentValidation();
-    }
-  } catch (error) {
-    button.disabled = false;
-    if (status) status.textContent = error?.message || "字段确认失败";
-    // B-line: in Agent mode the backend also posts a diagnosis card with
-    // ways forward; show it now instead of on the next poll.
-    if (!parentTaskId && isWorkbenchTaskId(taskId) && selectedTaskIsAgentMode()) {
-      void loadAgentMessages(taskId).catch(reportUiError);
-    }
-    throw error;
-  }
-}
-
-if (typeof document !== "undefined") {
-  document.addEventListener("click", (event) => {
-    if (!event.target?.closest?.("[data-validation-contract-close]")) return;
-    taskSession.panels.contract.loadVersion += 1;
-    renderValidationInputContract(null, {
-      panelId: "batchValidationContractPanel",
-      parentTaskId: taskSession.taskId,
-    });
-  });
-  document.addEventListener("submit", (event) => {
-    const form = event.target?.closest?.("#validationContractForm");
-    if (!form) return;
-    event.preventDefault();
-    runAction(() => submitValidationInputContract(form), {
-      actionId: "validationContract",
-      busyText: "正在确认验证字段…",
-    });
-  });
-}
+const validationContractActions = createValidationContractActions({
+  $, api, taskSession, workbenchTaskId, usesPmmlScoringWorkflow, isWorkbenchTaskId,
+  selectedTaskIsValidationBatch, selectedTaskIsAgentMode, validationBatchPanelController,
+  renderValidationInputContract, continueAgentValidationBatch, startAgentValidation,
+  refreshTasks, setActionStatus, loadAgentMessages, runAction,
+});
+const { loadValidationInputContract } = validationContractActions;
+if (typeof document !== "undefined") validationContractActions.bind(document);
 
 function renderValidationResult(result) {
   if (!result?.status) return;
@@ -2641,28 +2345,6 @@ function renderValidationResult(result) {
     usesPmmlScoringWorkflow() ? "PMML 打分测试已提交执行。" : "Notebook 已提交执行。",
     "busy",
   );
-}
-
-function metricPreviewEmptyMessage(task = taskSession.task) {
-  const stage = taskFailureStage(task);
-  if (stage === "notebook") {
-    return usesPmmlScoringWorkflow(task)
-      ? "PMML打分测试未通过，暂不展示效果&稳定性指标。"
-      : "模型可复现性验证未通过，暂不展示效果&稳定性指标。";
-  }
-  if (stage === "metrics") {
-    return "模型效果&稳定性验证失败，修复后重新生成指标概览。";
-  }
-  if (stage === "scan") {
-    return "材料完备性验证未通过，暂不展示效果&稳定性指标。";
-  }
-  return "效果&稳定性验证完成后展示";
-}
-
-function renderMetricPreviewEmpty(message = metricPreviewEmptyMessage()) {
-  const element = $("metricPreview");
-  if (!element) return;
-  element.innerHTML = `<div class="result-summary empty">${escapeHtml(message)}</div>`;
 }
 
 function resetEvidenceSummaries() {
@@ -2719,18 +2401,6 @@ function renderNotebookSteps(notebookSteps = [], notebookCells = []) {
   renderReproducibilitySectionVisibility();
   renderMetricSectionVisibility();
   renderWorkflowStepper();
-}
-
-function rememberScoreEvidence(kind, data, taskId) {
-  const metrics = taskSession.panels.metrics;
-  const populated = data && Object.keys(data).length;
-  // Polls can arrive empty between populated ones; keep what this model showed.
-  if (!populated && metrics.scoreEvidence?.taskId === taskId) return;
-  const next = populated ? { kind, taskId, data } : null;
-  if (JSON.stringify(next) === JSON.stringify(metrics.scoreEvidence)) return;
-  metrics.scoreEvidence = next;
-  // The sections on screen may still be another model's while a switch loads.
-  if (metrics.tableSections.length && metrics.sectionsOwnerId === taskId) renderMetricPreview();
 }
 
 function renderEvidence(evidence = {}) {
@@ -3075,7 +2745,7 @@ function renderAgentConversation() {
     taskSession.taskId, taskSession.modelId, currentPlanId, reportArtifactsReady,
   ]);
   const structuralSignature = `${agentStructuralSignature(displayedMessages, visibleStages)}|${contextSignature}`;
-  const typingSignature = [...agentTypingState].map(([id, state]) => [id, state.visible.length]);
+  const typingSignature = agentTyping.signature();
   const signature = JSON.stringify([taskSession.messagesRevision, structuralSignature, typingSignature]);
   if (signature === lastAgentRenderSignature) { syncConversationResultFolds(); return; }
   if (
@@ -3182,7 +2852,7 @@ function agentStructuralSignature(messages = [], visibleStages = [], contextMess
 
 function changedAgentMessageContents(messages) {
   const previous = new Map(lastAgentTimelineMessages.map(message => [message.id, message]));
-  return messages.filter(message => previous.get(message.id) !== message || agentTypingState.has(message.id));
+  return messages.filter(message => previous.get(message.id) !== message || agentTyping.isTyping(message.id));
 }
 
 function updateAgentMessageContentsInPlace(messages = []) {
@@ -3550,97 +3220,6 @@ function renderDriverManualAnalysis(messages) {
       if (element) scrollContent.appendChild(element);
     }
   }
-}
-
-function resetAgentTypingState() {
-  agentTypingState.clear();
-  agentTypingCompleted.clear();
-  if (agentTypingTimer !== null) {
-    window.clearTimeout(agentTypingTimer);
-    agentTypingTimer = null;
-  }
-}
-
-function agentMessageIsStreaming(message) {
-  const metadata = message?.metadata || {};
-  return message?.role !== "user" && metadata.streaming === true;
-}
-
-function agentMessageIsThinking(message) {
-  return agentMessageIsStreaming(message) && !String(message?.content || "").trim();
-}
-
-function agentVisibleContent(message) {
-  if (message?.role === "user" && getUiLocale() === "en") {
-    // D-10: a quick-reply command shows its English chip label (display only).
-    const messages = typeof taskSession !== "undefined" && Array.isArray(taskSession?.messages)
-      ? taskSession.messages
-      : [];
-    return quickReplyBubbleText(message, messages, t);
-  }
-  const content = String(message?.content || "");
-  const messageId = message?.id || "";
-  if (!messageId) return content;
-  let typing = agentTypingState.get(messageId);
-  const streaming = agentMessageIsStreaming(message);
-  if (!typing) {
-    if (!streaming) return content;
-    // A previously-completed id flipping back to streaming = server resumed
-    // delta delivery. Seed visible with the bytes the user already saw so
-    // the new tail appends, instead of visually clearing the message and
-    // re-typing from byte 0. The startsWith guard below resets to empty if
-    // the server actually rewrote the message instead of appending.
-    const seedVisible = agentTypingCompleted.get(messageId) || "";
-    typing = { visible: seedVisible, target: content };
-    agentTypingState.set(messageId, typing);
-  }
-  if (!content.startsWith(typing.visible)) {
-    typing.visible = "";
-  }
-  typing.target = content;
-  if (typing.visible.length < typing.target.length) {
-    scheduleAgentTyping();
-    return typing.visible;
-  }
-  // Caught up. Only drop the state once the server has also signaled that
-  // no further chunks are coming; remember the completion so a later resume
-  // takes the seeded-visible path above instead of replaying from empty.
-  if (!streaming) {
-    agentTypingState.delete(messageId);
-    agentTypingCompleted.set(messageId, content);
-  }
-  return content;
-}
-
-function scheduleAgentTyping() {
-  if (agentTypingTimer !== null) return;
-  agentTypingTimer = window.setTimeout(tickAgentTyping, AGENT_TYPEWRITER_INTERVAL_MS);
-}
-
-function tickAgentTyping() {
-  agentTypingTimer = null;
-  let changed = false;
-  let pending = false;
-  for (const typing of agentTypingState.values()) {
-    if (typing.visible.length < typing.target.length) {
-      const backlog = typing.target.length - typing.visible.length;
-      const chunkSize = Math.max(
-        AGENT_TYPEWRITER_CHARS_PER_TICK,
-        Math.ceil(backlog / AGENT_TYPEWRITER_CATCHUP_TICKS),
-      );
-      const nextLength = typing.visible.length + chunkSize;
-      typing.visible += typing.target.slice(typing.visible.length, nextLength);
-      changed = true;
-    }
-    if (typing.visible.length < typing.target.length) {
-      pending = true;
-    }
-  }
-  if (changed) {
-    lastAgentRenderSignature = null;
-    renderAgentConversation();
-  }
-  if (pending) scheduleAgentTyping();
 }
 
 document.addEventListener("toggle", handleResultTableToggle, true);

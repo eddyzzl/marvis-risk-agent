@@ -101,7 +101,7 @@ const driverManualMessageStepStatus = () => "awaiting_confirm";
 const driverGateMessageInteractionState = () => ({ actionable, localBusy: !actionable, serverBusy: false, pendingClaim: "", stepStatus: "awaiting_confirm" });
 const completedReportReadyForDownloads = () => false;
 const agentStructuralSignature = () => `layout:${actionable}`;
-let lastAgentTimelineMessages=[];const agentTypingState=new Map();
+let lastAgentTimelineMessages=[];const agentTyping={signature:()=>[]};
 const appendAgentTimelineDom=()=>false,agentTimelineDependencies=()=>({});
 const changedAgentMessageContents=messages=>messages;
 const updateAgentMessageContentsInPlace = () => { patches += 1; return true; };

@@ -175,6 +175,11 @@ const usesPmmlScoringWorkflow = () => true;
 const renderValidationInputContract = value => painted.push(value.id);
 const selectedTaskIsValidationBatch = () => false;
 const $ = () => null;
+const {createValidationContractActions} = await import('./marvis/static/js/validation-contract-actions.js');
+const {loadValidationInputContract} = createValidationContractActions({
+  $, api, taskSession, workbenchTaskId, usesPmmlScoringWorkflow, isWorkbenchTaskId,
+  selectedTaskIsValidationBatch, renderValidationInputContract,
+});
 setSelectedTask({ id: "a" });
 const previous = loadValidationInputContract("a");
 setSelectedTask({ id: "b" });
@@ -187,7 +192,7 @@ pending[1].resolve({ id: "current-contract" });
 await current;
 assert.deepEqual(painted, ["current-contract"]);
 assert.equal(taskSession.panels.contract.loadVersion, 2);
-''', *IDENTITY, "async function loadValidationInputContract(")
+''', *IDENTITY)
 
 
 def test_action_failure_and_finally_cannot_repaint_a_later_visit():

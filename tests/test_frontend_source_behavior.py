@@ -322,9 +322,13 @@ const { createScrollFixture } = await import("./tests/js/result-scroll-fixture.m
 const view = createScrollFixture(taskSession);
 view.controller.requestAgentConversationScrollToLatest();
 const {prepareResultScrollRestoreForTask} = view.controller;
-let agentTypingTimer=9;
-const agentTypingState=new Map([['old',{text:'old'}]]),agentTypingCompleted=new Set(['old']);
+const { createAgentTyping } = await import('./marvis/static/js/agent-typing.js');
+window.setTimeout=()=>9;
 window.clearTimeout=id=>calls.push(['clearTimer',id]);
+const typing=createAgentTyping({taskSession,onTick(){}});
+const { resetAgentTypingState }=typing;
+typing.agentVisibleContent({id:'old',role:'assistant',content:'old reply',metadata:{streaming:true}});
+assert.equal(typing.isTyping('old'),true);
 const rememberResultScrollPosition=()=>{},rememberSelectedTaskId=()=>{},applyAgentTaskComposerPreferences=()=>{};
 const setSelectedTask=value=>taskSession.selectTask(value),invalidateAgentBatchAutoRun=()=>{};
 const beginTaskContentLoad=()=>{},ensureActiveTaskProgressPolling=()=>{},renderMetricPreview=()=>{},renderStoredStateSummaries=()=>{};
@@ -334,10 +338,10 @@ const pending=[];const runAction=callback=>pending.push(callback());const render
 const loadTaskEvidence=async id=>calls.push(['evidence',id]),loadReportFields=async()=>{},loadAgentMessages=async()=>{};
 const renderAll=()=>{},restoreResultScrollPositionAfterRender=async()=>{},finishTaskContentLoad=()=>{},maybeResumeAgentValidationBatch=()=>{};
 selectTask({id:'b'});await Promise.all(pending);
-assert.equal(taskSession.taskId,'b');assert.deepEqual(view.cancelled,[1]);assert.equal(agentTypingTimer,null);
-assert.equal(agentTypingState.size,0);assert.equal(agentTypingCompleted.size,0);assert.equal(taskSession.panels.scroll.pendingRestoreTaskId,'b');
+assert.equal(taskSession.taskId,'b');assert.deepEqual(view.cancelled,[1]);
+assert.deepEqual(typing.signature(),[]);assert.equal(taskSession.panels.scroll.pendingRestoreTaskId,'b');
 assert.deepEqual(calls,[['clearTimer',9],['evidence','b']]);
-''','function selectTask(','function resetAgentTypingState(')
+''','function selectTask(')
 
 
 def test_manual_history_omits_overview_and_recovery_controls_follow_messages():

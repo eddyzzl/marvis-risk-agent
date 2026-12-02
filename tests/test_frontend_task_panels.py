@@ -43,32 +43,17 @@ assert.deepEqual(Object.keys(taskSession.panels).sort(),
 ''')
 
 
-METRIC_PREVIEW = (
-    "function metricPreviewSignature(",
-    "function renderMetricPreview(\n",
-    "function currentMetricPreviewHasValues(",
-    "function rememberScoreEvidence(",
-)
 METRIC_DOUBLES = '''
+import {createValidationMetricPreview} from "./marvis/static/js/validation-metric-preview.js";
 let modelName = "A卡";
-const renderSignatures = {};
-const renderMetricSectionVisibility = () => {};
-const metricPreviewEmptyMessage = () => "";
-const renderMetricPreviewEmpty = message => calls.push(["empty", message]);
-const workbenchTask = () => ({ model_name: modelName });
-const workbenchTaskId = () => taskSession.taskId;
-const scoreEvidenceTile = evidence => ({ key: "score", kind: evidence.kind });
-const renderMetricTableSection = section => section.title;
-const validationMetricCardModel = sections => sections.length;
-const validationMetricCardHtml = (model, options) => {
-  calls.push(["card", options.title, options.scoreTile?.kind || null]);
-  return "card";
-};
-const element = { innerHTML: "" };
-const $ = () => element;
-const attachRocInteractions = () => {};
-const attachMetricTooltip = () => {};
-const attachResultCardInteractions = () => {};
+const element = {dataset:{},querySelectorAll:()=>[],addEventListener(){},
+  set innerHTML(html){calls.push(["card",html]);}};
+globalThis.document={getElementById:id=>id==="metricPreview"?element:null};
+const {renderMetricPreview,rememberScoreEvidence}=createValidationMetricPreview({
+  taskSession, renderSignatures:{}, workbenchTask:()=>({model_name:modelName}),
+  workbenchTaskId:()=>taskSession.taskId, renderMetricSectionVisibility(){},
+  taskFailureStage:()=>"", usesPmmlScoringWorkflow:()=>true,
+});
 const sections = [{ title: "分箱", tables: [{ layout: "bin_table" }] }];
 '''
 
@@ -78,19 +63,21 @@ def test_metric_preview_records_owner_and_skips_identical_repaints():
 taskSession.selectTask({ id: "a" });
 renderMetricPreview({ ks: 0.31 }, null, sections);
 assert.equal(taskSession.panels.metrics.valuesTaskId, "a");
-assert.equal(currentMetricPreviewHasValues("a"), true);
-assert.equal(currentMetricPreviewHasValues("b"), false);
+assert.deepEqual(taskSession.panels.metrics.tableSections,sections);
 // A poll with the same payload leaves the DOM alone.
 renderMetricPreview({ ks: 0.31 }, null, sections);
 assert.equal(calls.filter(([kind]) => kind === "card").length, 1);
 // The model name and the score tile are part of the signature.
 modelName = "B卡";
 renderMetricPreview();
-taskSession.panels.metrics.scoreEvidence = { kind: "pmml", taskId: "a", data: { status: "pass" } };
+taskSession.panels.metrics.scoreEvidence = { kind: "pmml", taskId: "a", data: {status:"pass",input_row_count:7,success_count:7} };
 renderMetricPreview();
-assert.deepEqual(calls.filter(([kind]) => kind === "card"),
-  [["card", "A卡", null], ["card", "B卡", null], ["card", "B卡", "pmml"]]);
-''', *METRIC_PREVIEW)
+const html=calls.filter(([kind])=>kind==="card").map(([,value])=>value);
+assert.equal(html.length,3);
+assert.match(html[0],/A卡/); assert.match(html[1],/B卡/);
+assert.doesNotMatch(html[1],/PMML 打分，成功行数/);
+assert.match(html[2],/PMML 打分，成功行数/);
+''')
 
 
 def test_score_evidence_keeps_tile_on_empty_poll_and_repaints_only_its_owner():
@@ -107,12 +94,12 @@ assert.equal(cards(), 1);
 rememberScoreEvidence("pmml", {}, "a");
 assert.equal(taskSession.panels.metrics.scoreEvidence.data.status, "pass");
 taskSession.panels.metrics.sectionsOwnerId = "a";
-rememberScoreEvidence("reproducibility", { match_count: 3 }, "a");
+rememberScoreEvidence("reproducibility", {summary:{status:"pass",mismatch_count:0}}, "a");
 assert.equal(cards(), 2);
 // Unchanged evidence never repaints.
-rememberScoreEvidence("reproducibility", { match_count: 3 }, "a");
+rememberScoreEvidence("reproducibility", {summary:{status:"pass",mismatch_count:0}}, "a");
 assert.equal(cards(), 2);
-''', *METRIC_PREVIEW)
+''')
 
 
 CONTRACT_DOUBLES = '''

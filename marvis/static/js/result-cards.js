@@ -230,6 +230,7 @@ export function validationMetricCardModel(sections = []) {
 
 // The fourth tile: Notebook-vs-PMML consistency when that check ran, else the
 // PMML scoring run. Status words are the platform's own pass/fail.
+/** @param {{kind: string, data: Record<string, any>} | null} evidence */
 export function scoreEvidenceTile(evidence = null) {
   if (!evidence?.data || !Object.keys(evidence.data).length) return null;
   const data = evidence.data;
@@ -422,6 +423,7 @@ function stressDetailsHtml(stress) {
 // already show (sample, full bin tables, feature importance, stress coverage,
 // ROC/KS), laid out directly under it — nothing folded, nothing twice
 // (2026-10-19 user feedback).
+/** @param {ReturnType<typeof validationMetricCardModel>} model @param {{title?: string, scoreTile?: ReturnType<typeof scoreEvidenceTile>, detailsHtml?: string}} options */
 export function validationMetricCardHtml(model, { title = "", scoreTile = null, detailsHtml = "" } = {}) {
   const tiles = [...(model?.tiles || []), ...(scoreTile ? [scoreTile] : [])];
   return [

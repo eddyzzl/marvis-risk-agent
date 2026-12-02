@@ -108,7 +108,7 @@ const syncRiskMaterialUploadControl=noop,renderAgentAcceptanceModePreference=noo
 const renderAgentEffortPreference=noop,renderAgentQuickReplies=noop,syncAgentComposerClearance=noop;
 const filterStates=[];const workbenchChrome={setThreadFilterAvailable:(...args)=>filterStates.push(args)};const requestAnimationFrame=noop;
 let lastDriverManualAnalysisSignature=null,lastAgentRenderSignature=null,lastAgentStructuralSignature=null;
-let lastAgentTimelineMessages=[];const agentTypingState=new Map();
+let lastAgentTimelineMessages=[];const agentTyping={signature:()=>[]};
 const appendAgentTimelineDom=()=>false,agentTimelineDependencies=()=>({});
 const changedAgentMessageContents=messages=>messages;
 const agentTimelineVisibleStages=()=>['report'],agentReportMessagesForDisplay=value=>value,hideSupersededTuningThinking=value=>value;

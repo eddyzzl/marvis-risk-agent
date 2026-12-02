@@ -122,7 +122,6 @@ assert.equal(validationFileRole({name:'notes.txt'}),'');
 
 def test_input_contract_failure_loads_single_task_diagnostic_and_batch_success_keeps_child_binding():
     _run(r'''
-import {reportUiError} from './marvis/static/js/ui-feedback.js';
 taskSession.selectTask({id:'parent',task_type:'validation_batch'});
 const taskId='child';taskSession.panels.contract.taskId=taskId;
 taskSession.panels.contract.value={status:'pending_confirmation',revision:7,contract:{}};
@@ -131,22 +130,36 @@ const button={disabled:false},status={textContent:''};
 const form={dataset:{validationContractTaskId:'child',validationContractParentTaskId:'parent'},
  querySelector:s=>s.includes('submit')?button:status,
  elements:Object.fromEntries(['positive_label','negative_label','split_train','split_test','split_oot','time_granularity'].map(key=>[key,{value:'month'}]))};
-const validationContractCandidateValue=(_form,_contract,key)=>({target_col:'bad',split_col:'split',time_col:'date',pmml_output_field:'p',model_params:{},feature_metadata_selection:{feature_col:'feature'}}[key]);
-const validationContractScalar=value=>value,workbenchTaskId=()=> 'child',isWorkbenchTaskId=id=>id==='child';
+const choices = {target_col:'bad', split_col:'split', time_col:'date', pmml_output_field:'p',
+  model_params:{}, feature_metadata_selection:{feature_col:'feature'}};
+taskSession.panels.contract.value.contract.candidates = Object.fromEntries(
+  Object.entries(choices).map(([field, value]) => [field, [{value}]]),
+);
+form.elements.namedItem = field => field in choices ? {value:'0'} : null;
+
+const workbenchTaskId=()=> 'child',isWorkbenchTaskId=id=>id==='child';
 const selectedTaskIsValidationBatch=()=>true,selectedTaskIsAgentMode=()=>true;
 let fail=false;const api=async(url,options)=>{calls.push(['put',url,JSON.parse(options.body)]);if(fail)throw Error('invalid choice');return {status:'ready'};};
 const validationBatchPanelController={selectTask:async task=>calls.push(['parent',task.id]),markContractConfirmed:id=>{calls.push(['confirmed',id]);return 0;}};
 const renderValidationInputContract=()=>{},setActionStatus=()=>{};
 const continueAgentValidationBatch=async options=>calls.push(['continue',options]);
 const startAgentValidation=()=>{throw Error('must not send parent conversation');};
+const loadAgentMessages=async id=>calls.push(['diagnostic',id]);
+const {createValidationContractActions} = await import('./marvis/static/js/validation-contract-actions.js');
+const {submitValidationInputContract} = createValidationContractActions({
+  api, taskSession, workbenchTaskId, isWorkbenchTaskId, selectedTaskIsAgentMode,
+  renderValidationInputContract, setActionStatus,
+  selectedTaskIsValidationBatch, validationBatchPanelController, continueAgentValidationBatch,
+  startAgentValidation, loadAgentMessages,
+});
 await submitValidationInputContract(form);
 assert.equal(calls[0][1],'/api/tasks/child/validation-input-contract');
 assert.deepEqual(calls.slice(1),[['parent','parent'],['confirmed','child'],['continue',{resumeChildId:'child'}]]);
 calls.length=0;form.dataset.validationContractParentTaskId='';fail=true;
-const loadAgentMessages=async id=>calls.push(['diagnostic',id]);
+
 await assert.rejects(submitValidationInputContract(form),/invalid choice/);
 assert.deepEqual(calls.at(-1),['diagnostic','child']);assert.equal(button.disabled,false);assert.equal(status.textContent,'invalid choice');
-''', 'async function submitValidationInputContract(')
+''')
 
 
 def test_batch_and_single_validation_share_icon_and_rows_preserve_raw_name():
@@ -169,17 +182,18 @@ assert.doesNotMatch(row,/task-row-meta|task-row-date/);assert.match(row,/data-ki
 
 def test_metric_preview_consumer_keeps_original_detail_table_inside_native_summary_card():
     _run(r'''
-import {validationMetricCardHtml,validationMetricCardModel} from './marvis/static/js/result-cards.js';
-import {renderMetricTableSection} from './marvis/static/js/metric-tables.js';
+import {createValidationMetricPreview} from './marvis/static/js/validation-metric-preview.js';
 taskSession.selectTask({id:'t',model_name:'原始模型'});
-const workbenchTask=()=>taskSession.task,workbenchTaskId=()=> 't';
-const renderMetricSectionVisibility=()=>{},metricPreviewEmptyMessage=()=>'';
-const metricPreviewSignature=(...args)=>JSON.stringify(args),renderSignatures={};
-const panel={innerHTML:''},$=()=>panel;const attachRocInteractions=()=>{},attachMetricTooltip=()=>{},attachResultCardInteractions=()=>{};
+const panel={innerHTML:'',querySelectorAll:()=>[]};
+globalThis.document={getElementById:id=>id==='metricPreview'?panel:null};
+const {renderMetricPreview}=createValidationMetricPreview({
+  taskSession,workbenchTask:()=>taskSession.task,workbenchTaskId:()=>taskSession.taskId,
+  renderSignatures:{},renderMetricSectionVisibility(){},taskFailureStage:()=>'',usesPmmlScoringWorkflow:()=>true,
+});
 renderMetricPreview({},null,[{title:'样本情况',tables:[{title:'用户明细',layout:'table',headers:['字段','值'],rows:[['user_field','123']]}]}]);
 assert.match(panel.innerHTML,/原始模型/);assert.match(panel.innerHTML,/样本情况/);assert.match(panel.innerHTML,/user_field/);assert.match(panel.innerHTML,/123/);
 assert.match(panel.innerHTML,/result-card/);
-''', 'function renderMetricPreview(')
+''')
 
 
 def test_batch_switcher_tooltip_and_visible_progress_describe_the_same_child():

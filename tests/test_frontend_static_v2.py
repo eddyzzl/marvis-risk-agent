@@ -4155,42 +4155,35 @@ def test_writing_artifacts_status_tone_idle_vs_report_busy():
     assert tones["reportBusy"] == "run"
 
 
-def test_agent_typewriter_resume_after_completion_seeds_visible():
-    """If the server flips a message id back to streaming=true after it had
-    already finished, the next render must NOT clear the visible content and
-    re-type from byte 0. The seeded-visible path must engage instead.
-    """
-    app_js = _read_static("app.js")
-    streaming_body = _slice_function(app_js, "function agentMessageIsStreaming")
-    visible_body = _slice_function(app_js, "function agentVisibleContent")
-    sched_body = _slice_function(app_js, "function scheduleAgentTyping")
-
-    script = f"const window = {{ setTimeout: () => 1, clearTimeout: () => {{}} }};\nconst agentTypingState = new Map();\nconst agentTypingCompleted = new Map();\nlet agentTypingTimer = null;\nlet lastAgentRenderSignature = null;\nconst AGENT_TYPEWRITER_INTERVAL_MS = 12;\nfunction renderAgentConversation() {{}}\nfunction tickAgentTyping() {{}}\n{streaming_body}\n{sched_body}\n{visible_body}\nagentTypingState.set('m1', {{ visible: 'hello world', target: 'hello world' }});\nconst settled = {{ id: 'm1', role: 'assistant', content: 'hello world', metadata: {{ streaming: false }} }};\nagentVisibleContent(settled);\nconst completedAfterSettle = agentTypingCompleted.get('m1');\nconst resumed = {{ id: 'm1', role: 'assistant', content: 'hello world and then some', metadata: {{ streaming: true }} }};\nconst visibleOnResume = agentVisibleContent(resumed);\nconst typingOnResume = agentTypingState.get('m1');\nprocess.stdout.write(JSON.stringify({{ completedAfterSettle, visibleOnResume, seededVisible: typingOnResume ? typingOnResume.visible : null, targetOnResume: typingOnResume ? typingOnResume.target : null,}}));"
-
-    script = session_projection_fixture(script)
+def _run_typewriter(script):
+    module = (STATIC_DIR / "js/agent-typing.js").as_uri()
+    source = f'import {{ createAgentTyping }} from {json.dumps(module)};\n' + """
+let fire = null;
+globalThis.window = {
+  setTimeout(callback) { fire = callback; return 1; },
+  clearTimeout() { fire = null; }
+};
+const typing = createAgentTyping({taskSession: {messages: []}, onTick() {}});
+function tick() { const callback = fire; fire = null; callback(); }
+""" + script
     result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
+        ["node", "--input-type=module", "-e", source], check=True, capture_output=True, text=True,
     )
+    return json.loads(result.stdout)
 
-    out = json.loads(result.stdout)
-    assert out["completedAfterSettle"] == "hello world", (
-        "A naturally-settled streaming message must store the content it "
-        "settled with so a later resume can seed visible with the already-"
-        "shown bytes."
-    )
-    assert out["seededVisible"] == "hello world", (
-        "Resume-after-completion must seed visible with the already-shown "
-        "content; otherwise the rendered text clears to empty and re-types "
-        "from byte 0."
-    )
-    assert out["targetOnResume"] == "hello world and then some"
-    assert out["visibleOnResume"] == "hello world", (
-        "First render after resume returns the seeded visible (not empty), "
-        "so the user sees the existing text plus a typewriter tail."
-    )
+
+def test_agent_typewriter_resume_after_completion_seeds_visible():
+    result = _run_typewriter("""
+const message = {id: 'm1', role: 'assistant', metadata: {streaming: true}, content: 'hello world'};
+typing.agentVisibleContent(message);
+while (fire) tick();
+const settled = typing.agentVisibleContent({...message, metadata: {}});
+const resumed = {...message, content: 'hello world and then some'};
+const firstVisible = typing.agentVisibleContent(resumed);
+while (fire) tick();
+console.log(JSON.stringify([settled, firstVisible, typing.agentVisibleContent(resumed)]));
+""")
+    assert result == ["hello world", "hello world", "hello world and then some"]
 
 
 _GATE_CONTEXT_SETUP = """
@@ -4337,76 +4330,36 @@ def test_submit_driver_confirm_shows_busy_state_and_polls_before_response_resolv
 
 
 def test_agent_typewriter_continues_after_stream_ends():
-    """The agent typewriter must not dump remaining content when the server
-    flips metadata.streaming to false. Short messages caught up before the
-    flag flipped, so the dump only showed on long replies — exactly the
-    "一开始一个字一个字浮现，后面一大段突然全部蹦出来" symptom.
-    """
-    app_js = _read_static("app.js")
-    streaming_body = _slice_function(app_js, "function agentMessageIsStreaming")
-    visible_body = _slice_function(app_js, "function agentVisibleContent")
-    sched_body = _slice_function(app_js, "function scheduleAgentTyping")
-    tick_body = _slice_function(app_js, "function tickAgentTyping")
-
-    script = f"const window = {{ setTimeout: () => 1, clearTimeout: () => {{}} }};\nconst agentTypingState = new Map();\nconst agentTypingCompleted = new Map();\nlet agentTypingTimer = null;\nlet lastAgentRenderSignature = null;\nconst AGENT_TYPEWRITER_INTERVAL_MS = 12;\nconst AGENT_TYPEWRITER_CHARS_PER_TICK = 2;\nconst AGENT_TYPEWRITER_CATCHUP_TICKS = 15;\nfunction renderAgentConversation() {{}}\n{streaming_body}\n{sched_body}\n{tick_body}\n{visible_body}\nconst longContent = 'A'.repeat(200);\nconst streaming = {{ id: 'm1', role: 'assistant', content: longContent.slice(0, 10), metadata: {{ streaming: true }} }};\nconst first = agentVisibleContent(streaming);\nagentTypingState.get('m1').visible = longContent.slice(0, 5);\nconst settled = {{ id: 'm1', role: 'assistant', content: longContent, metadata: {{ streaming: false }} }};\nconst afterStreamEnd = agentVisibleContent(settled);\nconst stateAfterStreamEnd = agentTypingState.has('m1');\ntickAgentTyping();\nconst afterTick = agentTypingState.get('m1');\nprocess.stdout.write(JSON.stringify({{ first, afterStreamEnd, stateAfterStreamEnd, visibleAfterTick: afterTick ? afterTick.visible : null, targetAfterTick: afterTick ? afterTick.target : null,}}));"
-
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-
-    out = json.loads(result.stdout)
-    assert out["stateAfterStreamEnd"] is True, (
-        "Typing state must survive metadata.streaming flipping to false "
-        "until the visible cursor catches up to the full content."
-    )
-    assert out["afterStreamEnd"] == "A" * 5, (
-        "When streaming ends while the typewriter still has content left "
-        "to reveal, agentVisibleContent must return the partial visible "
-        "string, not the full content."
-    )
-    assert out["targetAfterTick"] == "A" * 200
-    assert out["visibleAfterTick"] is not None
-    assert 5 < len(out["visibleAfterTick"]) < 200, (
-        "Tick after stream end must advance the typewriter — not jump "
-        "straight to the end and not stay frozen."
-    )
+    result = _run_typewriter("""
+const streaming = {id: 'm1', role: 'assistant', metadata: {streaming: true}, content: 'A'.repeat(10)};
+const first = typing.agentVisibleContent(streaming);
+tick();
+const before = typing.agentVisibleContent(streaming);
+const settled = {...streaming, content: 'A'.repeat(200), metadata: {streaming: false}};
+const whenStreamEnds = typing.agentVisibleContent(settled);
+tick();
+const next = typing.agentVisibleContent(settled);
+while (fire) tick();
+const end = typing.agentVisibleContent(settled);
+console.log(JSON.stringify([first, before, whenStreamEnds, next.length, end.length, typing.isTyping('m1')]));
+""")
+    first, before, when_stream_ends, next_length, final_length, still_typing = result
+    assert first == ""
+    assert before == when_stream_ends and before
+    assert len(before) < next_length < final_length == 200
+    assert not still_typing
 
 
 def test_agent_typewriter_catches_up_long_backlog_quickly():
-    """The typewriter must accelerate when far behind so a multi-thousand
-    character backlog still finishes in a fraction of a second instead of
-    taking 30+ seconds at one-char-per-tick.
-    """
-    app_js = _read_static("app.js")
-    streaming_body = _slice_function(app_js, "function agentMessageIsStreaming")
-    visible_body = _slice_function(app_js, "function agentVisibleContent")
-    sched_body = _slice_function(app_js, "function scheduleAgentTyping")
-    tick_body = _slice_function(app_js, "function tickAgentTyping")
-
-    script = f"const window = {{ setTimeout: () => 1, clearTimeout: () => {{}} }};\nconst agentTypingState = new Map();\nconst agentTypingCompleted = new Map();\nlet agentTypingTimer = null;\nlet lastAgentRenderSignature = null;\nconst AGENT_TYPEWRITER_INTERVAL_MS = 12;\nconst AGENT_TYPEWRITER_CHARS_PER_TICK = 2;\nconst AGENT_TYPEWRITER_CATCHUP_TICKS = 15;\nfunction renderAgentConversation() {{}}\n{streaming_body}\n{sched_body}\n{tick_body}\n{visible_body}\nconst bigContent = 'B'.repeat(3000);\nconst message = {{ id: 'm1', role: 'assistant', content: bigContent, metadata: {{ streaming: true }} }};\nagentVisibleContent(message);\nlet ticks = 0;\nwhile (agentTypingState.get('m1').visible.length < agentTypingState.get('m1').target.length) {{\n  tickAgentTyping();\n  ticks += 1;\n  if (ticks > 500) break;\n}}\nprocess.stdout.write(JSON.stringify({{ ticks }}));"
-
-    script = session_projection_fixture(script)
-    result = subprocess.run(
-        ["node", "-e", script],
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-
-    out = json.loads(result.stdout)
-    assert out["ticks"] <= 100, (
-        "A 3000-char backlog must drain in roughly a second; the catch-up "
-        "branch should consume a fraction of the backlog per tick instead "
-        "of advancing by AGENT_TYPEWRITER_CHARS_PER_TICK alone."
-    )
-    assert out["ticks"] >= 30, (
-        "The catch-up must not collapse to a single-tick dump — that would "
-        "reproduce the original bug."
-    )
+    ticks, visible_length = _run_typewriter("""
+const message = {id: 'm1', role: 'assistant', metadata: {streaming: true}, content: 'B'.repeat(3000)};
+typing.agentVisibleContent(message);
+let ticks = 0;
+while (fire && ticks < 500) { tick(); ticks++; }
+console.log(JSON.stringify([ticks, typing.agentVisibleContent(message).length]));
+""")
+    assert visible_length == 3000
+    assert 30 <= ticks <= 100
 
 
 def test_driver_gate_tables_render_databar_psi_and_champion_row():
