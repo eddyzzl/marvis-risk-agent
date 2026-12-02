@@ -173,12 +173,47 @@ def test_compound_revision_dispatches_current_instruction_and_keeps_baseline(dra
     assert revision == 0  # the pending draft stays a valid baseline
 
 
-def test_generic_rewrite_request_regenerates_instead_of_failing_to_parse(drafted):
+@pytest.mark.parametrize("verdict,quote_request", [
+    ("authorize", True),
+    ("authorize", False),
+    ("ambiguous", True),
+])
+def test_generic_rewrite_request_regenerates_instead_of_failing_to_parse(
+    drafted, monkeypatch, verdict, quote_request,
+):
+    from tests.test_intent_surfaces_eval import ScriptedGateClient
+
+    reviewed = []
+
+    class ReportReviewer(ScriptedGateClient):
+        def complete(self, **kwargs):
+            payload = json.loads(kwargs["user_prompt"])
+            assert payload["gate_context"]["purpose"] == "validation_rerun"
+            reviewed.append((kwargs["prompt_name"], payload["instruction"]))
+            result = json.loads(super().complete(**kwargs))
+            if kwargs["prompt_name"] == "GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS":
+                result["verdict"] = verdict
+                question, request = payload["instruction"].split("？")
+                result["evidence_quote"] = request if quote_request else question
+            return json.dumps(result)
+
+    monkeypatch.setattr("marvis.agent.service.OpenAICompatibleLLMClient", lambda _: ReportReviewer())
+    monkeypatch.setattr("marvis.routers.validation_agent.answer_chat_message", lambda **kwargs: ("保留草稿。", {}))
     client, repo, task_id, draft, calls = drafted
     content = "报告怎么变成空的了？帮我重新写一下报告草稿"
     response = client.post(f"/api/tasks/{task_id}/agent/messages", json={"content": content, "model_id": "m1"})
     assert response.status_code == 202, response.text
-    assert calls == [{"stage": "word_conclusion_draft", "stage_instruction": "重新生成报告"}]
+    assert reviewed == [
+        ("GATE_INSTRUCTION_ROUTER_SYS", content),
+        ("GATE_SEMANTIC_AUTHORIZATION_REVIEW_SYS", content),
+    ]
+    if verdict == "authorize" and quote_request:
+        assert calls == [{"stage": "word_conclusion_draft", "stage_instruction": "重新生成报告"}]
+    else:
+        assert calls == []
+        assert repo.get_task(task_id).status == TaskStatus.WRITING_ARTIFACTS
+        drafts = [msg["id"] for msg in repo.list_agent_messages(task_id) if msg["stage"] == "word_conclusion_draft"]
+        assert drafts == [draft["id"]]
 
 
 def test_upstream_rerun_drops_conclusions_so_redraft_regenerates_them(tmp_path):

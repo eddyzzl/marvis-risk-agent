@@ -19,6 +19,7 @@ from marvis.agent.validation_narrative import (
     generate_v2_metrics_summary, generate_v2_sections, has_report_revision_context,
     validate_v2_word_conclusions as _validate_v2_word_conclusions,
 )
+from marvis.llm_outbound_gate_context import ApprovedGateContext
 from marvis.llm_prompts import AGENT_SYSTEM_PROMPT as _AGENT_PROMPT_SPEC
 from marvis.llm_prompts import WORD_CONCLUSION_SYSTEM_PROMPT as _WORD_PROMPT_SPEC
 from marvis.agent.instruction_router import route_instruction
@@ -97,6 +98,25 @@ _VALIDATION_AUTHORIZATION_QUESTION = re.compile(
     r"要不要|需不需要|能不能|可不可以|行不行|好不好|对不对|是不是",
     re.IGNORECASE,
 )
+
+
+def _report_rerun_after_question(instruction: str, gate_context: ApprovedGateContext) -> str:
+    if gate_context.name != "validation_rerun":
+        return ""
+    # The first sentence may ask about the old draft. Both reviewers still
+    # receive the whole message, including restrictions in earlier sentences.
+    *questions, followup = re.split(r"[?？]", instruction)
+    followup = followup.strip()
+    if (
+        questions and followup
+        and not _VALIDATION_AUTHORIZATION_QUESTION.search(followup)
+        and agent_rerun_stage(followup) == "word_conclusion_draft"
+        and agent_rerun_stage(instruction) == "word_conclusion_draft"
+    ):
+        return followup
+    return ""
+
+
 def is_agent_advance_intent(content: str) -> bool:
     return is_start_validation_intent(content) or is_continue_validation_intent(content)
 
@@ -104,7 +124,7 @@ def is_agent_advance_intent(content: str) -> bool:
 def review_validation_instruction_authorization(
     model_profile: dict,
     *,
-    gate_context: str,
+    gate_context: ApprovedGateContext,
     instruction: str,
 ) -> dict | None:
     """Return audited evidence only for a two-pass, fail-closed authorization.
@@ -117,13 +137,13 @@ def review_validation_instruction_authorization(
     """
 
     normalized_instruction = str(instruction or "").strip()
-    if (
-        not model_profile
-        or not normalized_instruction
-        or _VALIDATION_AUTHORIZATION_QUESTION.search(normalized_instruction)
-        or _is_greeting_message(normalized_instruction)
-    ):
+    if not model_profile or not normalized_instruction or _is_greeting_message(normalized_instruction):
         return None
+    followup = ""
+    if _VALIDATION_AUTHORIZATION_QUESTION.search(normalized_instruction):
+        followup = _report_rerun_after_question(normalized_instruction, gate_context)
+        if not followup:
+            return None
     client = OpenAICompatibleLLMClient(model_profile)
     try:
         route = route_instruction(
@@ -150,6 +170,13 @@ def review_validation_instruction_authorization(
     )
     if not review.authorized:
         return None
+    if followup:
+        quote = review.evidence_quote
+        quotes_request = followup in quote or (
+            quote in followup and agent_rerun_stage(quote) == "word_conclusion_draft"
+        )
+        if not quotes_request:
+            return None
     return {
         "evidence_quote": review.evidence_quote,
         "reason": review.reason,
