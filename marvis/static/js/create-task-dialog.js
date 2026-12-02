@@ -498,16 +498,18 @@ export function createCreateTaskDialogController({
     }
   }
 
+  function allowTaskType(taskType) {
+    const definition = taskTypeDefinition(taskType || defaultTaskType);
+    if (definition.available !== false) return true;
+    if (typeof onUnavailableTaskType === "function") {
+      onUnavailableTaskType(definition.unavailableMessage || "新功能开发中，敬请期待");
+    }
+    return false;
+  }
+
   function openTaskDialogFromCard(event) {
     const card = event.target.closest("[data-task-kind]");
-    if (!card) return;
-    const definition = taskTypeDefinition(card.dataset.taskKind || defaultTaskType);
-    if (definition.available === false) {
-      const message = definition.unavailableMessage || "新功能开发中，敬请期待";
-      if (typeof onUnavailableTaskType === "function") onUnavailableTaskType(message);
-      return;
-    }
-    openTaskDialog(card.dataset.taskKind || defaultTaskType);
+    if (card && allowTaskType(card.dataset.taskKind)) openTaskDialog(card.dataset.taskKind || defaultTaskType);
   }
 
   function closeTaskDialog() {
@@ -1081,6 +1083,7 @@ export function createCreateTaskDialogController({
 
   return {
     activeTaskType: getActiveTaskType,
+    allowTaskType,
     bindMaterialSourceControls,
     bindRunModeDeselectableCards,
     closeTaskDialog,

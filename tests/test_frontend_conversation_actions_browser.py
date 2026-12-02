@@ -204,3 +204,30 @@ def test_redundant_captions_are_removed_but_creation_and_material_guidance_remai
             assert page.locator("#materialBindingSupplementHint").is_visible()
         finally:
             browser.close()
+
+
+def test_manual_scan_waits_when_material_selection_is_deferred():
+    playwright = pytest.importorskip("playwright.sync_api")
+    task = {
+        **_real_modeling_task(), "status": "created", "task_type": "validation",
+        "run_mode": "manual", "model_name": "材料待选",
+    }
+    with _serve_smoke_page(_smoke_html(), tasks=[task]) as url, playwright.sync_playwright() as pw:
+        browser = pw.chromium.launch()
+        try:
+            page = browser.new_page(viewport={"width": 1440, "height": 960})
+            page.set_default_timeout(7000)
+            page.add_init_script(f"localStorage.setItem('marvis_selected_task_id', {json.dumps(task['id'])})")
+            page.route("**/materials", lambda route: route.fulfill(json={"selection": {}, "candidates": {}}))
+            posts = []
+            page.on("request", lambda req: posts.append(req.url) if req.method == "POST" and req.url.endswith("/scan") else None)
+            page.goto(url.rsplit("/", 1)[0] + "/")
+            button = page.locator('#workflowStepper [data-step-action="scan"]')
+            button.click()
+            page.locator("#materialBindingDialog[open]").wait_for()
+            page.locator("#closeMaterialBindingDialogButton").click()
+            playwright.expect(page.locator("#materialBindingDialog")).to_be_hidden()
+            playwright.expect(button).to_be_enabled()
+            assert posts == []
+        finally:
+            browser.close()

@@ -1,4 +1,7 @@
 // @ts-check
+import { getUiLocale } from "./i18n.js";
+import { reportTitleForTask } from "./task-labels.js";
+
 
 /** @typedef {{status?: string, report_available?: boolean, [key: string]: unknown}} Task */
 /**
@@ -182,4 +185,44 @@ export function createManualValidationActions({
     generateMetrics, loadReportFields, generateReport, downloadWordReport, downloadExcelAnalysis,
     previewWordReport: openWordPreviewDialog,
   };
+}
+
+/**
+ * @param {{
+ *   $: (id: string) => HTMLElement, workbenchTask: () => Task|null, workbenchTaskId: () => string|null,
+ *   setActionStatus: (message: string, tone: string) => void,
+ * }} options
+ */
+export function createWordReportPreview({ $, workbenchTask, workbenchTaskId, setActionStatus }) {
+  const dialog = () => /** @type {HTMLDialogElement} */ ($("wordPreviewDialog"));
+  const frame = () => /** @type {HTMLIFrameElement} */ ($("wordPreviewFrame"));
+
+  /** @param {string} taskId */
+  function loadPreview(taskId) {
+    frame().src = `api/tasks/${taskId}/report/preview?ui_locale=${getUiLocale()}&t=${Date.now()}`;
+  }
+
+  function openWordPreviewDialog() {
+    const taskId = workbenchTaskId();
+    if (!taskId) return;
+    const task = workbenchTask();
+    const title = task ? reportTitleForTask(task) : "Word 报告预览";
+    $("wordPreviewTitle").textContent = `${title} · Word 报告预览`;
+    loadPreview(taskId);
+    dialog().showModal();
+    setActionStatus("Word 报告预览已打开。", "success");
+  }
+
+  function closeWordPreviewDialog() {
+    dialog().close();
+    frame().src = "about:blank";
+  }
+
+  function refreshWordPreviewLocale() {
+    if (!dialog()?.open) return;
+    const taskId = workbenchTaskId();
+    if (taskId) loadPreview(taskId);
+  }
+
+  return { openWordPreviewDialog, closeWordPreviewDialog, refreshWordPreviewLocale };
 }

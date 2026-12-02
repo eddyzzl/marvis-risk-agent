@@ -2,6 +2,25 @@ import { resolveTaskStatus } from "./task-status.js";
 import { taskUsesPlanRail, workflowStatusSnapshot } from "./v2/plan_rail_controller.js";
 import { metricOverviewCompleteStatuses, notebookReproducibilityCompleteStatuses, workflowSteps } from "./state.js";
 
+import { isValidationBatchTask } from "./validation-batch.js";
+import { signatureFromParts } from "./ui-utils.js";
+
+export function stepFingerprint(steps) {
+  // Backend-driven progress fields ONLY. Wall-clock-derived elapsed must
+  // stay out; clock ticks belong in a separate text-only refresher
+  // (refreshWorkflowStepperElapsedTimes), not in the structural signature.
+  return Array.isArray(steps)
+    ? steps.map((step) => [
+        step?.id || "",
+        step?.status || "",
+        step?.started_at || "",
+        step?.ended_at || "",
+        Number.isFinite(step?.elapsed_seconds) ? Number(step.elapsed_seconds) : "",
+        Number.isFinite(step?.cell_count) ? Number(step.cell_count) : "",
+      ])
+    : [];
+}
+
 /** Interprets live task, activity, plan, batch and evidence state for workbench views. */
 export function createWorkbenchStatus({
   taskSession, workbenchTask,
@@ -515,6 +534,63 @@ export function createWorkbenchStatus({
     return "pending";
   }
 
+  // 接着做 progress: a validation task's rail is its status-driven workflowSteps;
+  // other tasks carry their latest plan's current step (task.current_step).
+  function homeTaskCurrentStep(task) {
+    if (isValidationBatchTask(task)) return null;
+    if (task?.task_type === "validation") {
+      const index = workflowIndex(task.status, task);
+      const step = workflowSteps[index];
+      return step ? { number: index + 1, title: workflowStepForTask(step, task).title } : null;
+    }
+    return task?.current_step || null;
+  }
+
+  function workflowStepForTask(step, task = taskSession.task) {
+    if (!usesPmmlScoringWorkflow(task)) return step;
+    if (step.id === "notebook") {
+      return {
+        ...step,
+        title: "PMML打分测试",
+        hint: "PMML全量评分",
+      };
+    }
+    if (step.id === "metrics") {
+      return {
+        ...step,
+        title: "模型效果&稳定性验证",
+        hint: "效果、稳定性与模型压力测试",
+      };
+    }
+    if (step.id === "report") {
+      return {
+        ...step,
+        hint: "Word验证报告",
+      };
+    }
+    return step;
+  }
+
+  function workflowStepperSignature(task) {
+    if (!task) return "empty";
+    return signatureFromParts([
+      task.id || "",
+      task.status || "",
+      task.failure_stage || "",
+      taskFailureStage(task) || "",
+      task.status_message || "",
+      task.active_job_kind || "",
+      task.validation_workflow_version || 0,
+      task.report_available ? 1 : 0,
+      taskStopped(task) ? 1 : 0,
+      taskBusyAction(task.id) || "",
+      stepFingerprint(notebookStepsForRail()),
+      stepFingerprint(metricStepsForRail()),
+      // The PMML run button waits for confirmed fields (stepActionBlockedReason).
+      taskSession.panels.contract.taskId === task.id ? taskSession.panels.contract.value?.status || "" : "",
+    ]);
+  }
+
   return {
     usesPmmlScoringWorkflow,
     stepWorkflowStage,
@@ -542,6 +618,9 @@ export function createWorkbenchStatus({
     taskStatusDot,
     notebookReproducibilityComplete,
     metricOverviewComplete,
+    homeTaskCurrentStep,
+    workflowStepForTask,
+    workflowStepperSignature,
     workflowStepStatus,
     workflowIndex,
     taskFailureStepId,

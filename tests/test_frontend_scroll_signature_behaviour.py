@@ -63,6 +63,8 @@ assert.equal(view.follows(), true, "manual scrolling does not change agent follo
 def test_step_fingerprint_keys_on_backend_progress_not_the_clock():
     run_node('''
 const step = { id: "s1", status: "running", started_at: "t0", elapsed_seconds: 3, cell_count: 2, title: "x" };
+await import("./marvis/static/js/pet_catalog.js");
+const {stepFingerprint} = await import("./marvis/static/js/workbench-status.js");
 const first = JSON.stringify(stepFingerprint([step]));
 await new Promise(resolve => setTimeout(resolve, 5));
 assert.equal(JSON.stringify(stepFingerprint([step])), first, "a clock tick alone never changes it");
@@ -70,7 +72,7 @@ assert.equal(JSON.stringify(stepFingerprint([{ ...step, title: "renamed" }])), f
 assert.notEqual(JSON.stringify(stepFingerprint([{ ...step, status: "succeeded" }])), first);
 assert.notEqual(JSON.stringify(stepFingerprint([{ ...step, elapsed_seconds: 4 }])), first);
 assert.deepEqual(stepFingerprint(null), []);
-''', "function stepFingerprint(")
+''')
 
 
 def test_manual_section_scroll_is_dropped_after_a_task_switch():

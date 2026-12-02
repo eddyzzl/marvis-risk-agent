@@ -38,27 +38,28 @@ const calls=[];
 def test_app_branding_load_applies_safe_assets_titles_aliases_and_failure_defaults():
     _run(r'''
 await import('./marvis/static/js/pet_catalog.js');
-const {applyBranding,normalizeBranding}=await import('./marvis/static/js/branding.js');
+const {createWorkbenchBranding}=await import('./marvis/static/js/branding.js');
 const {defaultBranding}=await import('./marvis/static/js/state.js');
 const nodes=new Map();const colors={};
 const element=()=>({textContent:'',children:[],append(...children){this.children.push(...children);}});
 for(const id of ['platformName','brandLogo','workspaceBrandLogo','brandFavicon','brandFaviconDark','brandAppleTouchIcon','brandAppleTouchIconDark']) nodes.set(id,element());
 globalThis.document={title:'',getElementById:id=>nodes.get(id),createElement:element,
   documentElement:{style:{setProperty:(name,value)=>colors[name]=value}}};
-let agentValidatorAliases={};let fail=false;
+let fail=false;
 const api=async url=>{assert.equal(url,'api/branding');if(fail)throw Error('offline');return {
   platformName:'客户—原始名称',browserTitle:'客户标题',primaryColor:'#123456',
   logoUrl:'/assets/logo.svg',workspaceLogoUrl:'/assets/hero.png',faviconUrl:'javascript:bad',
   validatorAliases:{'验收人员':'本地别名'}};};
+const {loadBranding,getValidatorAliases}=createWorkbenchBranding(api);
 await loadBranding();
 assert.equal(document.title,'客户标题');assert.equal(nodes.get('brandLogo').src,'/assets/logo.svg');
 assert.equal(nodes.get('workspaceBrandLogo').src,'/assets/hero.png');
 assert.equal(nodes.get('brandFavicon').href,defaultBranding.faviconUrl);
 assert.deepEqual(nodes.get('platformName').children.map(node=>node.textContent),['客户','原始名称']);
-assert.deepEqual(agentValidatorAliases,{'验收人员':'本地别名'});assert.equal(colors['--brand-primary'],'#123456');
+assert.deepEqual(getValidatorAliases(),{'验收人员':'本地别名'});assert.equal(colors['--brand-primary'],'#123456');
 fail=true;await loadBranding();assert.equal(document.title,defaultBranding.browserTitle);
 assert.equal(nodes.get('brandLogo').src,defaultBranding.logoUrl);
-''', 'async function loadBranding(')
+''')
 
 
 def test_report_message_actions_follow_actual_readiness_and_scoped_click_dispatch():
@@ -159,15 +160,17 @@ assert.doesNotMatch(agentMessageTablesHtml({...result,metadata:{...result.metada
 
 
 def test_app_batch_poll_refreshes_shared_views_and_ready_copy_without_claiming_other_models():
-    refresh = _callback('refreshParentTask: ', ',\n  onRecovered:')
-    confirm = _callback('confirmStart: ', ',\n  openContract:')
     _run(r'''
 taskSession.selectTask({id:'parent',task_type:'validation_batch'});
 let busy='validation_batch';const refreshTasks=async()=>calls.push('tasks');
 const renderChangedValidationViews=()=>calls.push('views');const taskServerBusyAction=()=>busy;
+const {createValidationBatchWorkbench}=await import('./marvis/static/js/validation-batch-workbench.js');
+let confirmation;const showPlatformConfirm=async options=>{confirmation=options;return true;};
+const {refreshParentTask,confirmStart}=createValidationBatchWorkbench({
+  taskSession,refreshTasks,renderChangedValidationViews,taskServerBusyAction,showPlatformConfirm,
+});
 assert.equal(await refreshParentTask({parentTaskId:'parent'}),false);
 assert.deepEqual(calls,['tasks','views']);busy='';assert.equal(await refreshParentTask({parentTaskId:'parent'}),true);
-let confirmation;const showPlatformConfirm=async options=>{confirmation=options;return true;};
 await confirmStart({status:'awaiting_confirmation',itemCount:2});
 assert.match(confirmation.message,/所有模型输入合同已确认/);assert.match(confirmation.message,/不会自动启动/);
 const panel={dataset:{},innerHTML:'',classList:{contains:()=>false,remove(){},add(){}}};
@@ -181,8 +184,7 @@ renderValidationInputContract({status:'ready',revision:2},{taskId:'child',parent
 assert.match(panel.innerHTML,/此模型的验证字段已经确认/);
 assert.doesNotMatch(panel.innerHTML,/请继续确认其他待确认模型|仍有.*等待/);
 assert.deepEqual(calls.at(-1),['confirmed','child']);
-''',
-         declarations=f"const refreshParentTask={refresh};\nconst confirmStart={confirm};\n")
+''')
 
 
 def test_app_batch_delete_routes_preview_and_delete_together_and_fails_closed():
@@ -260,12 +262,12 @@ def test_batch_stepper_and_report_urls_use_the_projected_child_identity():
     _run(r'''
 taskSession.selectTask({id:'parent',task_type:'validation_batch',status:'created',validation_workflow_version:1});
 taskSession.selectModel('child');taskSession.projectModel(taskSession.requests.capture(),
- {id:'child',task_type:'validation',status:'succeeded',validation_workflow_version:2});
+ {id:'child',task_type:'validation',model_name:'子模型',status:'succeeded',validation_workflow_version:2});
 const usesAgentValidationWorkbench=task=>task?.task_type==='validation_batch';
 const {createWorkbenchTaskView}=await import('./marvis/static/js/workbench-task-projection.js');
 const {workbenchTask,workbenchTaskId}=createWorkbenchTaskView(taskSession,usesAgentValidationWorkbench);
 const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
-const {usesPmmlScoringWorkflow}=await createWorkbenchStatusFixture(taskSession);
+const {usesPmmlScoringWorkflow,workflowStepForTask}=await createWorkbenchStatusFixture(taskSession);
 const element=()=>({dataset:{},childNodes:[],scrollTop:0,innerHTML:'',classList:{remove(){}},querySelectorAll:()=>[],
  setAttribute(){},getAttribute(){return '验证步骤';},appendChild(node){this.childNodes.push(node);this.innerHTML+=node.innerHTML;},
  replaceChildren(...nodes){this.childNodes=nodes;this.innerHTML=nodes.map(node=>node.innerHTML).join('');}});
@@ -287,18 +289,18 @@ const renderWorkflowStepper=createValidationStepRail({
 });
 renderWorkflowStepper();assert.equal(nodes.get('workflowStepper').dataset.taskId,'child');
 assert.match(nodes.get('workflowStepper').innerHTML,/PMML打分测试/);
-const {createManualValidationActions}=await import('./marvis/static/js/manual-validation-actions.js');
+const {createManualValidationActions,createWordReportPreview}=await import('./marvis/static/js/manual-validation-actions.js');
+const {openWordPreviewDialog}=createWordReportPreview({$,workbenchTask,workbenchTaskId,setActionStatus(){}});
 const {downloadWordReport,downloadExcelAnalysis,previewWordReport}=createManualValidationActions({
   taskSession,workbenchTaskId,openWordPreviewDialog,
 });
 downloadWordReport();assert.equal(window.location.href,'api/tasks/child/report/download');
 downloadExcelAnalysis();assert.equal(window.location.href,'api/tasks/child/analysis/download');
-const reportTitleForTask=task=>{assert.equal(task.id,'child');return '子模型';};
-const getUiLocale=()=> 'zh';const setActionStatus=()=>{};let opened=false;
+let opened=false;
 nodes.get('wordPreviewDialog').showModal=()=>{opened=true;};previewWordReport();
 assert.equal(opened,true);assert.match(nodes.get('wordPreviewFrame').src,/api\/tasks\/child\/report\/preview/);
 assert.match(nodes.get('wordPreviewTitle').textContent,/子模型/);
-''', 'function workflowStepForTask(', 'function openWordPreviewDialog(')
+''')
 
 
 def test_primary_creation_classifies_own_uploads_and_returns_parent_identity_or_single_task():

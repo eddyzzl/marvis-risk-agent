@@ -172,6 +172,7 @@ export function createHomeComposer({
   $,
   taskTypeDefinitions,
   taskTypeDisplayOrder,
+  allowTaskType = () => true,
   hasEnabledAgent = () => false,
   getTasks = () => [],
   statusOf = () => null,
@@ -1253,6 +1254,7 @@ export function createHomeComposer({
     const card = event.target.closest?.("[data-task-kind]");
     if (!card) return;
     const taskType = card.dataset.taskKind;
+    if (!allowTaskType(taskType)) return;
     const input = $("homeComposerInput");
     const current = String(input?.value || "").trim();
     const untouched = !current || current === starterText.trim();

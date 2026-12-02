@@ -24,21 +24,25 @@ assert.equal(agentMessageIsResult({role:'assistant',stage:'word_conclusion_draft
 
 def test_both_app_render_paths_refresh_labeling_portfolio_and_candidate_visibility():
     _run(r'''
-const noop=()=>{};
-const renderCurrentTask=noop,renderReproducibilitySectionVisibility=noop,renderMetricSectionVisibility=noop;
-const renderWorkflowStepper=noop,renderTaskList=noop,renderSettingsState=noop,renderAgentConversation=noop;
-const renderPetState=noop,updateAgentSendDisabled=noop;
-const validationBatchPanelController={renderVisibility:()=>calls.push('batch')};
-const strategyCandidateLabController={renderAvailability:()=>calls.push('candidate')};
-const labelingSetupPanel={renderAvailability:()=>calls.push('labeling')};
-const portfolioSetupPanel={renderAvailability:()=>calls.push('portfolio')};
-const workflowInspectors={renderAvailability:()=>calls.push('inspectors')};
-const historicalReplayController={render:noop},riskContextPanel=historicalReplayController;
-const institutionAdapterPanel=historicalReplayController,operationsExtensionsPanel=historicalReplayController;
-const collectionWorkspaceController=historicalReplayController;
-renderAll();renderChangedValidationViews();
-assert.deepEqual(calls,['batch','candidate','labeling','portfolio','inspectors','batch','candidate','labeling','portfolio','inspectors']);
-''', 'function renderAll(', 'function renderChangedValidationViews(')
+const {createWorkbenchRenderer}=await import('./marvis/static/js/workbench-render.js');
+const record=name=>()=>calls.push(name);
+const force=name=>options=>calls.push([name,options?.force??false]);
+const available=name=>({renderAvailability:record(name)}), panel=name=>({render:record(name)});
+const {renderAll,renderChangedValidationViews}=createWorkbenchRenderer({
+  taskSession,renderCurrentTask:force('header'),validationBatchPanelController:{renderVisibility:record('batch')},
+  renderReproducibilitySectionVisibility:record('repro'),renderMetricSectionVisibility:record('metric'),
+  renderWorkflowStepper:force('steps'),renderTaskList:record('list'),renderSettingsState:record('settings'),
+  renderAgentConversation:record('conversation'),strategyCandidateLabController:available('candidate'),
+  labelingSetupPanel:available('labeling'),portfolioSetupPanel:available('portfolio'),workflowInspectors:available('inspectors'),
+  historicalReplayController:panel('replay'),riskContextPanel:panel('risk'),institutionAdapterPanel:panel('institution'),
+  operationsExtensionsPanel:panel('operations'),collectionWorkspaceController:panel('collection'),renderPetState:record('pet'),
+  updateAgentSendDisabled:record('composer'),
+});
+const expected=forced=>[['header',forced],'batch','repro','metric',['steps',forced],'list','settings','conversation',
+  'candidate','labeling','portfolio','inspectors','replay','risk','institution','operations','collection','pet','composer'];
+renderAll();assert.deepEqual(calls,expected(true));calls.length=0;
+renderChangedValidationViews();assert.deepEqual(calls,expected(false));
+''')
 
 
 def test_welcome_actions_deselect_current_task_or_fill_composer_without_opening_dialog():
@@ -55,11 +59,18 @@ const {openTaskTypeWelcome}=createTaskNavigation({
 });
 taskSession.selectTask({id:'current'});await openTaskTypeWelcome();assert.deepEqual(calls,['deselect']);
 taskSession.selectTask(null);await openTaskTypeWelcome();assert.deepEqual(calls.slice(1),[['remember',null],'render']);
-const defaultTaskType='validation';const taskTypeDefinition=()=>({available:true});
-const homeComposer={pickTaskType:event=>calls.push(['pick',event.target.kind])};
-pickWelcomeTaskType({target:{kind:'portfolio',closest:()=>({dataset:{taskKind:'portfolio'}})}});
-assert.deepEqual(calls.at(-1),['pick','portfolio']);
-''', 'function pickWelcomeTaskType(')
+const {createHomeComposer}=await import('./marvis/static/js/home-composer.js');
+const {createCreateTaskDialogController}=await import('./marvis/static/js/create-task-dialog.js');
+const {taskTypeDefinitions,taskTypeDisplayOrder}=await import('./marvis/static/js/task-types.js');
+const input={value:'',focus(){calls.push('focus');}};
+const {allowTaskType}=createCreateTaskDialogController({$:()=>null});
+let enabled=false;
+const home=createHomeComposer({$:id=>id==='homeComposerInput'?input:null,taskTypeDefinitions,taskTypeDisplayOrder,
+  allowTaskType:kind=>enabled && allowTaskType(kind)});
+const event={target:{closest:()=>({dataset:{taskKind:'portfolio'}})}};
+home.pickTaskType(event);assert.equal(input.value,'');
+enabled=true;home.pickTaskType(event);assert.ok(input.value.trim());assert.equal(calls.at(-1),'focus');
+''')
 
 
 def test_greeting_app_delegation_observes_all_hour_boundaries():

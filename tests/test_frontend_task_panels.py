@@ -140,6 +140,8 @@ assert.equal(stepActionBlockedReason("notebook"), "");
 def test_workflow_rail_signature_follows_the_current_contract_status():
     run_node(CONTRACT_DOUBLES + '''
 const task = { id: "m1", status: "scanned" };
+const {createWorkbenchStatusFixture}=await import('./tests/js/workbench-status-fixture.mjs');
+const {workflowStepperSignature}=await createWorkbenchStatusFixture(taskSession);
 const before = workflowStepperSignature(task);
 contract.taskId = "m1";
 contract.value = { status: "pending_confirmation" };
@@ -150,7 +152,7 @@ assert.notEqual(workflowStepperSignature(task), pending);
 // Another model's contract does not churn this rail.
 contract.taskId = "m2";
 assert.equal(workflowStepperSignature(task), before);
-''', "function workflowStepperSignature(")
+''')
 
 
 NOTEBOOK_DOUBLES = '''

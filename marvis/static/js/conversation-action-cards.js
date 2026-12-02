@@ -50,6 +50,11 @@ function button(label, attrs, { primary = true, disabled = false } = {}) {
 
 // Only authoritative task fields and loaded state decide whether an empty
 // conversation needs input. A queued/running server job can progress itself.
+/**
+ * @param {{task?: Record<string, any> | null, parent?: Record<string, any> | null,
+ *   messages?: readonly object[], loaded?: boolean, modelSettingsLoaded?: boolean, hasModel?: boolean,
+ *   busy?: boolean, batch?: {items?: {status: string}[]} | null, batchStarting?: boolean}} options
+ */
 export function emptyConversationAction({ task, parent = task, messages = [],
   loaded = false, modelSettingsLoaded = false, hasModel = false, busy = false,
   batch = null, batchStarting = false } = {}) {

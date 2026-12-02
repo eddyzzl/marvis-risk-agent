@@ -428,9 +428,10 @@ export function createMaterialBindingDialogController({ $, api } = {}) {
     }
   }
 
-  async function ensureMaterialSelection(task, { force = false } = {}) {
+  async function ensureMaterialSelection(task, { force = false, isCurrent = () => true } = {}) {
     if (!task || (task.task_type || "validation") !== "validation") return task;
     const payload = await api(`/api/tasks/${task.id}/materials`);
+    if (!isCurrent()) return null;
     const selectionIssue = materialSelectionIssue(payload.selection || {}, payload);
     if (!force && completeSelection(payload.selection) && !selectionIssue) return task;
     let autoSaveError = "";
@@ -447,6 +448,7 @@ export function createMaterialBindingDialogController({ $, api } = {}) {
         autoSaveError = error?.message || "材料选择保存失败。";
       }
     }
+    if (!isCurrent()) return null;
     previewRequestSequence += 1;
     activeTask = task;
     render(payload);

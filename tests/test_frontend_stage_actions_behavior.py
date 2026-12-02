@@ -15,14 +15,11 @@ from tests.test_frontend_scroll_signature_behaviour import run_node
 ])
 @pytest.mark.parametrize("outcome", ["success", "failed", "switch"])
 def test_stage_actions_bind_task_prime_progress_and_settle_before_revealing_results(stage, action, final_status, outcome):
-    app_functions = ("async function scanCurrentTask(",) if stage == "scan" else ()
-    action_owner = "" if stage == "scan" else "manual."
+    action_owner = "scan." if stage == "scan" else "manual."
     run_node(f"const stage={json.dumps(stage)}, finalStatus={json.dumps(final_status)}, outcome={json.dumps(outcome)};" + r'''
 taskSession.selectTask({id:'a',status:'created'});
-let scanAbortController=null;
 const terminalTaskStatuses=new Set(['failed','succeeded']);
 const record=(name,...args)=>calls.push([name,...args]);
-const ensureValidationMaterialSelection=async task=>task;
 const selectedTaskIsAgentMode=()=>false;
 const renderScanResult=result=>record('scan-result',result);
 const renderValidationResult=result=>record('notebook-result',result);
@@ -45,6 +42,13 @@ const api=async (url,options)=>{
   if(outcome==='switch')taskSession.selectTask({id:'b',status:'created'});
   return {ok:true};
 };
+const {createValidationMaterialScan}=await import('./marvis/static/js/validation-material-scan.js');
+const scan=createValidationMaterialScan({api,taskSession,refreshTasks,
+  materialBindingDialog:{ensureMaterialSelection:async task=>task},
+  rememberSelectedTaskId(){},renderCurrentTask(){},renderTaskList(){},
+  setActionStatus,renderScanResult,setTaskFailureActionStatus,selectedTaskIsAgentMode,
+  scrollToScan:()=>scrollToManualWorkflowSection('scan'),
+});
 const {createManualValidationActions}=await import('./marvis/static/js/manual-validation-actions.js');
 const manual=createManualValidationActions({
   $, api, taskSession, terminalTaskStatuses, pollValidationProgress, resetReproducibilityRenderSignatures,
@@ -71,8 +75,7 @@ if(outcome==='switch') {
     assert.ok(calls.findIndex(c=>c[0]==='evidence')>calls.findIndex(c=>c[0]==='poll'));
   }
 }
-assert.equal(scanAbortController,null);
-''', *app_functions)
+''')
 
 
 def test_manual_cancel_commands_use_each_stages_terminal_states_and_preserve_current_task():
@@ -115,6 +118,27 @@ for(const stage of stages) {
     assert.deepEqual(events,expected);
   }
 }
+''')
+
+
+def test_scan_waits_for_materials_and_discards_a_previous_visit_to_the_same_task():
+    run_node(r'''
+const {createValidationMaterialScan}=await import('./marvis/static/js/validation-material-scan.js');
+taskSession.selectTask({id:'a',task_type:'validation'});
+let settleSelection;
+const scan=createValidationMaterialScan({
+  taskSession, materialBindingDialog:{ensureMaterialSelection:()=>new Promise(resolve=>{settleSelection=resolve;})},
+  api:async()=>calls.push('post'), setActionStatus:(_message,tone)=>calls.push(tone),
+  refreshTasks:async()=>calls.push('refresh'), requestTaskSelection:async task=>calls.push(task.id),
+  rememberSelectedTaskId:()=>calls.push('remember'), renderCurrentTask:()=>calls.push('render'), renderTaskList(){},
+});
+const cancelled=scan.scanCurrentTask();settleSelection(null);await cancelled;
+assert.deepEqual(calls,['refresh','a','info']);
+calls.length=0;
+const stale=scan.scanCurrentTask();
+taskSession.selectTask({id:'b'});taskSession.selectTask({id:'a',model_name:'returned'});
+settleSelection({id:'a',model_name:'old'});await stale;
+assert.deepEqual(calls,[]);assert.equal(taskSession.task.model_name,'returned');
 ''')
 
 

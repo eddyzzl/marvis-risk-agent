@@ -182,6 +182,12 @@ export function createConversationResultFolds({
     summary.dataset.resultSummarySignature = signature;
   }
 
+  /**
+   * @param {{root?: HTMLElement | null, taskId?: string | null, messages?: readonly Record<string, any>[],
+   *   stepStatus?: (message: Record<string, any>) => string, isGateActionable?: (message: Record<string, any>) => boolean,
+   *   cards?: {key: string, element: HTMLElement, title: string, summary: object[], rowCount: number | null,
+   *     completed: boolean, keepOpen: boolean}[]}} options
+   */
   function sync({ root, taskId, messages = [], stepStatus, isGateActionable, cards = [] } = {}) {
     if (!root || !taskId) return;
     mountRoot(root);

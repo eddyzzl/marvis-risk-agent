@@ -888,3 +888,36 @@ def test_desktop_search_shortcut_and_copy_preserve_the_raw_material_path(visual_
         page.context.grant_permissions(["clipboard-read", "clipboard-write"])
         copy.click()
         assert page.evaluate("() => navigator.clipboard.readText()") == raw_path
+
+
+def test_branding_defaults_after_failure_and_settings_repaint_the_current_theme(visual_browser):
+    from playwright.sync_api import expect
+
+    with visual_page(visual_browser, task=True) as page:
+        defaults = page.evaluate("async () => (await import('/static/js/state.js')).defaultBranding")
+        brand = {"platformName": "本地机构—风控台", "browserTitle": "合成工作台", "primaryColor": "#527380"}
+        unavailable = False
+
+        def branding(route):
+            if unavailable:
+                route.fulfill(status=503, json={"detail": "synthetic unavailable"})
+            else:
+                route.fulfill(json=brand)
+
+        page.route("**/api/branding", branding)
+        page.reload()
+        expect(page).to_have_title(brand["browserTitle"])
+        expect(page.locator("#platformName b")).to_have_text("本地机构")
+        expect(page.locator("#platformName small")).to_have_text("风控台")
+        page.locator("#sidebarSettings > summary").click()
+        theme = page.locator("#settingsThemeSelect")
+        for value in ("dark", "light"):
+            theme.select_option(value)
+            expect(page.locator("html")).to_have_attribute("data-theme", value)
+            expect(theme).to_have_value(value)
+        unavailable = True
+        page.reload()
+        page.wait_for_selector("body:not(.app-booting)")
+        expect(page).to_have_title(defaults["browserTitle"])
+        expect(page.locator("#brandLogo")).to_have_attribute("src", defaults["logoUrl"])
+        assert page.locator("html").evaluate("el => el.style.getPropertyValue('--brand-primary')") == defaults["primaryColor"]

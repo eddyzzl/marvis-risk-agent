@@ -30,7 +30,7 @@ export function agentComposerStopIntent(value) {
  *   selectedTaskIsAgentMode:()=>boolean, selectedTaskNeedsManualRiskIntake:()=>boolean,
  *   setAgentComposerNotice:(text:string,tone:string)=>void, syncAgentComposerClearance:FrameRequestCallback,
  *   openInspectorItem:(id:string)=>void,
- *   runAction:(action:()=>Promise<unknown>, options:{actionId:string,operation?:string,busyText:string,taskId:string})=>unknown,
+ *   runAction:(action:()=>Promise<unknown>, options:{actionId:string,operation?:string,busyText:string,taskId?:string})=>unknown,
  *   startAgentValidation:()=>Promise<unknown>, stopAgentValidation:()=>Promise<unknown>,
  *   stopAgentValidationByMessage:(text:string)=>Promise<unknown>
  * }} options
@@ -131,8 +131,24 @@ export function createTaskComposer({
     openInspectorItem(String(chip.getAttribute("data-agent-inspector-item") || ""));
   }
 
+  /** @param {Event} event */
+  function handleWorkflowRecoveryCommandClick(event) {
+    const target = /** @type {Element | null} */ (event.target);
+    const button = /** @type {HTMLElement | null} */ (target?.closest?.("[data-workflow-recovery-command]"));
+    if (!button || !taskSession.taskId) return;
+    event.preventDefault();
+    const command = String(button.dataset.workflowRecoveryCommand || "").trim();
+    const input = $("agentComposerInput");
+    if (!command || !input) return;
+    input.value = command;
+    autoGrowComposerInput();
+    updateAgentSendDisabled();
+    runAction(startAgentValidation, { actionId: "agent", busyText: "Agent 正在恢复当前步骤..." });
+  }
+
   /** @param {Document} root */
   function bind(root) {
+    root.addEventListener("click", handleWorkflowRecoveryCommandClick);
     $("sendAgentMessageButton").onclick = () => {
       if (agentSendIsStopMode()) {
         runAction(stopAgentValidation, {

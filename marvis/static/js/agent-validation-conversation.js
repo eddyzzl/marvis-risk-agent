@@ -271,6 +271,27 @@ export function createAgentValidationConversation({
     }
   }
 
+  async function dispatchDriverStart(taskId = taskSession.taskId) {
+    const normalizedTaskId = requireTaskId(taskId || taskSession.taskId, "启动");
+    const busy = claimBusy("agent", "正在初始化任务...", normalizedTaskId, "agent:request");
+    if (!busy) return;
+    try {
+      const selection = taskRequests.advance("agent");
+      taskRequests.advance("plan");
+      const result = await api(`/api/tasks/${normalizedTaskId}/agent/start`, {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+      if (!taskRequests.current(selection) || !isWorkbenchTaskId(normalizedTaskId)) return result;
+      taskRequests.advance("plan");
+      taskSession.replaceMessages(selection, result.messages, taskId);
+      renderAgentConversation();
+      await reloadDataWorkspace(normalizedTaskId, { silent: true });
+    } finally {
+      releaseBusy(busy);
+    }
+  }
+
   async function dispatchAgentValidation(taskId = taskSession.taskId) {
     const normalizedTaskId = requireTaskId(taskId || taskSession.taskId, "Agent 初始化");
     const busy = claimBusy("agent", "Agent 正在初始化...", normalizedTaskId, "agent:request");
@@ -437,6 +458,6 @@ export function createAgentValidationConversation({
 
   return {
     bindMaterialUpload, handleAgentMaterialSelectionRequest, startAgentValidation, uploadRiskAnalysisMaterials,
-    dispatchAgentValidation, stopAgentValidation, stopAgentValidationByMessage, waitForAgentValidation,
+    dispatchDriverStart, dispatchAgentValidation, stopAgentValidation, stopAgentValidationByMessage, waitForAgentValidation,
   };
 }

@@ -1,3 +1,4 @@
+// @ts-check
 import { defaultBranding } from "./state.js";
 import { $ } from "./ui-utils.js";
 
@@ -5,6 +6,7 @@ const defaultDarkFaviconUrl = "static/brand/marvis-favicon-dark.png?v=20260627-b
 const defaultAppleTouchIconUrl = "static/brand/marvis-apple-touch-icon.png?v=20260627-browser-chrome";
 const defaultDarkAppleTouchIconUrl = "static/brand/marvis-apple-touch-icon-dark.png?v=20260627-browser-chrome";
 
+/** @param {Record<string,unknown>} payload */
 export function normalizeBranding(payload = {}) {
   const branding = { ...defaultBranding };
   if (typeof payload.platformName === "string" && payload.platformName.trim()) {
@@ -29,7 +31,9 @@ export function normalizeBranding(payload = {}) {
   return branding;
 }
 
+/** @param {unknown} value */
 export function normalizeValidatorAliases(value) {
+  /** @type {Record<string,string>} */
   const aliases = {};
   if (value && typeof value === "object" && !Array.isArray(value)) {
     for (const [name, alias] of Object.entries(value)) {
@@ -41,6 +45,7 @@ export function normalizeValidatorAliases(value) {
   return aliases;
 }
 
+/** @param {string} url */
 export function isSafeAssetUrl(url) {
   // Branding asset URLs are assigned to img.src / link.href. Allow explicit
   // http(s) and same-origin paths (absolute "/branding/assets/..." or relative
@@ -55,6 +60,7 @@ export function isSafeAssetUrl(url) {
   return true; // same-origin absolute or relative asset path
 }
 
+/** @param {string} color */
 export function brandHoverColor(color) {
   if (color === "#000000") return "#1f1f1f";
   if (color === "#1f1f1f") return "#303034";
@@ -65,6 +71,7 @@ export function brandHoverColor(color) {
   return `#${parts.map((value) => Math.max(0, Math.round(value * 0.86)).toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** @param {string} url */
 export function imageMimeType(url) {
   const path = url.split("?")[0].toLowerCase();
   if (path.endsWith(".svg")) return "image/svg+xml";
@@ -73,16 +80,17 @@ export function imageMimeType(url) {
   return "image/png";
 }
 
+/** @param {typeof defaultBranding} branding */
 export function applyBranding(branding) {
   document.title = branding.browserTitle;
-  if ($("platformName")) {
+  const node = $("platformName");
+  if (node) {
     // Mockup sidebar: "MARVIS" on top and the descriptor small underneath when
     // the configured name reads "MARVIS-全能风控智能体"; other names stay one line.
     // Only the first separator splits; the rest of the name stays as written.
     const match = /^(.+?)\s*[-—–·]\s*(.+)$/.exec(branding.platformName);
     const mark = match ? match[1].trim() : "";
     const descriptor = match ? match[2].trim() : "";
-    const node = $("platformName");
     node.textContent = "";
     if (descriptor && mark) {
       const markNode = document.createElement("b");
@@ -94,33 +102,53 @@ export function applyBranding(branding) {
       node.textContent = branding.platformName;
     }
   }
-  if ($("brandLogo")) {
-    $("brandLogo").src = branding.logoUrl;
-    $("brandLogo").alt = `${branding.platformName} logo`;
+  const logo = /** @type {HTMLImageElement | null} */ ($("brandLogo"));
+  if (logo) {
+    logo.src = branding.logoUrl;
+    logo.alt = `${branding.platformName} logo`;
   }
-  if ($("workspaceBrandLogo")) {
-    $("workspaceBrandLogo").src = branding.workspaceLogoUrl || branding.logoUrl;
-    $("workspaceBrandLogo").alt = `${branding.platformName} logo`;
+  const workspaceLogo = /** @type {HTMLImageElement | null} */ ($("workspaceBrandLogo"));
+  if (workspaceLogo) {
+    workspaceLogo.src = branding.workspaceLogoUrl || branding.logoUrl;
+    workspaceLogo.alt = `${branding.platformName} logo`;
   }
-  const favicon = $("brandFavicon") || document.querySelector('link[rel="icon"]');
+  const favicon = /** @type {HTMLLinkElement | null} */ ($("brandFavicon") || document.querySelector('link[rel="icon"]'));
   if (favicon) {
     favicon.href = branding.faviconUrl;
     favicon.type = imageMimeType(branding.faviconUrl);
   }
   const usesDefaultFavicon = branding.faviconUrl === defaultBranding.faviconUrl;
-  const darkFavicon = $("brandFaviconDark");
+  const darkFavicon = /** @type {HTMLLinkElement | null} */ ($("brandFaviconDark"));
   if (darkFavicon) {
     darkFavicon.href = usesDefaultFavicon ? defaultDarkFaviconUrl : branding.faviconUrl;
     darkFavicon.type = usesDefaultFavicon ? "image/png" : imageMimeType(branding.faviconUrl);
   }
-  const appleTouchIcon = $("brandAppleTouchIcon");
+  const appleTouchIcon = /** @type {HTMLLinkElement | null} */ ($("brandAppleTouchIcon"));
   if (appleTouchIcon) {
     appleTouchIcon.href = usesDefaultFavicon ? defaultAppleTouchIconUrl : branding.faviconUrl;
   }
-  const darkAppleTouchIcon = $("brandAppleTouchIconDark");
+  const darkAppleTouchIcon = /** @type {HTMLLinkElement | null} */ ($("brandAppleTouchIconDark"));
   if (darkAppleTouchIcon) {
     darkAppleTouchIcon.href = usesDefaultFavicon ? defaultDarkAppleTouchIconUrl : branding.faviconUrl;
   }
   document.documentElement.style.setProperty("--brand-primary", branding.primaryColor);
   document.documentElement.style.setProperty("--brand-primary-hover", brandHoverColor(branding.primaryColor));
+}
+
+/** @param {typeof import("./api.js").api} api */
+export function createWorkbenchBranding(api) {
+  /** @type {Record<string,string>} */
+  let validatorAliases = {};
+
+  async function loadBranding() {
+    try {
+      const branding = normalizeBranding(await api("api/branding"));
+      validatorAliases = branding.validatorAliases || {};
+      applyBranding(branding);
+    } catch {
+      applyBranding(defaultBranding);
+    }
+  }
+
+  return { loadBranding, getValidatorAliases: () => validatorAliases };
 }
