@@ -193,17 +193,27 @@ def _principal_outcome(visible, observation, policy, receipt, allocations):
     )
     net = paid - reversed_paid
     denominator = observation.frozen_receivable_minor
+    # The numerator must be on the receivable's own basis: principal repaid over
+    # principal due, or all net cash over a total due that includes interest
+    # and fees. Principal over total due would understate every rate.
+    if policy.receivable_basis == "total_due":
+        collected = sum(e.amount_minor for e in window if e.kind == "payment") - sum(
+            e.amount_minor for e in window if e.kind == "payment_reversal")
+    else:
+        collected = net
     result = {
         "status": "mature",
         "principal_payments_minor": paid,
         "principal_reversals_minor": reversed_paid,
         "net_principal_minor": net,
-        "net_principal_repayment_rate": net / denominator,
+        "repayment_numerator_basis": "net_cash" if policy.receivable_basis == "total_due" else "net_principal",
+        "net_repayment_minor": collected,
+        "net_principal_repayment_rate": collected / denominator,
         "reconciliation_members_hash": receipt["members_hash"],
     }
     if policy.repayment_target_bps is not None:
         result["reached_repayment_target"] = int(
-            net * 10000 >= denominator * policy.repayment_target_bps
+            collected * 10000 >= denominator * policy.repayment_target_bps
         )
     return result
 

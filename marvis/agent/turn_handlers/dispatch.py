@@ -12,8 +12,10 @@ from marvis.agent.memory_bridge import build_memory_anchor
 from marvis.agent.feature_diagnostic_setup import (
     FEATURE_DIAGNOSTIC_TASK_TYPES, is_feature_diagnostic_start, is_feature_diagnostic_text,
 )
-from marvis.agent.model_diagnostic_setup import is_model_diagnostic_text
-from marvis.agent.feature_factory_setup import is_feature_factory_text, FEATURE_FACTORY_TASK_TYPES
+from marvis.agent.model_diagnostic_setup import is_model_diagnostic_start, is_model_diagnostic_text
+from marvis.agent.feature_factory_setup import (
+    is_feature_factory_start, is_feature_factory_text, FEATURE_FACTORY_TASK_TYPES,
+)
 from marvis.agent.feature_preprocessing_setup import (
     is_feature_preprocessing_text, is_feature_preprocessing_start, PREPROCESSING_TASK_TYPES,
 )
@@ -292,7 +294,7 @@ def _dispatch_typed_turn(
             and shared_lane._active_plan(runtime.plan_repo, task.id) is not None):
         raise DriverError("当前任务已有待确认或执行中的计划，请完成或取消后再发起预处理。")
     if (task.task_type in FEATURE_FACTORY_TASK_TYPES and turn.ui_action is None
-            and is_feature_factory_text(turn.user_text)
+            and is_feature_factory_start(turn.user_text)
             and shared_lane._active_plan(runtime.plan_repo, task.id) is not None):
         raise DriverError("当前任务已有待确认或执行中的计划，请完成或取消后再发起明细特征工厂。")
     if turn.model_diagnostic_request is not None:
@@ -302,7 +304,7 @@ def _dispatch_typed_turn(
             model_diagnostic_request=turn.model_diagnostic_request,
         )
     if (task.task_type == TASK_TYPE_MODELING and turn.ui_action is None
-            and is_model_diagnostic_text(turn.user_text)
+            and is_model_diagnostic_start(turn.user_text)
             and shared_lane._active_plan(runtime.plan_repo, task.id) is not None):
         raise DriverError("当前任务已有待确认或执行中的计划，请完成或取消后再发起模型诊断。")
     if turn.model_monitoring_request is not None:
@@ -858,6 +860,26 @@ def _dispatch_semantic_turn(
     return runtime, _UNHANDLED
 
 
+def _reviewed_entry_handler(task, text):
+    if task.task_type == TASK_TYPE_STRATEGY and is_post_loan_start(text):
+        return handle_post_loan_request
+    if task.task_type in BAD_DEFINITION_TASK_TYPES and is_bad_definition_text(text):
+        return _handle_bad_definition_turn
+    if task.task_type == TASK_TYPE_MODELING and is_calibration_text(text):
+        return _handle_calibration_turn
+    if task.task_type == TASK_TYPE_MODELING and is_reject_inference_text(text):
+        return _handle_reject_inference_turn
+    if task.task_type in FEATURE_DIAGNOSTIC_TASK_TYPES and is_feature_diagnostic_text(text):
+        return _handle_feature_diagnostic_turn
+    if task.task_type in PREPROCESSING_TASK_TYPES and is_feature_preprocessing_text(text):
+        return _handle_feature_preprocessing_turn
+    if task.task_type in FEATURE_FACTORY_TASK_TYPES and is_feature_factory_text(text):
+        return _handle_feature_factory_turn
+    if task.task_type == TASK_TYPE_MODELING and is_model_diagnostic_text(text):
+        return _handle_model_diagnostic_turn
+    return None
+
+
 def _dispatch_legacy_text_turn(
     runtime: contracts_lane.DriverTurnRuntime,
     repo: TaskRepository,
@@ -866,22 +888,14 @@ def _dispatch_legacy_text_turn(
     text: str,
 ) -> object:
     """Preserve the existing narrow-to-general lexical fallback order."""
-    if task.task_type == TASK_TYPE_STRATEGY and is_post_loan_start(text):
-        return handle_post_loan_request(runtime, repo, task, user_text=text)
-    if task.task_type in BAD_DEFINITION_TASK_TYPES and is_bad_definition_text(text):
-        return _handle_bad_definition_turn(runtime, repo, task, turn.user_text)
-    if task.task_type == TASK_TYPE_MODELING and is_calibration_text(text):
-        return _handle_calibration_turn(runtime, repo, task, turn.user_text)
-    if task.task_type == TASK_TYPE_MODELING and is_reject_inference_text(text):
-        return _handle_reject_inference_turn(runtime, repo, task, turn.user_text)
-    if task.task_type in FEATURE_DIAGNOSTIC_TASK_TYPES and is_feature_diagnostic_text(text):
-        return _handle_feature_diagnostic_turn(runtime, repo, task, turn.user_text)
-    if task.task_type in PREPROCESSING_TASK_TYPES and is_feature_preprocessing_text(text):
-        return _handle_feature_preprocessing_turn(runtime, repo, task, turn.user_text)
-    if task.task_type in FEATURE_FACTORY_TASK_TYPES and is_feature_factory_text(text):
-        return _handle_feature_factory_turn(runtime, repo, task, turn.user_text)
-    if task.task_type == TASK_TYPE_MODELING and is_model_diagnostic_text(text):
-        return _handle_model_diagnostic_turn(runtime, repo, task, turn.user_text)
+    # The reviewed-entry lanes below only start new proposals. While a plan
+    # runs or a gate waits, a reply such as "缺失填补改用中位数，其余确认" is an
+    # answer to that gate, so it belongs to the task driver, not to a lane
+    # that would refuse it for having an active plan.
+    handler = _reviewed_entry_handler(task, text)
+    if (handler is not None and shared_lane._active_plan(runtime.plan_repo, task.id) is None
+            and shared_lane.latest_open_gate(repo.list_agent_messages(task.id)) is None):
+        return handler(runtime, repo, task, user_text=turn.user_text)
     # A positive command to create StrategySampleDesign owns phrases such as
     # "不设筛选" and "不丢弃缺失标签": those are sample-design contract fields,
     # not authorization to mutate the dataset.  Give only this narrowly

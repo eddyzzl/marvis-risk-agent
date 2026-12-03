@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from marvis.packs.strategy.contracts import ProfitResult
+from marvis.packs.strategy.errors import StrategyError
 
 PROFIT_FORMULA_VERSION = "profit.v2"
 CASHFLOW_FORMULA_VERSION = "profit.v3"
@@ -44,7 +45,7 @@ def profit_components(
         validate_profit_timing(default_timing_fraction, pd_horizon_months,
                                monthly_prepayment_rate, cashflow_utilization_rate)
         if not 1 <= term_months <= 1200 or int(term_months) != term_months or isinstance(term_months, bool):
-            raise ValueError("cashflow term_months must be a whole number between 1 and 1200")
+            raise StrategyError("cashflow term_months must be a whole number between 1 and 1200")
         # B is conditional on survival. A default occurs before this month's payment;
         # a prepayment occurs after it. Neither account returns in the next period.
         with np.errstate(divide="ignore"):

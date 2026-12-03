@@ -19,7 +19,7 @@ from marvis.packs.modeling.reason_delivery import reason_provenance
 from marvis.repositories.datasets import DatasetRepository
 
 from .contracts import BatchRequest, ScoringError
-from .model import registered_model, score_batch, sha, single_pmml
+from .model import check_realtime_input, registered_model, score_batch, sha, single_pmml
 
 
 def encode(value):
@@ -198,13 +198,16 @@ def read_run(settings, task, request_id, actor, *, column=None):
 
 def predict(settings, task, request_id, actor, features):
     summary, frozen_pmml = read_run(settings, task, request_id, actor, column="pmml")
-    if not summary["realtime_eligible"]:
+    # Batches recorded before the input domain existed carry no evidence for
+    # which single-row values their comparison covered.
+    if not summary["realtime_eligible"] or "input_domain" not in summary:
         raise ScoringError("scoring_comparable_batch_required", 409)
     with connect(settings.db_path) as conn:
         if cohort_tx(conn, task) is not None:
             raise ScoringError("scoring_blind_task_requires_registered_input", 403)
     if set(features) != set(summary["inputs"]):
         raise ScoringError("scoring_input_fields_mismatch")
+    outside = check_realtime_input(summary["input_domain"], features)
     score = single_pmml(
         frozen_pmml,
         summary["model"]["pmml_sha256"],
@@ -224,4 +227,7 @@ def predict(settings, task, request_id, actor, features):
         "model": summary["model"],
         "output_field": summary["output_field"],
         "score": score,
+        # Numeric values beyond the compared range were never checked against
+        # the native model; the caller decides whether to use the score.
+        "outside_validated_range": outside,
     }

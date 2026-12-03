@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from marvis.data.inferred_labels import INFERENCE_PROVENANCE_COLUMNS
 from marvis.data.labels import resolve_modeling_splits
 from marvis.data.fitted_input_time import validate_fitted_input_time
 from marvis.data.preprocessing_validation import selected_supervised_fit_members
@@ -90,7 +91,8 @@ def validate_inner_preprocessing(registry, config, *, cv_folds=None, tuning=Fals
         group_cols = _resolve_valid_group_cols(config)
     if frame is None:
         names = registry.authenticated_parquet_column_names(config.dataset_id)
-        columns = list(dict.fromkeys([config.target_col, config.split_col, *[name for name in group_cols if name in names]]))
+        columns = list(dict.fromkeys([config.target_col, config.split_col, *[name for name in group_cols if name in names],
+                                      *[name for name in INFERENCE_PROVENANCE_COLUMNS if name in names]]))
         frame = registry.read_authenticated_parquet_snapshot(config.dataset_id, columns=columns)
     train, test, oot = split_modeling_frame(frame, config)
     if config.target_type == "multiclass":
@@ -100,12 +102,11 @@ def validate_inner_preprocessing(registry, config, *, cv_folds=None, tuning=Fals
         resolver = resolve_modeling_splits
     train, _, _, _, _ = resolver(train, test, oot, target_col=config.target_col, drop_nan_labels=config.drop_nan_labels)
     if cv_folds:
-        from marvis.packs.modeling.tune import _cv_folds
-        folds = _cv_folds(train, cv_folds=cv_folds, seed=config.seed, group_cols=group_cols)
-        for fold, positions in enumerate(folds):
+        from marvis.packs.modeling.tune import _cv_fold_layout
+        folds = _cv_fold_layout(train, cv_folds=cv_folds, seed=config.seed, group_cols=group_cols)
+        for fold, (fit_positions, positions) in enumerate(folds):
             guard.check(train.iloc[positions].index, context=f"CV fold {fold + 1}")
             if early_stop:
-                fit_positions = np.concatenate([item for number, item in enumerate(folds) if number != fold])
                 _, valid = carve_early_stop_fold(train.iloc[fit_positions], seed=config.seed + fold + 1, group_cols=group_cols)
                 guard.check(valid.index, context=f"CV fold {fold + 1} early-stopping")
     elif early_stop:

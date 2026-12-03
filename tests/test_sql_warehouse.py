@@ -135,7 +135,7 @@ def test_connector_discovery_compiled_query_and_exact_decimal_stream(drivers, tm
         if backend == "oracle":
             assert raw.queries[0][0] == "SET TRANSACTION READ ONLY"
             assert raw.queries[1][1] == {"owner": "RISK", "table_name": "LOANS"}
-            assert raw.call_timeout == 30000 and raw.cursors[-1].prefetchrows == 2
+            assert raw.call_timeout == 300000 and raw.cursors[-1].prefetchrows == 2  # follows the 300 s stream budget
             assert "FETCH FIRST 5000000 ROWS ONLY" in query
             cursor = connection.cursor()
             assert cursor.raw.outputtypehandler(cursor.raw, SimpleNamespace(type_code="NUMBER"))[0] is Decimal
@@ -255,3 +255,25 @@ def test_task_http_proposal_import_and_idempotent_reopen(drivers, monkeypatch, t
     assert len(queries) == 1
     assert all(raw.closed for raw in connections)
     assert spec.password not in imported.text and spec.password not in json.dumps(proposal)
+
+
+def test_oracle_round_trip_timeout_follows_the_query_budget():
+    from types import SimpleNamespace
+    from marvis.data.sql_warehouse import _WarehouseConnection
+
+    raw = SimpleNamespace(call_timeout=30000)
+    connection = _WarehouseConnection(raw, SimpleNamespace(backend="oracle"))
+    connection.timeout_seconds = 300
+    assert raw.call_timeout == 300000 and connection.timeout_seconds == 300
+    hive = SimpleNamespace(call_timeout=None)
+    _WarehouseConnection(hive, SimpleNamespace(backend="hive")).timeout_seconds = 300
+    assert hive.call_timeout is None
+
+
+def test_lease_timestamps_sort_by_time_within_one_second():
+    from datetime import UTC, datetime
+    from marvis.operations.repository import _iso_z
+
+    whole = _iso_z(datetime(2026, 11, 26, 10, 0, 0, tzinfo=UTC))
+    half = _iso_z(datetime(2026, 11, 26, 10, 0, 0, 500000, tzinfo=UTC))
+    assert whole < half and len(whole) == len(half)

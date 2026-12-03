@@ -161,6 +161,55 @@ def score_pmml(data, pmml_hash, output, frame):
     )
 
 
+# Real-time scores are released only for inputs the batch comparison covered.
+# Below this precision two different probabilities can round to the same value.
+REALTIME_MIN_DECIMALS = 6
+_CATEGORY_LIMIT = 1000
+
+
+def input_domain(frame: pd.DataFrame, fields):
+    """Per-field kind, missingness, numeric range and categories of the compared rows."""
+    domain = {}
+    for name in fields:
+        column = frame[name]
+        present = column.dropna()
+        numeric = pd.api.types.is_numeric_dtype(column.dtype) and not pd.api.types.is_bool_dtype(column.dtype)
+        entry = {"kind": "numeric" if numeric else "text", "missing_seen": bool(column.isna().any())}
+        if numeric:
+            values = pd.to_numeric(present, errors="coerce").astype(float)
+            finite = values[values.map(math.isfinite)]
+            entry.update(min=float(finite.min()) if len(finite) else None,
+                         max=float(finite.max()) if len(finite) else None)
+        else:
+            categories = sorted({str(value) for value in present})
+            entry["categories"] = categories if len(categories) <= _CATEGORY_LIMIT else None
+        domain[name] = entry
+    return domain
+
+
+def check_realtime_input(domain, features):
+    """Reject values the batch comparison never covered; report numeric extrapolation."""
+    outside = []
+    for name, entry in domain.items():
+        value = features[name]
+        if value is None:
+            if not entry["missing_seen"]:
+                raise ScoringError("scoring_input_missing_not_validated")
+            continue
+        if entry["kind"] == "numeric":
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):
+                raise ScoringError("scoring_input_type_invalid")
+            low, high = entry.get("min"), entry.get("max")
+            if low is None or float(value) < low or float(value) > high:
+                outside.append(name)
+        else:
+            if not isinstance(value, str):
+                raise ScoringError("scoring_input_type_invalid")
+            if entry.get("categories") is not None and value not in entry["categories"]:
+                raise ScoringError("scoring_input_category_not_validated")
+    return outside
+
+
 def score_batch(model, batch, frame: pd.DataFrame, dictionary, source):
     with TemporaryDirectory(prefix="marvis-scoring-native-") as temp:
         directory = Path(temp)
@@ -221,7 +270,12 @@ def score_batch(model, batch, frame: pd.DataFrame, dictionary, source):
         "inputs": fields,
         "output_field": output,
         "reasons": explanations,
+        "input_domain": input_domain(frame, fields),
         "realtime_eligible": bool(
-            rows and matches == len(rows) and standalone and positive_class
+            rows
+            and matches == len(rows)
+            and standalone
+            and positive_class
+            and batch.decimals >= REALTIME_MIN_DECIMALS
         ),
     }, rows

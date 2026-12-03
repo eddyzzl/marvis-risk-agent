@@ -213,8 +213,24 @@ def test_repayment_exact_window_principal_only_including_prior_payment_reversal(
         row["principal_reversals_minor"],
         row["net_principal_minor"],
     ) == (2500, 300, 2200)
+    # The fixture's receivable is total due (interest and fees included), so the
+    # numerator is all net cash in the window: 3000 paid - 600 reversed = 2400.
+    assert row["repayment_numerator_basis"] == "net_cash" and row["net_repayment_minor"] == 2400
+    assert row["net_principal_repayment_rate"] == 2400 / 8000
+    cohort[-1]["repayment_target_bps"] = 3000
+    assert run(cohort)["rows"][0]["reached_repayment_target"] == 1  # including equality, in exact units
+    cohort[-1]["repayment_target_bps"] = 3001
+    assert run(cohort)["rows"][0]["reached_repayment_target"] == 0
+
+
+def test_principal_due_basis_uses_net_principal(cohort):
+    repayments(cohort)
+    cohort[-1]["receivable_basis"] = "principal_due"
+    cohort[-2]["queue"][0]["receivable_basis"] = "principal_due"
+    row = run(cohort)["rows"][0]
+    assert row["repayment_numerator_basis"] == "net_principal" and row["net_repayment_minor"] == 2200
     assert row["net_principal_repayment_rate"] == 2200 / 8000
-    assert row["reached_repayment_target"] == 1  # including equality, in exact units
+    assert row["reached_repayment_target"] == 1  # 2750 bps, including equality
     cohort[-1]["repayment_target_bps"] = 2751
     assert run(cohort)["rows"][0]["reached_repayment_target"] == 0
 

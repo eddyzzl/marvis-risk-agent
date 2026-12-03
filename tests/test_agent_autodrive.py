@@ -940,7 +940,9 @@ def test_decide_gate_halts_when_positive_decision_omits_confidence_or_reason():
 
 @pytest.mark.parametrize(
     ("label", "expected_action"),
-    [("high", "confirm"), ("HIGH", "confirm"), ("medium", "halt"), ("low", "halt"), ("sure", "halt")],
+    [("high", "confirm"), ("HIGH", "confirm"), ("medium", "halt"), ("low", "halt"), ("sure", "halt"),
+     # Outside the 0-1 contract is refused, not clamped: 85 on a 0-100 scale is not 1.0.
+     (85, "halt"), (1.5, "halt"), (-0.2, "halt")],
 )
 def test_decide_gate_reads_confidence_labels_and_only_high_confirms(label, expected_action):
     gate = {"content": "特征筛选完成", "metadata": {}}

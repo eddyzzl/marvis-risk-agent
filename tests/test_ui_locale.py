@@ -351,3 +351,30 @@ def test_english_label_tables_have_no_chinese_values():
     for table in (EN_LABELS, EN_CELL_LABELS):
         for key, value in table.items():
             assert value and not ui_locale._CJK_RE.search(value), key
+
+
+def test_attachments_and_oversized_json_pass_through_unlocalized():
+    import asyncio
+    from marvis import ui_locale
+
+    async def deliver(headers, body):
+        sent = []
+
+        async def send(message):
+            sent.append(message)
+        wrapped = ui_locale.UiLocaleMiddleware._localizing_send(send)
+        await wrapped({"type": "http.response.start", "status": 200, "headers": headers})
+        await wrapped({"type": "http.response.body", "body": body})
+        return sent[-1]["body"]
+
+    chinese = json.dumps({"messages": [_message()]}, ensure_ascii=False).encode()
+    json_headers = [(b"content-type", b"application/json")]
+    assert asyncio.run(deliver(json_headers, chinese)) != chinese  # ordinary JSON is localized
+    attachment = [*json_headers, (b"content-disposition", b'attachment; filename="scores.json"')]
+    assert asyncio.run(deliver(attachment, chinese)) == chinese
+    original = ui_locale._MAX_LOCALIZE_BYTES
+    try:
+        ui_locale._MAX_LOCALIZE_BYTES = len(chinese) - 1
+        assert asyncio.run(deliver(json_headers, chinese)) == chinese
+    finally:
+        ui_locale._MAX_LOCALIZE_BYTES = original

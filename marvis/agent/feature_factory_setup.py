@@ -34,6 +34,11 @@ def is_feature_factory_text(text):
     return any(subject in str(text or "") for subject in ("明细特征", "流水特征"))
 
 
+def is_feature_factory_start(text):
+    first = re.split(r"[；;\n]", str(text or ""))[0].strip().rstrip("。")
+    return bool(_COMMAND.fullmatch(first))
+
+
 def compile_feature_factory_request(settings, task_id, text, registry):
     clauses = [part.strip() for part in re.split(r"[；;\n]", str(text or "")) if part.strip()]
     if (not clauses or not _COMMAND.fullmatch(clauses[0].rstrip("。"))

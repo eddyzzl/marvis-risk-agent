@@ -10,6 +10,7 @@ from contextlib import nullcontext
 from dataclasses import replace
 from decimal import Decimal
 import logging
+import math
 import re
 import threading
 import time
@@ -109,7 +110,23 @@ class _WarehouseConnection:
         self.transport = transport
         self.cancelled = cancelled if cancelled is not None else threading.Event()
         self.tables = []
-        self.timeout_seconds = 300.0
+        self._timeout_seconds = 300.0
+
+    @property
+    def timeout_seconds(self):
+        return self._timeout_seconds
+
+    @timeout_seconds.setter
+    def timeout_seconds(self, seconds):
+        # Oracle's call_timeout bounds every round trip. Leaving it at the
+        # discovery value would fail any query whose first rows take longer
+        # than that, well inside the streaming budget the caller set.
+        value = float(seconds)
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("timeout_seconds must be positive and finite")
+        self._timeout_seconds = value
+        if self.spec.backend == "oracle":
+            self.raw.call_timeout = max(1000, int(value * 1000))
 
     def cursor(self):
         try:

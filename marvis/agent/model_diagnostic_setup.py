@@ -124,6 +124,11 @@ def is_model_diagnostic_text(text):
     return any(subject.upper() in compact for subject in _SUBJECTS)
 
 
+def is_model_diagnostic_start(text):
+    first = re.split(r"[；;\n]", str(text or ""))[0].strip().rstrip("。")
+    return bool(_COMMAND.fullmatch(first))
+
+
 def compile_model_diagnostic_request(settings, task_id, text):
     """Resolve exact task-owned names after a whole-utterance command check."""
     from marvis.packs.modeling.monitor_binding import _registry

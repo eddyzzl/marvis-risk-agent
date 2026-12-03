@@ -102,12 +102,12 @@ def prepare_fold_layout(session, plan, *, recipe, seed, cv_folds, base_params=No
         train, dropped = resolve_labeled_frame(controls, target_col=target_col,
                                               drop_nan_labels=drop_nan_labels)
     fixed_intent = _parameter_intent(base_params, plan["candidates"])
-    folds = tune._cv_folds(train, cv_folds=cv_folds, seed=seed, group_cols=groups)
+    folds = tune._cv_fold_layout(train, cv_folds=cv_folds, seed=seed, group_cols=groups)
     guard = selected_supervised_fit_members(session.registry, session.source.id, plan["candidates"])
     tree = recipe in tune._EARLY_STOPPED_TREE_RECIPES or recipe.startswith(("lgb_", "xgb_"))
     layout = []
-    for fold, test_positions in enumerate(folds):
-        outer = train.iloc[np.concatenate([positions for i, positions in enumerate(folds) if i != fold])]
+    for fold, (fit_positions, test_positions) in enumerate(folds):
+        outer = train.iloc[fit_positions]
         heldout = train.iloc[test_positions]
         fit, valid = (carve_early_stop_fold(outer, seed=seed + fold + 1, group_cols=groups)
                       if tree else (outer, heldout))

@@ -136,12 +136,15 @@ def _rate(declared, row):
     return rate
 
 
-def _risk_values(scenario, row, current, candidate):
+def _risk_values(scenario, row, current, candidate, used):
     pd_value, lgd, utilization = (_rate(value, row) for value in (
         scenario.pd, scenario.lgd, scenario.utilization))
-    # Same EAD/EL convention as strategy.economics.limit_metrics. Use decimals
-    # for paired differences, so a one-minor-unit move survives aggregation.
-    current_ead, candidate_ead = current * utilization, candidate * utilization
+    # limit_metrics' limit x utilization, but an existing account has already
+    # drawn ``used``: exposure at default cannot fall below that balance, or a
+    # cut to a limit the borrower has already used would show a false EL drop.
+    # Decimals keep a one-minor-unit move through aggregation.
+    current_ead = max(Decimal(used), current * utilization)
+    candidate_ead = max(Decimal(used), candidate * utilization)
     current_loss, candidate_loss = current_ead * pd_value * lgd, candidate_ead * pd_value * lgd
     return {"current_ead_minor": current_ead, "candidate_ead_minor": candidate_ead,
             "delta_ead_minor": candidate_ead - current_ead,
@@ -200,7 +203,7 @@ def _assess(row, request, exponents, by_currency, as_of):
                   delta_limit_minor=delta)
     if request.risk_scenario is not None:
         try:
-            result["risk"] = _risk_values(request.risk_scenario, row, current, target)
+            result["risk"] = _risk_values(request.risk_scenario, row, current, target, used)
         except (ValueError, InvalidOperation):
             result["risk_unavailable_reason"] = "invalid_or_missing_rate"
     return result
@@ -276,7 +279,7 @@ def assess_limit_adjustments(frame: pd.DataFrame, declaration: LimitAdjustmentRe
         "balance_floor_policy": request.balance_floor_policy,
         "scenario": request.risk_scenario.model_dump() if request.risk_scenario else None,
         "risk_convention": {
-            "ead": "assigned_limit_times_utilization",
+            "ead": "max(used_balance, assigned_limit_times_utilization)",
             "el": "expected_ead_times_pd_times_lgd",
             "unit": "unrounded_minor_units",
             "population": "same_comparable_accounts_with_complete_assumptions",

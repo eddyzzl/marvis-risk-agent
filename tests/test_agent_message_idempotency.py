@@ -315,6 +315,45 @@ await assert.rejects(sendAgentMessage(pendingReceiptApi, "task-3", {content: "�
 stillProcessing = false;
 await sendAgentMessage(pendingReceiptApi, "task-3", {content: "继续"});
 assert.equal(pendingIds[0], pendingIds[1]);
+// Identical words long after a lost response are a new action, not a retry.
+const realNow = Date.now;
+let clock = realNow();
+Date.now = () => clock;
+const lateIds = [];
+let failOnce = true;
+const lateApi = async (_url, options) => {
+  lateIds.push(JSON.parse(options.body).client_message_id);
+  if (failOnce) { failOnce = false; throw new TypeError("Failed to fetch"); }
+  return {status: "ok"};
+};
+await assert.rejects(sendAgentMessage(lateApi, "task-4", {content: "确认"}));
+clock += 121000;
+await sendAgentMessage(lateApi, "task-4", {content: "确认"});
+assert.notEqual(lateIds[0], lateIds[1]);
+// A receipt the server still reports as processing keeps its id however long.
+const slowIds = [];
+let slow = true;
+const slowApi = async (_url, options) => {
+  slowIds.push(JSON.parse(options.body).client_message_id);
+  return slow ? {client_message_pending: true} : {status: "ok"};
+};
+await assert.rejects(sendAgentMessage(slowApi, "task-5", {content: "确认"}), {name: "AgentMessagePending"});
+clock += 600000;
+slow = false;
+await sendAgentMessage(slowApi, "task-5", {content: "确认"});
+assert.equal(slowIds[0], slowIds[1]);
+// ...but not forever: long after the turn could still be running, the same
+// words at a later gate are a new action, not a replay of the old receipt.
+const lateSlowIds = [];
+const lateSlowApi = async (_url, options) => {
+  lateSlowIds.push(JSON.parse(options.body).client_message_id);
+  return lateSlowIds.length === 1 ? {client_message_pending: true} : {status: "ok"};
+};
+await assert.rejects(sendAgentMessage(lateSlowApi, "task-6", {content: "确认"}), {name: "AgentMessagePending"});
+clock += 17 * 60 * 1000;
+await sendAgentMessage(lateSlowApi, "task-6", {content: "确认"});
+assert.notEqual(lateSlowIds[0], lateSlowIds[1]);
+Date.now = realNow;
 '''
     result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=root, text=True, capture_output=True)
     assert result.returncode == 0, result.stdout + result.stderr

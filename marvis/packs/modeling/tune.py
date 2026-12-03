@@ -43,6 +43,7 @@ from typing import Callable
 import numpy as np
 import pandas as pd
 
+from marvis.data.inferred_labels import inferred_label_mask
 from marvis.data.labels import resolve_modeling_splits
 from marvis.feature.metrics import feature_auc, feature_ks, head_tail_lift, weighted_feature_auc, weighted_feature_ks
 from marvis.packs.modeling.defaults import DEFAULT_TRAIN_NUM_THREADS, DEFAULT_TUNE_NUM_THREADS
@@ -258,6 +259,50 @@ def _cv_folds(
     return [np.where(fold_ids == fold)[0] for fold in range(cv_folds)]
 
 
+def _cv_fold_layout(
+    frame: pd.DataFrame,
+    *,
+    cv_folds: int,
+    seed: int,
+    group_cols: list[str] | None,
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """``(fit_positions, heldout_positions)`` per fold over ``frame``.
+
+    Reject-inference rows carry inferred labels, so they never enter a held-out
+    fold: folds are drawn over observed rows only and every inferred row stays
+    on the fit side, the same rule ``carve_early_stop_fold`` applies. A grouped
+    fold whose held-out groups also appear among inferred rows is refused, since
+    the same customer would then sit on both sides.
+    """
+    try:
+        inferred = inferred_label_mask(frame)
+    except ValueError as exc:
+        raise ModelingError(str(exc)) from exc
+    observed_positions = np.flatnonzero(~inferred)
+    inferred_positions = np.flatnonzero(inferred)
+    folds = _cv_folds(frame.iloc[observed_positions], cv_folds=cv_folds, seed=seed, group_cols=group_cols)
+    resolved_group_cols = [str(col) for col in (group_cols or []) if str(col) in frame.columns]
+    layout = []
+    for fold, local in enumerate(folds):
+        heldout = observed_positions[local]
+        fit = np.concatenate([*(observed_positions[folds[i]] for i in range(cv_folds) if i != fold),
+                              inferred_positions]).astype(int)
+        if resolved_group_cols and inferred_positions.size:
+            shared = pd.MultiIndex.from_frame(frame.iloc[inferred_positions][resolved_group_cols]).intersection(
+                pd.MultiIndex.from_frame(frame.iloc[heldout][resolved_group_cols]))
+            if not shared.empty:
+                raise ModelingError("inferred training rows overlap cross-validation held-out groups")
+        layout.append((fit, heldout))
+    return layout
+
+
+def _observed_mask(frame: pd.DataFrame) -> np.ndarray:
+    try:
+        return ~inferred_label_mask(frame).to_numpy(dtype=bool)
+    except ValueError as exc:
+        raise ModelingError(str(exc)) from exc
+
+
 def _valid_fold_seed_for_cv(seed: int) -> int:
     import hashlib
 
@@ -292,12 +337,11 @@ def _make_cv_trial_runner(
     param set that wins by getting lucky on one fold doesn't out-rank a param set
     that wins consistently across folds.
     """
-    fold_indices = _cv_folds(train, cv_folds=cv_folds, seed=seed, group_cols=group_cols)
+    fold_layout = _cv_fold_layout(train, cv_folds=cv_folds, seed=seed, group_cols=group_cols)
     fold_woot = _sample_weight(oot, weight_col) if oot is not None and weight_col else None
     fold_runners: list[Callable[[dict, str], dict]] = []
     for fold in range(cv_folds):
-        fold_test_idx = fold_indices[fold]
-        fold_train_idx = np.concatenate([fold_indices[i] for i in range(cv_folds) if i != fold])
+        fold_train_idx, fold_test_idx = fold_layout[fold]
         fold_train = train.iloc[fold_train_idx]
         fold_test = train.iloc[fold_test_idx]
         fold_ytr = fold_train[target_col].to_numpy(dtype=float)
@@ -571,7 +615,7 @@ def _run_lgb_trial(
     test_preds = booster.predict(test[feats])
     return _score_trial(
         params={**params, "num_boost_round": rounds},
-        train_preds=train_preds, ytr=ytr,
+        train_preds=train_preds, ytr=ytr, train_observed=_observed_mask(train),
         test_preds=test_preds, yte=yte,
         oot=oot, oot_has_labels=oot_has_labels, target_col=target_col,
         score_fn=lambda data: booster.predict(data[feats]),
@@ -613,6 +657,7 @@ def _score_trial(
     wtr: np.ndarray | None = None,
     wte: np.ndarray | None = None,
     woot: np.ndarray | None = None,
+    train_observed: np.ndarray | None = None,
 ) -> dict:
     """Score one trial's predictions. TUNE-5: when ``wtr``/``wte`` (sample weights)
     are given, the score driving trial/champion selection uses weighted KS
@@ -621,6 +666,12 @@ def _score_trial(
     the weighted population, or the search optimises one objective while picking
     winners by another. Unweighted train_ks/test_ks/oot_ks are still computed and
     reported alongside (never dropped) so both readings stay auditable."""
+    if train_observed is not None and not train_observed.all():
+        # Reject-inference rows train the learner but are not evaluation truth:
+        # train KS/AUC (and the overfit penalty built on them) use observed rows,
+        # the same population compute_model_metrics reports.
+        train_preds, ytr = np.asarray(train_preds)[train_observed], np.asarray(ytr)[train_observed]
+        wtr = None if wtr is None else np.asarray(wtr)[train_observed]
     train_ks = feature_ks(train_preds, ytr)
     test_ks = feature_ks(test_preds, yte)
     train_auc = feature_auc(train_preds, ytr)
@@ -789,7 +840,7 @@ def _run_xgb_trial(
     score_fn = lambda data: model.predict_proba(data[feats])[:, 1]  # noqa: E731
     return _score_trial(
         params={**trial_params, "num_boost_round": best_iteration},
-        train_preds=score_fn(train), ytr=ytr,
+        train_preds=score_fn(train), ytr=ytr, train_observed=_observed_mask(train),
         test_preds=score_fn(test), yte=yte,
         oot=oot, oot_has_labels=oot_has_labels, target_col=target_col,
         score_fn=score_fn,
@@ -892,7 +943,7 @@ def _run_catboost_trial(
             "od_wait": od_wait,
             "cat_features": [feats[index] for index in cat_features],
         },
-        train_preds=score_fn(train), ytr=ytr,
+        train_preds=score_fn(train), ytr=ytr, train_observed=_observed_mask(train),
         test_preds=score_fn(test), yte=yte,
         oot=oot, oot_has_labels=oot_has_labels, target_col=target_col,
         score_fn=score_fn,
@@ -955,7 +1006,7 @@ def _run_lr_trial(
     score_fn = lambda data: model.predict_proba(data[feats])[:, 1]  # noqa: E731
     return _score_trial(
         params=trial_params,
-        train_preds=score_fn(train), ytr=ytr,
+        train_preds=score_fn(train), ytr=ytr, train_observed=_observed_mask(train),
         test_preds=score_fn(test), yte=yte,
         oot=oot, oot_has_labels=oot_has_labels, target_col=target_col,
         score_fn=score_fn,
@@ -1053,7 +1104,7 @@ def _run_scorecard_trial(
         params={**trial_params, "scorecard_max_bins": max_bins,
                 **({"woe_weight_mode": woe_weight_mode} if woe_weight_mode == "sampling" else {}),
                 **({"woe_weighting": woe_weighting_metadata(mode=woe_weight_mode)} if wtr is not None else {})},
-        train_preds=score_fn(train), ytr=ytr,
+        train_preds=score_fn(train), ytr=ytr, train_observed=_observed_mask(train),
         test_preds=score_fn(test), yte=yte,
         oot=oot, oot_has_labels=oot_has_labels, target_col=target_col,
         score_fn=score_fn,
@@ -1134,7 +1185,7 @@ def _run_mlp_trial(
     score_fn = lambda data: model.predict_proba(data[feats])[:, 1]  # noqa: E731
     return _score_trial(
         params={**trial_params, "hidden_layer_sizes": list(trial_params["hidden_layer_sizes"])},
-        train_preds=score_fn(train), ytr=ytr,
+        train_preds=score_fn(train), ytr=ytr, train_observed=_observed_mask(train),
         test_preds=score_fn(test), yte=yte,
         oot=oot, oot_has_labels=oot_has_labels, target_col=target_col,
         score_fn=score_fn,

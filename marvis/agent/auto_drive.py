@@ -719,10 +719,10 @@ def _confidence(value) -> float | None:
     if isinstance(value, bool) or not math.isfinite(number):
         # NaN compares False against every threshold, so it would pass as confident.
         return None
-    if number < 0:
-        return 0.0
-    if number > 1:
-        return 1.0
+    if not 0 <= number <= 1:
+        # The contract is a 0-1 number. A model scoring on 0-100 would turn a
+        # middling 50 into a clamped 1.0 and clear the threshold; refuse instead.
+        return None
     return number
 
 

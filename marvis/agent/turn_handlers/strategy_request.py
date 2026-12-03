@@ -144,6 +144,7 @@ from marvis.repositories.strategy_project_context import (
 from marvis.repositories.tasks import TaskRepository
 from marvis.strategy_lifecycle import ASSET_STATUS_ADOPTED_LOCAL
 from pathlib import Path
+import logging
 import sqlite3
 from . import adhoc as adhoc_lane
 from . import c1_state as c1_state_lane
@@ -160,6 +161,8 @@ from . import strategy_evidence as strategy_evidence_lane
 from . import strategy_sample as strategy_sample_lane
 from . import strategy_turns as strategy_turns_lane
 from . import typed_ui as typed_ui_lane
+
+logger = logging.getLogger(__name__)
 
 
 def _handle_strategy_sample_binding_intent(
@@ -715,8 +718,9 @@ def _review_strategy_operation(runtime, repo, task, text):
         )
         if before == semantic_lane._semantic_intent_state_snapshot(runtime, repo, task):
             return operation
-    except Exception:
-        pass
+    except Exception as exc:  # noqa: BLE001 - any failure stays an unconfirmed operation
+        logger.warning("strategy operation review failed code=strategy_operation_review_failed type=%s",
+                       type(exc).__name__)
     return "none"
 
 
@@ -1031,7 +1035,10 @@ def _maybe_handle_strategy_request_turn(
             field_directions=None if preview is None else getattr(preview, "field_directions", None),
             llm=runtime.llm_client,
         )
-    review_operation = force_intent and runtime.require_semantic_text_authorization
+    # In Agent mode every strategy operation needs the independent review, also
+    # when a pending contract made dispatch skip the two-pass top-level router
+    # and this request arrived through the lexical entry.
+    review_operation = runtime.require_semantic_text_authorization
     if compilation.draft is None:
         if compilation.clarification_code != "strategy_operation_ambiguous" and is_strategy_development_request(text):
             # A development request needs only business slots; read them from

@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 
+from marvis.data.inferred_labels import INFERENCE_PROVENANCE_COLUMNS
 from marvis.data.authenticated_snapshot import authenticated_file_snapshot, arrow_integer_dtype
 from marvis.feature.screen import screen_features, screen_features_non_binary
 from marvis.feature.transform import normalize_sentinel_value, mask_sentinel_values
@@ -194,9 +195,12 @@ class FoldSelectionSession:
         positions = np.flatnonzero(splits[split_col].eq(train_value).fillna(False).to_numpy(dtype=bool))
         if not len(positions):
             raise ModelingError("fold source has no rows in the declared training partition")
+        # Inferred-label provenance must travel with the labels, or the fold
+        # layout cannot keep reject-inference rows out of held-out folds.
         columns = list(dict.fromkeys([
             self.target_col, *([self.weight_col] if self.weight_col else []),
             *[name for name in group_columns if name in names],
+            *[name for name in INFERENCE_PROVENANCE_COLUMNS if name in names],
         ]))
         return _ProjectedBackend(self._parquet, positions, columns, {}).read_frame(None)
 

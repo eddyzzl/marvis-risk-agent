@@ -374,10 +374,13 @@ class TrialFeedback:
             }
         metric = design["primary_metric"]["name"]
         targets = detail["design"]["sample_plan"]["arms"]
+        # Enrollment was inflated by the declared attrition so that each arm
+        # reaches its pre-registered analyzable count of mature units. Requiring
+        # every assigned unit to mature would make that allowance unusable: one
+        # lost unit would block the estimate forever. The estimate is therefore
+        # a complete-case mean over mature units, and the report says so.
         complete = all(
-            arms[k]["assigned_units"] == arms[k]["mature_units"]
-            and arms[k]["mature_units"] >= targets[k]["analyzable_units"]
-            for k in arms
+            arms[k]["mature_units"] >= targets[k]["analyzable_units"] for k in arms
         )
         estimate = None
         if complete and metric in {
@@ -385,8 +388,8 @@ class TrialFeedback:
             "realized_profit_minor",
         }:
             estimate = (
-                arms["challenger"][metric] / arms["challenger"]["assigned_units"]
-                - arms["champion"][metric] / arms["champion"]["assigned_units"]
+                arms["challenger"][metric] / arms["challenger"]["mature_units"]
+                - arms["champion"][metric] / arms["champion"]["mature_units"]
             )
         report = {
             "schema_version": "decision-trial.accounting-monitor.v1",
@@ -400,6 +403,10 @@ class TrialFeedback:
             "observed_totals_denominator": "mature_primary_members_only",
             "primary_metric": metric,
             "fixed_sample_and_coverage_complete": complete,
+            "estimate_population": "mature_units_complete_case",
+            "attrition_assumption": "missing_maturity_unrelated_to_arm_declared_not_verified",
+            "unsupported_primary_metric": metric not in {
+                "realized_net_cashflow_minor", "realized_profit_minor"},
             "challenger_minus_champion_primary_mean": estimate,
             "automatic_winner_or_action": False,
             "source_versions_hash": content_hash(hashes),

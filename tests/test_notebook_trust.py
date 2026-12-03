@@ -195,3 +195,35 @@ def test_cli_explicit_task_flag_records_consent_before_pipeline(tmp_path, monkey
     args = cli._parse_args(["validate", task.id, "--workspace", str(settings.workspace), "--trust-notebook"])
     cli._validate(args)
     assert calls == [task.id]
+
+
+def test_prepared_notebook_is_the_exact_trusted_bytes_even_if_source_is_swapped(tmp_path, monkeypatch):
+    from marvis import pipeline
+    settings, repo, task, notebook = _task(tmp_path)
+    from marvis.domain import TaskStatus
+    with repo.transaction() as conn:
+        conn.execute("UPDATE tasks SET status=? WHERE id=?", (TaskStatus.SCANNED.value, task.id))
+    task = repo.get_task(task.id)
+    store = NotebookTrustStore(settings.db_path)
+    store.confirm(task, expected_sha256=store.status(task, mode="trusted_local")["notebook_sha256"],
+                  actor="fixture-user", source="ui", confirmed=True)
+    trusted = notebook.read_bytes()
+    original_require = NotebookTrustStore.require
+    def require_then_swap(self, task, *, notebook_path, mode):
+        result = original_require(self, task, notebook_path=notebook_path, mode=mode)
+        # Someone replaces the source right after the first hash check.
+        nbformat.write(nbformat.v4.new_notebook(cells=[nbformat.v4.new_code_cell("print('swapped')")]), notebook)
+        return result
+    monkeypatch.setattr(NotebookTrustStore, "require", require_then_swap)
+    prepared_from = []
+    def stop_after_prepare(**kwargs):
+        prepared_from.append(kwargs["source_notebook"].read_bytes())
+        raise RuntimeError("stop before execution")
+    monkeypatch.setattr(pipeline, "prepare_execution_notebook_v3", stop_after_prepare)
+    kwargs = dict(repo=repo, task=task, source_notebook=notebook, sample_path=tmp_path / "sample.csv",
+                  execution_dir=tmp_path / "execution", kernel_name="python3", notebook_network_mode="trusted_local")
+    for field in ("contract_meta_path", "code_scores_path", "feature_importance_path", "model_params_path", "notebook_steps_path"):
+        kwargs[field] = tmp_path / field
+    with pytest.raises(RuntimeError, match="stop before execution"):
+        pipeline._notebook_step_v3(**kwargs)
+    assert prepared_from == [trusted]

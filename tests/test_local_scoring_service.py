@@ -147,3 +147,32 @@ def test_legacy_model_requires_producer_evidence(serving):
             == "scoring_native_producer_evidence_unavailable"
         )
     assert client.get(base + "/batches/synthetic-run").status_code == 404
+
+
+def test_single_scores_only_for_inputs_the_batch_comparison_covered(serving):
+    client, base, payload, frame, _settings = serving
+    run = client.post(base + "/batches", json=payload).json()
+    domain = run["input_domain"]
+    assert domain["x1"]["kind"] == "numeric" and domain["x1"]["missing_seen"] is False
+    predict = base + "/batches/synthetic-run/predict"
+    inside = frame.iloc[0][["x1", "x2"]].to_dict()
+    assert client.post(predict, json={"features": inside}).json()["outside_validated_range"] == []
+    # Wrong types are refused, never scored as if missing.
+    for bad in ("abc", True, "1.5"):
+        reply = client.post(predict, json={"features": {**inside, "x1": bad}})
+        assert reply.status_code == 422 and reply.json()["detail"]["code"] == "scoring_input_type_invalid", reply.text
+    # A missing value the batch never contained has no native/PMML evidence.
+    reply = client.post(predict, json={"features": {**inside, "x1": None}})
+    assert reply.status_code == 422 and reply.json()["detail"]["code"] == "scoring_input_missing_not_validated"
+    # Numeric extrapolation is scored but named.
+    far = client.post(predict, json={"features": {**inside, "x1": domain["x1"]["max"] + 1000}})
+    assert far.status_code == 200 and far.json()["outside_validated_range"] == ["x1"]
+
+
+def test_rounded_comparison_cannot_open_the_realtime_entry(serving):
+    client, base, payload, _frame, _settings = serving
+    run = client.post(base + "/batches", json={**payload, "request_id": "coarse", "decimals": 0}).json()
+    assert run["comparison"]["mismatched"] == 0
+    assert run["realtime_eligible"] is False
+    reply = client.post(base + "/batches/coarse/predict", json={"features": {"x1": 0, "x2": 0}})
+    assert reply.status_code == 409

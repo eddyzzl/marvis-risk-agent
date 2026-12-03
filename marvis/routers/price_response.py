@@ -1,5 +1,7 @@
 """Train and apply a frozen observational offer response model inside a strategy task."""
 
+import logging
+
 from typing import Annotated
 
 from fastapi import APIRouter, Request
@@ -19,6 +21,7 @@ from marvis.risk_context.event_contracts import Hash, Id
 from marvis.routers.data import _data_runtime
 
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/tasks/{task_id}/price-response", tags=["strategy-pricing"])
 Positive = Annotated[float, Field(gt=0)]
 
@@ -94,7 +97,10 @@ def _run(operation, request, task_id, payload):
     except (DatasetContentDriftError, AuthenticatedSnapshotError, TaskArtifactConflictError) as exc:
         raise conflict("price response evidence changed") from exc
     except (ValueError, FeatureError) as exc:
-        raise unprocessable(str(exc)) from exc
+        # A stable code for the client; the internal message stays in the log.
+        logger.info("price response input rejected type=%s detail=%s", type(exc).__name__, exc)
+        raise unprocessable({"code": "price_response_input_invalid",
+                             "message": "价格响应输入不完整或不一致，请检查数据、字段和参数。"}) from exc
 
 
 @router.post("/models")

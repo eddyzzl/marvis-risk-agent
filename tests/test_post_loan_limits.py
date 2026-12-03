@@ -67,12 +67,15 @@ def test_first_matching_rule_exact_amounts_and_matched_risk_populations():
         "current_available_minor": 12000, "candidate_available_minor": 17000, "delta_limit_minor": 5000,
         "increase_amount_minor": 10000, "decrease_amount_minor": 5000,
     }
-    # First account adds 10000*.8*.1*.5=400 minor EL. Second saves 5000*.8*.25*.5=500.
+    # EAD = max(drawn, limit x .8). "up": 8000 -> 16000, EL 400 -> 800 (PD .1, LGD .5).
+    # "down" is cut to its drawn 5000: EAD 8000 -> max(5000, 4000) = 5000, so EL
+    # 1000 -> 625; the drawn balance keeps its exposure (limit x .8 alone would
+    # claim 4000 and a 500 saving).
     el = cny["risk"]["totals"]
     assert Decimal(el["current_el_minor"]) == 1400
-    assert Decimal(el["candidate_el_minor"]) == 1300
-    assert Decimal(el["delta_el_minor"]) == -100
-    assert Decimal(el["delta_ead_minor"]) == 4000
+    assert Decimal(el["candidate_el_minor"]) == 1425
+    assert Decimal(el["delta_el_minor"]) == 25
+    assert Decimal(el["delta_ead_minor"]) == 5000
     assert jpy["paired_totals"]["current_limit_minor"] == 4000
     assert jpy["paired_totals"]["candidate_available_minor"] == 2800
     assert jpy["risk"] == {"covered_accounts": 0, "unavailable_accounts": 1, "totals": None}
@@ -112,7 +115,9 @@ def test_same_limit_as_balance_and_minimum_currency_unit_use_exact_math():
     result = assess_limit_adjustments(frame, spec)
     assert [row["status"] for row in result["rows"]] == ["decrease", "unchanged"]
     assert result["by_currency"][0]["paired_totals"]["delta_limit_minor"] == -1
-    assert Decimal(result["by_currency"][0]["risk"]["totals"]["delta_el_minor"]) == Decimal("-4e-19")
+    # The line is almost fully drawn: EAD is the drawn balance before and after the
+    # one-unit cut, so the exact EL change is zero (not limit x utilization's -4e-19).
+    assert Decimal(result["by_currency"][0]["risk"]["totals"]["delta_el_minor"]) == 0
 
 
 @pytest.mark.parametrize("damage", [

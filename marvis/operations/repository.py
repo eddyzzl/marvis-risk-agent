@@ -1467,4 +1467,6 @@ def _parse_datetime(value: str, field: str) -> datetime:
 
 
 def _iso_z(value: datetime) -> str:
-    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+    # Fixed width: lease and retry times are compared as text in SQL, and an
+    # omitted fraction ("...:00Z") sorts after "...:00.5Z" in the same second.
+    return value.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")

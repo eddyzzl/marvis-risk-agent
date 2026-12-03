@@ -224,9 +224,10 @@ def _net_profit(group: pd.DataFrame, params: ProfitParams, *, ead_col: str, pd_c
     normalized = group.copy()
     for column in (ead_col, pd_col):
         values = pd.to_numeric(group[column], errors="coerce")
-        if params.monthly_prepayment_rate is not None and values.isna().any():
-            raise AnalysisError(f"segment_profile: 逐期现金流所需列 `{column}` 含缺失或非数值。")
-        normalized[column] = values.fillna(0.0).astype(float)
+        # A missing PD or EAD is unknown, not zero: zero PD would overstate profit.
+        if values.isna().any():
+            raise AnalysisError(f"segment_profile: 利润所需列 `{column}` 含缺失或非数值，请先处理后再计算分群利润。")
+        normalized[column] = values.astype(float)
     return profit_calc(
         normalized, segment_col=None, ead_col=ead_col, pd_col=pd_col, params=params,
     )[0].net_profit

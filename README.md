@@ -50,6 +50,26 @@ flowchart LR
     F --> G["Review, adopt, and iterate"]
 ```
 
+### New in V3.1
+
+- **Post-loan, end to end.** Early warning from behaviour scores and rules,
+  limit-adjustment plans with scenario risk, and collection scorecards with roll
+  and repayment-rate labels.
+- **Local scoring you can check.** Batch scores with per-account reason codes,
+  compared row by row against the model's PMML; single-record scoring opens only
+  after that comparison fully matches.
+- **Decision economics.** Cash-flow profit with timing of default, prepayment and
+  utilization, price-response curves, and randomized-trial design and accounting.
+- **Steadier conversations.** Two-pass routing, replies that reach the gate they
+  answer, no double execution on retry, and an AUTO mode that stops on severe
+  findings or ungrounded decisions.
+- **More reviewed entries.** Binning, two-population PSI, correlation, feature
+  preprocessing, reject inference, calibration, bad-definition suggestions, data
+  cleanup and date derivation all show their exact source before they run.
+
+See the [V3.1.0 release notes](docs/releases/V3.1.0.md) for corrected
+definitions, security changes and acceptance boundaries.
+
 ### What you will notice in V3
 
 - **A task workspace you can follow.** Progress, materials, confirmations, results,
@@ -146,6 +166,8 @@ core value beyond general-purpose Agent orchestration.
 | **Model validation** | Scan Notebook, sample, PMML, and dictionary materials; score submitted PMML and calculate performance, stability, score consistency, binning, and stress evidence, while retaining legacy Notebook model-score comparison. One entry accepts 1–10 models with individual evidence and editable report drafts. Both manual and Agent-assisted paths remain available; two or more models also receive a batch summary workbook. | Structured validation evidence, individual Excel and Word reports, multi-model summary Excel |
 | **Strategy development** | Design approval and risk populations; analyze variables and models; build and refine approval, reject, limit, pricing, and segmentation rules; use automatic and interactive trees, 2D Cross Matrix, 2D/3D cross-threshold search, scorecard cutoffs, and Voting/n-of-k combinations; compile Strategy Pools; measure impact and stability; validate on independent partitions; and adopt local versions through human gates. | Canonical strategies, backtests, ImpactCube evidence, Python/DuckDB SQL/JSON code, JSON/Markdown/XLSX/DOCX reports |
 | **Vintage and risk analysis** | After confirming fields, units, cut-off dates, scenarios, and assumptions, run the selected VTG-terminal/annualized-bad-rate or profitability calculation. Run Standard Vintage and roll-rate as separate governed analyses with bounded cohort/segment evidence. | Audited risk-analysis Excel reports; structured Vintage and roll-rate evidence, charts, assumptions, conclusions, and red flags |
+| **Post-loan and collections** | Early warning from behaviour scores and rules using only data known at the observation point; limit increases and decreases with per-currency impact and scenario EL (exposure never below the drawn balance); collection scorecards on roll or repayment-rate labels with reconciled ledgers. | Warning evidence, limit-impact tables, collection scorecards and scored queues |
+| **Scoring and decision economics** | Batch scoring of registered models with reason codes and native/PMML consistency, single-record local scoring after a full match; cash-flow profit, price response and randomized-trial design, allocation and accounting. | Scored datasets, consistency receipts, profit and price-response evidence, trial reports |
 | **Monitoring and portfolio analytics** | Monitor score and feature stability, strategy thresholds and disposition, turn red monitoring evidence into a governed new-version task, and use implemented portfolio tools for flow rate, bucket migration, segments, concentration, Expected Loss, stability trends, and limit/pricing trade-offs. | Monitoring evidence, portfolio reports, migration tables, pricing matrices |
 | **Agent, governance, and memory** | Clarify intent, instantiate validated workflows, enforce task ownership and confirmation gates, preserve hashes and provenance, and reuse bounded memories about preferences, field definitions, prior performance, and known pitfalls—with source and audit metadata. | Reviewable plans, evidence envelopes, audit history, traceable memory references |
 
@@ -271,7 +293,7 @@ MARVIS automates work without pretending that responsibility disappeared:
   promotion/rollback, real-time decision-engine integration, and cross-device
   synchronization must not be inferred from the local workflow.
 
-See the [V3.0.0 release notes](docs/releases/V3.0.0.md) and
+See the [V3.1.0 release notes](docs/releases/V3.1.0.md) and
 [capability status](docs/capability-status.md) for software, historical-data,
 and production acceptance boundaries. Local validation does not establish
 paid-model benchmark results or institution production approval.

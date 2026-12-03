@@ -290,7 +290,8 @@ def _ultimate_absorption(transition, states, loss_index, unestimated):
                                        rtol=1e-9, atol=1e-12)):
                 failed = transient
             else:
-                absorbed[transient] = np.clip(solution, 0, 1)
+                # ``+ 0.0`` turns a clipped -0.0 into 0.0 so it never shows as "-0.0%".
+                absorbed[transient] = np.clip(solution, 0, 1) + 0.0
         except np.linalg.LinAlgError:
             failed = transient
     rows = []

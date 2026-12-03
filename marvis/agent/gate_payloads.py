@@ -902,6 +902,19 @@ def _modeling_override_guidance(
                     f"权重列 {sample_weight_col} 会改变拟合目标且不会入模；请确认它来自抽样、拒绝推断或业务权重，而不是贷后结果泄漏。"
                 ),
             })
+        mean = selected_diag.get("mean") if selected_diag else None
+        if isinstance(mean, (int, float)) and 0 < mean < 1:
+            # Frequency weights keep the fixed 0.5 smoothing in weight units, so
+            # normalised sampling weights (mean far below 1) collapse WOE bins.
+            guidance.append({
+                "id": "sample_weight_scale",
+                "label": "样本权重口径",
+                "level": "warning",
+                "message": (
+                    f"权重列 {sample_weight_col} 的均值小于 1（{mean:.4g}）。按默认的频数权重口径，分箱平滑会被放大，"
+                    "可能合并成很少的箱、IV 接近 0；如果这是抽样权重，请改选「抽样权重」口径。"
+                ),
+            })
     elif sample_weight_candidates:
         guidance.append({
             "id": "sample_weight",

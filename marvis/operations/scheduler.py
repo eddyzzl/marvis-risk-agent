@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Callable, Protocol
+import logging
 import threading
 import re
 from contextlib import contextmanager
@@ -23,6 +24,8 @@ from marvis.operations.repository import (
     StaleNotificationLeaseError,
     StaleRunLeaseError,
 )
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -254,8 +257,9 @@ class LocalScheduler:
                 )
             except Exception:
                 # Outcome is already durably committed. Notification plumbing is
-                # deliberately unable to rewrite that deterministic result.
-                pass
+                # deliberately unable to rewrite that deterministic result; the
+                # reconcile pass re-enqueues it later.
+                logger.warning("operations notification enqueue deferred code=operations_notification_enqueue_failed")
         return outcome_record
 
     @contextmanager
@@ -267,8 +271,13 @@ class LocalScheduler:
             while not stop.wait(max(0.1, seconds / 3)):
                 try:
                     self._store.renew_run_lease(claim, lease_seconds=int(seconds))
+                except StaleRunLeaseError:
+                    return  # lost for real; completion is still fenced by the DB
                 except Exception:
-                    return  # completion is still fenced by the authoritative DB
+                    # A busy SQLite writer is transient. Stopping here would let the
+                    # lease lapse while the run continues, and another scheduler
+                    # would then execute the same period again.
+                    logger.warning("operations lease renew deferred code=operations_lease_renew_failed")
 
         thread = threading.Thread(
             target=heartbeat, name="operations-lease", daemon=True
@@ -289,8 +298,12 @@ class LocalScheduler:
             while not stop.wait(max(0.1, seconds / 3)):
                 try:
                     self._store.renew_notification_lease(claim, lease_seconds=max(1, int(seconds)))
+                except StaleNotificationLeaseError:
+                    return  # lost for real; final completion remains fenced by the DB
                 except Exception:
-                    return  # final completion remains fenced by the DB lease
+                    # Keep renewing after a transient failure; a lapsed lease lets
+                    # another process resend the same channel.
+                    logger.warning("operations lease renew deferred code=operations_notification_lease_renew_failed")
 
         thread = threading.Thread(target=heartbeat, name="notification-lease", daemon=True)
         thread.start()
@@ -354,6 +367,7 @@ class LocalScheduler:
                     retry_policy=self._notification_retry_policy,
                 )
             except Exception:
+                logger.warning("operations notification reconcile deferred code=operations_notification_enqueue_failed")
                 continue
             reconciled += 1
         return reconciled

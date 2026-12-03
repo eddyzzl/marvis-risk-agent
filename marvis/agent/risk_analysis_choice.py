@@ -55,7 +55,8 @@ def explicit_risk_switch_evidence(
         return None
     # A second clause must not be lost when both passes overlook it or quote
     # only the change of analysis. Punctuation never removes a question mark.
-    if not re.fullmatch(r"(?:吧)?[。.!！]?", text[match.end():]):
+    # "改成利润分析" / "改成算收益率" name the same analysis with a generic suffix.
+    if not re.fullmatch(r"(?:分析|测算|计算|率)?(?:吧)?[。.!！]?", text[match.end():]):
         return "additional_text"
     if _KIND_FOR_SWITCH_NAME[match["selection"]] != next_kind:
         return "unsupported_selection"

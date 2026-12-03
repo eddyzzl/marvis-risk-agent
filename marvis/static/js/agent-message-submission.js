@@ -2,6 +2,14 @@
 // response. Successful completion releases it so repeating the same words is
 // still a new user action. Nothing is stored in browser persistent storage.
 const submissions = new Map();
+// After an unknown failure the same words are treated as a retry only for a
+// short while. Later, identical words ("确认" at the next gate) are a new
+// action; reusing the old id would replay the earlier receipt instead.
+export const RETRY_WINDOW_MS = 120000;
+// A receipt the server still reports as processing is retried with the same id
+// only while a turn could still be running (the longest default turn budget
+// plus a minute); after that, the same words are a new action again.
+export const PENDING_WINDOW_MS = 16 * 60 * 1000;
 
 export function agentMessageTimeoutMs(settings, payload = {}) {
   const models = settings?.enabled_models || settings?.models || [];
@@ -37,8 +45,12 @@ export function sendAgentMessage(api, taskId, payload, options = {}) {
   const key = JSON.stringify([String(taskId), canonical(payload)]);
   let submission = submissions.get(key);
   if (submission?.pending) return submission.pending;
+  if (submission?.expiresAt !== undefined && Date.now() > submission.expiresAt) {
+    submissions.delete(key);
+    submission = undefined;
+  }
   if (!submission) {
-    submission = { id: payload.client_message_id || newMessageId(), pending: null };
+    submission = { id: payload.client_message_id || newMessageId(), pending: null, expiresAt: undefined };
     submissions.set(key, submission);
   }
   // Create the body once, before dispatch. Transport retries use the same id.
@@ -50,6 +62,7 @@ export function sendAgentMessage(api, taskId, payload, options = {}) {
     (result) => {
       submission.pending = null;
       if (result?.client_message_pending) {
+        submission.expiresAt = Date.now() + PENDING_WINDOW_MS;
         const error = new Error(result.message || "消息仍在处理中，请稍后查看任务状态。");
         error.name = "AgentMessagePending";
         throw error;
@@ -62,6 +75,7 @@ export function sendAgentMessage(api, taskId, payload, options = {}) {
       // A definite client error allows a new deliberate attempt after fixing
       // the input. Unknown transport/server failures retain the receipt id.
       if (Number(error?.status) >= 400 && Number(error?.status) < 500) submissions.delete(key);
+      else submission.expiresAt = Date.now() + RETRY_WINDOW_MS;
       throw error;
     },
   );

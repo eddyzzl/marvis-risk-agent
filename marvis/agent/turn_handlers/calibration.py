@@ -1,4 +1,4 @@
-"""Review user-owned reject-inference assumptions before ordinary plan confirmation."""
+"""Review user-owned calibration scope before ordinary plan confirmation."""
 
 from marvis.agent.plan_driver import DriverError
 from marvis.agent.calibration_setup import CalibrationSetupError, compile_calibration_request

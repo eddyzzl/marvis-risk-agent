@@ -594,8 +594,14 @@ class UiLocaleMiddleware:
             start = None
             # A native streaming response must reach its consumer as each chunk
             # arrives. Only ordinary single-body JSON is eligible for rewriting.
-            if not message.get("more_body"):
-                body = _localized_body(message.get("body", b""), prose_only=prose_only)
+            # Downloads (attachments) are integrity-hashed byte streams, and very
+            # large bodies would be parsed whole; both pass through unchanged.
+            raw = message.get("body", b"")
+            attachment = b"attachment" in dict(
+                (name.lower(), value) for name, value in response_start.get("headers") or []
+            ).get(b"content-disposition", b"").lower()
+            if not message.get("more_body") and not attachment and len(raw) <= _MAX_LOCALIZE_BYTES:
+                body = _localized_body(raw, prose_only=prose_only)
                 response_start["headers"] = [
                     (name, str(len(body)).encode() if name.lower() == b"content-length" else value)
                     for name, value in response_start.get("headers") or []
@@ -605,6 +611,10 @@ class UiLocaleMiddleware:
             await send(message)
 
         return wrapped
+
+
+# Larger single-body JSON responses are forwarded as they are.
+_MAX_LOCALIZE_BYTES = 32 * 1024 * 1024
 
 
 def _localized_body(body: bytes, *, prose_only: bool = False) -> bytes:

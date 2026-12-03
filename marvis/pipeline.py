@@ -2204,7 +2204,13 @@ def _notebook_step_v3(
     reject_arbitrary_execution(repo.db_path, task.id)
     from marvis.notebook_trust import NotebookTrustStore
     trust_store = NotebookTrustStore(repo.db_path)
-    trust = trust_store.require(task, notebook_path=source_notebook, mode=notebook_network_mode)
+    # Hash and prepare one private copy of the source, so the bytes the user
+    # trusted are exactly the bytes that run even if the source is swapped
+    # between the check and the read.
+    execution_dir.mkdir(parents=True, exist_ok=True)
+    trusted_source = execution_dir / "trusted_source.ipynb"
+    trusted_source.write_bytes(source_notebook.read_bytes())
+    trust = trust_store.require(task, notebook_path=trusted_source, mode=notebook_network_mode)
     from marvis.modeling_holdout.guards import record_exposure
     if getattr(repo, 'db_path', None) is not None:
         record_exposure(repo.db_path, Path(repo.db_path).parent, sample_path)
@@ -2229,7 +2235,7 @@ def _notebook_step_v3(
             },
         )
     prepare_execution_notebook_v3(
-        source_notebook=source_notebook,
+        source_notebook=trusted_source,
         output_notebook=prepared,
         sample_path=sample_path,
         contract_meta_path=contract_meta_path,
@@ -2242,7 +2248,7 @@ def _notebook_step_v3(
     live_session: NotebookExecutionSession | None = None
     # Preparation must not allow a changed source to inherit an earlier consent.
     if trust["required"]:
-        trust_store.require(task, notebook_path=source_notebook, mode=notebook_network_mode)
+        trust_store.require(task, notebook_path=trusted_source, mode=notebook_network_mode)
     if keep_alive:
         live_session = NotebookExecutionSession(
             notebook_path=prepared,

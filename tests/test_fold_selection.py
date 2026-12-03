@@ -234,3 +234,16 @@ def test_full_fold_preserves_declared_large_integer_policy(tmp_path, unsigned):
                 assert pd.isna(value)
             else:
                 assert int(value) == values[index]
+
+
+def test_controls_carry_inferred_provenance_so_folds_hold_out_only_observed_rows(tmp_path):
+    from marvis.packs.modeling import tune
+
+    frame = _frame()
+    frame["is_inferred"] = [False] * 60 + [True] * 20 + [False] * 160
+    with _session(tmp_path, frame) as session:
+        controls = session.training_controls(split_col="split", train_value="train")
+    assert "is_inferred" in controls.columns
+    layout = tune._cv_fold_layout(controls, cv_folds=4, seed=7, group_cols=[])
+    heldout = sorted(controls.index[np.concatenate([positions for _fit, positions in layout])])
+    assert heldout == list(range(60))
